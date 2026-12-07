@@ -11,7 +11,7 @@ Errors and issues found during development, one file per finding, so they can be
 |---|---|---|
 | [0001](0001-file-header-doc-comment-warning.md) | `/** */` file headers fail the build with CS1587 | Resolved |
 | [0002](0002-dotnet-test-requires-testing-platform.md) | `dotnet test` fails with xUnit v3 4.x under the VSTest runner | Resolved |
-| [0003](0003-spectre-tui-spike-results.md) | Spectre.Tui spike results | Open |
+| [0003](0003-spectre-tui-spike-results.md) | Spectre.Tui spike results | Resolved |
 | [0004](0004-spectre-tui-app-input-not-enough.md) | Spectre.Tui.App's built-in input cannot support an IDE | Resolved |
 | [0005](0005-spectre-tui-app-idle-cpu.md) | Spectre.Tui.App uses about 40% of a CPU core while idle | Resolved |
 | [0006](0006-dotnet-sigcont-turns-raw-mode-off.md) | .NET turns raw mode off when the process is resumed (SIGCONT) | Resolved |
@@ -20,3 +20,4 @@ Errors and issues found during development, one file per finding, so they can be
 | [0009](0009-scrolling-rewrites-whole-screen.md) | Scrolling rewrites the whole screen, about 12 KB per frame | Open |
 | [0010](0010-libraryimport-char-field-not-blittable.md) | `LibraryImport` rejects a struct with a `char` field (SYSLIB1051) | Resolved |
 | [0011](0011-chords-taken-before-termde.md) | Some key chords never reach termde: the window manager and the terminal take them first | Resolved |
+| [0012](0012-nerd-font-icons-depend-on-terminal-font.md) | Nerd Font icons drawn small and unevenly: they depend on the terminal's fonts | Resolved |

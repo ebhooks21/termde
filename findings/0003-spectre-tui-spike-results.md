@@ -1,13 +1,13 @@
 # 0003: Spectre.Tui spike results
 
 - **Date:** 2026-12-06
-- **Status:** Open (automated checks and WezTerm done; Alacritty, Konsole, and Windows Terminal pending)
+- **Status:** Resolved (Linux confirmed by the automated checks and WezTerm; checks in other terminals deferred, see below)
 - **Found in:** Phase 0, `spectre-tui-spike`
 
 ## Context
 The spike (`spikes/SpectreTuiSpike`, run instructions in [spikes/README.md](../spikes/README.md)) tests whether Spectre.Tui 0.14.0 can carry termde's interface and input. It has four modes: a mock of the termde window (`layout`), a key and mouse inspector (`keys`), a benchmark (`bench`), and a `Console.ReadKey` comparison (`readkey`). `spikes/harness/pty_harness.py` runs every mode in a Linux pseudo-terminal at 120×40 with `TERM=xterm-256color` and makes 35 automated checks; all pass. The manual checks in real terminals are listed below and in the spike README.
 
-This finding is the summary; the individual issues are findings 0004 to 0011.
+This finding is the summary; the individual issues are findings 0004 to 0012.
 
 ## What Spectre.Tui provides, and what termde builds
 | Area | Spectre.Tui 0.14.0 | termde |
@@ -53,11 +53,11 @@ Times include writing to the terminal. Every frame fits easily in the 16 ms budg
 ## Terminal checks (manual)
 | Terminal | Keys checklist | `--kitty` | Mouse, paste, focus | Widths (F6) | Notes |
 |---|---|---|---|---|---|
-| WezTerm 20260716 (daily), i3 | 30 of 35; the rest taken by i3 or WezTerm, or not distinguishable (0011) | Not available: WezTerm needs `enable_kitty_keyboard = true` | Mouse and focus work; paste not tried | Not reported | See below |
-| Alacritty | pending | pending | pending | pending | |
-| Konsole | pending | pending | pending | pending | |
-| Windows Terminal | pending | pending | pending | pending | The spike's Windows code builds but has not been run |
-| tmux | not tested | | | | Not installed on the development machine |
+| WezTerm 20260716 (daily), i3 | 30 of 35; the rest taken by i3 or WezTerm, or not distinguishable (0011) | Not available: WezTerm needs `enable_kitty_keyboard = true` | Mouse and focus work; paste not tried | Nerd Font icons small and unevenly spaced: font fallback (0012); no other problems reported | See below |
+| Alacritty | Deferred to Phase 4 | | | | |
+| Konsole | Deferred to Phase 4 | | | | |
+| tmux | Deferred to Phase 4 | | | | Not installed on the development machine |
+| Windows Terminal | Deferred to the first available Windows machine, at the latest Phase 15 | | | | The spike's Windows code builds but has never run |
 
 Expected without the kitty keyboard protocol: Ctrl+Shift+P arrives as Ctrl+P, and Ctrl+Backspace as Backspace or Ctrl+H (these are the same bytes in the legacy encoding).
 
@@ -79,14 +79,15 @@ Benchmark in WezTerm at 247×67 (Debug build). WezTerm reads output fast: writin
 Idle: 0.4% of a core on demand, against 54% under Spectre.Tui.App at 60 FPS. Frame time grows with the number of cells (2.2 times the cells of 120×40, about twice the time) and stays well under 16 ms.
 
 ## Decisions
-Confirmed on Linux by the automated checks and WezTerm; the remaining terminal checks can still change details, mainly key binding defaults. Recorded in `plan.md` under Decisions:
+Confirmed on Linux by the automated checks and WezTerm; the deferred terminal checks can still change details, mainly key binding defaults. Recorded in `plan.md` under Decisions:
 - **Go on Spectre.Tui for rendering**: buffers, frame comparison, layout, widgets, widths, and color detection, kept inside `Termde.Tui` with the version pinned.
 - **Input**: termde's own raw-mode reader and VT input parser (Phase 1 `input-pipeline`), with optional kitty keyboard protocol support. Spectre.Tui.App's input is not used.
 - **Event loop**: termde's own on-demand loop drives Spectre.Tui's `Renderer` without a target frame rate. Spectre.Tui.App's loop is not used.
 - **Lifecycle**: SIGCONT re-applies raw mode and cancels .NET's default handling; SIGTERM and SIGHUP restore the terminal (Phase 1 `application-host`).
 - **Default key bindings** work without Alt and without Ctrl+Shift chords, which window managers and terminals often take for themselves (findings/0011).
+- **Icons** get a two-cell slot; whether Nerd Font icons are the default is an open decision, with plain Unicode recommended (findings/0012).
 
 ## References
 - Spike code: `spikes/SpectreTuiSpike/`; harness: `spikes/harness/pty_harness.py`
 - [Spectre.Tui](https://github.com/spectreconsole/spectre.tui) 0.14.0
-- Findings [0004](0004-spectre-tui-app-input-not-enough.md), [0005](0005-spectre-tui-app-idle-cpu.md), [0006](0006-dotnet-sigcont-turns-raw-mode-off.md), [0007](0007-termination-signals-leave-terminal-broken.md), [0008](0008-setstring-replaces-cell-style.md), [0009](0009-scrolling-rewrites-whole-screen.md), [0010](0010-libraryimport-char-field-not-blittable.md), [0011](0011-chords-taken-before-termde.md)
+- Findings [0004](0004-spectre-tui-app-input-not-enough.md), [0005](0005-spectre-tui-app-idle-cpu.md), [0006](0006-dotnet-sigcont-turns-raw-mode-off.md), [0007](0007-termination-signals-leave-terminal-broken.md), [0008](0008-setstring-replaces-cell-style.md), [0009](0009-scrolling-rewrites-whole-screen.md), [0010](0010-libraryimport-char-field-not-blittable.md), [0011](0011-chords-taken-before-termde.md), [0012](0012-nerd-font-icons-depend-on-terminal-font.md)

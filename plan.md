@@ -116,7 +116,7 @@ The phases below build the application from an empty solution up to the full des
 | 19 | Polish, performance, documentation, and release | 1.0 |
 
 ## Progress
-- **Current:** Phase 0, `spectre-tui-spike`: automated checks and WezTerm done, decisions recorded; Alacritty, Konsole, and Windows Terminal checks pending.
+- **Current:** Phase 0. `spectre-tui-spike` is in review; Phase 1 (`application-host`) is next.
 - **Merged features:** `project-scaffolding` (Phase 0).
 
 ## Guiding Architecture
@@ -171,7 +171,7 @@ Every feature follows the Rules section:
     - Rendering: scrolling speed with a 10,000-line buffer, truecolor and 256-color detection, widths of wide characters (CJK, emoji) and Nerd Font glyphs.
     - Test in the developer's daily terminal plus at least one other (for example kitty, Alacritty, Konsole, GNOME Terminal) and inside tmux, then repeat the layout, keyboard, and mouse checks in Windows Terminal (on a Windows machine or VM) so the go/no-go decision covers the second platform.
     - Outcome: go/no-go on Spectre.Tui and an input-handling decision, both recorded in this plan.
-    - **Result** ([findings/0003](findings/0003-spectre-tui-spike-results.md)): go on Spectre.Tui for rendering (buffers, frame comparison, layout, widgets, widths, color detection); termde writes its own input reader and VT parser, event loop, and terminal lifecycle handling instead of using Spectre.Tui.App. 35 automated checks pass in a Linux pseudo-terminal, a full 120×40 frame takes about 1 ms, and WezTerm (the daily terminal, 247×67) confirmed the input and rendering results at about 2 ms per frame. Chords that never reach termde (Alt under i3, WezTerm's Ctrl+Shift bindings) shaped the default key binding rule in Phase 1 (`findings/0011`). Alacritty, Konsole, and Windows Terminal remain to be checked (listed in `spikes/README.md`).
+    - **Result** ([findings/0003](findings/0003-spectre-tui-spike-results.md)): go on Spectre.Tui for rendering (buffers, frame comparison, layout, widgets, widths, color detection); termde writes its own input reader and VT parser, event loop, and terminal lifecycle handling instead of using Spectre.Tui.App. 35 automated checks pass in a Linux pseudo-terminal, a full 120×40 frame takes about 1 ms, and WezTerm (the daily terminal, 247×67) confirmed the input and rendering results at about 2 ms per frame. Chords that never reach termde (Alt under i3, WezTerm's Ctrl+Shift bindings) shaped the default key binding rule in Phase 1 (`findings/0011`). Nerd Font icons came out small and unevenly spaced because they depend on the terminal's fonts (`findings/0012`). The checks in other terminals are deferred: Alacritty, Konsole, and tmux to Phase 4 `standard-keymap`, and Windows Terminal to the first time a Windows machine is available, at the latest the start of Phase 15.
 
 **Done when:** `dotnet build` and `dotnet test` pass on a clean clone, and the spike findings are written up with the decisions reflected in this plan.
 
@@ -237,7 +237,8 @@ Every feature follows the Rules section:
     - Side and bottom panels can be resized with the keyboard or by dragging with the mouse, and toggled; keyboard shortcuts move focus between regions.
 - `icon-bar`
     - Vertical buttons that switch the side panel view. Providers contribute the entries, so Project Layout, NuGet, and NPM appear only when their project type is detected.
-    - Icon style setting: Nerd Font glyphs, plain Unicode, or ASCII for terminals without a patched font.
+    - Icon style setting: Nerd Font glyphs, plain Unicode, or ASCII for terminals without a patched font. The default is an open decision (see Decisions).
+    - Every icon gets a two-cell slot (the icon, then a space), in the icon bar, tabs, tree, and status bar. Nerd Font icons only look right when the terminal's font is a monospaced Nerd Font; with fallback fonts they are drawn small and unevenly (`findings/0012`).
 - `editor-view`
     - Buffer rendering: absolute or relative line numbers, a gutter column for signs (diagnostics, git changes), current-line highlight, cursor shape per mode, horizontal and vertical scrolling with scroll-off, optional soft wrap.
     - Mouse: click to place the cursor, drag to select, wheel to scroll.
@@ -262,6 +263,7 @@ Every feature follows the Rules section:
 - `standard-keymap`
     - Ctrl+S save, Ctrl+C/X/V clipboard, Ctrl+Z/Y undo and redo, Ctrl+A select all, Ctrl+F find, Ctrl+G go to line, Ctrl+N new, Ctrl+O open, Ctrl+W close tab, Shift with arrows/Home/End to select, word-wise movement and selection, Tab and Shift+Tab to indent and outdent, double-click to select a word.
     - Combinations many terminals cannot tell apart (several Ctrl+Shift chords, for example) get terminal-safe defaults. Word-wise selection needs a default other than Ctrl+Shift+Left/Right, which WezTerm keeps for pane navigation (`findings/0011`).
+    - Check the default bindings with the spike's `keys` mode in Alacritty, Konsole, and inside tmux (deferred from the Phase 0 spike, which covered WezTerm).
 - `clipboard-integration`
     - Provider chain: Wayland (`wl-copy`/`wl-paste`), X11 (`xclip`/`xsel`), OSC 52 (works over SSH and inside tmux), and an in-memory fallback. Bracketed paste inserts text exactly as pasted. Windows and macOS providers arrive in Phases 15 and 16.
     - Ctrl+V is a key termde handles itself (paste from the provider chain); the terminal's own paste (Ctrl+Shift+V, Shift+Insert) arrives as a bracketed paste. While mouse reporting is on, middle click reaches termde as a mouse event instead of pasting, so termde pastes the primary selection itself on middle click (X11 and Wayland). Holding Shift bypasses mouse reporting in most terminals, for the terminal's own text selection; the Help documents this (`findings/0011`).
@@ -475,6 +477,7 @@ Every feature follows the Rules section:
 - `windows-console-io`
     - Console setup through `SetConsoleMode` (virtual terminal input and output, UTF-8 code page) so keys, mouse, resize, and bracketed paste arrive as the same VT sequences the Linux input parser already handles. Console modes are restored on every exit path.
     - Windows Terminal is fully supported; the legacy console host is best-effort.
+    - Start with the Phase 0 spike's checks in Windows Terminal if they have not been done yet (`spikes/README.md`): the spike's Windows code (`SetConsoleMode`, `ReadConsoleInputW`) builds but has never run.
     - Character fields in native structs are declared as `ushort`, because `LibraryImport` cannot pass a struct with a `char` field (`findings/0010`).
 - `windows-platform-services`
     - Directories: configuration in `%APPDATA%\termde`, state and logs in `%LOCALAPPDATA%\termde`.
@@ -558,7 +561,7 @@ Every feature follows the Rules section:
 ## Decided
 - **Target platforms** (2026-12-06): Linux, Windows, and macOS, in that order of priority. Phases 0 to 14 target Linux; Phases 15 and 16 add Windows and macOS.
 - **Command palette** (2026-12-06): added to Phase 4 on Ctrl+P. Ctrl+Shift+P was the alternative, but most terminals cannot tell it apart from Ctrl+P, and Windows Terminal uses it for its own command palette.
-- **Spectre.Tui** (2026-12-07; confirmed on Linux by the automated checks and WezTerm, with Alacritty, Konsole, and Windows Terminal still to check): go. termde uses the `Spectre.Tui` package for rendering, layout, widgets, and text widths, behind `Termde.Tui`, with the version pinned. `Spectre.Tui.App` is not used (`findings/0003`).
+- **Spectre.Tui** (2026-12-07; confirmed on Linux by the automated checks and WezTerm; checks in other terminals deferred, see Phase 0): go. termde uses the `Spectre.Tui` package for rendering, layout, widgets, and text widths, behind `Termde.Tui`, with the version pinned. `Spectre.Tui.App` is not used (`findings/0003`).
 - **Input handling** (2026-12-07): termde's own raw-mode reader and VT input parser, with optional kitty keyboard protocol support (Phase 1 `input-pipeline`; `findings/0004`).
 - **Event loop** (2026-12-07): termde's own on-demand loop drives Spectre.Tui's renderer, drawing only when something changed (Phase 1 `frontend-boundary`; `findings/0005`).
 
@@ -566,9 +569,10 @@ Every feature follows the Rules section:
 The phases assume the recommendations below. Confirm or change each before the phase that needs it.
 1. **Configuration format** (Phase 1): TOML is recommended (comments, readable nesting, mature .NET library). YAML or JSON with comments are the alternatives.
 2. **Ctrl+Left/Right in non-Vim mode** (Phase 3): the design uses them to cycle buffers, but most editors use them to move the cursor by word. Recommendation: keep the design's default, give word movement another default, and let both be rebound. The spike found that Ctrl+Shift+Left/Right, the usual select-by-word chord, never reaches the application in WezTerm, so word selection needs a non-Ctrl+Shift default too.
-3. **Syntax highlighting engine** (Phase 6): TextMateSharp (recommended: mature .NET library, large set of existing grammars) or tree-sitter (structural parsing, but native parser libraries for every language and platform).
-4. **Git access** (Phase 10): the git CLI (recommended) or LibGit2Sharp.
-5. **Plugin model** (Phase 17): in-process .NET assemblies first (recommended), with out-of-process plugins over the Phase 18 protocol later.
+3. **Default icon style** (Phase 3): plain Unicode by default with Nerd Font icons as an opt-in setting (recommended: Nerd Font icons depend on the terminal's font setup, which termde cannot detect; `findings/0012`), or Nerd Font by default.
+4. **Syntax highlighting engine** (Phase 6): TextMateSharp (recommended: mature .NET library, large set of existing grammars) or tree-sitter (structural parsing, but native parser libraries for every language and platform).
+5. **Git access** (Phase 10): the git CLI (recommended) or LibGit2Sharp.
+6. **Plugin model** (Phase 17): in-process .NET assemblies first (recommended), with out-of-process plugins over the Phase 18 protocol later.
 
 # Risks
 - Spectre.Tui is pre-1.0 and explicitly unstable: keep it inside `Termde.Tui`, pin its version, and record breaking changes in `findings/`. termde depends only on its rendering core (renderer, layout, widgets), not on Spectre.Tui.App, which limits what an upgrade can break.
@@ -576,7 +580,7 @@ The phases assume the recommendations below. Confirm or change each before the p
 - Terminals differ in what keys they report (Ctrl+Shift chords, Ctrl+S flow control, Esc delay), and window managers and terminals keep some chords for themselves: the Phase 0 spike settled the input design, default bindings avoid Alt and Ctrl+Shift chords, and the kitty keyboard protocol is optional (`findings/0003`, `findings/0011`).
 - The Vim engine and the terminal emulator are the largest pieces of work: reuse existing code where possible and drive both with compatibility test suites.
 - Language servers vary in behavior and position encoding: keep integration tests per supported server.
-- Windows and macOS arrive after the Linux feature set, so Linux-only assumptions could creep in: the Phase 1 platform services and Windows CI from Phase 0 keep them out, and the Phase 0 spike checks Windows Terminal early.
+- Windows and macOS arrive after the Linux feature set, so Linux-only assumptions could creep in: the Phase 1 platform services and Windows CI from Phase 0 keep them out, and the Phase 0 spike's Windows Terminal checks (deferred) run as soon as a Windows machine is available, at the latest at the start of Phase 15.
 
 # Candidate Additions
 Common IDE features that are not in the design above and are not scheduled; listed for consideration later:
