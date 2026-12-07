@@ -70,6 +70,7 @@ internal static class Program
         }
 
         using SpikeLog log = new(mode);
+        log.Write($"options: {(args.Length == 0 ? "(none)" : string.Join(' ', args))}");
         if (mode == "readkey")
         {
             ReadKeyLogger.Run(log);

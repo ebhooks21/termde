@@ -1,13 +1,13 @@
 # 0003: Spectre.Tui spike results
 
 - **Date:** 2026-12-06
-- **Status:** Open (automated checks done; manual checks in real terminals pending)
+- **Status:** Open (automated checks and WezTerm done; Alacritty, Konsole, and Windows Terminal pending)
 - **Found in:** Phase 0, `spectre-tui-spike`
 
 ## Context
 The spike (`spikes/SpectreTuiSpike`, run instructions in [spikes/README.md](../spikes/README.md)) tests whether Spectre.Tui 0.14.0 can carry termde's interface and input. It has four modes: a mock of the termde window (`layout`), a key and mouse inspector (`keys`), a benchmark (`bench`), and a `Console.ReadKey` comparison (`readkey`). `spikes/harness/pty_harness.py` runs every mode in a Linux pseudo-terminal at 120×40 with `TERM=xterm-256color` and makes 35 automated checks; all pass. The manual checks in real terminals are listed below and in the spike README.
 
-This finding is the summary; the individual issues are findings 0004 to 0010.
+This finding is the summary; the individual issues are findings 0004 to 0011.
 
 ## What Spectre.Tui provides, and what termde builds
 | Area | Spectre.Tui 0.14.0 | termde |
@@ -50,10 +50,10 @@ Times include writing to the terminal. Every frame fits easily in the 16 ms budg
 
 **Character widths** as Spectre.Tui calculates them: CJK, kana, Hangul, and emoji 2 per character; emoji with skin tone, a ZWJ family, a flag, and a heart with VS16 2 each (one grapheme cluster each); combining accents 0; box drawing, arrows, Nerd Font, and Powerline glyphs 1. These are the modern grapheme-cluster widths. A terminal that disagrees draws that row out of line; the harness's emulator (pyte) does not handle ZWJ sequences, so whether real terminals agree is part of the manual checks.
 
-## Terminal checks (manual, pending)
+## Terminal checks (manual)
 | Terminal | Keys checklist | `--kitty` | Mouse, paste, focus | Widths (F6) | Notes |
 |---|---|---|---|---|---|
-| WezTerm (daily) | pending | pending | pending | pending | |
+| WezTerm 20260716 (daily), i3 | 30 of 35; the rest taken by i3 or WezTerm, or not distinguishable (0011) | Not available: WezTerm needs `enable_kitty_keyboard = true` | Mouse and focus work; paste not tried | Not reported | See below |
 | Alacritty | pending | pending | pending | pending | |
 | Konsole | pending | pending | pending | pending | |
 | Windows Terminal | pending | pending | pending | pending | The spike's Windows code builds but has not been run |
@@ -61,14 +61,32 @@ Times include writing to the terminal. Every frame fits easily in the 16 ms budg
 
 Expected without the kitty keyboard protocol: Ctrl+Shift+P arrives as Ctrl+P, and Ctrl+Backspace as Backspace or Ctrl+H (these are the same bytes in the legacy encoding).
 
+**WezTerm** (2026-12-07, 247×67, logs `*-WezTerm-20261207-*.log`). The developer reported that most things worked:
+- Arrived and decoded correctly: Ctrl+Left/Right, Shift+Right, Ctrl+S, C, V, Z, Y, P, and Space, Alt+x, a lone Escape, Shift+Tab, Backspace, Home and End (sent in the SS3 form `\eOH` and `\eOF`), Page Down, Delete, F1, F5, F10, F12, mouse left, right, and middle press and release, drag, wheel, and focus out and in.
+- Did not arrive: Alt+Left (i3 uses Alt as its modifier), Ctrl+Shift+Right and Ctrl+Shift+P (WezTerm's default pane and palette bindings). Ctrl+Backspace arrived as Ctrl+H. See findings/0011.
+- The terminal answered the version query (`>|WezTerm 20260716-195552-76b606ec`) and not the kitty keyboard query; Spectre.Tui detected truecolor.
+- Raw mode was still on at every exit.
+
+Benchmark in WezTerm at 247×67 (Debug build). WezTerm reads output fast: writing takes about 0.1 ms of each frame.
+
+| Measurement | Bytes per frame | Average | 95th percentile | Maximum |
+|---|---|---|---|---|
+| Unchanged full layout | 13 | 2.08 ms | 4.11 ms | 15.0 ms |
+| Cursor down one line (scrolls) | 20,144 | 2.43 ms | 3.75 ms | 6.9 ms |
+| Page down | 16,928 | 2.09 ms | 3.35 ms | 3.8 ms |
+| First frame (includes JIT compilation) | 35,550 | 88 ms | | |
+
+Idle: 0.4% of a core on demand, against 54% under Spectre.Tui.App at 60 FPS. Frame time grows with the number of cells (2.2 times the cells of 120×40, about twice the time) and stays well under 16 ms.
+
 ## Decisions
-Provisional until the terminal checks are done; recorded in `plan.md` under Decisions:
+Confirmed on Linux by the automated checks and WezTerm; the remaining terminal checks can still change details, mainly key binding defaults. Recorded in `plan.md` under Decisions:
 - **Go on Spectre.Tui for rendering**: buffers, frame comparison, layout, widgets, widths, and color detection, kept inside `Termde.Tui` with the version pinned.
 - **Input**: termde's own raw-mode reader and VT input parser (Phase 1 `input-pipeline`), with optional kitty keyboard protocol support. Spectre.Tui.App's input is not used.
 - **Event loop**: termde's own on-demand loop drives Spectre.Tui's `Renderer` without a target frame rate. Spectre.Tui.App's loop is not used.
 - **Lifecycle**: SIGCONT re-applies raw mode and cancels .NET's default handling; SIGTERM and SIGHUP restore the terminal (Phase 1 `application-host`).
+- **Default key bindings** work without Alt and without Ctrl+Shift chords, which window managers and terminals often take for themselves (findings/0011).
 
 ## References
 - Spike code: `spikes/SpectreTuiSpike/`; harness: `spikes/harness/pty_harness.py`
 - [Spectre.Tui](https://github.com/spectreconsole/spectre.tui) 0.14.0
-- Findings [0004](0004-spectre-tui-app-input-not-enough.md), [0005](0005-spectre-tui-app-idle-cpu.md), [0006](0006-dotnet-sigcont-turns-raw-mode-off.md), [0007](0007-termination-signals-leave-terminal-broken.md), [0008](0008-setstring-replaces-cell-style.md), [0009](0009-scrolling-rewrites-whole-screen.md), [0010](0010-libraryimport-char-field-not-blittable.md)
+- Findings [0004](0004-spectre-tui-app-input-not-enough.md), [0005](0005-spectre-tui-app-idle-cpu.md), [0006](0006-dotnet-sigcont-turns-raw-mode-off.md), [0007](0007-termination-signals-leave-terminal-broken.md), [0008](0008-setstring-replaces-cell-style.md), [0009](0009-scrolling-rewrites-whole-screen.md), [0010](0010-libraryimport-char-field-not-blittable.md), [0011](0011-chords-taken-before-termde.md)

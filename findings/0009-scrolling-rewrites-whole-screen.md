@@ -15,6 +15,8 @@ The `bench` mode moves the cursor down one line per frame through a 10,000-line 
 | Page down | 13,046 |
 | First full frame | 16,118 |
 
+In WezTerm at 247×67, a one-line scroll costs 20,144 bytes and a page down 16,928.
+
 A one-line scroll costs almost as much as redrawing the whole screen. Time is not the problem (about 1 ms per frame including the write), but over a slow SSH connection, holding an arrow key at 30 repeats a second sends about 370 KB/s.
 
 ## Cause

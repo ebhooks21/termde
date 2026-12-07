@@ -19,3 +19,4 @@ Errors and issues found during development, one file per finding, so they can be
 | [0008](0008-setstring-replaces-cell-style.md) | Spectre.Tui's `SetString` replaces the whole cell style | Resolved |
 | [0009](0009-scrolling-rewrites-whole-screen.md) | Scrolling rewrites the whole screen, about 12 KB per frame | Open |
 | [0010](0010-libraryimport-char-field-not-blittable.md) | `LibraryImport` rejects a struct with a `char` field (SYSLIB1051) | Resolved |
+| [0011](0011-chords-taken-before-termde.md) | Some key chords never reach termde: the window manager and the terminal take them first | Resolved |
