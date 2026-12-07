@@ -1,0 +1,18 @@
+<!--
+Directory.Packages.props
+Author: Eric Hooks, 2026
+Purpose: Central package management. This is the only place NuGet package versions are set;
+         projects reference packages by name without a version.
+-->
+<Project>
+
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+
+  <!-- Testing (xUnit v3 runs on Microsoft.Testing.Platform; see findings/0002-dotnet-test-requires-testing-platform.md) -->
+  <ItemGroup>
+    <PackageVersion Include="xunit.v3" Version="4.0.4" />
+  </ItemGroup>
+
+</Project>

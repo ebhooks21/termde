@@ -1,0 +1,6 @@
+# .gitattributes
+# Author: Eric Hooks, 2026
+# Purpose: Keeps line endings consistent (LF) in the repository on every platform,
+#          matching the end_of_line setting in .editorconfig.
+
+* text=auto eol=lf
