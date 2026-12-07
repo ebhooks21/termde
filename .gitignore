@@ -58,3 +58,6 @@ nunit-*.xml
 
 # Editor tag files (ctags)
 tags
+
+# Python bytecode (spike harness)
+__pycache__/

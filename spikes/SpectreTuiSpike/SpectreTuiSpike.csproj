@@ -1,0 +1,19 @@
+<!--
+SpectreTuiSpike.csproj
+Author: Eric Hooks, 2026
+Purpose: Throwaway prototype that tests whether Spectre.Tui can support termde's interface
+         and input needs (Phase 0, spectre-tui-spike). Not part of Termde.slnx.
+-->
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- The generated native call code (LibraryImport) uses pointers -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Spectre.Tui.App" />
+  </ItemGroup>
+
+</Project>

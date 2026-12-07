@@ -22,9 +22,10 @@ dotnet run --project src/Termde.App -- --version    # print the version
 | `src/Termde.App` | The `termde` executable: entry point and wiring |
 | `src/Termde.Core` | Headless editor engine; never references a user interface library |
 | `src/Termde.Sdk` | Public contracts for plugins and frontends |
-| `src/Termde.Tui` | Terminal frontend (Spectre.Tui, pending the Phase 0 spike) |
+| `src/Termde.Tui` | Terminal frontend, rendering with Spectre.Tui (see [findings/0003](findings/0003-spectre-tui-spike-results.md)) |
 | `tests/Termde.Core.Tests` | Unit tests for the core |
 | `tests/Termde.Architecture.Tests` | Dependency rules between the assemblies |
+| `spikes/` | Throwaway prototypes that answer design questions; not part of the solution ([spikes/README.md](spikes/README.md)) |
 | `docs/` | User and developer guides, added as features are built |
 | `findings/` | Errors and issues found during development, and how they were resolved |
 | `plan.md` | Design, rules, development phases, and decisions |
