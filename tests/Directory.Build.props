@@ -1,0 +1,32 @@
+<!--
+Directory.Build.props (tests)
+Author: Eric Hooks, 2026
+Purpose: Settings shared by every test project. Imports the repository-wide settings and
+         adds the xUnit v3 test framework, so test project files only list what they test.
+-->
+<Project>
+
+  <!-- Import the repository-wide settings from the parent folder -->
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+
+  <!-- xUnit v3 test projects build as executables and are never packed -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <!--
+  Test framework. xUnit v3 runs on Microsoft.Testing.Platform, which "dotnet test" uses because
+  global.json selects it as the test runner.
+  -->
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+
+  <!-- Every test file uses xUnit, so import its namespace globally -->
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+</Project>

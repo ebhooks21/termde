@@ -1,0 +1,12 @@
+<!--
+Termde.Core.Tests.csproj
+Author: Eric Hooks, 2026
+Purpose: Unit tests for Termde.Core, the headless editor engine.
+-->
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Termde.Core\Termde.Core.csproj" />
+  </ItemGroup>
+
+</Project>

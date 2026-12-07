@@ -1,0 +1,9 @@
+<!--
+Termde.Sdk.csproj
+Author: Eric Hooks, 2026
+Purpose: Public contracts shared by the editor core, its frontends, and plugins.
+         It depends on no other termde project, so a plugin can reference it on its own.
+-->
+<Project Sdk="Microsoft.NET.Sdk">
+
+</Project>

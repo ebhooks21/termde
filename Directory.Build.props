@@ -1,0 +1,42 @@
+<!--
+Directory.Build.props
+Author: Eric Hooks, 2026
+Purpose: Build settings shared by every project in the repository: target framework,
+         language features, analyzers, documentation output, and product metadata.
+-->
+<Project>
+
+  <!-- Target framework and C# language features -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <!-- Code quality: every warning fails the build, and analyzers and code-style rules run during the build -->
+  <PropertyGroup>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+  </PropertyGroup>
+
+  <!--
+  Documentation: generate XML documentation so a missing comment on a public member (CS1591) fails the build.
+  CS1587 is suppressed because the required file header and block comments use the /** */ style, which
+  C# treats as documentation comments. See findings/0001-file-header-doc-comment-warning.md.
+  -->
+  <PropertyGroup>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1587</NoWarn>
+  </PropertyGroup>
+
+  <!-- Product metadata -->
+  <PropertyGroup>
+    <Product>termde</Product>
+    <Authors>Eric Hooks</Authors>
+    <Copyright>Copyright (c) 2026 Eric Hooks</Copyright>
+    <VersionPrefix>0.1.0</VersionPrefix>
+  </PropertyGroup>
+
+</Project>

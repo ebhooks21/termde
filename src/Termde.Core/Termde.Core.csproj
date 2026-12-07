@@ -1,0 +1,13 @@
+<!--
+Termde.Core.csproj
+Author: Eric Hooks, 2026
+Purpose: The headless editor engine: buffers, editing, modes, commands, and workspaces.
+         It must never reference a user interface library (enforced by Termde.Architecture.Tests).
+-->
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\Termde.Sdk\Termde.Sdk.csproj" />
+  </ItemGroup>
+
+</Project>
