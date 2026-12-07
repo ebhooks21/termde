@@ -116,8 +116,8 @@ The phases below build the application from an empty solution up to the full des
 | 19 | Polish, performance, documentation, and release | 1.0 |
 
 ## Progress
-- **Current:** Phase 0. `project-scaffolding` is in review; `spectre-tui-spike` is next.
-- **Merged features:** none yet.
+- **Current:** Phase 0, `spectre-tui-spike`: automated checks done and decisions recorded (provisional); manual checks in real terminals pending.
+- **Merged features:** `project-scaffolding` (Phase 0).
 
 ## Guiding Architecture
 - **Headless core, thin frontends**: `Termde.Core` holds all editor state and logic (buffers, editing, modes, commands, workspace) and never references Spectre.Tui. The TUI renders view models and forwards input. This makes the future client/server architecture a transport change instead of a rewrite.
@@ -171,6 +171,7 @@ Every feature follows the Rules section:
     - Rendering: scrolling speed with a 10,000-line buffer, truecolor and 256-color detection, widths of wide characters (CJK, emoji) and Nerd Font glyphs.
     - Test in the developer's daily terminal plus at least one other (for example kitty, Alacritty, Konsole, GNOME Terminal) and inside tmux, then repeat the layout, keyboard, and mouse checks in Windows Terminal (on a Windows machine or VM) so the go/no-go decision covers the second platform.
     - Outcome: go/no-go on Spectre.Tui and an input-handling decision, both recorded in this plan.
+    - **Result** ([findings/0003](findings/0003-spectre-tui-spike-results.md)): go on Spectre.Tui for rendering (buffers, frame comparison, layout, widgets, widths, color detection); termde writes its own input reader and VT parser, event loop, and terminal lifecycle handling instead of using Spectre.Tui.App. 35 automated checks pass in a Linux pseudo-terminal, and a full 120×40 frame takes about 1 ms. Provisional until the manual checks in WezTerm, Alacritty, Konsole, and Windows Terminal are done (listed in `spikes/README.md`).
 
 **Done when:** `dotnet build` and `dotnet test` pass on a clean clone, and the spike findings are written up with the decisions reflected in this plan.
 
@@ -180,6 +181,8 @@ Every feature follows the Rules section:
 - `application-host`
     - `Termde.App` entry point: command-line arguments (`termde [path]`, `--config`, `--log-level`, later `--server`), .NET Generic Host with dependency injection, file logging to the platform state directory (`~/.local/state/termde/logs/` on Linux).
     - The terminal is always restored (raw mode off, alternate screen exited, cursor shown) on normal exit, unhandled exceptions, and termination signals.
+    - SIGTERM and SIGHUP (on Windows: console close, logoff, shutdown) must be registered explicitly: .NET's default handling ends the process without running any managed cleanup. The handlers cancel the default, post a shutdown event (so unsaved work can go to a recovery file), and fall back to a direct restore after a short timeout (see `findings/0007`).
+    - After a suspend, SIGCONT re-applies raw mode, cancels .NET's default handling (which would restore the startup terminal settings), and redraws the whole screen (see `findings/0006`).
 - `platform-services`
     - Interfaces for everything OS-specific: configuration, state, and log directories; terminal mode control; clipboard; trash; executable lookup and process launching; default shell; and (from Phase 14) pseudo-terminals.
     - Linux implementations now (XDG directories, termios raw mode); Windows implementations in Phase 15 and macOS in Phase 16.
@@ -195,9 +198,10 @@ Every feature follows the Rules section:
     - Layering: built-in defaults, then user (`~/.config/termde/config.toml` on Linux), then workspace (`.termde/settings.toml`). Strongly typed options classes, validation with line-numbered error messages, and live reload when a file changes.
 - `input-pipeline`
     - Raw terminal input becomes normalized key, mouse, paste, resize, and focus events, which go through key map resolution to command dispatch. Configurable escape-sequence timeout (like Vim's `ttimeoutlen`).
-    - Built according to the Phase 0 decision (Spectre.Tui.App messages or a custom VT input parser); optional kitty keyboard protocol support for terminals that offer it, which makes chords like Ctrl+Shift+S distinguishable.
+    - Termde's own raw-mode reader and VT input parser, as decided in Phase 0 (`findings/0003`, `findings/0004`): raw mode through termios (Windows: `SetConsoleMode` with virtual terminal input), a reader thread, and a parser for keys with modifiers, SGR mouse, bracketed paste, focus reports, and terminal replies. Spectre.Tui.App's input is not used. Optional kitty keyboard protocol support for terminals that offer it, which makes chords like Ctrl+Shift+S distinguishable. The spike's parser and its pseudo-terminal harness are the starting point for the parser's test suite.
 - `frontend-boundary`
     - The view-model and event contracts the core exposes to a frontend (layout regions, viewport lines with style spans, cursor, status segments, menus, dialogs, notifications) and the `Termde.Tui` adapter that renders them. Phase 18 puts a transport across this seam.
+    - An on-demand event loop drives Spectre.Tui's `Renderer` with no target frame rate: it blocks until input, a resize (SIGWINCH; a buffer-size event on Windows), or a core event arrives, then draws one frame. Spectre.Tui.App's loop is not used: it keeps about 40% of a core busy while idle (`findings/0005`). Only the `Spectre.Tui` package is referenced.
     - Creates `tests/Termde.Tui.Tests` for the frontend code.
 
 **Done when:** the app starts in a blank full-screen layout, a test command bound to a key in `config.toml` runs when pressed, configuration changes apply live, and quitting or crashing always restores the terminal.
@@ -236,6 +240,7 @@ Every feature follows the Rules section:
 - `editor-view`
     - Buffer rendering: absolute or relative line numbers, a gutter column for signs (diagnostics, git changes), current-line highlight, cursor shape per mode, horizontal and vertical scrolling with scroll-off, optional soft wrap.
     - Mouse: click to place the cursor, drag to select, wheel to scroll.
+    - Spectre.Tui does not layer styles (writing text replaces a cell's whole style), so the theme background, current line, selection, search matches, diagnostics, and syntax colors are resolved into one style per span before drawing (`findings/0008`).
 - `buffer-tabs`
     - Tab strip across the top of the editor area: file name, modified marker, close button, scrolling when tabs overflow, mouse selection.
     - Cycling with Ctrl+Left/Right (the design's default), the mouse, or any custom binding.
@@ -468,6 +473,7 @@ Every feature follows the Rules section:
 - `windows-console-io`
     - Console setup through `SetConsoleMode` (virtual terminal input and output, UTF-8 code page) so keys, mouse, resize, and bracketed paste arrive as the same VT sequences the Linux input parser already handles. Console modes are restored on every exit path.
     - Windows Terminal is fully supported; the legacy console host is best-effort.
+    - Character fields in native structs are declared as `ushort`, because `LibraryImport` cannot pass a struct with a `char` field (`findings/0010`).
 - `windows-platform-services`
     - Directories: configuration in `%APPDATA%\termde`, state and logs in `%LOCALAPPDATA%\termde`.
     - Win32 clipboard provider, deletion to the Recycle Bin, and file system differences: drive letters, `\` separators, case-insensitive paths, long paths, and saving files that another process holds open.
@@ -536,6 +542,7 @@ Every feature follows the Rules section:
 **Depends on:** all previous phases.
 - `performance-pass`
     - Profile startup, typing latency, scrolling, and large files and workspaces; set budgets (for example startup under 300 ms and keystroke-to-screen under 16 ms) and add benchmarks that guard them.
+    - Scrolling output: Spectre.Tui rewrites nearly the whole screen on a one-line scroll (about 12 KB at 120×40). If remote use (SSH, Phase 18) needs it, scroll the editor region with terminal scroll regions before drawing (`findings/0009`).
 - `help-system`
     - `:help` and a Help menu with a searchable key binding reference, a command list, and links into `docs/`.
 - `documentation`
@@ -549,6 +556,9 @@ Every feature follows the Rules section:
 ## Decided
 - **Target platforms** (2026-12-06): Linux, Windows, and macOS, in that order of priority. Phases 0 to 14 target Linux; Phases 15 and 16 add Windows and macOS.
 - **Command palette** (2026-12-06): added to Phase 4 on Ctrl+P. Ctrl+Shift+P was the alternative, but most terminals cannot tell it apart from Ctrl+P, and Windows Terminal uses it for its own command palette.
+- **Spectre.Tui** (2026-12-07, provisional until the manual terminal checks in Phase 0 are done): go. termde uses the `Spectre.Tui` package for rendering, layout, widgets, and text widths, behind `Termde.Tui`, with the version pinned. `Spectre.Tui.App` is not used (`findings/0003`).
+- **Input handling** (2026-12-07): termde's own raw-mode reader and VT input parser, with optional kitty keyboard protocol support (Phase 1 `input-pipeline`; `findings/0004`).
+- **Event loop** (2026-12-07): termde's own on-demand loop drives Spectre.Tui's renderer, drawing only when something changed (Phase 1 `frontend-boundary`; `findings/0005`).
 
 ## Open
 The phases assume the recommendations below. Confirm or change each before the phase that needs it.
@@ -559,7 +569,8 @@ The phases assume the recommendations below. Confirm or change each before the p
 5. **Plugin model** (Phase 17): in-process .NET assemblies first (recommended), with out-of-process plugins over the Phase 18 protocol later.
 
 # Risks
-- Spectre.Tui is pre-1.0 and explicitly unstable: keep it inside `Termde.Tui`, pin its version, and record breaking changes in `findings/`.
+- Spectre.Tui is pre-1.0 and explicitly unstable: keep it inside `Termde.Tui`, pin its version, and record breaking changes in `findings/`. termde depends only on its rendering core (renderer, layout, widgets), not on Spectre.Tui.App, which limits what an upgrade can break.
+- Terminals disagree on the width of some characters (emoji sequences, symbols, Nerd Font glyphs). When termde and the terminal disagree, that row is drawn out of line: checked with the spike's width table, and the icon style setting offers plain Unicode and ASCII.
 - Terminals differ in what keys they report (Ctrl+Shift chords, Ctrl+S flow control, Esc delay): settled by the Phase 0 spike, terminal-safe defaults, and optional kitty keyboard protocol support.
 - The Vim engine and the terminal emulator are the largest pieces of work: reuse existing code where possible and drive both with compatibility test suites.
 - Language servers vary in behavior and position encoding: keep integration tests per supported server.
