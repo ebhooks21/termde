@@ -10,6 +10,11 @@ Purpose: Central package management. This is the only place NuGet package versio
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
   </PropertyGroup>
 
+  <!-- Terminal user interface (pre-1.0; evaluated by spikes/SpectreTuiSpike) -->
+  <ItemGroup>
+    <PackageVersion Include="Spectre.Tui.App" Version="0.14.0" />
+  </ItemGroup>
+
   <!-- Testing (xUnit v3 runs on Microsoft.Testing.Platform; see findings/0002-dotnet-test-requires-testing-platform.md) -->
   <ItemGroup>
     <PackageVersion Include="xunit.v3" Version="4.0.4" />
