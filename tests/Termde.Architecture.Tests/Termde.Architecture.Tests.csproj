@@ -1,0 +1,15 @@
+<!--
+Termde.Architecture.Tests.csproj
+Author: Eric Hooks, 2026
+Purpose: Architecture tests that enforce the dependency rules between termde assemblies.
+         References every library project so the tests can inspect them.
+-->
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Termde.Core\Termde.Core.csproj" />
+    <ProjectReference Include="..\..\src\Termde.Sdk\Termde.Sdk.csproj" />
+    <ProjectReference Include="..\..\src\Termde.Tui\Termde.Tui.csproj" />
+  </ItemGroup>
+
+</Project>

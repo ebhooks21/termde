@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Termde.App/Termde.App.csproj" />
+    <Project Path="src/Termde.Core/Termde.Core.csproj" />
+    <Project Path="src/Termde.Sdk/Termde.Sdk.csproj" />
+    <Project Path="src/Termde.Tui/Termde.Tui.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Termde.Architecture.Tests/Termde.Architecture.Tests.csproj" />
+    <Project Path="tests/Termde.Core.Tests/Termde.Core.Tests.csproj" />
+  </Folder>
+</Solution>

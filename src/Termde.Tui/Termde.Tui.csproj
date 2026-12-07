@@ -1,0 +1,14 @@
+<!--
+Termde.Tui.csproj
+Author: Eric Hooks, 2026
+Purpose: The terminal user interface frontend. It renders the core's view models and forwards
+         user input to the core. The Spectre.Tui package is added once the Phase 0 spike approves it.
+-->
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\Termde.Core\Termde.Core.csproj" />
+    <ProjectReference Include="..\Termde.Sdk\Termde.Sdk.csproj" />
+  </ItemGroup>
+
+</Project>

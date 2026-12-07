@@ -1,0 +1,21 @@
+<!--
+Termde.App.csproj
+Author: Eric Hooks, 2026
+Purpose: The termde executable: the entry point that wires the core, the frontend, and
+         configuration together. Nothing else in the solution may reference it.
+-->
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>termde</AssemblyName>
+    <RootNamespace>Termde.App</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Termde.Core\Termde.Core.csproj" />
+    <ProjectReference Include="..\Termde.Sdk\Termde.Sdk.csproj" />
+    <ProjectReference Include="..\Termde.Tui\Termde.Tui.csproj" />
+  </ItemGroup>
+
+</Project>
