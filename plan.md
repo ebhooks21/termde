@@ -115,6 +115,10 @@ The phases below build the application from an empty solution up to the full des
 | 18 | Client/server architecture | M5: extensible platform |
 | 19 | Polish, performance, documentation, and release | 1.0 |
 
+## Progress
+- **Current:** Phase 0. `project-scaffolding` is in review; `spectre-tui-spike` is next.
+- **Merged features:** none yet.
+
 ## Guiding Architecture
 - **Headless core, thin frontends**: `Termde.Core` holds all editor state and logic (buffers, editing, modes, commands, workspace) and never references Spectre.Tui. The TUI renders view models and forwards input. This makes the future client/server architecture a transport change instead of a rewrite.
 - **Everything is a command**: key bindings, EX commands, menu items, mouse actions, and plugins all invoke named commands from one registry (for example `file.save`, `buffer.next`, `vcs.commit`).
@@ -148,13 +152,14 @@ Every feature follows the Rules section:
         │   ├── Termde.Sdk/              # public contracts for plugins and frontends
         │   └── Termde.Tui/              # Spectre.Tui frontend
         ├── tests/
-        │   ├── Termde.Core.Tests/
-        │   └── Termde.Tui.Tests/
+        │   ├── Termde.Core.Tests/           # unit tests for the core
+        │   └── Termde.Architecture.Tests/   # dependency rules between the assemblies
         ├── docs/
         └── findings/
         ```
-    - `Directory.Build.props`: nullable reference types, warnings as errors, .NET analyzers, XML documentation output with missing-documentation warnings (CS1591) enabled to enforce the documentation rule. C# reads XML doc tags inside `/** */` block comments, so the comment style in the Rules still applies.
-    - `.editorconfig` for code style; test projects using xUnit v3.
+    - `tests/Termde.Tui.Tests` is created with the first frontend code (Phase 1, `frontend-boundary`). An empty test project would add nothing.
+    - `Directory.Build.props`: nullable reference types, warnings as errors, .NET analyzers, XML documentation output with missing-documentation warnings (CS1591) enabled to enforce the documentation rule. C# reads XML doc tags inside `/** */` block comments, so the comment style in the Rules still applies; CS1587 is suppressed so the `/** */` file headers build (see `findings/0001`).
+    - `.editorconfig` for code style; `.gitattributes` keeping LF line endings; `global.json` pinning the .NET 10 SDK; test projects using xUnit v3 on Microsoft.Testing.Platform (see `findings/0002`).
     - `findings/README.md` (index) and `findings/TEMPLATE.md` (title, date, context, symptoms, cause, resolution, status).
     - README updated with build and run instructions; add `tags` (ctags output) to `.gitignore`.
     - CI workflow (if the repository host supports one) running `dotnet build` and `dotnet test` on Linux and Windows for every pull request, so the code stays portable long before Windows support is finished in Phase 15. macOS joins in Phase 16.
@@ -193,6 +198,7 @@ Every feature follows the Rules section:
     - Built according to the Phase 0 decision (Spectre.Tui.App messages or a custom VT input parser); optional kitty keyboard protocol support for terminals that offer it, which makes chords like Ctrl+Shift+S distinguishable.
 - `frontend-boundary`
     - The view-model and event contracts the core exposes to a frontend (layout regions, viewport lines with style spans, cursor, status segments, menus, dialogs, notifications) and the `Termde.Tui` adapter that renders them. Phase 18 puts a transport across this seam.
+    - Creates `tests/Termde.Tui.Tests` for the frontend code.
 
 **Done when:** the app starts in a blank full-screen layout, a test command bound to a key in `config.toml` runs when pressed, configuration changes apply live, and quitting or crashing always restores the terminal.
 
