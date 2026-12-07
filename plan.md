@@ -1,0 +1,567 @@
+# Project Description
+- Build a terminal based multi-purpose generic IDE that can handle multiple different types of projects.
+
+# Tech Stack
+- Dotnet 10
+- Spectre.TUI for rendering
+- Vim style modes and EX commands, which can be enabled or disabled
+- Multiple colorschemes, with an extendable system that allows users to build their own colorschemes in an easily human editable configuration format
+- Extensibility with potential user created plugins/extensions
+- Potential server/client based architecture, allowing for custom frontends to be designed by users and hooked into the application.
+
+# Project Design
+- Application should be present in the standard IDE format: 
+    - File/Project/Layout tree on the left-hand side
+    - Buffer/editor pane on the right hand side
+    - Tabs across the top of the Buffer/editor pane
+    - Allows for multiple files to be opened at once
+        - Buffers/editor panes should be cyclable by using CTRL-Left/Right, mouse, or custom keybind
+        - Buffers/editor panes should have syntax highlighting for the type of file opened, which should be intelligently detected
+    - Workspaces similar to Visual Studio Code workspaces
+    - Support for standard project files for different project types: such as .sln/.slnx for C# projects
+    - Should be able to use standard LSP services, provided they are installed on the system, to provide linting and tab completion for various file types to users
+    - Should have a command section on the bottom, where EX commands can be entered by the user. This command section should be hidden if Vim mode is disabled.
+    - Should have a status bar above the command section, which would be at the bottom if Vim mode is disabled, with the following:
+        - Shows the current mode(if Vim mode is enabled)
+        - Shows the current branch if a VCS is used
+        - Shows the file name and path, which can be left truncated if it is longer than the available area
+        - Shows the current line, the total number of lines, the current percentage that the cursor is at
+        - Shows the file type
+        - Shows the file encoding
+        - Shows the current line and current position in that line
+- The application should save the current state when closed, which is restored when the editor is reopened in that workspace root directory(this should only work if a workspace is setup)
+- In Vim mode, :q, :qa, :wq, :wqa, :q!, :qa!, :wqa! should close the editor if only one buffer is open. Otherwise, only the ones with an 'a' in the command should close the application. Others should only close the current buffer.
+- Should have an in built terminal modal that can be opened with a keybind
+- Should allow for configurations to be setup, such as the properties file for Visual Studio Code or runners for Intellij applications, which allow the user to configure running the project
+- Should have a view for VCS
+    - Should allow the user to enter in a commit message title
+    - Should allow the user to enter in a commit message
+    - Should allow the user to make a commit
+    - Should allow the user to see a tree of previous commits on the current branch
+    - Should allow the user to create a new branch
+    - Should allow the user to create a new branch based off another branch
+    - Should allow the user to look at the details for a given commit
+- The application should have an icon bar on the far left, before the File/Project/Layout tree, that has the icon buttons for:
+    - The File/Project/Layout tree
+    - The VCS View
+    - A project layout view, if a project file has been loaded(example: .sln) that gives information about the project
+    - For Dotnet projects, there should be a Nuget icon button that loads a Nuget manager view(this should be hidden for non-Dotnet projects)
+        - Should allow searching, installing, updating, and removing of Nuget packages
+    - For NodeJS projects, there should be a NPM icon button that loads a NPM manager view(this should be hidden for non-NodeJS projects).
+        - Should allow searching, installing, updating, and removing of NPM packages
+- The application should support build systems such as:
+    - Make
+    - Cmake
+    - Ninja
+    - Dotnet
+    - Gradle
+- In Vim mode, standard vim functions should work using vim commands
+- In non-Vim mode, users should be able to save/copy/paste/etc using keybinds. Standard keybinds should be used: CTRL-S, CTRL-C, CTRL-V, etc.
+- The application should have the standard application menu across the top of the application: File, Edit, Project/Workspace, etc.
+- The application should focus on keyboard usage, but should allow mouse usage as well
+
+# Rules
+- All code should be written in a human maintainable and understandable way, with easy to understand and read code
+- All code should be written in a professional and business class design
+- All code should be commented and documented
+    - Each change/addition should have easily readable and understandable comments telling what the section/function/method/class does
+    - All files should start with a similar comment block:
+        /**
+        * {FILENAME}
+        * Author: Eric Hooks, {YEAR}
+        * Purpose: {PURPOSE OF THE FILE/CLASS/CODE.
+        */
+    - Single line comments should use a single line comment: //
+    - Multi-line comments should be block comments, with the starting of the block and ending of the block on their own lines:
+        /**
+        * {COMMENT}
+        */
+- The Readme file should be updated and kept current during the design
+- The plan should be updated as the project grows/changes
+- Any errors/issues found during development should be added to individual findings markdown files and kept in a findings folder in this project, so that it can be referenced by the agent as needed.
+- Each feature should have its own branch in git
+- A git commit message should be created after each feature/addition is made
+    - The messaged should have a title that describes the feature being added
+    - The message should have a line for each individual file added/changed, with a description of the change
+    - Each semi-large change should have a commit in git
+    - The agent should pause once each feature is done, so that the developer can review and push the commits that have been made
+    - The developer will push the commits, create a PR, merge into the main branch, and then the agent will continue once told and create a new branch for the next feature
+    - The branch name should follow a hyphen style naming convention, with a hyphen between each word
+
+# Development Phases
+The phases below build the application from an empty solution up to the full design described above. Each phase is split into features, and **each feature is developed on its own branch** (the suggested branch name is in backticks). Phases 9 to 14 depend only on Phases 0 to 8, so they can be reordered if priorities change. Phases 0 to 14 target Linux; Windows (Phase 15) and macOS (Phase 16) support follow, ahead of plugins and client/server, which the Tech Stack lists as potential features.
+
+## Phase Overview
+| Phase | Focus | Milestone |
+|---|---|---|
+| 0 | Foundation and technical spikes | |
+| 1 | Core architecture | |
+| 2 | Text buffers and file I/O | |
+| 3 | Application shell and layout | |
+| 4 | Standard (non-Vim) editing | |
+| 5 | File tree, workspaces, and session state | M1: usable everyday editor |
+| 6 | File types, syntax highlighting, and colorschemes | |
+| 7 | Vim mode: modes, motions, and operators | |
+| 8 | Vim EX command line | M2: Vim-ready editor |
+| 9 | Language Server Protocol (LSP) | |
+| 10 | Version control (git) | |
+| 11 | Project systems and project layout view | |
+| 12 | Build systems, tasks, and run configurations | |
+| 13 | Package managers: NuGet and NPM | |
+| 14 | Integrated terminal | M3: full IDE on Linux |
+| 15 | Windows support | |
+| 16 | macOS support | M4: Linux, Windows, and macOS |
+| 17 | Plugin and extension system | |
+| 18 | Client/server architecture | M5: extensible platform |
+| 19 | Polish, performance, documentation, and release | 1.0 |
+
+## Guiding Architecture
+- **Headless core, thin frontends**: `Termde.Core` holds all editor state and logic (buffers, editing, modes, commands, workspace) and never references Spectre.Tui. The TUI renders view models and forwards input. This makes the future client/server architecture a transport change instead of a rewrite.
+- **Everything is a command**: key bindings, EX commands, menu items, mouse actions, and plugins all invoke named commands from one registry (for example `file.save`, `buffer.next`, `vcs.commit`).
+- **Built-in features use the extension points**: VCS, project systems, build systems, package managers, language servers, and colorschemes are providers written against the same `Termde.Sdk` contracts that plugins will use.
+- **Volatile dependencies stay behind project-owned interfaces**: Spectre.Tui (pre-1.0), the highlighting engine, the LSP transport, and git.
+- **The terminal owns stdout**: nothing writes to the console except the renderer; logging goes to files.
+- **External tools run through one process service** (git, dotnet, npm, make, cmake, ninja, gradle, language servers) with streaming output, cancellation, and timeouts.
+- **Cross-platform by design**: Linux first, Windows second, macOS third. Everything OS-specific (directories, terminal modes, clipboard, trash, process launching, pseudo-terminals) sits behind platform service interfaces, so Windows and macOS support adds implementations instead of changing features. Paths in this plan are written in their Linux form.
+
+## Per-Feature Workflow
+Every feature follows the Rules section:
+1. Create the feature branch from an up-to-date `main`.
+2. Implement it with the required file header blocks and comments, and add or update tests.
+3. `dotnet build` (warnings as errors) and `dotnet test` pass.
+4. Update the README for user-visible changes, this plan if scope changed, and `findings/` for any errors or issues encountered.
+5. Commit with a descriptive title and one line per added or changed file.
+6. Pause so the developer can review, push, open the PR, and merge; start the next feature only when told.
+
+## Phase 0: Foundation and Technical Spikes
+**Goal:** a building, tested, empty solution, and proof that Spectre.Tui can support the required UI and input.
+- `project-scaffolding`
+    - Solution in `.slnx` format with this layout (later phases add projects such as `Termde.Lsp`, `Termde.Vcs.Git`, `Termde.Projects.Dotnet`, `Termde.Projects.Node`, `Termde.Build`, `Termde.Terminal`, `Termde.Protocol`, and `Termde.Server`):
+        ```
+        termde/
+        ├── Termde.slnx
+        ├── Directory.Build.props        # shared settings: nullable, warnings as errors, analyzers
+        ├── Directory.Packages.props     # central package versions
+        ├── src/
+        │   ├── Termde.App/              # entry point, command-line arguments, dependency injection
+        │   ├── Termde.Core/             # headless editor engine
+        │   ├── Termde.Sdk/              # public contracts for plugins and frontends
+        │   └── Termde.Tui/              # Spectre.Tui frontend
+        ├── tests/
+        │   ├── Termde.Core.Tests/
+        │   └── Termde.Tui.Tests/
+        ├── docs/
+        └── findings/
+        ```
+    - `Directory.Build.props`: nullable reference types, warnings as errors, .NET analyzers, XML documentation output with missing-documentation warnings (CS1591) enabled to enforce the documentation rule. C# reads XML doc tags inside `/** */` block comments, so the comment style in the Rules still applies.
+    - `.editorconfig` for code style; test projects using xUnit v3.
+    - `findings/README.md` (index) and `findings/TEMPLATE.md` (title, date, context, symptoms, cause, resolution, status).
+    - README updated with build and run instructions; add `tags` (ctags output) to `.gitignore`.
+    - CI workflow (if the repository host supports one) running `dotnet build` and `dotnet test` on Linux and Windows for every pull request, so the code stays portable long before Windows support is finished in Phase 15. macOS joins in Phase 16.
+- `spectre-tui-spike` (throwaway prototype in `spikes/`, results recorded in `findings/`)
+    - Spectre.Tui is at version 0.14.0 and its README warns it "may change at any time". Confirm what it provides and what we must build ourselves. `Spectre.Tui.App` provides a render loop, key input, and a screen stack for popups.
+    - Layout: full-screen multi-region layout with borders, tabs, and a popup on top; redraw on terminal resize.
+    - Keyboard: Ctrl+Left/Right, Ctrl+S/C/V/Z (these need raw mode with XON/XOFF flow control and signal keys disabled), Alt combinations, Esc without a noticeable delay, bracketed paste. Decide whether `Spectre.Tui.App` key messages are enough or a custom raw input reader is needed.
+    - Mouse: click, drag, and wheel through SGR (1006) mouse reporting. The Spectre.Tui README does not show mouse support, so this may need our own input parser.
+    - Rendering: scrolling speed with a 10,000-line buffer, truecolor and 256-color detection, widths of wide characters (CJK, emoji) and Nerd Font glyphs.
+    - Test in the developer's daily terminal plus at least one other (for example kitty, Alacritty, Konsole, GNOME Terminal) and inside tmux, then repeat the layout, keyboard, and mouse checks in Windows Terminal (on a Windows machine or VM) so the go/no-go decision covers the second platform.
+    - Outcome: go/no-go on Spectre.Tui and an input-handling decision, both recorded in this plan.
+
+**Done when:** `dotnet build` and `dotnet test` pass on a clean clone, and the spike findings are written up with the decisions reflected in this plan.
+
+## Phase 1: Core Architecture
+**Goal:** the skeleton every feature plugs into: hosting, commands, key maps, configuration, input, and the frontend boundary.
+**Depends on:** Phase 0.
+- `application-host`
+    - `Termde.App` entry point: command-line arguments (`termde [path]`, `--config`, `--log-level`, later `--server`), .NET Generic Host with dependency injection, file logging to the platform state directory (`~/.local/state/termde/logs/` on Linux).
+    - The terminal is always restored (raw mode off, alternate screen exited, cursor shown) on normal exit, unhandled exceptions, and termination signals.
+- `platform-services`
+    - Interfaces for everything OS-specific: configuration, state, and log directories; terminal mode control; clipboard; trash; executable lookup and process launching; default shell; and (from Phase 14) pseudo-terminals.
+    - Linux implementations now (XDG directories, termios raw mode); Windows implementations in Phase 15 and macOS in Phase 16.
+- `command-system`
+    - Command registry: id, title, category, handler, arguments, and enablement conditions (for example `editorFocus`, `vimMode`, `projectType == dotnet`).
+    - Command failures surface as notifications, never as crashes.
+    - Event bus for core events: buffer opened, changed, or saved; mode changed; workspace opened; configuration changed.
+- `keymap-system`
+    - Key chords and multi-key sequences (`ctrl+k ctrl+s`, Vim `gg`), scoped by mode and context.
+    - Layering: built-in defaults, then the keymap preset (standard or Vim), then user overrides, then workspace overrides. Conflict detection and a command that lists the effective bindings.
+- `configuration-system`
+    - Human-editable TOML (recommended library: Tomlyn; see Decisions).
+    - Layering: built-in defaults, then user (`~/.config/termde/config.toml` on Linux), then workspace (`.termde/settings.toml`). Strongly typed options classes, validation with line-numbered error messages, and live reload when a file changes.
+- `input-pipeline`
+    - Raw terminal input becomes normalized key, mouse, paste, resize, and focus events, which go through key map resolution to command dispatch. Configurable escape-sequence timeout (like Vim's `ttimeoutlen`).
+    - Built according to the Phase 0 decision (Spectre.Tui.App messages or a custom VT input parser); optional kitty keyboard protocol support for terminals that offer it, which makes chords like Ctrl+Shift+S distinguishable.
+- `frontend-boundary`
+    - The view-model and event contracts the core exposes to a frontend (layout regions, viewport lines with style spans, cursor, status segments, menus, dialogs, notifications) and the `Termde.Tui` adapter that renders them. Phase 18 puts a transport across this seam.
+
+**Done when:** the app starts in a blank full-screen layout, a test command bound to a key in `config.toml` runs when pressed, configuration changes apply live, and quitting or crashing always restores the terminal.
+
+## Phase 2: Text Buffers and File I/O
+**Goal:** a correct, fast, well-tested text model with no UI dependency.
+**Depends on:** Phase 1.
+- `text-buffer`
+    - Piece table with an indexed line-start structure for O(log n) line access; immutable snapshots for background readers (highlighting, LSP sync).
+    - Every edit produces a `TextChange` (range, removed text, inserted text) consumed by undo, highlighting invalidation, LSP incremental sync, and later the client/server protocol.
+    - Position mapping between offsets, (line, column), and screen cells, accounting for tabs, wide characters, and grapheme clusters.
+- `cursor-selection-model`
+    - Cursors and selections as core state, with character, line, and block selections (block is needed for Vim visual-block mode); designed so multiple cursors can be added later.
+- `undo-redo`
+    - Transactions that group related edits (one insert-mode session is one undo step), cursor restoration, and save-point tracking for the modified flag.
+- `file-io-encoding`
+    - Encoding detection (byte order mark, UTF-8 validation, configurable fallback); encoding, byte order mark, line endings (LF/CRLF), and final newline are all preserved on save.
+    - Atomic saves (write a temporary file, then rename, keeping permissions), read-only detection, binary-file detection, a large-file mode, and detection of changes made outside the editor with a reload prompt.
+    - `.editorconfig` support (indent style and size, line endings, charset, whitespace trimming).
+- `buffer-manager`
+    - Open buffers with stable numeric ids (for `:ls` and `:b N`), most-recently-used order, untitled buffers, and the unsaved-changes queries the close and quit logic needs.
+
+**Done when:** unit tests cover the buffer, including round-tripping files with a byte order mark, CRLF endings, and non-UTF-8 encodings byte for byte, and benchmarks (BenchmarkDotNet) show edits and line lookups on a 100 MB file stay well under one frame (16 ms).
+
+## Phase 3: Application Shell and Layout
+**Goal:** the IDE frame from the Project Design section, with every color coming from the theme from day one.
+**Depends on:** Phases 1 and 2.
+- `theme-tokens`
+    - All UI colors resolve from named theme tokens (`editor.background`, `statusbar.mode.insert`, `tabs.active`, and so on) with one built-in default theme. No hard-coded colors; the full colorscheme system arrives in Phase 6.
+- `application-layout`
+    - Regions: menu bar (top), icon bar (far left), side panel, editor area with tab strip, an optional bottom panel (hidden by default; used later for Output and Problems), status bar, and the command line (Vim mode only).
+    - Side and bottom panels can be resized with the keyboard or by dragging with the mouse, and toggled; keyboard shortcuts move focus between regions.
+- `icon-bar`
+    - Vertical buttons that switch the side panel view. Providers contribute the entries, so Project Layout, NuGet, and NPM appear only when their project type is detected.
+    - Icon style setting: Nerd Font glyphs, plain Unicode, or ASCII for terminals without a patched font.
+- `editor-view`
+    - Buffer rendering: absolute or relative line numbers, a gutter column for signs (diagnostics, git changes), current-line highlight, cursor shape per mode, horizontal and vertical scrolling with scroll-off, optional soft wrap.
+    - Mouse: click to place the cursor, drag to select, wheel to scroll.
+- `buffer-tabs`
+    - Tab strip across the top of the editor area: file name, modified marker, close button, scrolling when tabs overflow, mouse selection.
+    - Cycling with Ctrl+Left/Right (the design's default), the mouse, or any custom binding.
+- `status-bar`
+    - Segment-based (plugins can add segments). Shows the mode (Vim only), VCS branch (connected in Phase 10), file name and path left-truncated to fit, current line / total lines and percentage, cursor line and column, file type, and encoding with line ending.
+    - Example: ` NORMAL │  main │ …/Core/Buffers/PieceTable.cs ● │ Ln 42/310 13% │ 42:8 │ C# │ UTF-8 LF `
+    - At the very bottom when Vim mode is off; directly above the command line when it is on.
+- `menu-bar`
+    - File, Edit, View, Workspace, Build, Run, VCS, Tools, Help. Every item is a command, shows its current key binding, and is disabled when it does not apply. Opened from the keyboard (F10 and Alt+letter) or the mouse.
+- `dialog-framework`
+    - Reusable modal components: confirmation (Save / Don't Save / Cancel), text prompt, fuzzy-filtered pick list (reused for opening files, branch pickers, colorscheme picker, package versions), and short-lived notifications.
+
+**Done when:** the full frame renders and resizes correctly, files passed on the command line open in tabs, tabs cycle with Ctrl+Left/Right and the mouse, and every status bar field is accurate.
+
+## Phase 4: Standard (Non-Vim) Editing
+**Goal:** a complete editor using conventional key bindings and the mouse.
+**Depends on:** Phase 3.
+- `standard-keymap`
+    - Ctrl+S save, Ctrl+C/X/V clipboard, Ctrl+Z/Y undo and redo, Ctrl+A select all, Ctrl+F find, Ctrl+G go to line, Ctrl+N new, Ctrl+O open, Ctrl+W close tab, Shift with arrows/Home/End to select, word-wise movement and selection, Tab and Shift+Tab to indent and outdent, double-click to select a word.
+    - Combinations many terminals cannot tell apart (several Ctrl+Shift chords, for example) get terminal-safe defaults.
+- `clipboard-integration`
+    - Provider chain: Wayland (`wl-copy`/`wl-paste`), X11 (`xclip`/`xsel`), OSC 52 (works over SSH and inside tmux), and an in-memory fallback. Bracketed paste inserts text exactly as pasted. Windows and macOS providers arrive in Phases 15 and 16.
+- `editing-behaviors`
+    - Auto-indent, tabs or spaces per file type and `.editorconfig`, optional bracket and quote pairing, optional trailing-whitespace trimming.
+- `find-replace`
+    - Incremental find in the current buffer with match highlighting; case, whole-word, and regex toggles; replace and replace-all (one undo step).
+- `file-commands`
+    - New, Open (pick list with path completion), Save, Save As, Save All, Close, and Revert, with an unsaved-changes confirmation on close and quit.
+- `command-palette`
+    - A fuzzy-searchable list of every command (title, category, and current key binding), opened with Ctrl+P or from View > Command Palette.
+    - Ctrl+P works in standard mode and in Vim Normal and Visual modes, where it replaces Vim's rarely used Ctrl-P (a duplicate of `k`). Vim Insert mode keeps Vim's own Ctrl-P completion.
+    - Ctrl+P rather than Ctrl+Shift+P: most terminals send the same code for both, and Windows Terminal reserves Ctrl+Shift+P for its own command palette. Like every binding, it can be changed.
+    - Lists only commands that apply in the current context, recently used commands first; commands that need arguments prompt for them.
+
+**Done when:** a user can open, edit, search, copy and paste to and from other applications, and save files entirely with standard key bindings or the mouse, without ever losing unsaved work, and every command can be found and run from the command palette.
+
+## Phase 5: File Tree, Workspaces, and Session State
+**Goal:** project-scale navigation and workspaces, including restoring the previous session.
+**Depends on:** Phase 4.
+- `file-tree`
+    - Lazily loaded tree of the workspace folders, navigable by keyboard (j/k in Vim mode) and mouse; live updates from file system watching; option to hide git-ignored files; reveal the active file; file-type icons.
+- `file-operations`
+    - Create, rename, move, delete (to trash where supported), duplicate, and copy path. Open buffers follow renames and moves.
+- `workspaces`
+    - A workspace is a root directory containing `.termde/workspace.toml`, similar to a VS Code workspace: one or more folders, workspace settings, and (in Phase 12) run configurations.
+    - "Initialize Workspace" command and menu item, recent workspaces list, and detection of the workspace when `termde` starts in or is given its root.
+- `session-persistence`
+    - On exit, save open buffers, tab order, active buffer, cursor and scroll positions, side panel width and view, and expanded tree nodes (undo history optional) to `.termde/state/`, which gets its own generated `.gitignore` so it is never committed.
+    - Restored on the next start in that workspace root. Only workspaces get this, as the design requires.
+
+**Done when:** closing and reopening the editor in a workspace restores the previous session exactly, and a plain directory without a workspace opens fresh every time.
+
+## Phase 6: File Types, Syntax Highlighting, and Colorschemes
+**Goal:** correct highlighting for detected file types, and the user-extensible colorscheme system.
+**Depends on:** Phase 3 (and Phase 5 for workspace overrides).
+- `filetype-detection`
+    - Resolution order: user and workspace overrides, exact file name (`Makefile`, `Dockerfile`, `CMakeLists.txt`), extension, shebang line, modeline, content heuristics, then plain text. Shown in the status bar and changeable per buffer.
+- `syntax-highlighting`
+    - Recommended engine: TextMateSharp with the TextMateSharp.Grammars bundle (TextMate grammars; the same engine AvaloniaEdit uses) behind an `ISyntaxHighlighter` interface. Tree-sitter remains a later option (see Decisions).
+    - Incremental tokenization: per-line tokenizer state, re-tokenize from an edit until the state matches again, visible lines first and the rest in the background. User grammars load from the configuration directory.
+    - Bracket matching using token information.
+- `colorscheme-system`
+    - Colorscheme files in TOML: a named palette, UI token colors, syntax scope colors, the 16 ANSI colors for the integrated terminal, and `extends` for inheritance:
+        ```toml
+        [meta]
+        name = "midnight"
+        extends = "default-dark"
+
+        [palette]
+        bg = "#1b1e28"
+        fg = "#c8ccd4"
+        blue = "#61afef"
+
+        [ui]
+        "editor.background" = "bg"
+        "statusbar.mode.normal" = { fg = "bg", bg = "blue", bold = true }
+
+        [syntax]
+        "keyword" = { fg = "blue", italic = true }
+        ```
+    - Bundled dark, light, and high-contrast schemes; user schemes loaded from `~/.config/termde/colorschemes/`; live reload while editing a scheme; automatic fallback from truecolor to 256 or 16 colors; a picker with live preview (`:colorscheme` comes in Phase 8).
+    - `docs/colorschemes.md` authoring guide.
+
+**Done when:** common languages (C#, JavaScript/TypeScript, JSON, XML and project files, C/C++, CMake, Makefile, Markdown, shell, Python) highlight correctly, and a user-written colorscheme file restyles the whole UI live.
+
+## Phase 7: Vim Mode: Modes, Motions, and Operators
+**Goal:** Vim-style modal editing that can be turned on or off at any time.
+**Depends on:** Phase 4.
+- `vim-mode-engine`
+    - Mode state machine: Normal, Insert, Visual (character, line, block), Replace, Operator-pending, and Command-line. It translates key sequences into core commands, so Vim and standard modes share the same buffer and command layer.
+    - Command grammar `[count]["register]operator[count]motion-or-text-object`; dot-repeat records the last change.
+    - Turned on or off by setting, menu (View > Vim Mode), or command. Turning it off switches to the standard key map and hides the command line.
+- `vim-motions`
+    - `h j k l`, `w b e W B E ge`, `0 ^ $`, `gg G {n}G`, `f t F T ; ,`, `%`, `{ }`, `H M L`, `Ctrl-d/u/f/b`, `zz zt zb`.
+- `vim-operators-text-objects`
+    - `d c y p P x X r R J > < = ~ gu gU`; text objects `iw aw iW aW is as ip ap`, quotes, brackets, and tags.
+- `vim-registers-marks-macros`
+    - Unnamed, named (`a` to `z`, appending with `A` to `Z`), numbered, small-delete, black-hole, and read-only registers, with `+` and `*` mapped to the system clipboard; marks (`m`, `'`, and backtick); jump list (`Ctrl-o`/`Ctrl-i`); macros (`q`, `@`, `@@`).
+- `vim-search`
+    - `/` and `?` with incremental highlighting, `n N * #`, ignorecase and smartcase.
+- `vim-insert-mode-keys`
+    - `Ctrl-w`, `Ctrl-u`, `Ctrl-r {register}`, `Ctrl-o`, and `Ctrl-n`/`Ctrl-p` word completion (until LSP completion arrives in Phase 9).
+- Testing: a table-driven compatibility suite (starting text and cursor, keys typed, expected text and cursor) covering every motion and operator.
+
+**Done when:** the compatibility suite passes, the status bar shows the correct mode, and toggling Vim mode at runtime never loses editor state.
+
+## Phase 8: Vim EX Command Line
+**Goal:** the bottom command section and the EX commands.
+**Depends on:** Phase 7.
+- `ex-command-line`
+    - Command line below the status bar (Vim mode only): line editing, history (up/down, filtered by prefix), tab completion of commands, file paths, buffer names, settings, and colorschemes; Vim-style error and message display.
+- `ex-parser`
+    - Ranges and addresses (`%`, `.`, `$`, `'<,'>`, `'a`, `/pattern/`, numbers with offsets), the `!` modifier, counts, and arguments.
+- `ex-commands-core`
+    - Files and buffers: `:w [file]`, `:e file`, `:e!`, `:sav`, `:wa`, `:x`, `:ls`, `:b N`, `:bn`, `:bp`, `:bd`, `:{n}` (go to line).
+    - Editing: `:s` with flags (`g i c n`), `:d`, `:y`, `:m`, `:t`/`:co`, `:>`, `:<`, `:noh`, `:undo`, `:redo`. `:g`/`:v` and `:norm` are stretch goals.
+    - Settings: `:set` for supported options (`number`, `relativenumber`, `tabstop`, `shiftwidth`, `expandtab`, `wrap`, `ignorecase`, `smartcase`, `list`, and so on) and `:colorscheme name`.
+- `ex-quit-semantics`
+    - Implements the quit rules from the Project Design section exactly. Plain commands refuse when there are unsaved changes, as in Vim; `!` discards them:
+
+        | Command | One buffer open | Multiple buffers open |
+        |---|---|---|
+        | `:q` | Close the editor | Close the current buffer |
+        | `:q!` | Close the editor, discarding changes | Close the current buffer, discarding changes |
+        | `:wq` | Save, then close the editor | Save, then close the current buffer |
+        | `:qa` | Close the editor | Close the editor |
+        | `:qa!` | Close the editor, discarding all changes | Close the editor, discarding all changes |
+        | `:wqa` | Save all, then close the editor | Save all, then close the editor |
+        | `:wqa!` | Save all (forcing writes where permitted), then close the editor | Same |
+    - `:x` and `ZZ` (save if modified, then close) and `ZQ` (like `:q!`) follow the same one-versus-many rule.
+- `ex-ide-commands`
+    - Every registered IDE command can be run from the command line by a capitalized name with completion (`:Build`, `:Run`, `:Terminal`, `:Git commit`, `:Nuget`), so the whole IDE is keyboard-driven in Vim mode.
+
+**Done when:** every listed EX command has passing tests, the quit table behaves exactly as specified, and every menu action can be performed from the command line.
+
+## Phase 9: Language Server Protocol (LSP)
+**Goal:** linting and completion from language servers installed on the system.
+**Depends on:** Phases 2 and 6.
+- `lsp-client-core` (new project `Termde.Lsp`)
+    - JSON-RPC over stdio (evaluate StreamJsonRpc with project-owned protocol types against the OmniSharp LanguageClient library); initialize and shutdown lifecycle; capability negotiation; position-encoding negotiation (UTF-16 or UTF-8, a common source of off-by-one bugs).
+    - Server registry in configuration: language, command, arguments, root markers, and settings. Servers are detected on `PATH` (for example csharp-ls or the Roslyn language server, clangd, typescript-language-server, pyright, gopls, rust-analyzer); missing ones are listed with install hints; crashed servers restart with backoff.
+    - Incremental document sync driven by `TextChange` events.
+- `lsp-diagnostics`
+    - Gutter signs, colored underlines, the message for the cursor position, a Problems list in the bottom panel with jump-to-location, and error and warning counts in the status bar.
+- `lsp-completion`
+    - Completion popup triggered while typing and by Tab or Ctrl+Space (configurable), fuzzy filtering, documentation preview, snippets inserted as plain text at first, and auto-import edits.
+- `lsp-navigation`
+    - Hover, signature help, go to definition, declaration, and implementation, find references (pick list), rename symbol, format document or selection (and format on save), code actions, and a document symbol outline. Vim defaults: `K`, `gd`, `gr`, `]d`/`[d`.
+- `lsp-semantic-tokens`
+    - Optional semantic highlighting layered over the TextMate tokens.
+
+**Done when:** a C# project and a TypeScript project both get live diagnostics and completion from their installed servers, and a missing server falls back cleanly to syntax highlighting only.
+
+## Phase 10: Version Control (Git)
+**Goal:** the VCS view and branch awareness throughout the UI.
+**Depends on:** Phases 3 and 5.
+- `vcs-provider-git` (new project `Termde.Vcs.Git`)
+    - An `IVersionControlProvider` interface with a git implementation that runs the `git` CLI with machine-readable output (`status --porcelain=v2`, custom `log` formats). Recommended over LibGit2Sharp: no native dependency, complete feature coverage, and it honors the user's git configuration, hooks, credential helpers, and commit signing.
+    - Watches the repository to stay current: branch name in the status bar, file tree decorations (modified, added, untracked, ignored), and change signs in the editor gutter.
+- `vcs-view-commit`
+    - Changed files grouped as staged and unstaged, stage and unstage per file or all, discard changes (with confirmation), and a unified or side-by-side diff viewer.
+    - Commit title field, commit message field, and Commit action (with an amend option); hook output is shown when a commit fails.
+- `vcs-history-view`
+    - Commit graph for the current branch (lane layout, loaded in pages for long histories). Commit details: hash, author, date, full message, changed files, and the diff of each file.
+- `vcs-branches`
+    - Create a branch from the current commit, create a branch based on another branch (pick list of local and remote branches), and switch branches with a warning about uncommitted changes.
+
+**Done when:** the full cycle (edit, review the diff, stage, write the title and message, commit, see it in the history, create a branch from another branch) works without leaving the editor.
+
+## Phase 11: Project Systems and Project Layout View
+**Goal:** understand project files and show project structure.
+**Depends on:** Phase 5.
+- `project-system-core`
+    - An `IProjectSystemProvider` interface: detect project files in the workspace, load a project model (projects, target frameworks or targets, references, dependencies, scripts), and publish capabilities (`dotnet`, `node`, `cmake`, and so on) that decide which icon bar buttons, menus, and commands appear.
+- `dotnet-project-system` (new project `Termde.Projects.Dotnet`)
+    - `.sln` and `.slnx` through Microsoft's `Microsoft.VisualStudio.SolutionPersistence` library, which reads and writes both formats. `.csproj` and `.fsproj` read as XML, with evaluated values from `dotnet msbuild -getProperty`/`-getItem` when needed. Central Package Management (`Directory.Packages.props`) aware.
+- `node-project-system` (new project `Termde.Projects.Node`)
+    - `package.json` (scripts, dependencies, dev dependencies, workspaces) and lockfile detection to pick npm, yarn, or pnpm.
+- `native-project-detection`
+    - Detection and basic models for `Makefile`, `CMakeLists.txt` with `CMakePresets.json`, `build.ninja`, and Gradle (`settings.gradle[.kts]`, `build.gradle[.kts]`, `gradlew`). Feeds Phase 12.
+- `project-layout-view`
+    - Icon bar view shown only when a project file is loaded: solution, projects, dependencies, packages, project references, target frameworks, and output type; npm scripts for Node.js projects (runnable after Phase 12); add or remove projects in a .NET solution.
+
+**Done when:** opening this repository's own `Termde.slnx` shows its projects and packages in the project layout view, and the NuGet and NPM buttons appear only for matching project types.
+
+## Phase 12: Build Systems, Tasks, and Run Configurations
+**Goal:** build and run any supported project from inside the editor.
+**Depends on:** Phase 11.
+- `task-runner-output` (new project `Termde.Build`)
+    - Runs build and run tasks through the process service, streaming output to an Output panel (ANSI colors kept), with cancellation, exit status, elapsed time, and concurrent tasks.
+    - Sample projects for each build system under `tests/fixtures/` for integration tests.
+- `build-system-providers`
+    - An `IBuildSystemProvider` interface with implementations for Make (target discovery), CMake (configure presets, build directory, build and clean), Ninja (`ninja -t targets`), dotnet (build, rebuild, clean, test, and publish per project or solution), and Gradle (prefers `./gradlew`; task list cached).
+    - Build menu, key bindings, and a Vim `:make`-style command.
+- `problem-matchers`
+    - Turn compiler output into Problems entries with jump-to-location for MSBuild/dotnet, GCC/Clang, CMake, javac/Kotlin/Gradle, and tsc/ESLint, plus user-defined regex matchers in configuration. Vim quickfix-style navigation (`:copen`, `:cn`, `:cp`).
+- `run-configurations`
+    - `.termde/run.toml` holds named configurations, similar to VS Code's `launch.json` or IntelliJ run configurations: type (dotnet, node, npm script, make target, CMake target, Gradle task, or shell command), program or project, arguments, working directory, environment variables, and a pre-launch build task.
+    - Suggested configurations generated from detected projects, a create and edit view with validation, an active-configuration selector, and Run (with or without building first) from the menu, a key binding, or `:Run`.
+
+**Done when:** each of the five build systems builds its sample project from the editor with errors listed in Problems, and a run configuration launches this repository's own app.
+
+## Phase 13: Package Managers: NuGet and NPM
+**Goal:** manage dependencies without leaving the editor.
+**Depends on:** Phases 11 and 12.
+- `package-manager-framework`
+    - One shared view used by both providers: search box, results with versions, description, and download counts, an Installed tab, an Updates tab, a version picker with a prerelease toggle, and progress and errors in the Output panel.
+- `nuget-manager`
+    - Icon bar button visible only for .NET workspaces. Uses the `dotnet` CLI with JSON output where available: `dotnet package search`, `dotnet package list` (with `--outdated`), `dotnet package add`, `dotnet package update`, and `dotnet package remove`. Target project selection in multi-project solutions; respects `nuget.config` sources and Central Package Management.
+- `npm-manager`
+    - Icon bar button visible only for Node.js workspaces. Uses `npm search --json`, `npm ls --json --depth=0`, `npm outdated --json`, `npm install`, `npm update`, and `npm uninstall`; choice of dependency or dev dependency; package selection in npm workspaces (monorepos). Yarn and pnpm can follow later through the same provider interface.
+
+**Done when:** a package can be searched for, installed, updated, and removed in both a .NET and a Node.js sample project, with project files changed exactly as the CLI tools would change them.
+
+## Phase 14: Integrated Terminal
+**Goal:** a terminal modal opened with a key binding.
+**Depends on:** Phase 3.
+- `pty-abstraction` (new project `Termde.Terminal`)
+    - A pseudo-terminal behind the platform services: `openpty`/`forkpty` through P/Invoke for Linux in this phase (macOS reuses it in Phase 16), and ConPTY for Windows in Phase 15. Evaluate existing .NET PTY libraries before writing our own. Resizes are passed to the shell; process exit is handled.
+- `terminal-emulator`
+    - VT/xterm escape-sequence parser and screen model: cursor movement, SGR colors (16, 256, truecolor), alternate screen, scroll regions, scrollback, bracketed paste, and mouse passthrough. This is the highest-effort item in the plan, so evaluate existing .NET emulator code (for example the XtermSharp project on GitHub) before building from scratch.
+- `terminal-modal`
+    - Modal overlay opened and hidden with a configurable key binding or `:Terminal`. It keeps running while hidden, starts in the workspace root with `$SHELL` (configurable), uses the colorscheme's ANSI palette, and has a reserved key chord that returns focus to the editor. Multiple terminal sessions are optional.
+
+**Done when:** interactive programs (`vim`, `htop`, the `git log` pager) work correctly inside the terminal modal, and resizing the editor resizes the terminal.
+
+## Phase 15: Windows Support
+**Goal:** every feature from Phases 0 to 14 works on Windows, with Windows Terminal as the primary terminal.
+**Depends on:** Phase 14.
+- `windows-console-io`
+    - Console setup through `SetConsoleMode` (virtual terminal input and output, UTF-8 code page) so keys, mouse, resize, and bracketed paste arrive as the same VT sequences the Linux input parser already handles. Console modes are restored on every exit path.
+    - Windows Terminal is fully supported; the legacy console host is best-effort.
+- `windows-platform-services`
+    - Directories: configuration in `%APPDATA%\termde`, state and logs in `%LOCALAPPDATA%\termde`.
+    - Win32 clipboard provider, deletion to the Recycle Bin, and file system differences: drive letters, `\` separators, case-insensitive paths, long paths, and saving files that another process holds open.
+    - CRLF as the default line ending for new files on Windows (configurable; `.editorconfig` still wins).
+- `windows-process-launching`
+    - Executable lookup through `PATH` and `PATHEXT`, because many tools are `.cmd` or `.bat` shims (`npm.cmd`, `gradlew.bat`, and language servers installed with npm).
+    - Default shell for tasks and the terminal: PowerShell 7 (`pwsh`) when installed, otherwise Windows PowerShell; configurable, including `cmd`.
+    - Cancelling a task ends its whole process tree (Windows job objects).
+- `windows-pty`
+    - ConPTY implementation of the pseudo-terminal interface from Phase 14, with resizing and exit handling.
+- `windows-toolchains`
+    - Build systems on Windows: dotnet, CMake with Visual Studio or Ninja generators, Ninja, Gradle through `gradlew.bat`, and Make when MSYS2 or MinGW provides it. A problem matcher for MSVC (`cl.exe`) errors.
+- `windows-release`
+    - The full test suite, including integration tests, runs on Windows in CI; `win-x64` and `win-arm64` builds.
+    - A manual checklist covering the M3 feature set in `docs/platform-checklist.md`, reused for macOS in Phase 16.
+
+**Done when:** the full test suite passes on Windows, and the manual checklist passes in Windows Terminal.
+
+## Phase 16: macOS Support
+**Goal:** every feature works on macOS. macOS shares most Unix code with Linux, so this phase is smaller than Phase 15.
+**Depends on:** Phase 15.
+- `macos-terminal-io`
+    - Keyboard behavior in Terminal.app and iTerm2: Alt bindings need the terminal's "Option as Meta" setting (documented), and the Command key is not passed to terminal applications, so every default binding stays Ctrl- or Alt-based. Color-depth fallback where truecolor is unavailable.
+- `macos-platform-services`
+    - Directories: `~/.config/termde` and `~/.local/state/termde`, honoring XDG variables when set, as Neovim and other terminal editors do on macOS.
+    - Clipboard through `pbcopy`/`pbpaste`, deletion to the Trash, and case-insensitive (case-preserving) file systems.
+- `macos-pty-toolchains`
+    - Verify the Unix pseudo-terminal code from Phase 14 on macOS, with `zsh` as the default shell. Toolchains: Xcode command line tools (Clang, Make), CMake, Ninja, and Gradle, including tools installed through Homebrew.
+- `macos-release`
+    - The full test suite runs on macOS in CI; `osx-arm64` and `osx-x64` builds, code signed and notarized for direct downloads.
+
+**Done when:** the full test suite passes on macOS, and the manual checklist passes in Terminal.app and iTerm2.
+
+## Phase 17: Plugin and Extension System
+**Goal:** let users extend the IDE with the same power as the built-in features.
+**Depends on:** Phases 1 to 14 (a settled internal API).
+- `plugin-sdk`
+    - Stabilize `Termde.Sdk` as a versioned NuGet package covering commands, key maps, menus, status bar segments, icon bar and side panel views, dialogs, file types and grammars, colorschemes, language server definitions, project, build, and package providers, and core events. Semantic versioning with an API compatibility check in CI.
+- `plugin-loader`
+    - Plugin folders with a `plugin.toml` manifest (id, name, version, supported Termde API range, entry assembly, declared contributions), loaded into isolated, unloadable `AssemblyLoadContext`s. Enable and disable without restarting where possible; a failing plugin is disabled and reported instead of crashing the editor.
+    - Declarative extensions (colorschemes, key maps, grammars, snippets, language server definitions) need no code.
+    - Plugins run with the user's full permissions, so a trust prompt appears before a plugin first runs.
+- `plugin-manager-view`
+    - List installed plugins, enable or disable them, and see their errors and contributions; install from a local folder or archive (a remote registry could come later).
+- `plugin-template`
+    - A `dotnet new` template, a sample plugin, and a `docs/plugins.md` authoring guide.
+
+**Done when:** a sample plugin built only against the published SDK adds a command, a key binding, a status bar segment, and a side panel view, and can be disabled at runtime.
+
+## Phase 18: Client/Server Architecture
+**Goal:** run the core as a server so users can build their own frontends.
+**Depends on:** Phase 1 (frontend boundary). Scheduled after Phase 17 so the protocol can later carry out-of-process plugins written in any language.
+- `protocol-definition` (new project `Termde.Protocol`)
+    - JSON-RPC 2.0 messages carrying the Phase 1 view-model updates and input events. Semantic UI state (layout, panes, viewport lines with style spans, cursor, status segments, menus, dialogs) rather than raw terminal cells, so graphical frontends are possible. Protocol versioning and capability negotiation.
+- `headless-server` (new project `Termde.Server`)
+    - `termde --server` over stdio, a Unix domain socket, or a named pipe (TCP only on localhost with an access token); session lifecycle; optionally several clients attached to one session.
+- `tui-client-transport`
+    - The built-in TUI speaks the protocol too: over an in-process transport by default (no overhead), or to a separate server with `termde --connect`.
+- `protocol-docs-sample-client`
+    - `docs/protocol.md` and a minimal sample client (for example a read-only console viewer) proving a third-party frontend works.
+
+**Done when:** the TUI behaves identically in-process and against a separate server process, and the sample client can attach to a running session.
+
+## Phase 19: Polish, Performance, Documentation, and Release
+**Goal:** a reliable 1.0 release.
+**Depends on:** all previous phases.
+- `performance-pass`
+    - Profile startup, typing latency, scrolling, and large files and workspaces; set budgets (for example startup under 300 ms and keystroke-to-screen under 16 ms) and add benchmarks that guard them.
+- `help-system`
+    - `:help` and a Help menu with a searchable key binding reference, a command list, and links into `docs/`.
+- `documentation`
+    - User guide, configuration reference, key binding reference (standard and Vim), and the colorscheme, plugin, and protocol guides; README brought fully up to date.
+- `packaging-release`
+    - Distribution as a `dotnet tool` and as self-contained single-file builds for Linux, Windows, and macOS on x64 and Arm64 (ReadyToRun for faster startup). Native AOT conflicts with loading plugins at runtime, so consider an AOT build only if startup time requires it. Versioning, changelog, and a release workflow.
+
+**Done when:** release builds install and run on clean Linux, Windows, and macOS machines, and the documentation covers every feature.
+
+# Decisions
+## Decided
+- **Target platforms** (2026-12-06): Linux, Windows, and macOS, in that order of priority. Phases 0 to 14 target Linux; Phases 15 and 16 add Windows and macOS.
+- **Command palette** (2026-12-06): added to Phase 4 on Ctrl+P. Ctrl+Shift+P was the alternative, but most terminals cannot tell it apart from Ctrl+P, and Windows Terminal uses it for its own command palette.
+
+## Open
+The phases assume the recommendations below. Confirm or change each before the phase that needs it.
+1. **Configuration format** (Phase 1): TOML is recommended (comments, readable nesting, mature .NET library). YAML or JSON with comments are the alternatives.
+2. **Ctrl+Left/Right in non-Vim mode** (Phase 3): the design uses them to cycle buffers, but most editors use them to move the cursor by word. Recommendation: keep the design's default, give word movement another default, and let both be rebound.
+3. **Syntax highlighting engine** (Phase 6): TextMateSharp (recommended: mature .NET library, large set of existing grammars) or tree-sitter (structural parsing, but native parser libraries for every language and platform).
+4. **Git access** (Phase 10): the git CLI (recommended) or LibGit2Sharp.
+5. **Plugin model** (Phase 17): in-process .NET assemblies first (recommended), with out-of-process plugins over the Phase 18 protocol later.
+
+# Risks
+- Spectre.Tui is pre-1.0 and explicitly unstable: keep it inside `Termde.Tui`, pin its version, and record breaking changes in `findings/`.
+- Terminals differ in what keys they report (Ctrl+Shift chords, Ctrl+S flow control, Esc delay): settled by the Phase 0 spike, terminal-safe defaults, and optional kitty keyboard protocol support.
+- The Vim engine and the terminal emulator are the largest pieces of work: reuse existing code where possible and drive both with compatibility test suites.
+- Language servers vary in behavior and position encoding: keep integration tests per supported server.
+- Windows and macOS arrive after the Linux feature set, so Linux-only assumptions could creep in: the Phase 1 platform services and Windows CI from Phase 0 keep them out, and the Phase 0 spike checks Windows Terminal early.
+
+# Candidate Additions
+Common IDE features that are not in the design above and are not scheduled; listed for consideration later:
+- Fuzzy "go to file" (could be a mode of the command palette) and workspace-wide search and replace.
+- Split editor panes (Vim `:sp`, `:vs`, `Ctrl-w` commands).
+- Debugging through the Debug Adapter Protocol, building on run configurations.
+- Snippets, multiple cursors, and code folding.
