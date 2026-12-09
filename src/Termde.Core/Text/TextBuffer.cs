@@ -137,7 +137,7 @@ public sealed class TextBuffer
     * <param name="reader">The text.</param>
     * <param name="fallbackLineEnding">The line ending when the text has no line breaks.</param>
     * <returns>The buffer.</returns>
-    * <exception cref="InvalidOperationException">The text is longer than <see cref="int.MaxValue"/> characters.</exception>
+    * <exception cref="TextTooLongException">The text is longer than <see cref="int.MaxValue"/> characters.</exception>
     * <exception cref="IOException">The text cannot be read.</exception>
     */
     public static TextBuffer Load(TextReader reader, LineEnding fallbackLineEnding = LineEnding.Lf)

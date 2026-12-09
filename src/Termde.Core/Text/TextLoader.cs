@@ -273,7 +273,7 @@ internal sealed class TextLoader
         _sealedLength += _length;
         if (_sealedLength > int.MaxValue)
         {
-            throw new InvalidOperationException($"The text is longer than {int.MaxValue:N0} characters, the most a buffer holds.");
+            throw new TextTooLongException();
         }
 
         // A chunk that is not full (the last one) gets an array of its own size
