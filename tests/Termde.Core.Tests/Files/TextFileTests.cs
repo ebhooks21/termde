@@ -290,6 +290,62 @@ public sealed class TextFileTests : IDisposable
 
     /**
     * <summary>
+    * Keeping the text over a change on disk leaves the file modified, lets the next save
+    * overwrite the change without asking, and notices the next change.
+    * </summary>
+    */
+    [Fact]
+    public async Task KeptChangesOverwriteTheDisk()
+    {
+        string path = WriteText("a.txt", "mine");
+        using TextFile file = TextFile.Open(path, _options);
+        file.Buffer.Insert(4, "!");
+        File.WriteAllText(path, "someone else's");
+
+        file.KeepChanges();
+
+        Assert.Equal(DiskChange.None, file.CheckDisk());
+        Assert.True(file.IsModified);
+        file.History.Undo();
+        Assert.True(file.IsModified);
+        File.WriteAllText(path, "a third version");
+        Assert.Equal(DiskChange.Changed, file.CheckDisk());
+        file.KeepChanges();
+        await file.SaveAsync(cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal("mine", File.ReadAllText(path));
+        Assert.False(file.IsModified);
+        using TextFile untitled = TextFile.CreateNew(null, _options);
+        Assert.Throws<InvalidOperationException>(untitled.KeepChanges);
+    }
+
+    /**
+    * <summary>
+    * A save under way shows, and reloading waits for it to end.
+    * </summary>
+    */
+    [Fact]
+    public void SavesUnderWayShow()
+    {
+        string path = WriteText("a.txt", "abc");
+        using TextFile file = TextFile.Open(path, _options);
+        TestLoop loop = new();
+        bool savingDuring = false;
+
+        loop.Run(() =>
+        {
+            Task saving = file.SaveAsync(cancellationToken: TestContext.Current.CancellationToken);
+            savingDuring = file.IsSaving;
+            Assert.Throws<InvalidOperationException>(file.Reload);
+            Assert.Equal(DiskChange.None, file.CheckDisk());
+            return saving;
+        });
+
+        Assert.True(savingDuring);
+        Assert.False(file.IsSaving);
+    }
+
+    /**
+    * <summary>
     * A read-only file is marked so, and saving it is refused.
     * </summary>
     */

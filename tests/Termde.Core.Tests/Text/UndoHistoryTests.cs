@@ -311,6 +311,35 @@ public sealed class UndoHistoryTests
 
     /**
     * <summary>
+    * Clearing the save point leaves the text modified at every step, reported once, until
+    * the next save.
+    * </summary>
+    */
+    [Fact]
+    public void ClearedSavePointsLeaveTheTextModified()
+    {
+        TextBuffer buffer = TextBuffer.FromText("hello");
+        using UndoHistory history = new(buffer);
+        int changes = 0;
+        history.Changed += (_, _) => changes++;
+        buffer.Insert(0, "a");
+        history.Undo();
+        changes = 0;
+
+        history.ClearSavePoint();
+
+        Assert.True(history.IsModified);
+        Assert.Equal(1, changes);
+        history.Redo();
+        Assert.True(history.IsModified);
+        history.Undo();
+        Assert.True(history.IsModified);
+        history.MarkSaved(buffer.Current);
+        Assert.False(history.IsModified);
+    }
+
+    /**
+    * <summary>
     * A text saved in the middle of a transaction stays modified, and the transaction's
     * edits make the text modified as they come.
     * </summary>

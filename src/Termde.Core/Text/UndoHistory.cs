@@ -250,6 +250,24 @@ public sealed class UndoHistory : IDisposable
 
     /**
     * <summary>
+    * Forgets the save point: no step of the history is what the file holds any more, as when
+    * the file was deleted or changed on disk and the text was kept. The text is modified,
+    * whatever is undone or redone, until the next <see cref="MarkSaved"/>.
+    * </summary>
+    * <exception cref="ObjectDisposedException">The history was disposed.</exception>
+    */
+    public void ClearSavePoint()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        Update(() =>
+        {
+            _savedState = -1;
+            _break = true;
+        });
+    }
+
+    /**
+    * <summary>
     * Stops recording the buffer's edits.
     * </summary>
     */
