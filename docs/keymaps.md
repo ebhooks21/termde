@@ -1,0 +1,61 @@
+# Key bindings
+A key binding runs a command when keys are pressed. This guide explains how keys are written, how bindings in different layers combine, how key sequences behave, and how to check bindings with `termde --list-keys`. It is for developers now; the configuration reference (Phase 19) covers the user's side once bindings can be set in `config.toml` (`configuration-system`).
+
+Commands and the condition language are explained in [commands.md](commands.md). The contracts are in `Termde.Sdk` (`Keys/`, `Keymaps/`) and the implementations in `Termde.Core/Keymaps`.
+
+## Writing keys
+A **chord** is one key with its modifiers, joined with `+`: `ctrl+s`, `alt+enter`, `shift+tab`, `ctrl+shift+s`, `f5`. A **sequence** is chords separated by spaces, pressed one after another: `ctrl+k ctrl+s`, `g g`.
+
+- **Modifiers:** `ctrl`, `alt`, `shift`, `super` (also `control`, `meta`, `option`), in any order and case. termde writes them as ctrl, alt, shift, super.
+- **Named keys:** `escape` (`esc`), `enter` (`return`), `tab`, `backspace`, `delete` (`del`), `insert` (`ins`), `home`, `end`, `pageup` (`pgup`), `pagedown` (`pgdn`), `up`, `down`, `left`, `right`, `space`, and `f1` to `f24`, in any case.
+- **Characters:** any other single character: `a`, `/`, `é`. The plus key is `+` (or `plus`): `ctrl++`.
+- **Letters and Shift:** alone, a letter's case is Shift, as in Vim: `G` and `shift+g` are the same chord. With Ctrl, Alt, or Super the case does not matter and Shift is written: `ctrl+S` is `ctrl+s`, and Ctrl+Shift+S is `ctrl+shift+s`.
+- **Shifted characters:** bind the character a shifted key types, not Shift and the key: `!`, not `shift+1` (terminals send `!`).
+- `gg` is an error: a sequence needs spaces (`g g`).
+
+## Bindings and layers
+A binding has keys, a command id, and optionally a `when` condition and arguments for the command:
+
+```csharp
+new KeyBindingDefinition { Keys = "ctrl+g", Command = "editor.goToLine", When = "editorFocus", Arguments = CommandArguments.Empty.With("line", 1) }
+```
+
+Bindings come in four **layers**, from lowest to highest priority: `Default` (termde's built-in bindings), `Preset` (the standard or Vim keymap), `User` (the user's configuration), and `Workspace` (the workspace's configuration). Within a layer, a later binding comes before an earlier one.
+
+When keys are pressed, the binding with the highest priority **that applies** runs: its condition holds and its command is enabled. A binding to a command that is missing or disabled does not apply, so a lower binding with the same keys runs instead. A binding can therefore be specialized without being replaced: a user binding of `ctrl+s` with `when = "vimMode"` leaves the default `ctrl+s` in effect everywhere else.
+
+To take a binding away, bind its keys to the command id with a `-` in front: `-app.quit` on `ctrl+q` removes every binding of `ctrl+q` to `app.quit` that comes before it, in lower layers and earlier in the same layer. With a `when`, it removes only bindings with exactly that condition.
+
+A built-in feature provides its default bindings through an `IKeyBindingContributor`, registered next to its `ICommandContributor` in `TermdeHost`. Every default binding must work without Alt, Ctrl+Shift, and Super, or be an alternative to one that does: window managers and terminals often take those chords (`findings/0011`). The test `TheDefaultBindingsWorkInEveryTerminal` checks this.
+
+## Sequences
+A key that begins a longer bound sequence waits for the next key (the status bar will show the keys so far). The sequence then:
+
+- **completes** a binding, which runs;
+- **continues**, and waits again;
+- **cannot continue**. Its longest beginning that is bound runs, and the keys after it are handled again, as in Vim: with `g` and `g g` bound, `g j` runs `g`, then `j`. If no beginning is bound:
+    - a sequence that started with Ctrl, Alt, or Super is dropped as a whole, with the key that ended it, as in VS Code (`ctrl+k x` is reported as not bound);
+    - one that started with another key reports its first key and handles the rest again. With Vim's Insert-mode `j k` bound, `j x` types `j` and then `x`, and `j j k` types `j` and runs the binding.
+
+A sequence that waits longer than the **sequence timeout** (one second, like Vim's `timeoutlen`) ends as if the next key could not continue it: with `g` and `g g` bound, `g` and a pause runs `g`. Keys that are bound alone and also begin a longer sequence are noted by `--list-keys`, because they wait.
+
+Keys that are not bound are published as `KeysNotBound`; the editor will type the ones that are text. The sequence in progress is published as `PendingKeysChanged`.
+
+## Checking bindings
+`termde --list-keys` prints every binding in effect, sorted by keys, with its command, the command's title, its condition, and its layer (a binding replaced by a higher one with the same keys and condition is marked `overridden`), followed by the problems found:
+
+| Severity | Problem |
+|---|---|
+| error | A binding could not be read (invalid keys, command id, or condition) and was ignored |
+| error | A binding passes arguments its command does not accept |
+| warning | A binding runs a command that does not exist (a plugin may be missing), so it does nothing |
+| warning | The same keys are bound twice in one layer with the same condition: the later binding replaces the earlier |
+| warning | A removal removes nothing |
+| warning | A chord can never be pressed, such as `shift+1` |
+| info | A chord most terminals send as another one unless they use the kitty keyboard protocol, such as `ctrl+shift+s` (sent as `ctrl+s`), `ctrl+i` (tab), `ctrl+enter`, `ctrl+backspace`, or any `super` chord |
+| info | Keys that are bound alone and also begin a longer sequence, so they wait for the next key |
+
+The exit code is 1 when there is an error, so a configuration can be checked from a script. Problems in the default bindings are also written to the log when termde starts.
+
+## Until the input pipeline
+Until `input-pipeline` (Phase 1) parses escape sequences, termde decodes only control keys (Ctrl with a letter, Tab, Enter, Backspace, a lone Escape) and text; arrows, function keys, Alt chords, and the mouse are skipped. Ctrl+Q quits even when no binding for it can run, because until the command palette (Phase 4) it is the only way out.

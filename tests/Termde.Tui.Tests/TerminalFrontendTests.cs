@@ -2,17 +2,21 @@
 * TerminalFrontendTests.cs
 * Author: Eric Hooks, 2026
 * Purpose: Tests for TerminalFrontend's event loop: how each event is handled, how the loop
-* ends, that the terminal is always given back, that Ctrl+Q goes through the quit command,
-* and that asynchronous commands continue on the loop thread.
+* ends, that the terminal is always given back, that keys run their bindings (Ctrl+Q the quit
+* command, and quits even without it), that key sequences time out, and that asynchronous
+* commands continue on the loop thread.
 */
 
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Time.Testing;
 using Termde.Core.Commands;
 using Termde.Core.Context;
 using Termde.Core.Events;
+using Termde.Core.Keymaps;
 using Termde.Core.Notifications;
 using Termde.Sdk.Commands;
 using Termde.Sdk.Events;
+using Termde.Sdk.Keymaps;
 using Termde.Tui.Terminal;
 
 namespace Termde.Tui.Tests;
@@ -41,20 +45,31 @@ public sealed class TerminalFrontendTests : IDisposable
     /** <summary>The command registry, empty until a test registers commands.</summary> */
     private readonly CommandRegistry _registry = new();
 
+    /** <summary>The key bindings, with termde's defaults in the default layer.</summary> */
+    private readonly Keymap _keymap;
+
+    /** <summary>The time the key sequence timer runs on.</summary> */
+    private readonly FakeTimeProvider _time = new();
+
     /** <summary>The frontend under test.</summary> */
     private readonly TerminalFrontend _frontend;
 
     /**
     * <summary>
-    * Creates a frontend over a fake terminal, with the real command services.
+    * Creates a frontend over a fake terminal, with the real command and key binding services
+    * and termde's default bindings (whose commands each test registers as it needs).
     * </summary>
     */
     public TerminalFrontendTests()
     {
         TerminalSession session = new(_device, NullLogger<TerminalSession>.Instance);
         NotificationService notifications = new(_events, TimeProvider.System, NullLogger<NotificationService>.Instance);
-        CommandDispatcher dispatcher = new(_registry, new ContextKeys(_events), notifications, _events, NullLogger<CommandDispatcher>.Instance);
-        _frontend = new TerminalFrontend(_device, session, dispatcher, _events, NullLogger<TerminalFrontend>.Instance);
+        ContextKeys context = new(_events);
+        CommandDispatcher dispatcher = new(_registry, context, notifications, _events, NullLogger<CommandDispatcher>.Instance);
+        _keymap = new Keymap(_registry, _events, NullLogger<Keymap>.Instance);
+        _keymap.SetLayer(KeymapLayer.Default, new ApplicationCommands(_events).GetKeyBindings());
+        KeyInput keys = new(_keymap, dispatcher, context, _events, NullLogger<KeyInput>.Instance);
+        _frontend = new TerminalFrontend(_device, session, keys, _events, _time, NullLogger<TerminalFrontend>.Instance);
     }
 
     /**
@@ -91,26 +106,121 @@ public sealed class TerminalFrontendTests : IDisposable
 
     /**
     * <summary>
-    * Ctrl+Q quits even when the quit command is missing or fails, because until key maps
-    * exist it is the only way out.
+    * Ctrl+Q quits even when the quit command is missing, fails, or its binding was removed,
+    * because until the command palette exists it is the only way out.
     * </summary>
-    * <param name="registerFailingQuit">True to register a quit command that throws; false to register none.</param>
+    * <param name="problem">What is wrong: "missing", "failing", "unbound", or "disabled".</param>
     * <returns>A task that completes when the test is done.</returns>
     */
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task CtrlQQuitsWithoutAWorkingQuitCommand(bool registerFailingQuit)
+    [InlineData("missing")]
+    [InlineData("failing")]
+    [InlineData("unbound")]
+    [InlineData("disabled")]
+    public async Task CtrlQQuitsWithoutAWorkingQuitCommand(string problem)
     {
-        if (registerFailingQuit)
+        switch (problem)
         {
-            _registry.Register(QuitCommand(CommandDefinition.Run(_ => throw new InvalidOperationException("broken quit"))));
+            case "failing":
+                _registry.Register(QuitCommand(CommandDefinition.Run(_ => throw new InvalidOperationException("broken quit"))));
+                break;
+
+            case "unbound":
+                RegisterApplicationCommands();
+                _keymap.SetLayer(KeymapLayer.User, [new KeyBindingDefinition { Keys = "ctrl+q", Command = "-app.quit" }]);
+                break;
+
+            case "disabled":
+                _registry.Register(QuitCommand(CommandDefinition.Run(_ => { })) with { Enablement = "false" });
+                break;
+
+            default:
+                break;
         }
 
         Task<FrontendExitReason> run = StartAndWaitForFirstFrame(TestContext.Current.CancellationToken);
         _device.Listener!.OnInput([CtrlQ]);
 
         Assert.Equal(FrontendExitReason.UserQuit, await run.WaitAsync(RunTimeout, TestContext.Current.CancellationToken));
+    }
+
+    /**
+    * <summary>
+    * Keys run the commands bound to them, on the loop thread, and Ctrl+Q bound to another
+    * command does not quit.
+    * </summary>
+    * <returns>A task that completes when the test is done.</returns>
+    */
+    [Fact]
+    public async Task KeysRunTheirBindings()
+    {
+        List<string> ran = [];
+        int loopThread = 0;
+        _registry.Register(TestCommand("test.first", () => ran.Add($"first on {Environment.CurrentManagedThreadId}")));
+        _registry.Register(TestCommand("test.second", () =>
+        {
+            ran.Add($"second on {Environment.CurrentManagedThreadId}");
+            _events.Publish(new QuitRequested());
+        }));
+        _keymap.SetLayer(KeymapLayer.User,
+        [
+            new KeyBindingDefinition { Keys = "ctrl+q", Command = "test.first" },
+            new KeyBindingDefinition { Keys = "Z", Command = "test.second" },
+        ]);
+
+        Task<FrontendExitReason> run = Task.Run(
+            () =>
+            {
+                loopThread = Environment.CurrentManagedThreadId;
+                return _frontend.Run(TestContext.Current.CancellationToken);
+            },
+            TestContext.Current.CancellationToken);
+        Assert.True(_device.WaitForOutput(PlaceholderScreen.Lines[^1]), "The first frame was not drawn.");
+        _device.Listener!.OnInput([CtrlQ]);
+        _device.Listener!.OnInput("aZ"u8);
+
+        Assert.Equal(FrontendExitReason.UserQuit, await run.WaitAsync(RunTimeout, TestContext.Current.CancellationToken));
+        Assert.Equal([$"first on {loopThread}", $"second on {loopThread}"], ran);
+    }
+
+    /**
+    * <summary>
+    * A key sequence in progress ends after the sequence timeout, which each key restarts:
+    * with "a" and "a b c" bound, "a b" followed by silence runs "a", then reports "b".
+    * </summary>
+    * <returns>A task that completes when the test is done.</returns>
+    */
+    [Fact]
+    public async Task ASequenceEndsAfterItsTimeout()
+    {
+        List<string> happened = [];
+        using IDisposable notBound = _events.Subscribe<KeysNotBound>(keys =>
+        {
+            happened.Add($"not bound: {keys.Keys}");
+            _events.Publish(new QuitRequested());
+        });
+        _registry.Register(TestCommand("test.a", () => happened.Add("run: test.a")));
+        _registry.Register(TestCommand("test.abc", () => happened.Add("run: test.abc")));
+        _keymap.SetLayer(KeymapLayer.User,
+        [
+            new KeyBindingDefinition { Keys = "a", Command = "test.a" },
+            new KeyBindingDefinition { Keys = "a b c", Command = "test.abc" },
+        ]);
+        Task<FrontendExitReason> run = StartAndWaitForFirstFrame(TestContext.Current.CancellationToken);
+
+        _device.Listener!.OnInput("a"u8);
+        WaitUntilTheLoopHasHandledEverything();
+        _time.Advance(TimeSpan.FromMilliseconds(900));
+        _device.Listener!.OnInput("b"u8);
+        WaitUntilTheLoopHasHandledEverything();
+        _time.Advance(TimeSpan.FromMilliseconds(900));
+        WaitUntilTheLoopHasHandledEverything();
+        Assert.Empty(happened);
+
+        _time.Advance(TimeSpan.FromMilliseconds(100));
+
+        Assert.Equal(FrontendExitReason.UserQuit, await run.WaitAsync(RunTimeout, TestContext.Current.CancellationToken));
+        Assert.Equal(["run: test.a", "not bound: b"], happened);
     }
 
     /**
@@ -390,7 +500,20 @@ public sealed class TerminalFrontendTests : IDisposable
 
     /**
     * <summary>
-    * Registers the real application commands.
+    * Creates a command that runs an action.
+    * </summary>
+    * <param name="id">Its id.</param>
+    * <param name="action">What it does.</param>
+    * <returns>The command.</returns>
+    */
+    private static CommandDefinition TestCommand(string id, Action action)
+    {
+        return new CommandDefinition { Id = id, Title = id, Category = "Test", Handler = CommandDefinition.Run(_ => action()) };
+    }
+
+    /**
+    * <summary>
+    * Registers termde's application commands, which the default bindings run.
     * </summary>
     */
     private void RegisterApplicationCommands()
@@ -414,6 +537,19 @@ public sealed class TerminalFrontendTests : IDisposable
         Task<FrontendExitReason> run = Task.Run(() => _frontend.Run(stop), TestContext.Current.CancellationToken);
         Assert.True(_device.WaitForOutput(PlaceholderScreen.Lines[^1]), "The first frame was not drawn.");
         return run;
+    }
+
+    /**
+    * <summary>
+    * Waits until the loop has handled the events queued so far, by queuing a resize behind
+    * them and waiting for its frame.
+    * </summary>
+    */
+    private void WaitUntilTheLoopHasHandledEverything()
+    {
+        int mark = _device.Output.Length;
+        _device.Listener!.OnResized();
+        Assert.True(_device.WaitForOutput(PlaceholderScreen.Render(_device.Size), mark), "The loop did not redraw.");
     }
 
     /**

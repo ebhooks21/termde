@@ -3,9 +3,10 @@
 * Author: Eric Hooks, 2026
 * Purpose: The terminal frontend's event loop. It takes over the terminal, draws only when
 * something happened (input, a resize, a resume, or a stop request), runs the continuations
-* of commands started on it, and always gives the terminal back when the loop ends. For now
-* it draws the placeholder screen and runs the quit command on Ctrl+Q; the input pipeline,
-* key maps, and the Spectre.Tui renderer arrive later in Phase 1.
+* of commands started on it, and always gives the terminal back when the loop ends. Key
+* presses go to the key bindings, and a key sequence in progress ends after its timeout. For
+* now it draws the placeholder screen and decodes only control keys and text; the input
+* pipeline and the Spectre.Tui renderer arrive later in Phase 1.
 */
 
 using System.Collections.Concurrent;
@@ -13,6 +14,8 @@ using Microsoft.Extensions.Logging;
 using Termde.Core.Commands;
 using Termde.Sdk.Commands;
 using Termde.Sdk.Events;
+using Termde.Sdk.Keymaps;
+using Termde.Sdk.Keys;
 using Termde.Tui.Terminal;
 
 namespace Termde.Tui;
@@ -27,8 +30,8 @@ namespace Termde.Tui;
 */
 public sealed partial class TerminalFrontend : ITerminalDeviceListener, IDisposable
 {
-    /** <summary>The byte the terminal sends for Ctrl+Q in raw mode.</summary> */
-    private const byte CtrlQ = 0x11;
+    /** <summary>The keys that quit even when no binding for them can run, while there is no other way to quit.</summary> */
+    private static readonly KeySequence QuitKeys = KeySequence.Parse("ctrl+q");
 
     /** <summary>The operating system terminal.</summary> */
     private readonly ITerminalDevice _device;
@@ -36,14 +39,20 @@ public sealed partial class TerminalFrontend : ITerminalDeviceListener, IDisposa
     /** <summary>The full-screen lifecycle built on the device.</summary> */
     private readonly TerminalSession _session;
 
-    /** <summary>Runs commands.</summary> */
-    private readonly ICommandDispatcher _commands;
+    /** <summary>Turns key presses into commands.</summary> */
+    private readonly IKeyInput _keys;
 
     /** <summary>Delivers the core's events, such as a quit request.</summary> */
     private readonly IEventBus _coreEvents;
 
+    /** <summary>Creates the key sequence timer.</summary> */
+    private readonly TimeProvider _time;
+
     /** <summary>Writes diagnostics to the log file.</summary> */
     private readonly ILogger<TerminalFrontend> _logger;
+
+    /** <summary>Turns input bytes into keys, until the input pipeline exists.</summary> */
+    private readonly BasicKeyDecoder _decoder = new();
 
     /** <summary>Events waiting for the loop; the loop blocks here while nothing happens.</summary> */
     private readonly BlockingCollection<FrontendEvent> _events = new(new ConcurrentQueue<FrontendEvent>());
@@ -51,22 +60,30 @@ public sealed partial class TerminalFrontend : ITerminalDeviceListener, IDisposa
     /** <summary>The size of the last frame drawn, so a size change is logged once.</summary> */
     private TerminalSize _drawnSize;
 
+    /** <summary>Ends the key sequence in progress after its timeout; null when none is waiting.</summary> */
+    private ITimer? _sequenceTimer;
+
+    /** <summary>Counts the sequence timers started, so a timer replaced just as it fired is ignored.</summary> */
+    private int _sequenceGeneration;
+
     /**
     * <summary>
     * Creates the frontend.
     * </summary>
     * <param name="device">The operating system terminal.</param>
     * <param name="session">The full-screen lifecycle built on the device.</param>
-    * <param name="commands">Runs commands.</param>
+    * <param name="keys">Turns key presses into commands.</param>
     * <param name="coreEvents">Delivers the core's events.</param>
+    * <param name="time">Creates the key sequence timer.</param>
     * <param name="logger">The log.</param>
     */
-    public TerminalFrontend(ITerminalDevice device, TerminalSession session, ICommandDispatcher commands, IEventBus coreEvents, ILogger<TerminalFrontend> logger)
+    public TerminalFrontend(ITerminalDevice device, TerminalSession session, IKeyInput keys, IEventBus coreEvents, TimeProvider time, ILogger<TerminalFrontend> logger)
     {
         _device = device;
         _session = session;
-        _commands = commands;
+        _keys = keys;
         _coreEvents = coreEvents;
+        _time = time;
         _logger = logger;
     }
 
@@ -83,6 +100,8 @@ public sealed partial class TerminalFrontend : ITerminalDeviceListener, IDisposa
     {
         SynchronizationContext? previousContext = SynchronizationContext.Current;
         using IDisposable quitSubscription = _coreEvents.Subscribe<QuitRequested>(_ => Post(new FrontendEvent.QuitRequested()));
+        using IDisposable notBoundSubscription = _coreEvents.Subscribe<KeysNotBound>(OnKeysNotBound);
+        using IDisposable executedSubscription = _coreEvents.Subscribe<CommandExecuted>(OnCommandExecuted);
 
         // The device registers its signal handlers here, before raw mode (findings/0006)
         _device.StartListening(this);
@@ -102,6 +121,7 @@ public sealed partial class TerminalFrontend : ITerminalDeviceListener, IDisposa
             // Give the terminal back first; stopping the input thread can take a moment
             _session.Restore();
             _device.StopListening();
+            StopSequenceTimer();
             SynchronizationContext.SetSynchronizationContext(previousContext);
         }
     }
@@ -137,6 +157,7 @@ public sealed partial class TerminalFrontend : ITerminalDeviceListener, IDisposa
     */
     public void Dispose()
     {
+        StopSequenceTimer();
         _events.Dispose();
     }
 
@@ -174,13 +195,14 @@ public sealed partial class TerminalFrontend : ITerminalDeviceListener, IDisposa
         {
             switch (_events.Take())
             {
-                // Until key maps exist (keymap-system), Ctrl+Q is the one key with a command
-                case FrontendEvent.Input input when input.Bytes.Contains(CtrlQ):
-                    _ = QuitAsync();
+                case FrontendEvent.Input input:
+                    HandleInput(input.Bytes);
                     break;
 
-                case FrontendEvent.Input:
-                    // The input pipeline (later in Phase 1) parses keys and runs commands
+                // A timer replaced by a later key may still fire; only the latest one counts
+                case FrontendEvent.SequenceTimedOut timedOut when timedOut.Generation == _sequenceGeneration:
+                    _keys.EndPending();
+                    ScheduleSequenceTimeout();
                     break;
 
                 case FrontendEvent.Callback callback:
@@ -221,26 +243,85 @@ public sealed partial class TerminalFrontend : ITerminalDeviceListener, IDisposa
 
     /**
     * <summary>
-    * Runs the quit command. If it cannot run (it is missing or failed), termde quits
-    * anyway: Ctrl+Q is the user's only way out until key maps exist, so it must always work.
+    * Decodes input and hands the keys to the key bindings, then starts or stops the timer
+    * of the sequence in progress.
     * </summary>
-    * <returns>A task that completes when the command has run; it never fails.</returns>
+    * <param name="bytes">The bytes read.</param>
     */
-    private async Task QuitAsync()
+    private void HandleInput(byte[] bytes)
     {
-        CommandResult result;
-        try
+        IReadOnlyList<KeyChord> keys = _decoder.Decode(bytes, out int skipped);
+        if (skipped > 0)
         {
-            result = await _commands.ExecuteAsync(ApplicationCommands.QuitId, source: CommandSource.KeyBinding);
-        }
-        catch (Exception exception)
-        {
-            result = new CommandResult(CommandOutcome.Failed, exception.Message, exception);
+            LogInputSkipped(skipped);
         }
 
-        if (!result.Succeeded)
+        foreach (KeyChord key in keys)
         {
-            LogQuitCommandFailed(result.Outcome, result.Message);
+            _keys.Press(key);
+        }
+
+        ScheduleSequenceTimeout();
+    }
+
+    /**
+    * <summary>
+    * Restarts the timer that ends the key sequence in progress, or stops it when no sequence
+    * is waiting or sequences wait for ever.
+    * </summary>
+    */
+    private void ScheduleSequenceTimeout()
+    {
+        StopSequenceTimer();
+        if (_keys.Pending.Count > 0 && _keys.SequenceTimeout is { } timeout)
+        {
+            int generation = _sequenceGeneration;
+            _sequenceTimer = _time.CreateTimer(_ => Post(new FrontendEvent.SequenceTimedOut(generation)), null, timeout, Timeout.InfiniteTimeSpan);
+        }
+    }
+
+    /**
+    * <summary>
+    * Stops the sequence timer, so a timeout already queued is ignored.
+    * </summary>
+    */
+    private void StopSequenceTimer()
+    {
+        _sequenceGeneration++;
+        _sequenceTimer?.Dispose();
+        _sequenceTimer = null;
+    }
+
+    /**
+    * <summary>
+    * Quits when Ctrl+Q has no binding that can run: until the command palette exists
+    * (Phase 4), it is the only way out, so it must work even if the user removed its binding
+    * or the quit command is missing.
+    * </summary>
+    * <param name="notBound">The keys without a binding.</param>
+    */
+    private void OnKeysNotBound(KeysNotBound notBound)
+    {
+        if (notBound.Keys == QuitKeys)
+        {
+            LogQuittingAnyway("ctrl+q has no binding that can run");
+            Post(new FrontendEvent.QuitRequested());
+        }
+    }
+
+    /**
+    * <summary>
+    * Quits when the quit command, run from a key, failed, for the same reason.
+    * </summary>
+    * <param name="executed">The command run.</param>
+    */
+    private void OnCommandExecuted(CommandExecuted executed)
+    {
+        if (executed.CommandId == ApplicationCommands.QuitId
+            && executed.Source == CommandSource.KeyBinding
+            && executed.Outcome is not (CommandOutcome.Succeeded or CommandOutcome.Canceled))
+        {
+            LogQuittingAnyway($"the quit command ended with {executed.Outcome}");
             Post(new FrontendEvent.QuitRequested());
         }
     }
@@ -316,12 +397,18 @@ public sealed partial class TerminalFrontend : ITerminalDeviceListener, IDisposa
     private partial void LogTerminalGone(Exception exception);
 
     /**
-    * <summary>Logs that the quit command did not run, so termde quits directly.</summary>
-    * <param name="outcome">How the command ended.</param>
-    * <param name="message">Why.</param>
+    * <summary>Logs a quit without the quit command, so Ctrl+Q always works.</summary>
+    * <param name="reason">Why the command did not quit.</param>
     */
-    [LoggerMessage(Level = LogLevel.Warning, Message = "The quit command ended with {Outcome} ({Message}); quitting anyway")]
-    private partial void LogQuitCommandFailed(CommandOutcome outcome, string? message);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Quitting anyway: {Reason}")]
+    private partial void LogQuittingAnyway(string reason);
+
+    /**
+    * <summary>Logs input that cannot be decoded until the input pipeline exists.</summary>
+    * <param name="count">The bytes skipped.</param>
+    */
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Skipped {Count} bytes of input that termde cannot decode yet")]
+    private partial void LogInputSkipped(int count);
 
     /**
     * <summary>Logs work posted to the loop that threw.</summary>

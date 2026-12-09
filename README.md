@@ -30,6 +30,7 @@ termde [options] [path]
 | `path` | File or folder to open (default: the current folder). Parsed and logged now; opening files arrives in Phase 3 and workspaces in Phase 5. |
 | `--config <file>` | Use `<file>` instead of the user configuration file. The file must exist; the configuration system that reads it arrives later in Phase 1. |
 | `--log-level <level>` | Least severe messages to log: `trace`, `debug`, `information` (default), `warning`, `error`, `critical`, or `none` (no log file) |
+| `--list-keys` | Print the key bindings in effect and any problems with them, then exit (exit code 1 if a binding has an error) |
 | `--version` | Print the version and exit |
 | `-h`, `--help` | Print the options and exit |
 
@@ -45,8 +46,8 @@ termde must run in a terminal. It always gives the terminal back (raw mode off, 
 | Path | Contents |
 |---|---|
 | `src/Termde.App` | The `termde` executable: command line, .NET Generic Host, signal handling, and log files |
-| `src/Termde.Core` | Headless editor engine; never references a user interface library. `Commands/` (registry, dispatcher, built-in commands), `Conditions/` (the condition language), `Context/`, `Events/`, and `Notifications/` implement the command system; `Platform/` holds the operating system services: directories, executable lookup and process launching (`Processes/`), clipboard, and trash |
-| `src/Termde.Sdk` | Public contracts for plugins and frontends: commands, context keys, events, and notifications so far |
+| `src/Termde.Core` | Headless editor engine; never references a user interface library. `Commands/` (registry, dispatcher, built-in commands), `Conditions/` (the condition language), `Context/`, `Events/`, and `Notifications/` implement the command system, and `Keymaps/` the key bindings; `Platform/` holds the operating system services: directories, executable lookup and process launching (`Processes/`), clipboard, and trash |
+| `src/Termde.Sdk` | Public contracts for plugins and frontends: commands, context keys, events, notifications, keys, and key bindings so far |
 | `src/Termde.Tui` | Terminal frontend: the terminal device and session (raw mode, input, signals) in `Terminal/`, and the event loop; rendering with Spectre.Tui comes next (see [findings/0003](findings/0003-spectre-tui-spike-results.md)) |
 | `tests/Termde.App.Tests` | Unit tests for the executable: command line, host, lifetime, logging |
 | `tests/Termde.Core.Tests` | Unit tests for the core, including the platform services against real programs (`Platform/`) |
@@ -54,7 +55,7 @@ termde must run in a terminal. It always gives the terminal back (raw mode off, 
 | `tests/Termde.Architecture.Tests` | Dependency rules between the assemblies |
 | `tests/pty` | Checks that run the real `termde` in a pseudo-terminal (Linux) |
 | `spikes/` | Throwaway prototypes that answer design questions; not part of the solution ([spikes/README.md](spikes/README.md)) |
-| `docs/` | User and developer guides, added as features are built; [docs/commands.md](docs/commands.md) explains commands, conditions, and events |
+| `docs/` | User and developer guides, added as features are built; [docs/commands.md](docs/commands.md) explains commands, conditions, and events, and [docs/keymaps.md](docs/keymaps.md) key bindings |
 | `findings/` | Errors and issues found during development, and how they were resolved |
 | `plan.md` | Design, rules, development phases, and decisions |
 

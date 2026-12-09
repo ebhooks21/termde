@@ -14,6 +14,7 @@ using Termde.Core;
 using Termde.Core.Commands;
 using Termde.Core.Context;
 using Termde.Core.Events;
+using Termde.Core.Keymaps;
 using Termde.Core.Notifications;
 using Termde.Core.Platform;
 using Termde.Core.Platform.Clipboard;
@@ -22,6 +23,7 @@ using Termde.Core.Platform.Trash;
 using Termde.Sdk.Commands;
 using Termde.Sdk.Context;
 using Termde.Sdk.Events;
+using Termde.Sdk.Keymaps;
 using Termde.Sdk.Notifications;
 using Termde.Tui;
 using Termde.Tui.Terminal;
@@ -84,6 +86,7 @@ internal static class TermdeHost
         builder.Services.AddSingleton(TimeProvider.System);
         AddPlatformServices(builder.Services);
         AddCommandSystem(builder.Services);
+        AddKeymaps(builder.Services);
 
         // The terminal frontend
         builder.Services.AddSingleton<ITerminalDevice>(CreateTerminalDevice);
@@ -134,11 +137,31 @@ internal static class TermdeHost
         services.AddSingleton<ICommandRegistry>(services => services.GetRequiredService<CommandRegistry>());
         services.AddSingleton<ICommandDispatcher, CommandDispatcher>();
 
-        // Each feature adds its command source here
-        services.AddSingleton<ICommandContributor, ApplicationCommands>();
+        // Each feature adds its command source here, and its default key bindings in AddKeymaps
+        services.AddSingleton<ApplicationCommands>();
+        services.AddSingleton<ICommandContributor>(services => services.GetRequiredService<ApplicationCommands>());
 
         // Registers the contributed commands when the host starts, before the frontend runs
         services.AddHostedService<CommandRegistration>();
+    }
+
+    /**
+    * <summary>
+    * Registers the keymap, key input, and the features' default key bindings.
+    * </summary>
+    * <param name="services">The service collection.</param>
+    */
+    private static void AddKeymaps(IServiceCollection services)
+    {
+        services.AddSingleton<Keymap>();
+        services.AddSingleton<IKeymap>(services => services.GetRequiredService<Keymap>());
+        services.AddSingleton<IKeyInput, KeyInput>();
+
+        // Each feature adds its default key bindings here
+        services.AddSingleton<IKeyBindingContributor>(services => services.GetRequiredService<ApplicationCommands>());
+
+        // Sets the default layer when the host starts, after CommandRegistration has registered the commands
+        services.AddHostedService<KeyBindingRegistration>();
     }
 
     /**

@@ -32,7 +32,30 @@ internal static class ArgumentBinder
     */
     public static bool TryBind(CommandDefinition command, CommandArguments arguments, out CommandArguments bound, out string error)
     {
-        List<string> problems = [];
+        if (TryBind(command, arguments, out bound, out IReadOnlyList<string> problems))
+        {
+            error = string.Empty;
+            return true;
+        }
+
+        error = $"{command.DisplayName} could not run: {string.Join(" ", problems)}";
+        return false;
+    }
+
+    /**
+    * <summary>
+    * Checks and converts arguments, giving each problem separately.
+    * </summary>
+    * <param name="command">The command.</param>
+    * <param name="arguments">The arguments given.</param>
+    * <param name="bound">The converted arguments, when they are valid.</param>
+    * <param name="problems">Every problem, each a sentence about the command ("It takes no arguments, ..."); empty when they are valid.</param>
+    * <returns>True when the arguments are valid.</returns>
+    */
+    public static bool TryBind(CommandDefinition command, CommandArguments arguments, out CommandArguments bound, out IReadOnlyList<string> problems)
+    {
+        List<string> found = [];
+        problems = found;
         Dictionary<string, object> values = new(StringComparer.Ordinal);
         Dictionary<string, CommandParameter> parameters = command.Parameters.ToDictionary(parameter => parameter.Name, StringComparer.Ordinal);
 
@@ -41,7 +64,7 @@ internal static class ArgumentBinder
             arguments.TryGetValue(name, out object? value);
             if (!parameters.TryGetValue(name, out CommandParameter? parameter))
             {
-                problems.Add(parameters.Count == 0
+                found.Add(parameters.Count == 0
                     ? $"It takes no arguments, but was given '{name}'."
                     : $"It has no argument '{name}'; it takes {string.Join(", ", parameters.Keys)}.");
             }
@@ -51,24 +74,22 @@ internal static class ArgumentBinder
             }
             else
             {
-                problems.Add($"The argument '{name}' must be {Describe(parameter.Kind)}, not '{value}'.");
+                found.Add($"The argument '{name}' must be {Describe(parameter.Kind)}, not '{value}'.");
             }
         }
 
         foreach (CommandParameter parameter in command.Parameters.Where(parameter => parameter.IsRequired && !arguments.Contains(parameter.Name)))
         {
-            problems.Add($"The argument '{parameter.Name}' is required ({parameter.Description}).");
+            found.Add($"The argument '{parameter.Name}' is required ({parameter.Description}).");
         }
 
-        if (problems.Count > 0)
+        if (found.Count > 0)
         {
             bound = CommandArguments.Empty;
-            error = $"{command.DisplayName} could not run: {string.Join(" ", problems)}";
             return false;
         }
 
         bound = values.Count == 0 ? CommandArguments.Empty : new CommandArguments(values);
-        error = string.Empty;
         return true;
     }
 

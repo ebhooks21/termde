@@ -13,6 +13,7 @@ using Termde.App.CommandLine;
 using Termde.App.Hosting;
 using Termde.App.Logging;
 using Termde.Core.Commands;
+using Termde.Core.Keymaps;
 using Termde.Core.Platform;
 using Termde.Core.Platform.Clipboard;
 using Termde.Core.Platform.Processes;
@@ -20,6 +21,7 @@ using Termde.Core.Platform.Trash;
 using Termde.Sdk.Commands;
 using Termde.Sdk.Context;
 using Termde.Sdk.Events;
+using Termde.Sdk.Keymaps;
 using Termde.Sdk.Notifications;
 using Termde.Tui;
 using Termde.Tui.Terminal;
@@ -98,6 +100,71 @@ public sealed class TermdeHostTests : IDisposable
         Assert.Contains(registry.Commands, command => command.Id == ApplicationCommands.QuitId);
         Assert.True(result.Succeeded);
         Assert.Equal(1, quitRequests);
+    }
+
+    /**
+    * <summary>
+    * Starting the host puts the default key bindings in the keymap after the commands are
+    * registered, so Ctrl+Q runs the quit command through the key input, and --list-keys
+    * prints them without problems.
+    * </summary>
+    * <returns>A task that completes when the test is done.</returns>
+    */
+    [Fact]
+    public async Task StartingTheHostSetsTheDefaultKeyBindings()
+    {
+        using IHost host = BuildHost(new CommandLineOptions(), logProvider: null);
+        IServiceProvider services = host.Services;
+        Assert.Same(services.GetRequiredService<IKeymap>(), services.GetRequiredService<Keymap>());
+        Assert.Empty(services.GetRequiredService<IKeymap>().Bindings);
+
+        // Only the hosted services are started: TermdeHostLifetime would register signal handlers
+        foreach (IHostedService hostedService in services.GetServices<IHostedService>())
+        {
+            await hostedService.StartAsync(TestContext.Current.CancellationToken);
+        }
+
+        int quitRequests = 0;
+        using IDisposable subscription = services.GetRequiredService<IEventBus>().Subscribe<QuitRequested>(_ => quitRequests++);
+        services.GetRequiredService<IKeyInput>().Press(Termde.Sdk.Keys.KeyChord.Parse("ctrl+q"));
+
+        Assert.Equal(1, quitRequests);
+        Assert.Contains(services.GetRequiredService<IKeymap>().Bindings, binding => binding.CommandId == ApplicationCommands.QuitId && binding.Layer == KeymapLayer.Default);
+
+        using StringWriter output = new();
+        Assert.Equal(ExitCodes.Success, Program.ListKeys(services, output));
+        Assert.Equal(
+            """
+            Keys    Command   Title       When  Layer
+            ctrl+q  app.quit  File: Quit        default
+
+            No problems found.
+
+            """.ReplaceLineEndings(),
+            output.ToString());
+    }
+
+    /**
+    * <summary>
+    * --list-keys exits with 1 when a binding has an error.
+    * </summary>
+    * <returns>A task that completes when the test is done.</returns>
+    */
+    [Fact]
+    public async Task ListingKeysFailsWhenABindingHasAnError()
+    {
+        using IHost host = BuildHost(new CommandLineOptions(), logProvider: null);
+        IServiceProvider services = host.Services;
+        foreach (IHostedService hostedService in services.GetServices<IHostedService>())
+        {
+            await hostedService.StartAsync(TestContext.Current.CancellationToken);
+        }
+
+        services.GetRequiredService<IKeymap>().SetLayer(KeymapLayer.User, [new KeyBindingDefinition { Keys = "gg", Command = "app.quit" }]);
+        using StringWriter output = new();
+
+        Assert.Equal(ExitCodes.Failure, Program.ListKeys(services, output));
+        Assert.Contains("error: user: The binding of 'gg' to 'app.quit' was ignored", output.ToString(), StringComparison.Ordinal);
     }
 
     /**

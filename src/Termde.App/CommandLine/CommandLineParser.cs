@@ -92,6 +92,8 @@ internal static class CommandLineParser
           --log-level <level>  Least severe messages to write to the log: trace, debug,
                                information, warning, error, critical, or none
                                (default: information)
+          --list-keys          Print the key bindings in effect and any problems with them,
+                               then exit (exit code 1 if a binding has an error)
           --version            Print the version and exit
           -h, --help           Print this help and exit
           --                   Treat the next argument as the path, even if it starts with "-"
@@ -164,12 +166,18 @@ internal static class CommandLineParser
                 case "-h":
                 case "--help":
                 case "--version":
+                case "--list-keys":
                     if (inlineValue is not null)
                     {
                         return CommandLineParseResult.Failure($"{name} does not take a value");
                     }
 
-                    options = name == "--version" ? options with { ShowVersion = true } : options with { ShowHelp = true };
+                    options = name switch
+                    {
+                        "--version" => options with { ShowVersion = true },
+                        "--list-keys" => options with { ListKeys = true },
+                        _ => options with { ShowHelp = true },
+                    };
                     break;
 
                 case "--config":
