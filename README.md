@@ -3,7 +3,7 @@ Terminal Based Generic IDE
 
 termde is a keyboard-first IDE that runs in the terminal, with mouse support. It is planned to have a file and project tree, tabbed editing with syntax highlighting, an optional Vim mode with EX commands, language server support, git integration, build systems and run configurations, NuGet and NPM package managers, and an integrated terminal. Linux comes first, then Windows and macOS.
 
-**Status:** early development, Phase 1 of the [plan](plan.md). termde takes over the terminal and shows a placeholder screen; Ctrl+Q quits, and keys can be bound to commands in the configuration file, which applies changes while termde runs. The editor itself comes in the next phases.
+**Status:** early development, Phase 1 of the [plan](plan.md). termde takes over the terminal and shows a placeholder screen; Ctrl+Q quits, and keys (including arrows, function keys, Alt chords, and with the kitty keyboard protocol every Ctrl+Shift chord) can be bound to commands in the configuration file, which applies changes while termde runs. The editor itself comes in the next phases.
 
 ## Requirements
 - [.NET 10 SDK](https://dotnet.microsoft.com/download) (version 10.0.100 or later)
@@ -59,8 +59,8 @@ termde must run in a terminal (except with `--list-keys` and `--check-config`). 
 |---|---|
 | `src/Termde.App` | The `termde` executable: command line, .NET Generic Host, signal handling, and log files |
 | `src/Termde.Core` | Headless editor engine; never references a user interface library. `Commands/` (registry, dispatcher, built-in commands), `Conditions/` (the condition language), `Context/`, `Events/`, and `Notifications/` implement the command system, `Keymaps/` the key bindings, `Configuration/` the settings and configuration files, and `Threading/` the editor loop; `Platform/` holds the operating system services: directories, executable lookup and process launching (`Processes/`), clipboard, and trash |
-| `src/Termde.Sdk` | Public contracts for plugins and frontends: commands, context keys, events, notifications, keys, key bindings, settings, and the editor loop so far |
-| `src/Termde.Tui` | Terminal frontend: the terminal device and session (raw mode, input, signals) in `Terminal/`, and the event loop; rendering with Spectre.Tui comes next (see [findings/0003](findings/0003-spectre-tui-spike-results.md)) |
+| `src/Termde.Sdk` | Public contracts for plugins and frontends: commands, context keys, events, notifications, keys, key bindings, input events, settings, and the editor loop so far |
+| `src/Termde.Tui` | Terminal frontend: the terminal device and session (raw mode, input, signals) in `Terminal/`, the input parser (keys, paste, mouse, focus, the kitty keyboard protocol) in `Input/`, and the event loop; rendering with Spectre.Tui comes next (see [findings/0003](findings/0003-spectre-tui-spike-results.md)) |
 | `tests/Termde.App.Tests` | Unit tests for the executable: command line, host, lifetime, logging |
 | `tests/Termde.Core.Tests` | Unit tests for the core, including the platform services against real programs (`Platform/`) |
 | `tests/Termde.Tui.Tests` | Unit tests for the terminal frontend, through a fake terminal device |

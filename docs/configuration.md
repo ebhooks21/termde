@@ -25,6 +25,9 @@ keys.sequence-timeout = 500
 | Setting | Type | Default | Meaning |
 |---|---|---|---|
 | `keys.sequence-timeout` | whole number, 0 to 10000 | `1000` | How long a key sequence, such as `ctrl+k ctrl+s`, waits for its next key, in milliseconds; `0` waits until the next key (Vim's `timeoutlen`) |
+| `input.escape-timeout` | whole number, 0 to 1000 | `50` | How long a lone Escape waits for the rest of an escape sequence before it counts as the Escape key, in milliseconds (Vim's `ttimeoutlen`); `0` does not wait, so sequences split between reads arrive as separate keys. Not used with the kitty keyboard protocol, where Escape is unambiguous |
+| `input.mouse` | `true` or `false` | `true` | Whether the terminal sends mouse clicks, drags, and the wheel to termde; while on, most terminals select text with Shift held |
+| `input.kitty-keyboard` | `true` or `false` | `true` | Whether termde uses the kitty keyboard protocol when the terminal supports it, so chords such as `ctrl+shift+s`, `ctrl+i`, and `ctrl+enter` can be told apart |
 
 Each feature adds its settings to this table as it is built.
 
@@ -80,7 +83,7 @@ warning: ~/.config/termde/config.toml line 3: There is no setting keys.sequence-
 ## Live reload
 While termde runs, it watches both files through the operating system's change notifications, without polling. A file that is created, changed, replaced (as editors that save to a new file and rename it do), or deleted is read again 150 ms after the last change, so a save made in steps is read once; a folder that does not exist yet (`~/.config/termde`, `.termde`) is watched for from its nearest existing parent. Files are read on a background thread and applied on the editor's loop thread. Only a file whose text changed is applied again; a deleted file sets nothing, so its settings return to the values below it.
 
-When settings change, `ConfigurationChanged` is published on the loop thread with the keys whose values in effect changed. Code that reads a setting each time it needs it, as the key input does with the sequence timeout, needs no event.
+When settings change, `ConfigurationChanged` is published on the loop thread with the keys whose values in effect changed. Code that reads a setting each time it needs it, as the key input does with the sequence timeout, needs no event; the frontend uses it to turn mouse reports and the keyboard protocol on or off at once.
 
 ## Defining a setting
 A feature defines its settings as static `Setting<T>` fields, where `T` is `bool`, `long`, or `string`, with a key, a default, a description, and an optional check that returns why a value is refused:
