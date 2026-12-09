@@ -1,5 +1,5 @@
 # Text buffers
-How termde stores and edits text: `TextBuffer` and `TextSnapshot` in `Termde.Core/Text`, and the contracts plugins and frontends see (`ITextSnapshot`, positions, edits, and changes) in `Termde.Sdk/Text`; the cursors and selections of editors; and undo. Files are read and written by Phase 2 `file-io-encoding`, which builds on this.
+How termde stores and edits text: `TextBuffer` and `TextSnapshot` in `Termde.Core/Text`, and the contracts plugins and frontends see (`ITextSnapshot`, positions, edits, and changes) in `Termde.Sdk/Text`; the cursors and selections of editors; and undo. Files are read and saved as [files.md](files.md) describes.
 
 ## Offsets, lines, and columns
 - An **offset** counts UTF-16 code units (.NET `char`s) from the start of the text.
