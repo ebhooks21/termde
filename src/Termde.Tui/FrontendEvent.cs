@@ -49,6 +49,14 @@ internal abstract record FrontendEvent
 
     /**
     * <summary>
+    * Input bytes waited their full escape timeout without the rest of their sequence.
+    * </summary>
+    * <param name="Generation">The timer that fired; only the latest one counts.</param>
+    */
+    public sealed record EscapeTimedOut(int Generation) : FrontendEvent;
+
+    /**
+    * <summary>
     * Work to run on the loop thread, posted through <see cref="FrontendSynchronizationContext"/>.
     * </summary>
     * <param name="Work">The callback.</param>

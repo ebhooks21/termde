@@ -208,4 +208,61 @@ public sealed class TerminalSessionTests : IDisposable
 
         Assert.Equal(TerminalSequences.Enter + TerminalSequences.Enter, _device.Output);
     }
+
+    /**
+    * <summary>
+    * Mouse reports and the keyboard protocol are written only when they change, turned back
+    * on after a resume, and turned off by the restore: the protocol is popped first, while
+    * the alternate screen whose stack it was pushed on is still showing.
+    * </summary>
+    */
+    [Fact]
+    public void MouseReportsAndTheKeyboardProtocolFollowTheSession()
+    {
+        _session.SetMouseReporting(true);
+        _session.SetKeyboardProtocol(true);
+        Assert.Equal(string.Empty, _device.Output);
+
+        _session.Enter();
+        _session.SetMouseReporting(true);
+        _session.SetMouseReporting(true);
+        _session.SetKeyboardProtocol(true);
+        Assert.True(_session.IsMouseReporting);
+        Assert.True(_session.IsKeyboardProtocolOn);
+        _session.Resume();
+        _session.Restore();
+
+        Assert.Equal(
+            TerminalSequences.Enter
+            + TerminalSequences.EnableMouse
+            + TerminalSequences.PushKeyboardProtocol
+            + TerminalSequences.Enter + TerminalSequences.EnableMouse + TerminalSequences.SetKeyboardProtocol
+            + TerminalSequences.PopKeyboardProtocol + TerminalSequences.Leave,
+            _device.Output);
+    }
+
+    /**
+    * <summary>
+    * Turning the keyboard protocol and mouse reports off writes their off sequences, and a
+    * restore then pops nothing; the leave sequence turns mouse reports off in any case.
+    * </summary>
+    */
+    [Fact]
+    public void TurningThemOffAgainLeavesNothingToUndo()
+    {
+        _session.Enter();
+        _session.SetMouseReporting(true);
+        _session.SetKeyboardProtocol(true);
+        _session.SetKeyboardProtocol(false);
+        _session.SetMouseReporting(false);
+        _session.Restore();
+
+        Assert.Equal(
+            TerminalSequences.Enter
+            + TerminalSequences.EnableMouse + TerminalSequences.PushKeyboardProtocol
+            + TerminalSequences.PopKeyboardProtocol + TerminalSequences.DisableMouse
+            + TerminalSequences.Leave,
+            _device.Output);
+        Assert.StartsWith(TerminalSequences.DisableMouse, TerminalSequences.Leave, StringComparison.Ordinal);
+    }
 }

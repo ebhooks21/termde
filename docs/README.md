@@ -4,7 +4,7 @@ User and developer documentation for termde. Each guide is written in the phase 
 | Guide | Added in |
 |---|---|
 | [commands.md](commands.md): defining and running commands, the condition language, events, and threads | Phase 1 |
-| [keymaps.md](keymaps.md): writing keys, binding layers and removals, key sequences, and checking bindings with `--list-keys` | Phase 1 |
+| [keymaps.md](keymaps.md): writing keys, binding layers and removals, key sequences, checking bindings with `--list-keys`, and what the terminal sends (escape timeout, kitty keyboard protocol) | Phase 1 |
 | [configuration.md](configuration.md): the configuration files and their layers, settings, key bindings in TOML, problems and `--check-config`, live reload, and defining settings | Phase 1 |
 | `colorschemes.md`: writing colorschemes | Phase 6 |
 | `platform-checklist.md`: manual checks on each platform | Phase 15 |

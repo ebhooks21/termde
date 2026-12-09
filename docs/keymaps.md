@@ -57,5 +57,15 @@ Keys that are not bound are published as `KeysNotBound`; the editor will type th
 
 The exit code is 1 when there is an error, so a configuration can be checked from a script; `--check-config` checks the rest of the configuration files ([configuration.md](configuration.md#problems)). Problems in the default bindings are also written to the log when termde starts, and problems in the configuration files' bindings are posted as notifications.
 
-## Until the input pipeline
-Until `input-pipeline` (Phase 1) parses escape sequences, termde decodes only control keys (Ctrl with a letter, Tab, Enter, Backspace, a lone Escape) and text; arrows, function keys, Alt chords, and the mouse are skipped. Ctrl+Q quits even when no binding for it can run, because until the command palette (Phase 4) it is the only way out.
+## What the terminal sends
+termde reads the terminal's input itself (`TerminalInputParser` in `Termde.Tui/Input`) and hands each key to the bindings as a chord:
+
+- **Text and control keys**: characters, Ctrl with a letter or `space`, `tab`, `enter`, `backspace`.
+- **Escape sequences**: arrows, `home`, `end`, `insert`, `delete`, `pageup`, `pagedown`, and `f1` to `f20`, with Shift, Alt, Ctrl, and Super as xterm reports them (`ctrl+left`, `shift+f5`), and the keypad.
+- **Alt**: most terminals send Alt with a key as Escape followed by the key, so `alt+x` arrives as Escape and `x`.
+- **A lone Escape** cannot be told apart from the start of a sequence, so it waits for the **escape timeout** (the setting `input.escape-timeout`, 50 ms, like Vim's `ttimeoutlen`) before it counts as `escape`. Raise it over slow connections, where sequences can arrive in pieces.
+- **The kitty keyboard protocol**: when the terminal says it supports it (kitty, WezTerm, foot, Ghostty, and recent Alacritty and iTerm2 among others), termde turns it on, unless `input.kitty-keyboard` is false. Every key then arrives with all its modifiers, so the chords `--list-keys` notes as merged by most terminals can be told apart (`ctrl+shift+s` from `ctrl+s`, `ctrl+i` from `tab`, `ctrl+enter` from `enter`), and Escape never waits. The log says whether the terminal supports it. xterm's `modifyOtherKeys` reports are understood too.
+
+Pasted text (bracketed paste) never runs bindings: it is published as `TextPasted` after the sequence in progress ends, and the editor inserts it (Phase 4). Focus changes are published as `TerminalFocusChanged`. Mouse clicks, drags, and the wheel are read (unless `input.mouse` is false) but used only from Phase 3; while mouse reports are on, most terminals select text with Shift held.
+
+Ctrl+Q quits even when no binding for it can run, because until the command palette (Phase 4) it is the only way out.

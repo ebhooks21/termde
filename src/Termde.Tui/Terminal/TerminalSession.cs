@@ -2,8 +2,9 @@
 * TerminalSession.cs
 * Author: Eric Hooks, 2026
 * Purpose: Takes over the terminal for the length of a termde session (raw mode, alternate
-* screen, hidden cursor) and gives it back exactly once, whichever way the session ends:
-* normal exit, an exception, or a termination signal.
+* screen, hidden cursor, input reports, and optionally mouse reports and the kitty keyboard
+* protocol) and gives it back exactly once, whichever way the session ends: normal exit, an
+* exception, or a termination signal.
 */
 
 using System.Text;
@@ -50,6 +51,12 @@ public sealed partial class TerminalSession : IDisposable
 
     /** <summary>One of <see cref="NotEntered"/>, <see cref="Active"/>, or <see cref="Restored"/>.</summary> */
     private int _state = NotEntered;
+
+    /** <summary>True while mouse reports are on; changed under the write lock.</summary> */
+    private volatile bool _mouseReporting;
+
+    /** <summary>True while the kitty keyboard protocol entry is pushed; changed under the write lock.</summary> */
+    private volatile bool _keyboardProtocol;
 
     /**
     * <summary>
@@ -108,8 +115,56 @@ public sealed partial class TerminalSession : IDisposable
     */
     public void Resume()
     {
-        Write(TerminalSequences.Enter);
+        string modes = (_mouseReporting ? TerminalSequences.EnableMouse : string.Empty)
+            + (_keyboardProtocol ? TerminalSequences.SetKeyboardProtocol : string.Empty);
+        Write(TerminalSequences.Enter + modes);
         LogResumed();
+    }
+
+    /** <summary>True while mouse reports are on.</summary> */
+    public bool IsMouseReporting => _mouseReporting;
+
+    /** <summary>True while the kitty keyboard protocol is on.</summary> */
+    public bool IsKeyboardProtocolOn => _keyboardProtocol;
+
+    /**
+    * <summary>
+    * Turns mouse reports on or off. While they are on, the terminal sends clicks, drags,
+    * and the wheel to termde instead of selecting text (most terminals still select with
+    * Shift held). Ignored unless the session is active.
+    * </summary>
+    * <param name="on">True to turn them on.</param>
+    */
+    public void SetMouseReporting(bool on)
+    {
+        lock (_writeLock)
+        {
+            if (IsActive && on != _mouseReporting)
+            {
+                _device.Write(Encoding.UTF8.GetBytes(on ? TerminalSequences.EnableMouse : TerminalSequences.DisableMouse));
+                _mouseReporting = on;
+            }
+        }
+    }
+
+    /**
+    * <summary>
+    * Turns the kitty keyboard protocol on (pushing its flags on the terminal's stack) or off
+    * (popping them). Call it only for a terminal that answered the protocol query. Ignored
+    * unless the session is active; <see cref="Restore"/> pops the flags if they are on.
+    * </summary>
+    * <param name="on">True to turn it on.</param>
+    */
+    public void SetKeyboardProtocol(bool on)
+    {
+        lock (_writeLock)
+        {
+            if (IsActive && on != _keyboardProtocol)
+            {
+                _device.Write(Encoding.UTF8.GetBytes(on ? TerminalSequences.PushKeyboardProtocol : TerminalSequences.PopKeyboardProtocol));
+                _keyboardProtocol = on;
+            }
+        }
     }
 
     /**
@@ -144,8 +199,9 @@ public sealed partial class TerminalSession : IDisposable
 
     /**
     * <summary>
-    * Gives the terminal back: default attributes, the cursor shown, the shell's screen, and
-    * the original terminal settings. Only the first call after <see cref="Enter"/> does
+    * Gives the terminal back: the keyboard protocol popped (on the alternate screen, whose
+    * stack it was pushed on), mouse and input reports off, default attributes, the cursor
+    * shown, the shell's screen, and the original terminal settings. Only the first call after <see cref="Enter"/> does
     * anything. It never throws: when the terminal is already gone (after a hang-up), the
     * failure is logged and the terminal settings are restored anyway.
     * </summary>
@@ -161,7 +217,8 @@ public sealed partial class TerminalSession : IDisposable
         bool locked = _writeLock.TryEnter(RestoreWaitTimeout);
         try
         {
-            _device.Write(Encoding.UTF8.GetBytes(TerminalSequences.Leave));
+            string pop = _keyboardProtocol ? TerminalSequences.PopKeyboardProtocol : string.Empty;
+            _device.Write(Encoding.UTF8.GetBytes(pop + TerminalSequences.Leave));
         }
         catch (IOException exception)
         {

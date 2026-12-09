@@ -2,7 +2,8 @@
 * TerminalSequences.cs
 * Author: Eric Hooks, 2026
 * Purpose: The escape sequences termde writes to switch the terminal into its full-screen
-* state and back, and to clear and position the screen.
+* state and back, to turn the input reports on and off, to query and use the kitty keyboard
+* protocol, and to clear and position the screen.
 */
 
 using System.Globalization;
@@ -35,21 +36,60 @@ public static class TerminalSequences
     /** <summary>Clears the whole screen and moves the cursor to the top left.</summary> */
     public const string ClearScreen = "\e[2J\e[H";
 
-    /**
-    * <summary>
-    * Written when termde takes over the terminal: the alternate screen, so the shell's
-    * screen comes back unchanged on exit, and a hidden cursor while frames are drawn.
-    * </summary>
-    */
-    public const string Enter = EnterAlternateScreen + HideCursor;
+    /** <summary>Turns on bracketed paste (pasted text arrives between markers) and focus reports.</summary> */
+    public const string EnableInputReports = "\e[?2004h\e[?1004h";
+
+    /** <summary>Turns off focus reports and bracketed paste.</summary> */
+    public const string DisableInputReports = "\e[?1004l\e[?2004l";
+
+    /** <summary>Turns on mouse reports: presses and releases, drags with a button held, in the SGR encoding.</summary> */
+    public const string EnableMouse = "\e[?1000h\e[?1002h\e[?1006h";
+
+    /** <summary>Turns off mouse reports.</summary> */
+    public const string DisableMouse = "\e[?1006l\e[?1002l\e[?1000l";
 
     /**
     * <summary>
-    * Written when termde gives the terminal back: default attributes (in case a frame was
-    * cut off mid-color), the cursor shown, and the shell's screen restored.
+    * Asks for the kitty keyboard protocol flags, then for the primary device attributes.
+    * Every terminal answers the second; a terminal that supports the protocol answers the
+    * first before it.
     * </summary>
     */
-    public const string Leave = ResetAttributes + ShowCursor + LeaveAlternateScreen;
+    public const string QueryKeyboardProtocol = "\e[?u\e[c";
+
+    /**
+    * <summary>
+    * Pushes the kitty keyboard protocol's "disambiguate escape codes" flag on the
+    * terminal's stack for this screen: Escape, Alt chords, and chords the legacy encoding
+    * merges (ctrl+i and tab, ctrl+shift+s and ctrl+s) arrive as distinct CSI u sequences.
+    * </summary>
+    */
+    public const string PushKeyboardProtocol = "\e[>1u";
+
+    /** <summary>Sets the flags of the protocol entry pushed before, after a resume, without pushing another.</summary> */
+    public const string SetKeyboardProtocol = "\e[=1;1u";
+
+    /** <summary>Pops the entry pushed by <see cref="PushKeyboardProtocol"/>, returning to the terminal's previous keyboard mode.</summary> */
+    public const string PopKeyboardProtocol = "\e[<u";
+
+    /**
+    * <summary>
+    * Written when termde takes over the terminal: the alternate screen, so the shell's
+    * screen comes back unchanged on exit, a hidden cursor while frames are drawn, and the
+    * bracketed paste and focus reports.
+    * </summary>
+    */
+    public const string Enter = EnterAlternateScreen + HideCursor + EnableInputReports;
+
+    /**
+    * <summary>
+    * Written when termde gives the terminal back: mouse and input reports off (mouse off
+    * even if it was never on, so a restore after a crash cannot miss it), default
+    * attributes (in case a frame was cut off mid-color), the cursor shown, and the shell's
+    * screen restored.
+    * </summary>
+    */
+    public const string Leave = DisableMouse + DisableInputReports + ResetAttributes + ShowCursor + LeaveAlternateScreen;
 
     /**
     * <summary>
