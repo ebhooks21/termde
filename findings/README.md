@@ -29,3 +29,5 @@ Errors and issues found during development, one file per finding, so they can be
 | [0018](0018-ampersand-in-file-header.md) | An `&` in a `/** */` file header fails the build (CS1570) | Resolved |
 | [0019](0019-tomlyn-deserializer-accepts-duplicate-keys.md) | Tomlyn's deserializer accepts keys and tables defined twice | Resolved |
 | [0020](0020-escape-x-is-alt-not-a-control-string.md) | Escape followed by X or ^ is an Alt chord, not a control string | Resolved |
+| [0021](0021-spectre-tui-renderer-assumes-its-last-frame.md) | Spectre.Tui's renderer writes only what changed, starting from a blank screen | Resolved |
+| [0022](0022-ansi-terminal-flushes-from-its-constructor.md) | Spectre.Tui's `AnsiTerminal` flushes from its constructor | Resolved |
