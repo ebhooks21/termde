@@ -1,5 +1,5 @@
 # The workbench
-The workbench is what termde shows: the editor area, the status bar, and notifications. The core keeps it as a model (`IWorkbench`, implemented by `Workbench` in `Termde.Core/Views`) and hands the frontend immutable snapshots of it; the terminal frontend (`Termde.Tui`) only draws them and reports back how much room each region has. Nothing in the model knows about terminals, colors, or Spectre.Tui, so in Phase 18 the same snapshots can cross a connection to a frontend in another process.
+The workbench is what termde shows: the editor area, the status bar, and notifications. The core keeps it as a model (`IWorkbench`, implemented by `Workbench` in `Termde.Core/Views`) and hands the frontend immutable snapshots of it; the terminal frontend (`Termde.Tui`) only draws them and reports back how much room each region has. Nothing in the model knows about terminals or Spectre.Tui, and it names no colors, only theme tokens ([themes.md](themes.md)), so in Phase 18 the same snapshots can cross a connection to a frontend in another process.
 
 ## Snapshots
 `IWorkbench.Current` is a `WorkbenchView`, a record that never changes once made:
@@ -11,23 +11,11 @@ The workbench is what termde shows: the editor area, the status bar, and notific
 | `Editor` | The editor area: the text view on top (`ActiveView`), or, when no view is open, the hints: termde's name and version and the keys of a few commands (Show Key Bindings, Quit), taken from the bindings in effect |
 | `Status` | The status bar's segments, each left or right aligned |
 | `Notifications` | The notifications on screen, newest last |
+| `Theme` | The theme to draw it in; a new theme makes a new snapshot |
 
 A `TextView` carries its id, title, total line count, the first visible line, and only the lines that fit: the frontend tells the model each region's size with `SetViewportSize`, so a snapshot never copies a whole document.
 
-Text is made of `StyledLine`s, each a list of `StyledSpan`s: text with a **style token** rather than a color. Each frontend decides how a token looks; in the terminal:
-
-| Token | Constant | Drawn as |
-|---|---|---|
-| `""` | `StyleTokens.Default` | the terminal's own colors |
-| `text.heading` | `Heading` | bold |
-| `text.muted` | `Muted` | grey |
-| `text.keys` | `Keys` | bold |
-| `text.error` | `Error` | red |
-| `text.warning` | `Warning` | yellow |
-| `statusbar` | `StatusBar` | reverse video |
-| `statusbar.pending-keys`, `statusbar.message` | `StatusBarPendingKeys`, `StatusBarMessage` | reverse video, bold |
-
-Unknown tokens draw in the default style. Phase 3 (`theme-tokens`) moves these choices into the theme.
+Text is made of `StyledLine`s, each a list of `StyledSpan`s: text with a **theme token** rather than a color, such as `text.heading`, `text.keys`, or `statusbar.pending-keys` (constants in `StyleTokens`). The theme says how each looks, and text is drawn over the area it is in, so it keeps the area's background; an empty token (`StyleTokens.Default`) is the area's own style, and a token the theme does not know looks like the token it extends. [themes.md](themes.md) lists every token and how the default theme draws it.
 
 ## Drawing
 The terminal frontend draws a frame after each batch of events (keys, a resize, posted work, a timer), and only when the snapshot's version or the terminal's size changed, so an idle termde writes nothing. Spectre.Tui's renderer then writes only the cells that differ from the last frame. After a resize or a resume the screen is cleared and painted in full, because the renderer assumes the screen still shows its last frame (`findings/0021`).

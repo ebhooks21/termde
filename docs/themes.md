@@ -1,0 +1,62 @@
+# Themes
+Every color termde shows comes from the theme. Code never names a color: it names the part of the interface it draws with a **theme token** (`statusbar`, `text.error`, `notification.warning`), and the theme says how each token looks. Phase 3 has one theme, the default; Phase 6 (`colorscheme-system`) adds colorschemes, bundled and written by users in TOML, chosen with a picker, and reloaded while they are edited.
+
+## Tokens
+A token's name is lowercase words joined by `-`, in parts joined by `.`, from the general to the particular. A token **inherits** from the token its name extends: `statusbar.pending-keys` from `statusbar`, and a top-level token such as `statusbar` from the terminal's own defaults. A theme sets only what differs, and a token a theme does not set, or that no feature defines, looks like the token it inherits from. A colorscheme can set `statusbar` and have every part of the status bar follow.
+
+Text is drawn **over the area it is in**: the text's token is laid over the area's, so the text keeps whatever its token leaves unset, its background most of all. `text.error` in the editor area is red on the editor's background; in the status bar it is red in the status bar's reverse video. Spectre.Tui replaces a cell's whole style when it writes one (`findings/0008`), so every style is resolved in full before it is drawn.
+
+The workbench's tokens, with how the default theme draws them:
+
+| Token | What it colors | Default theme |
+|---|---|---|
+| `editor` | The editor area: its text and background, under the hints, views, and text drawn in it | the terminal's colors |
+| `editor.view-title` | The title of a view in the editor area, such as the key bindings | bold, reverse |
+| `editor.view-position` | Where a view is scrolled to, at the right of its title row (`1-20 of 85`) | `bright-black` |
+| `text` | Styled text, the base of the text tokens | nothing of its own |
+| `text.heading` | A heading, such as the product name in the hints | bold |
+| `text.muted` | Text of less importance, such as the command titles next to key hints | `bright-black` |
+| `text.keys` | Keys to press, such as `ctrl+k ctrl+s` | bold |
+| `text.error` | An error, such as a key binding that could not be read | `red` |
+| `text.warning` | A warning, such as a key binding terminals cannot send | `yellow` |
+| `statusbar` | The status bar: its whole row and the segments in it | reverse |
+| `statusbar.pending-keys` | The keys of a sequence in progress | bold (and reverse, from `statusbar`) |
+| `statusbar.message` | A message, such as a key sequence that is not bound | bold (and reverse) |
+| `notification` | A notification box: its text and background | the terminal's colors |
+| `notification.info` | The border and title of an information notification | `cyan` |
+| `notification.warning` | The border and title of a warning | `yellow` |
+| `notification.error` | The border and title of an error | `red` |
+
+The tokens are named in `StyleTokens` (`Termde.Sdk/Views`) and defined in `WorkbenchThemeTokens` (`Termde.Core/Views`). The features of Phase 3 add their own: the regions (`application-layout`), the editor's line numbers, current line, and selections (`editor-view`), the tabs (`buffer-tabs`), the modes in the status bar (`status-bar`), menus (`menu-bar`), and dialogs (`dialog-framework`).
+
+## Styles
+A style (`ThemeStyle`) has a foreground and a background color and six attributes: bold, dim, italic, underline, strikethrough, and reverse (foreground and background swapped). Each is either set or left to what lies below, so `bold = false` turns off bold that a parent set, where leaving it out keeps it. Whether a terminal shows dim, italic, and strikethrough depends on the terminal.
+
+Colors (`ThemeColor`) are written in any case as:
+
+| Written | Color |
+|---|---|
+| `default` | The terminal's default foreground or background |
+| `black`, `red`, `green`, `yellow`, `blue`, `magenta`, `cyan`, `white` | The terminal's palette colors 0 to 7 |
+| `bright-black`, `bright-red`, ... `bright-white` | Its palette colors 8 to 15; most terminals show `bright-black` as grey |
+| `color0` to `color255` | Any of the 256 palette colors: 16 to 231 are a 6×6×6 color cube, 232 to 255 greys |
+| `#rrggbb` | An exact color |
+
+## The default theme
+The default theme uses only the terminal's default colors and its 16 palette colors, the ones the user's terminal theme sets, so termde matches the terminal, light or dark, until a colorscheme is chosen. Palette colors are sent as palette numbers (`ESC[38;5;1m`, or `ESC[31m` on a 16-color terminal), so the terminal's own red is the red shown. Exact colors are sent as they are to terminals with true color and brought down to the nearest of the 256 or 16 colors elsewhere, by what termde detects at startup (`TerminalColors`, from `COLORTERM`, `TERM`, and `NO_COLOR`).
+
+## In code
+`IThemeService` (in `Termde.Sdk/Themes`) has the theme in use (`Current`) and every token defined (`Tokens`). Features define tokens as they define settings, and register an `IThemeTokenContributor`:
+
+```csharp
+public sealed class TabThemeTokens : IThemeTokenContributor
+{
+    public static readonly ThemeToken Active = new("tabs.active", "The tab of the buffer shown.", new ThemeStyle { Bold = true });
+
+    public IEnumerable<ThemeToken> GetTokens() => [Active];
+}
+```
+
+`ThemeService` (in `Termde.Core/Themes`) collects them when termde starts, failing at once for a token defined twice or one whose parent is not defined. Its `Default` theme is each token's default style. `CreateTheme(name, styles)` makes a theme that replaces the default styles of the tokens it sets, and `Apply` (on the editor loop) puts it in use and publishes `ThemeChanged`. The workbench then makes a new snapshot: every `WorkbenchView` carries the theme it is drawn in, so a frontend draws a frame from the snapshot alone and redraws when the theme changes.
+
+`Theme.Resolve(token)` lays a token's style over each token it inherits from, and `Resolve(token, area)` lays text over its area. A theme never changes, and remembers what it resolved, so any thread may read it. In the terminal frontend `TuiTheme` turns resolved styles into Spectre.Tui styles, once per theme, and is the only code there that names a color, an attribute, or a style. `ThemeSourceTests` reads the source to keep it that way, checks that only the theme model and the files that define tokens name a theme color, and checks that this document lists every workbench token.
