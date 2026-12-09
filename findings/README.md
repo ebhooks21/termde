@@ -27,3 +27,4 @@ Errors and issues found during development, one file per finding, so they can be
 | [0016](0016-clipboard-tools-keep-output-open.md) | Clipboard tools keep running after copying and hold the output pipes open | Resolved |
 | [0017](0017-no-trash-on-tmpfs.md) | Files on /tmp and other internal mounts cannot be moved to the trash | Open |
 | [0018](0018-ampersand-in-file-header.md) | An `&` in a `/** */` file header fails the build (CS1570) | Resolved |
+| [0019](0019-tomlyn-deserializer-accepts-duplicate-keys.md) | Tomlyn's deserializer accepts keys and tables defined twice | Resolved |

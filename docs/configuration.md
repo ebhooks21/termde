@@ -1,0 +1,104 @@
+# Configuration
+termde reads its settings and key bindings from TOML files that people edit by hand. This guide covers the files, how they combine, the settings, key bindings, how problems are reported, live reload, and how a feature defines its own settings. The full user-facing reference arrives with Phase 19.
+
+## The files
+| File | Layer | Where |
+|---|---|---|
+| User | `User` | `$XDG_CONFIG_HOME/termde/config.toml` (default `~/.config/termde/config.toml`), or the file given with `--config <file>` |
+| Workspace | `Workspace` | `.termde/settings.toml` in the folder termde opens: the folder given on the command line, the folder of a file given on the command line, or the current folder |
+
+Neither file has to exist. For each setting, the workspace's value wins over the user's, which wins over the built-in default. Key bindings from the files go to the keymap's `User` and `Workspace` layers, above termde's default bindings (see [keymaps.md](keymaps.md)).
+
+Until workspaces arrive (Phase 5), any folder termde opens can have a `.termde/settings.toml`. A workspace file can bind keys, so open folders from others with the same care as running their scripts; Phase 5 decides how workspace files are trusted.
+
+## Settings
+A setting's key is a section and a name of lowercase words joined by hyphens, such as `keys.sequence-timeout`. In TOML it can be written in a table or as a dotted key; both lines below set the same setting:
+
+```toml
+[keys]
+sequence-timeout = 500
+
+# or, anywhere in the file:
+keys.sequence-timeout = 500
+```
+
+| Setting | Type | Default | Meaning |
+|---|---|---|---|
+| `keys.sequence-timeout` | whole number, 0 to 10000 | `1000` | How long a key sequence, such as `ctrl+k ctrl+s`, waits for its next key, in milliseconds; `0` waits until the next key (Vim's `timeoutlen`) |
+
+Each feature adds its settings to this table as it is built.
+
+## Key bindings
+Key bindings are the list `keys.bindings`. Each binding has `keys` (written as in [keymaps.md](keymaps.md)), `command` (a command id, or `-id` to remove earlier bindings of it), and optionally `when` (a condition in the language of [commands.md](commands.md)) and `args` (a table of text, numbers, and `true` or `false`):
+
+```toml
+[[keys.bindings]]
+keys = "ctrl+t"
+command = "app.quit"
+
+# editor.goToLine and editorFocus arrive with the editor (Phases 3 and 4)
+[[keys.bindings]]
+keys = "ctrl+g"
+command = "editor.goToLine"
+when = "editorFocus"
+args = { line = 1 }
+
+# Remove a default binding
+[[keys.bindings]]
+keys = "ctrl+q"
+command = "-app.quit"
+```
+
+The same list can be written as an array of inline tables under `[keys]`: `bindings = [{ keys = "ctrl+t", command = "app.quit" }]`. A binding's origin, shown by `--list-keys` and in its problems, is its file and the line of its `keys`.
+
+## Problems
+termde never refuses to start because of its configuration. What it cannot use, it skips, and it says so:
+
+- **Not valid TOML** (a syntax error, or a key defined twice): nothing in the file applies, and the error gives its line and column. If the file was applied before, during this run, that version stays in effect until the file is fixed.
+- **Unknown setting**: a warning, with the closest setting when one is probably meant (`There is no setting keys.sequence-timout; did you mean keys.sequence-timeout?`). The line is ignored.
+- **Value of the wrong type or out of range**: an error. The setting keeps the value it would have without the line (from the user's file, or the default).
+- **Key binding** with a missing or mistyped field: an error, and the binding is skipped; an unknown field is a warning. Problems the keymap finds (an unknown command, arguments the command does not accept, chords terminals cannot send) are reported as in [keymaps.md](keymaps.md).
+
+Each problem is posted as a notification (at most ten per file at a time, then a count) and written to the log. Notifications appear on screen from `frontend-boundary` (Phase 1); until then the log has them.
+
+`termde --check-config` loads the files, prints them and every problem, and exits with 1 when there is an error, so a configuration can be checked from a script or an editor:
+
+```
+$ termde --check-config
+Configuration files:
+  ~/.config/termde/config.toml
+  ~/project/.termde/settings.toml (does not exist)
+
+error: ~/.config/termde/config.toml line 2: keys.sequence-timeout must be between 0 and 10000 milliseconds, not 20000; it keeps the value it would have without this line.
+warning: ~/.config/termde/config.toml line 3: There is no setting keys.sequence-timout; did you mean keys.sequence-timeout?
+
+1 error, 1 warning.
+```
+
+`termde --list-keys` also loads the files, so with `--config <file>` it lists that file's bindings and their problems.
+
+## Live reload
+While termde runs, it watches both files through the operating system's change notifications, without polling. A file that is created, changed, replaced (as editors that save to a new file and rename it do), or deleted is read again 150 ms after the last change, so a save made in steps is read once; a folder that does not exist yet (`~/.config/termde`, `.termde`) is watched for from its nearest existing parent. Files are read on a background thread and applied on the editor's loop thread. Only a file whose text changed is applied again; a deleted file sets nothing, so its settings return to the values below it.
+
+When settings change, `ConfigurationChanged` is published on the loop thread with the keys whose values in effect changed. Code that reads a setting each time it needs it, as the key input does with the sequence timeout, needs no event.
+
+## Defining a setting
+A feature defines its settings as static `Setting<T>` fields, where `T` is `bool`, `long`, or `string`, with a key, a default, a description, and an optional check that returns why a value is refused:
+
+```csharp
+public sealed class KeymapSettings : ISettingContributor
+{
+    public static readonly Setting<long> SequenceTimeout = new(
+        "keys.sequence-timeout",
+        1000,
+        "How long a key sequence waits for its next key, in milliseconds; 0 waits until the next key.",
+        value => value is >= 0 and <= 10_000 ? null : "must be between 0 and 10000 milliseconds");
+
+    public IEnumerable<SettingDefinition> GetSettings() => [SequenceTimeout];
+}
+```
+
+A built-in feature registers its `ISettingContributor` in `TermdeHost.AddConfiguration`; the settings are registered when the host starts, before the files are read, so the files are checked against them. Code reads a value with `ISettings.GetValue(KeymapSettings.SequenceTimeout)`, which is safe from any thread and always returns a valid value. A definition with an invalid key, an unsupported type, or a default its own check refuses throws when it is created, so the mistake shows at startup.
+
+## Threads
+`IEditorLoop.Post` runs work on the editor's loop thread from any other thread (a file watcher, a timer, an external program's output). Work posted before the loop starts runs when it starts; work posted after it ended is dropped. The configuration service uses it to apply reloaded files, so the settings and the keymap change only on the loop thread. See [commands.md](commands.md#threads).

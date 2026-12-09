@@ -75,7 +75,7 @@ using IDisposable subscription = events.Subscribe<QuitRequested>(_ => ...);
 events.Publish(new QuitRequested());
 ```
 
-Delivery is synchronous, in subscription order, on the publishing thread, so subscribers must be quick. A subscriber that throws is logged and skipped. The events so far: `CommandExecuted`, `ContextKeyChanged`, `NotificationPosted`, and `QuitRequested`.
+Delivery is synchronous, in subscription order, on the publishing thread, so subscribers must be quick. A subscriber that throws is logged and skipped. The events so far: `CommandExecuted`, `ConfigurationChanged`, `ContextKeyChanged`, `KeymapChanged`, `KeysNotBound`, `NotificationPosted`, `PendingKeysChanged`, and `QuitRequested`.
 
 ## Threads
-The editor's state belongs to the frontend's loop thread. Commands started from the loop (by a key, the mouse, or a menu) run on it, and because the loop installs a synchronization context and the dispatcher keeps it, an asynchronous command continues on the loop thread after each `await`. Code in a command should therefore not use `ConfigureAwait(false)` before touching editor state. Library code that only does I/O, such as the process runner, may.
+The editor's state belongs to the frontend's loop thread. Commands started from the loop (by a key, the mouse, or a menu) run on it, and because the loop installs a synchronization context and the dispatcher keeps it, an asynchronous command continues on the loop thread after each `await`. Code in a command should therefore not use `ConfigureAwait(false)` before touching editor state. Library code that only does I/O, such as the process runner, may. Code running on another thread, such as a file watcher or a timer, hands its work to the loop with `IEditorLoop.Post` ([configuration.md](configuration.md#threads)).
