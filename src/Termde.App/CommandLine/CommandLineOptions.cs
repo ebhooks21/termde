@@ -1,0 +1,56 @@
+/**
+* CommandLineOptions.cs
+* Author: Eric Hooks, 2026
+* Purpose: The options termde was started with, as read from the command line.
+*/
+
+using Microsoft.Extensions.Logging;
+
+namespace Termde.App.CommandLine;
+
+/**
+* <summary>
+* The parsed command line: termde [options] [path]. Registered in the service container so
+* the features that use an option can read it.
+* </summary>
+*/
+internal sealed record CommandLineOptions
+{
+    /**
+    * <summary>
+    * The file or folder to open, as given (relative paths are relative to the current
+    * folder), or null to open the current folder. Opening files arrives in Phase 3, and
+    * workspaces in Phase 5.
+    * </summary>
+    */
+    public string? Path { get; init; }
+
+    /**
+    * <summary>
+    * The configuration file given with --config, used instead of the user configuration
+    * file, or null for the default. Read by the configuration system (Phase 1).
+    * </summary>
+    */
+    public string? ConfigFile { get; init; }
+
+    /**
+    * <summary>
+    * The least severe log messages written to the log file (--log-level).
+    * </summary>
+    */
+    public LogLevel LogLevel { get; init; } = LogLevel.Information;
+
+    /**
+    * <summary>
+    * True when --version was given: print the version and exit.
+    * </summary>
+    */
+    public bool ShowVersion { get; init; }
+
+    /**
+    * <summary>
+    * True when -h or --help was given: print the usage and exit.
+    * </summary>
+    */
+    public bool ShowHelp { get; init; }
+}

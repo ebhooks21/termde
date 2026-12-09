@@ -6,6 +6,7 @@
     <Project Path="src/Termde.Tui/Termde.Tui.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Termde.App.Tests/Termde.App.Tests.csproj" />
     <Project Path="tests/Termde.Architecture.Tests/Termde.Architecture.Tests.csproj" />
     <Project Path="tests/Termde.Core.Tests/Termde.Core.Tests.csproj" />
     <Project Path="tests/Termde.Tui.Tests/Termde.Tui.Tests.csproj" />

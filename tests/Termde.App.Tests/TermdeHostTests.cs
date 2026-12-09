@@ -1,0 +1,124 @@
+/**
+* TermdeHostTests.cs
+* Author: Eric Hooks, 2026
+* Purpose: Tests for TermdeHost and Program's exit code choice: the host builds with every
+* service wired, uses termde's own lifetime, logs to the file at the chosen level, and
+* returns the right exit code for each way termde ends.
+*/
+
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Termde.App.CommandLine;
+using Termde.App.Hosting;
+using Termde.App.Logging;
+using Termde.Core.Platform;
+using Termde.Tui;
+using Termde.Tui.Terminal;
+
+namespace Termde.App.Tests;
+
+/**
+* <summary>
+* Tests for <see cref="TermdeHost"/> and <see cref="Program.ChooseExitCode"/>.
+* </summary>
+*/
+public sealed class TermdeHostTests : IDisposable
+{
+    /** <summary>A temporary folder for directories and log files, deleted after each test.</summary> */
+    private readonly string _folder = Directory.CreateTempSubdirectory("termde-host-tests-").FullName;
+
+    /**
+    * <summary>
+    * Deletes the temporary folder.
+    * </summary>
+    */
+    public void Dispose()
+    {
+        Directory.Delete(_folder, recursive: true);
+    }
+
+    /**
+    * <summary>
+    * Every service resolves (the container also validates the wiring when it is built), and
+    * termde's lifetime replaces the Generic Host's console lifetime.
+    * </summary>
+    */
+    [Fact]
+    public void HostResolvesEveryServiceWithTermdesLifetime()
+    {
+        using IHost host = BuildHost(new CommandLineOptions(), logProvider: null);
+
+        TermdeHostLifetime lifetime = host.Services.GetRequiredService<TermdeHostLifetime>();
+        Assert.Same(lifetime, host.Services.GetRequiredService<IHostLifetime>());
+        Assert.NotNull(host.Services.GetRequiredService<TerminalFrontend>());
+        Assert.IsType<RecordingTerminalDevice>(host.Services.GetRequiredService<ITerminalDevice>());
+        Assert.Same(host.Services.GetRequiredService<TerminalSession>(), host.Services.GetRequiredService<TerminalSession>());
+    }
+
+    /**
+    * <summary>
+    * The parsed command line is available to every service.
+    * </summary>
+    */
+    [Fact]
+    public void CommandLineOptionsAreRegistered()
+    {
+        CommandLineOptions options = new() { Path = "src" };
+        using IHost host = BuildHost(options, logProvider: null);
+
+        Assert.Same(options, host.Services.GetRequiredService<CommandLineOptions>());
+    }
+
+    /**
+    * <summary>
+    * Messages at or above --log-level reach the log file; those below it do not.
+    * </summary>
+    */
+    [Fact]
+    public void LogFileReceivesMessagesAtTheChosenLevel()
+    {
+        string logFile = Path.Combine(_folder, "test.log");
+        using (FileLoggerProvider provider = new(logFile, TimeProvider.System))
+        {
+            using IHost host = BuildHost(new CommandLineOptions { LogLevel = LogLevel.Warning }, provider);
+            ILogger logger = host.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Termde.Test");
+
+            logger.Log(LogLevel.Warning, default, "kept", null, (state, _) => state);
+            logger.Log(LogLevel.Information, default, "dropped", null, (state, _) => state);
+        }
+
+        string log = File.ReadAllText(logFile);
+        Assert.Contains("WRN Termde.Test: kept\n", log, StringComparison.Ordinal);
+        Assert.DoesNotContain("dropped", log, StringComparison.Ordinal);
+    }
+
+    /**
+    * <summary>
+    * The exit code: 128 plus the signal number after a signal (even if the terminal also
+    * closed, as on a hang-up), 1 when the terminal went away, otherwise 0.
+    * </summary>
+    */
+    [Fact]
+    public void ExitCodeReflectsHowTermdeEnded()
+    {
+        Assert.Equal(0, Program.ChooseExitCode(FrontendExitReason.UserQuit, null));
+        Assert.Equal(1, Program.ChooseExitCode(FrontendExitReason.TerminalClosed, null));
+        Assert.Equal(143, Program.ChooseExitCode(FrontendExitReason.StopRequested, TerminationSignal.Terminate));
+        Assert.Equal(129, Program.ChooseExitCode(FrontendExitReason.TerminalClosed, TerminationSignal.Hangup));
+    }
+
+    /**
+    * <summary>
+    * Builds the host with a recording terminal device and directories in the temporary folder.
+    * </summary>
+    * <param name="options">The command line.</param>
+    * <param name="logProvider">The log file provider, or null.</param>
+    * <returns>The host.</returns>
+    */
+    private IHost BuildHost(CommandLineOptions options, ILoggerProvider? logProvider)
+    {
+        XdgAppDirectories directories = new(_ => null, _folder);
+        return TermdeHost.Build(options, directories, logProvider, services => services.AddSingleton<ITerminalDevice>(new RecordingTerminalDevice()));
+    }
+}

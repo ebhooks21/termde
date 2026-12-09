@@ -1,11 +1,22 @@
 /**
 * Program.cs
 * Author: Eric Hooks, 2026
-* Purpose: Entry point of the termde executable. For now it only reports the product version;
-* Phase 1 (application-host) replaces it with the host that starts the editor.
+* Purpose: Entry point of the termde executable. It reads the command line, checks that
+* termde runs in a terminal, opens the log file, builds the host, and runs the terminal
+* frontend on the main thread, making sure the terminal is given back however termde ends.
 */
 
+using System.Runtime.InteropServices;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Termde.App.CommandLine;
+using Termde.App.Hosting;
+using Termde.App.Logging;
 using Termde.Core;
+using Termde.Core.Platform;
+using Termde.Tui;
+using Termde.Tui.Terminal;
 
 namespace Termde.App;
 
@@ -14,27 +25,245 @@ namespace Termde.App;
 * Contains the entry point the operating system calls when termde starts.
 * </summary>
 */
-internal static class Program
+internal static partial class Program
 {
     /**
     * <summary>
-    * Starts termde. With "--version" it prints only the version number; otherwise it prints
-    * the product name and version and explains that the editor is not built yet.
+    * Starts termde.
     * </summary>
-    * <param name="args">The command-line arguments passed to termde.</param>
-    * <returns>The process exit code: 0 for success.</returns>
+    * <param name="args">The command-line arguments: termde [options] [path].</param>
+    * <returns>The process exit code (see <see cref="ExitCodes"/>).</returns>
     */
     public static int Main(string[] args)
     {
-        // Print only the version number so scripts and packaging checks can read it
-        if (args.Contains("--version"))
+        CommandLineParseResult parsed = CommandLineParser.Parse(args);
+        if (!parsed.Succeeded)
         {
-            Console.WriteLine(ProductInfo.Version);
-            return 0;
+            Console.Error.WriteLine($"termde: {parsed.Error}");
+            Console.Error.WriteLine("Run 'termde --help' to see the options.");
+            return ExitCodes.Usage;
         }
 
-        Console.WriteLine($"{ProductInfo.Name} {ProductInfo.Version}");
-        Console.WriteLine("The editor is under construction; see plan.md for the roadmap.");
-        return 0;
+        CommandLineOptions options = parsed.Options;
+        if (options.ShowHelp)
+        {
+            Console.WriteLine(CommandLineParser.Usage);
+            return ExitCodes.Success;
+        }
+
+        // Print only the version number so scripts and packaging checks can read it
+        if (options.ShowVersion)
+        {
+            Console.WriteLine(ProductInfo.Version);
+            return ExitCodes.Success;
+        }
+
+        if (options.ConfigFile is not null && !File.Exists(options.ConfigFile))
+        {
+            Console.Error.WriteLine($"termde: configuration file not found: {options.ConfigFile}");
+            return ExitCodes.Usage;
+        }
+
+        if (OperatingSystem.IsWindows())
+        {
+            Console.Error.WriteLine("termde does not run on Windows yet; Windows support is planned for Phase 15 (see plan.md).");
+            return ExitCodes.Failure;
+        }
+
+        if (Console.IsInputRedirected || Console.IsOutputRedirected)
+        {
+            Console.Error.WriteLine("termde must run in a terminal: standard input and output must not be redirected.");
+            return ExitCodes.Failure;
+        }
+
+        return Run(options);
     }
+
+    /**
+    * <summary>
+    * Opens the log file, then builds and runs the host.
+    * </summary>
+    * <param name="options">The parsed command line.</param>
+    * <returns>The process exit code.</returns>
+    */
+    private static int Run(CommandLineOptions options)
+    {
+        XdgAppDirectories directories;
+        try
+        {
+            directories = new XdgAppDirectories();
+        }
+        catch (InvalidOperationException exception)
+        {
+            Console.Error.WriteLine($"termde: {exception.Message}");
+            return ExitCodes.Failure;
+        }
+
+        // Disposed last, after the host, so the shutdown messages are written too
+        using FileLoggerProvider? logProvider = OpenLog(directories.LogDirectory, options.LogLevel);
+        using IHost host = TermdeHost.Build(options, directories, logProvider);
+        return RunHost(host, options, logProvider?.FilePath);
+    }
+
+    /**
+    * <summary>
+    * Opens this run's log file. termde still runs without one, so a failure only prints a
+    * warning; it stays readable after exit because the alternate screen keeps the shell's
+    * screen as it was.
+    * </summary>
+    * <param name="logDirectory">The log directory.</param>
+    * <param name="logLevel">The --log-level; no file is opened for none.</param>
+    * <returns>The log provider, or null.</returns>
+    */
+    private static FileLoggerProvider? OpenLog(string logDirectory, LogLevel logLevel)
+    {
+        if (logLevel == LogLevel.None)
+        {
+            return null;
+        }
+
+        try
+        {
+            return LogFiles.Open(logDirectory, TimeProvider.System, Environment.ProcessId);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine($"termde: warning: no log file, {logDirectory} cannot be written: {exception.Message}");
+            return null;
+        }
+    }
+
+    /**
+    * <summary>
+    * Starts the host, runs the terminal frontend until it ends, and stops the host.
+    * </summary>
+    * <param name="host">The built host.</param>
+    * <param name="options">The parsed command line, for the log.</param>
+    * <param name="logFilePath">The log file, mentioned to the user after a crash; null without one.</param>
+    * <returns>The process exit code.</returns>
+    */
+    private static int RunHost(IHost host, CommandLineOptions options, string? logFilePath)
+    {
+        ILogger logger = host.Services.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(Program).FullName!);
+        TermdeHostLifetime lifetime = host.Services.GetRequiredService<TermdeHostLifetime>();
+        TerminalSession terminal = host.Services.GetRequiredService<TerminalSession>();
+        IHostApplicationLifetime applicationLifetime = host.Services.GetRequiredService<IHostApplicationLifetime>();
+
+        int exitCode;
+        try
+        {
+            // Starting the host registers the termination signal handlers (TermdeHostLifetime)
+            host.Start();
+            LogStartup(logger, options);
+
+            TerminalFrontend frontend = host.Services.GetRequiredService<TerminalFrontend>();
+            FrontendExitReason reason = frontend.Run(applicationLifetime.ApplicationStopping);
+            exitCode = ChooseExitCode(reason, lifetime.ReceivedSignal);
+        }
+        catch (Exception exception)
+        {
+            // The frontend already gave the terminal back if it got that far; this covers the rest
+            terminal.Restore();
+            LogCrashed(logger, exception);
+            TellUser($"termde stopped because of an unexpected error: {exception.Message}");
+            if (logFilePath is not null)
+            {
+                TellUser($"Details are in {logFilePath}");
+            }
+
+            exitCode = ExitCodes.Failure;
+        }
+
+        host.StopAsync().GetAwaiter().GetResult();
+        LogExiting(logger, exitCode);
+        return exitCode;
+    }
+
+    /**
+    * <summary>
+    * Writes what this run started with to the log, for reading after a problem.
+    * </summary>
+    * <param name="logger">The log.</param>
+    * <param name="options">The parsed command line.</param>
+    */
+    private static void LogStartup(ILogger logger, CommandLineOptions options)
+    {
+        if (!logger.IsEnabled(LogLevel.Information))
+        {
+            return;
+        }
+
+        string path = Path.GetFullPath(options.Path ?? ".");
+        string configFile = options.ConfigFile ?? "(default)";
+        string term = Environment.GetEnvironmentVariable("TERM") ?? "(unset)";
+        LogStarting(logger, ProductInfo.Version, Environment.ProcessId, path, configFile, term, RuntimeInformation.OSDescription, RuntimeInformation.FrameworkDescription);
+    }
+
+    /**
+    * <summary>
+    * Writes a message to standard error after the terminal was given back. The terminal may
+    * be gone by then (after a hang-up), so a failed write is ignored rather than turned into
+    * a second crash.
+    * </summary>
+    * <param name="message">The message.</param>
+    */
+    private static void TellUser(string message)
+    {
+        try
+        {
+            Console.Error.WriteLine(message);
+        }
+        catch (IOException)
+        {
+            // Nobody is left to read it; the log file has the details
+        }
+    }
+
+    /**
+    * <summary>
+    * Chooses the exit code once the frontend has ended.
+    * </summary>
+    * <param name="reason">Why the frontend ended.</param>
+    * <param name="signal">The termination signal received, if any.</param>
+    * <returns>128 plus the signal number after a signal, 1 when the terminal went away, otherwise 0.</returns>
+    */
+    internal static int ChooseExitCode(FrontendExitReason reason, TerminationSignal? signal)
+    {
+        if (signal is { } received)
+        {
+            return ExitCodes.ForSignal(received);
+        }
+
+        return reason == FrontendExitReason.TerminalClosed ? ExitCodes.Failure : ExitCodes.Success;
+    }
+
+    /**
+    * <summary>Logs the start of a run.</summary>
+    * <param name="logger">The log.</param>
+    * <param name="version">termde's version.</param>
+    * <param name="processId">The process id.</param>
+    * <param name="path">The file or folder to open.</param>
+    * <param name="configFile">The configuration file given with --config.</param>
+    * <param name="term">The TERM environment variable.</param>
+    * <param name="operatingSystem">The operating system.</param>
+    * <param name="runtime">The .NET runtime.</param>
+    */
+    [LoggerMessage(Level = LogLevel.Information, Message = "termde {Version} starting: process {ProcessId}, path {Path}, config {ConfigFile}, TERM {Term}, {OperatingSystem}, {Runtime}")]
+    private static partial void LogStarting(ILogger logger, string version, int processId, string path, string configFile, string term, string operatingSystem, string runtime);
+
+    /**
+    * <summary>Logs an exception that ended the run.</summary>
+    * <param name="logger">The log.</param>
+    * <param name="exception">The exception.</param>
+    */
+    [LoggerMessage(Level = LogLevel.Critical, Message = "termde stopped because of an unexpected error")]
+    private static partial void LogCrashed(ILogger logger, Exception exception);
+
+    /**
+    * <summary>Logs the end of a run.</summary>
+    * <param name="logger">The log.</param>
+    * <param name="exitCode">The exit code.</param>
+    */
+    [LoggerMessage(Level = LogLevel.Information, Message = "termde exiting with code {ExitCode}")]
+    private static partial void LogExiting(ILogger logger, int exitCode);
 }
