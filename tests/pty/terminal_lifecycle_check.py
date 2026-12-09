@@ -3,8 +3,10 @@ terminal_lifecycle_check.py
 Author: Eric Hooks, 2026
 Purpose: Runs the built termde inside a pseudo-terminal and checks the terminal lifecycle
 from the outside: raw mode, the alternate screen, Ctrl+Q, resize, suspend and resume, the
-termination signals (SIGTERM, SIGHUP, SIGINT, SIGQUIT), a real hang-up, the log file, and a
-key bound in the configuration file, loaded at startup and reloaded live. These are the paths
+termination signals (SIGTERM, SIGHUP, SIGINT, SIGQUIT), a real hang-up, the log file, a
+key bound in the configuration file, loaded at startup and reloaded live, and the input
+pipeline: escape sequences, a lone Escape, bracketed paste, the input and mouse reports, and
+the kitty keyboard protocol when the terminal (this script) says it supports it. These are the paths
 unit tests cannot reach, because they need a real terminal. Each run gets its own empty
 configuration folder (XDG_CONFIG_HOME), so the user's own configuration is never read.
 
@@ -33,6 +35,13 @@ TITLE = f"termde {VERSION}"
 # What termde writes to take over the terminal and to give it back (TerminalSequences.cs)
 ENTER = b"\x1b[?1049h\x1b[?25l"
 LEAVE = b"\x1b[0m\x1b[?25h\x1b[?1049l"
+INPUT_REPORTS_ON = b"\x1b[?2004h\x1b[?1004h"
+INPUT_REPORTS_OFF = b"\x1b[?1004l\x1b[?2004l"
+MOUSE_ON = b"\x1b[?1000h\x1b[?1002h\x1b[?1006h"
+MOUSE_OFF = b"\x1b[?1006l\x1b[?1002l\x1b[?1000l"
+KEYBOARD_QUERY = b"\x1b[?u\x1b[c"
+KEYBOARD_PUSH = b"\x1b[>1u"
+KEYBOARD_POP = b"\x1b[<u"
 results = []
 state_dirs = []
 
@@ -219,6 +228,46 @@ if started(t, "live reload"):
     t.send(b"\x14")
     code = t.wait_exit()
     report("Ctrl+T still quits: the last good version stays in effect", code == 0, f"exit {code}")
+
+print("=== input: escape sequences, a lone Escape, paste ===")
+SEQUENCE_TO_QUIT = """
+[[keys.bindings]]
+keys = "escape up ctrl+f5 alt+x"
+command = "app.quit"
+"""
+t = Termde(config=SEQUENCE_TO_QUIT)
+if started(t, "input"):
+    report("input reports on, mouse reports on, keyboard protocol queried",
+           INPUT_REPORTS_ON in t.output and t.wait_for(MOUSE_ON + KEYBOARD_QUERY, timeout=3))
+    t.send(b"\x1b[200~\x11\x1b[201~")  # Ctrl+Q inside a paste is text, not a key
+    t.pump(0.3)
+    report("Ctrl+Q inside a bracketed paste does not quit", os.waitpid(t.pid, os.WNOHANG)[0] == 0)
+    t.send(b"\x1b")  # a lone Escape: the escape key after the 50 ms escape timeout
+    t.pump(0.2)
+    t.send(b"\x1b[A")
+    t.send(b"\x1b[15;5~\x1bx")
+    code = t.wait_exit()
+    report("escape, up, ctrl+f5, alt+x arrive as the bound sequence and quit", code == 0, f"exit {code}")
+    report("mouse and input reports off before the screen is given back", (MOUSE_OFF + INPUT_REPORTS_OFF + LEAVE) in t.output[-128:])
+    report("no keyboard protocol without a reply", KEYBOARD_PUSH not in t.output and KEYBOARD_POP not in t.output)
+
+print("=== input: the kitty keyboard protocol ===")
+t = Termde(args=("--log-level", "debug"), config="""
+[[keys.bindings]]
+keys = "ctrl+shift+s"
+command = "app.quit"
+""")
+if started(t, "kitty"):
+    t.wait_for(KEYBOARD_QUERY, timeout=3)
+    mark = len(t.output)
+    t.send(b"\x1b[?0u\x1b[?62;22c")  # this terminal supports the protocol
+    report("protocol pushed after the terminal's reply", t.wait_for(KEYBOARD_PUSH, start=mark, timeout=3))
+    t.send(b"\x1b[115;5u")  # ctrl+s: not the binding
+    t.send(b"\x1b[115;6u")  # ctrl+shift+s, which the legacy encoding sends as ctrl+s
+    code = t.wait_exit()
+    report("ctrl+shift+s told apart from ctrl+s and quits", code == 0, f"exit {code}")
+    report("protocol popped before the screen is given back", (KEYBOARD_POP + MOUSE_OFF) in t.output[-160:])
+    report("logged as supported", "supports the kitty keyboard protocol (flags 0): using it" in t.log_text())
 
 print("=== hang-up (terminal closed) ===")
 t = Termde()

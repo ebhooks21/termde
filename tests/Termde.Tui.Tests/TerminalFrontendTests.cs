@@ -17,8 +17,11 @@ using Termde.Core.Keymaps;
 using Termde.Core.Notifications;
 using Termde.Core.Threading;
 using Termde.Sdk.Commands;
+using Termde.Sdk.Configuration;
 using Termde.Sdk.Events;
+using Termde.Sdk.Input;
 using Termde.Sdk.Keymaps;
+using Termde.Tui.Input;
 using Termde.Tui.Terminal;
 
 namespace Termde.Tui.Tests;
@@ -56,6 +59,9 @@ public sealed class TerminalFrontendTests : IDisposable
     /** <summary>Hands work from other threads to the frontend's loop.</summary> */
     private readonly EditorLoop _loop = new();
 
+    /** <summary>The settings, at their defaults until a test sets them.</summary> */
+    private readonly Settings _settings = new();
+
     /** <summary>The frontend under test.</summary> */
     private readonly TerminalFrontend _frontend;
 
@@ -73,8 +79,8 @@ public sealed class TerminalFrontendTests : IDisposable
         CommandDispatcher dispatcher = new(_registry, context, notifications, _events, NullLogger<CommandDispatcher>.Instance);
         _keymap = new Keymap(_registry, _events, NullLogger<Keymap>.Instance);
         _keymap.SetLayer(KeymapLayer.Default, new ApplicationCommands(_events).GetKeyBindings());
-        KeyInput keys = new(_keymap, dispatcher, context, _events, new Settings(), NullLogger<KeyInput>.Instance);
-        _frontend = new TerminalFrontend(_device, session, keys, _events, _loop, _time, NullLogger<TerminalFrontend>.Instance);
+        KeyInput keys = new(_keymap, dispatcher, context, _events, _settings, NullLogger<KeyInput>.Instance);
+        _frontend = new TerminalFrontend(_device, session, keys, _events, _loop, _settings, _time, NullLogger<TerminalFrontend>.Instance);
     }
 
     /**
@@ -222,6 +228,184 @@ public sealed class TerminalFrontendTests : IDisposable
         Assert.Equal(FrontendExitReason.UserQuit, await run.WaitAsync(RunTimeout, TestContext.Current.CancellationToken));
         _loop.Post(() => ran.Add("too late"));
         Assert.Equal([$"early on {loopThread}", $"later on {loopThread}"], ran);
+    }
+
+    /**
+    * <summary>
+    * After the first frame the frontend turns on mouse reports and asks about the kitty
+    * keyboard protocol; escape sequences reach the key bindings as keys.
+    * </summary>
+    * <returns>A task that completes when the test is done.</returns>
+    */
+    [Fact]
+    public async Task EscapeSequencesReachTheKeyBindings()
+    {
+        List<string> ran = [];
+        _registry.Register(TestCommand("test.up", () => ran.Add("up")));
+        _registry.Register(TestCommand("test.altx", () => ran.Add("alt+x")));
+        _registry.Register(TestCommand("test.f5", () => ran.Add("ctrl+f5")));
+        _keymap.SetLayer(KeymapLayer.User,
+        [
+            new KeyBindingDefinition { Keys = "up", Command = "test.up" },
+            new KeyBindingDefinition { Keys = "alt+x", Command = "test.altx" },
+            new KeyBindingDefinition { Keys = "ctrl+f5", Command = "test.f5" },
+        ]);
+        RegisterApplicationCommands();
+
+        Task<FrontendExitReason> run = StartAndWaitForFirstFrame(TestContext.Current.CancellationToken);
+        Assert.True(_device.WaitForOutput(PlaceholderScreen.Lines[^1] + TerminalSequences.EnableMouse + TerminalSequences.QueryKeyboardProtocol));
+        _device.Listener!.OnInput("\e[A\ex\e[15;5~"u8);
+        _device.Listener!.OnInput([CtrlQ]);
+
+        Assert.Equal(FrontendExitReason.UserQuit, await run.WaitAsync(RunTimeout, TestContext.Current.CancellationToken));
+        Assert.Equal(["up", "alt+x", "ctrl+f5"], ran);
+        AssertTerminalGivenBack();
+    }
+
+    /**
+    * <summary>
+    * A lone Escape waits for the escape timeout before it counts as the Escape key, and
+    * input arriving meanwhile completes its sequence instead.
+    * </summary>
+    * <returns>A task that completes when the test is done.</returns>
+    */
+    [Fact]
+    public async Task ALoneEscapeWaitsForTheEscapeTimeout()
+    {
+        List<string> ran = [];
+        _registry.Register(TestCommand("test.escape", () => ran.Add("escape")));
+        _registry.Register(TestCommand("test.up", () => ran.Add("up")));
+        _keymap.SetLayer(KeymapLayer.User,
+        [
+            new KeyBindingDefinition { Keys = "escape", Command = "test.escape" },
+            new KeyBindingDefinition { Keys = "up", Command = "test.up" },
+        ]);
+        RegisterApplicationCommands();
+        Task<FrontendExitReason> run = StartAndWaitForFirstFrame(TestContext.Current.CancellationToken);
+
+        // A sequence split between reads, inside the timeout
+        _device.Listener!.OnInput("\e"u8);
+        WaitUntilTheLoopHasHandledEverything();
+        _time.Advance(TimeSpan.FromMilliseconds(40));
+        _device.Listener!.OnInput("[A"u8);
+        WaitUntilTheLoopHasHandledEverything();
+        Assert.Equal(["up"], ran);
+
+        // A lone Escape, resolved by the timeout
+        _device.Listener!.OnInput("\e"u8);
+        WaitUntilTheLoopHasHandledEverything();
+        _time.Advance(TimeSpan.FromMilliseconds(49));
+        WaitUntilTheLoopHasHandledEverything();
+        Assert.Equal(["up"], ran);
+        _time.Advance(TimeSpan.FromMilliseconds(1));
+        WaitUntilTheLoopHasHandledEverything();
+        Assert.Equal(["up", "escape"], ran);
+
+        // With the timeout at 0, a lone Escape counts at once
+        _settings.SetLayer(ConfigurationLayer.User, new Dictionary<string, object> { [InputSettings.EscapeTimeout.Key] = 0L });
+        _device.Listener!.OnInput("\e"u8);
+        WaitUntilTheLoopHasHandledEverything();
+        Assert.Equal(["up", "escape", "escape"], ran);
+
+        _device.Listener!.OnInput([CtrlQ]);
+        Assert.Equal(FrontendExitReason.UserQuit, await run.WaitAsync(RunTimeout, TestContext.Current.CancellationToken));
+    }
+
+    /**
+    * <summary>
+    * When the terminal answers the protocol query, the kitty keyboard protocol is pushed, its
+    * keys are understood, and it is popped before the terminal is given back; changing the
+    * setting turns it off and on at once, as it does mouse reports.
+    * </summary>
+    * <returns>A task that completes when the test is done.</returns>
+    */
+    [Fact]
+    public async Task TheKittyKeyboardProtocolIsUsedWhenSupported()
+    {
+        List<string> ran = [];
+        _registry.Register(TestCommand("test.save", () => ran.Add("ctrl+shift+s")));
+        _keymap.SetLayer(KeymapLayer.User, [new KeyBindingDefinition { Keys = "ctrl+shift+s", Command = "test.save" }]);
+        RegisterApplicationCommands();
+        Task<FrontendExitReason> run = StartAndWaitForFirstFrame(TestContext.Current.CancellationToken);
+
+        int mark = _device.Output.Length;
+        _device.Listener!.OnInput("\e[?0u\e[?62;22c"u8);
+        Assert.True(_device.WaitForOutput(TerminalSequences.PushKeyboardProtocol, mark));
+        _device.Listener!.OnInput("\e[115;6u"u8);
+        WaitUntilTheLoopHasHandledEverything();
+        Assert.Equal(["ctrl+shift+s"], ran);
+
+        mark = _device.Output.Length;
+        _settings.SetLayer(ConfigurationLayer.User, new Dictionary<string, object> { [InputSettings.KittyKeyboard.Key] = false, [InputSettings.Mouse.Key] = false });
+        _loop.Post(() => _events.Publish(new ConfigurationChanged([InputSettings.KittyKeyboard.Key, InputSettings.Mouse.Key])));
+        Assert.True(_device.WaitForOutput(TerminalSequences.DisableMouse + TerminalSequences.PopKeyboardProtocol, mark));
+
+        mark = _device.Output.Length;
+        _settings.SetLayer(ConfigurationLayer.User, new Dictionary<string, object>());
+        _loop.Post(() => _events.Publish(new ConfigurationChanged([InputSettings.KittyKeyboard.Key, InputSettings.Mouse.Key])));
+        Assert.True(_device.WaitForOutput(TerminalSequences.EnableMouse + TerminalSequences.PushKeyboardProtocol, mark));
+
+        _device.Listener!.OnInput("\e[113;5u"u8);
+        Assert.Equal(FrontendExitReason.UserQuit, await run.WaitAsync(RunTimeout, TestContext.Current.CancellationToken));
+        Assert.EndsWith(TerminalSequences.PopKeyboardProtocol + TerminalSequences.Leave, _device.Output, StringComparison.Ordinal);
+    }
+
+    /**
+    * <summary>
+    * A terminal that answers only the device attributes query does not get the protocol,
+    * and a reply arriving after it is ignored; with the setting off, a supporting terminal
+    * does not get it either.
+    * </summary>
+    * <param name="setting">The value of input.kitty-keyboard.</param>
+    * <param name="replies">What the terminal answers.</param>
+    * <returns>A task that completes when the test is done.</returns>
+    */
+    [Theory]
+    [InlineData(true, "\e[?62;22c\e[?1u")]
+    [InlineData(false, "\e[?0u\e[?62;22c")]
+    public async Task TheKittyKeyboardProtocolIsNotUsedOtherwise(bool setting, string replies)
+    {
+        _settings.SetLayer(ConfigurationLayer.User, new Dictionary<string, object> { [InputSettings.KittyKeyboard.Key] = setting });
+        RegisterApplicationCommands();
+        Task<FrontendExitReason> run = StartAndWaitForFirstFrame(TestContext.Current.CancellationToken);
+
+        _device.Listener!.OnInput(System.Text.Encoding.UTF8.GetBytes(replies));
+        WaitUntilTheLoopHasHandledEverything();
+        _device.Listener!.OnInput([CtrlQ]);
+
+        Assert.Equal(FrontendExitReason.UserQuit, await run.WaitAsync(RunTimeout, TestContext.Current.CancellationToken));
+        Assert.DoesNotContain(TerminalSequences.PushKeyboardProtocol, _device.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain(TerminalSequences.PopKeyboardProtocol, _device.Output, StringComparison.Ordinal);
+    }
+
+    /**
+    * <summary>
+    * Pasted text and focus changes are published, not typed: a paste ends the key sequence
+    * in progress first, and its keys run no bindings. With input.mouse off, mouse reports
+    * stay off.
+    * </summary>
+    * <returns>A task that completes when the test is done.</returns>
+    */
+    [Fact]
+    public async Task PasteAndFocusArePublished()
+    {
+        List<string> happened = [];
+        using IDisposable pasted = _events.Subscribe<TextPasted>(paste => happened.Add($"pasted: {paste.Text}"));
+        using IDisposable focus = _events.Subscribe<TerminalFocusChanged>(changed => happened.Add($"focus: {changed.HasFocus}"));
+        using IDisposable notBound = _events.Subscribe<KeysNotBound>(keys => happened.Add($"not bound: {keys.Keys}"));
+        _registry.Register(TestCommand("test.gg", () => happened.Add("run: g g")));
+        _keymap.SetLayer(KeymapLayer.User, [new KeyBindingDefinition { Keys = "g g", Command = "test.gg" }]);
+        _settings.SetLayer(ConfigurationLayer.User, new Dictionary<string, object> { [InputSettings.Mouse.Key] = false });
+        RegisterApplicationCommands();
+        Task<FrontendExitReason> run = StartAndWaitForFirstFrame(TestContext.Current.CancellationToken);
+
+        _device.Listener!.OnInput("g\e[200~g g\u0011\e[201~\e[O\e[I"u8);
+        WaitUntilTheLoopHasHandledEverything();
+        _device.Listener!.OnInput([CtrlQ]);
+
+        Assert.Equal(FrontendExitReason.UserQuit, await run.WaitAsync(RunTimeout, TestContext.Current.CancellationToken));
+        Assert.Equal(["not bound: g", "pasted: g g\u0011", "focus: False", "focus: True"], happened);
+        Assert.DoesNotContain(TerminalSequences.EnableMouse, _device.Output, StringComparison.Ordinal);
     }
 
     /**
@@ -439,7 +623,7 @@ public sealed class TerminalFrontendTests : IDisposable
 
     /**
     * <summary>
-    * After a resume the screen is taken back (enter sequence) and redrawn.
+    * After a resume the screen is taken back (enter sequence and mouse reports) and redrawn.
     * </summary>
     * <returns>A task that completes when the test is done.</returns>
     */
@@ -451,7 +635,7 @@ public sealed class TerminalFrontendTests : IDisposable
 
         _device.Listener!.OnResumed();
 
-        Assert.True(_device.WaitForOutput(TerminalSequences.Enter + PlaceholderScreen.Render(_device.Size), mark));
+        Assert.True(_device.WaitForOutput(TerminalSequences.Enter + TerminalSequences.EnableMouse + PlaceholderScreen.Render(_device.Size), mark));
         _device.Listener!.OnInput([CtrlQ]);
         await run.WaitAsync(RunTimeout, TestContext.Current.CancellationToken);
     }

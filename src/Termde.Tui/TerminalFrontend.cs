@@ -3,10 +3,12 @@
 * Author: Eric Hooks, 2026
 * Purpose: The terminal frontend's event loop. It takes over the terminal, draws only when
 * something happened (input, a resize, a resume, or a stop request), runs the continuations
-* of commands started on it, and always gives the terminal back when the loop ends. Key
-* presses go to the key bindings, and a key sequence in progress ends after its timeout. For
-* now it draws the placeholder screen and decodes only control keys and text; the input
-* pipeline and the Spectre.Tui renderer arrive later in Phase 1.
+* of commands started on it, and always gives the terminal back when the loop ends. Input is
+* parsed into keys, which go to the key bindings, and pasted text, mouse and focus reports,
+* and the terminal's replies; a lone Escape waits for the escape timeout and a key sequence
+* in progress for its own timeout. It turns on the kitty keyboard protocol when the terminal
+* supports it. For now it draws the placeholder screen; the Spectre.Tui renderer arrives with
+* frontend-boundary.
 */
 
 using System.Collections.Concurrent;
@@ -14,9 +16,12 @@ using Microsoft.Extensions.Logging;
 using Termde.Core.Commands;
 using Termde.Core.Threading;
 using Termde.Sdk.Commands;
+using Termde.Sdk.Configuration;
 using Termde.Sdk.Events;
+using Termde.Sdk.Input;
 using Termde.Sdk.Keymaps;
 using Termde.Sdk.Keys;
+using Termde.Tui.Input;
 using Termde.Tui.Terminal;
 
 namespace Termde.Tui;
@@ -50,14 +55,20 @@ public sealed partial class TerminalFrontend : ITerminalDeviceListener, IDisposa
     /** <summary>Hands the work posted from other threads to this loop while it runs.</summary> */
     private readonly EditorLoop _loop;
 
-    /** <summary>Creates the key sequence timer.</summary> */
+    /** <summary>Holds the input settings.</summary> */
+    private readonly ISettings _settings;
+
+    /** <summary>Creates the key sequence and escape timers.</summary> */
     private readonly TimeProvider _time;
 
     /** <summary>Writes diagnostics to the log file.</summary> */
     private readonly ILogger<TerminalFrontend> _logger;
 
-    /** <summary>Turns input bytes into keys, until the input pipeline exists.</summary> */
-    private readonly BasicKeyDecoder _decoder = new();
+    /** <summary>Turns input bytes into keys and other input.</summary> */
+    private readonly TerminalInputParser _parser = new();
+
+    /** <summary>The events parsed from one read, reused.</summary> */
+    private readonly List<TerminalInput> _parsed = [];
 
     /** <summary>Events waiting for the loop; the loop blocks here while nothing happens.</summary> */
     private readonly BlockingCollection<FrontendEvent> _events = new(new ConcurrentQueue<FrontendEvent>());
@@ -71,6 +82,18 @@ public sealed partial class TerminalFrontend : ITerminalDeviceListener, IDisposa
     /** <summary>Counts the sequence timers started, so a timer replaced just as it fired is ignored.</summary> */
     private int _sequenceGeneration;
 
+    /** <summary>Resolves input waiting for the rest of an escape sequence; null when none waits.</summary> */
+    private ITimer? _escapeTimer;
+
+    /** <summary>Counts the escape timers started, so a timer replaced just as it fired is ignored.</summary> */
+    private int _escapeGeneration;
+
+    /** <summary>True once the terminal answered the kitty keyboard protocol query.</summary> */
+    private bool _keyboardProtocolSupported;
+
+    /** <summary>True once the terminal answered the device attributes query, which ends the protocol detection.</summary> */
+    private bool _terminalAnswered;
+
     /**
     * <summary>
     * Creates the frontend.
@@ -80,16 +103,18 @@ public sealed partial class TerminalFrontend : ITerminalDeviceListener, IDisposa
     * <param name="keys">Turns key presses into commands.</param>
     * <param name="coreEvents">Delivers the core's events.</param>
     * <param name="loop">Hands the work posted from other threads to this loop while it runs.</param>
-    * <param name="time">Creates the key sequence timer.</param>
+    * <param name="settings">Holds the input settings (<see cref="InputSettings"/>).</param>
+    * <param name="time">Creates the key sequence and escape timers.</param>
     * <param name="logger">The log.</param>
     */
-    public TerminalFrontend(ITerminalDevice device, TerminalSession session, IKeyInput keys, IEventBus coreEvents, EditorLoop loop, TimeProvider time, ILogger<TerminalFrontend> logger)
+    public TerminalFrontend(ITerminalDevice device, TerminalSession session, IKeyInput keys, IEventBus coreEvents, EditorLoop loop, ISettings settings, TimeProvider time, ILogger<TerminalFrontend> logger)
     {
         _device = device;
         _session = session;
         _keys = keys;
         _coreEvents = coreEvents;
         _loop = loop;
+        _settings = settings;
         _time = time;
         _logger = logger;
     }
@@ -109,6 +134,7 @@ public sealed partial class TerminalFrontend : ITerminalDeviceListener, IDisposa
         using IDisposable quitSubscription = _coreEvents.Subscribe<QuitRequested>(_ => Post(new FrontendEvent.QuitRequested()));
         using IDisposable notBoundSubscription = _coreEvents.Subscribe<KeysNotBound>(OnKeysNotBound);
         using IDisposable executedSubscription = _coreEvents.Subscribe<CommandExecuted>(OnCommandExecuted);
+        using IDisposable configurationSubscription = _coreEvents.Subscribe<ConfigurationChanged>(OnConfigurationChanged);
 
         // The device registers its signal handlers here, before raw mode (findings/0006)
         _device.StartListening(this);
@@ -121,7 +147,8 @@ public sealed partial class TerminalFrontend : ITerminalDeviceListener, IDisposa
             using CancellationTokenRegistration stopRegistration = stop.Register(() => Post(new FrontendEvent.StopRequested()));
             LogStarted();
 
-            FrontendExitReason reason = Redraw(takeScreenBack: false) ? HandleEventsUntilExit() : FrontendExitReason.TerminalClosed;
+            // The first frame comes first, so termde appears at once; the terminal answers the query meanwhile
+            FrontendExitReason reason = Redraw(takeScreenBack: false) && StartInputReports() ? HandleEventsUntilExit() : FrontendExitReason.TerminalClosed;
             LogStopped(reason);
             return reason;
         }
@@ -132,6 +159,7 @@ public sealed partial class TerminalFrontend : ITerminalDeviceListener, IDisposa
             _loop.Detach();
             _device.StopListening();
             StopSequenceTimer();
+            StopEscapeTimer();
             SynchronizationContext.SetSynchronizationContext(previousContext);
         }
     }
@@ -168,6 +196,7 @@ public sealed partial class TerminalFrontend : ITerminalDeviceListener, IDisposa
     public void Dispose()
     {
         StopSequenceTimer();
+        StopEscapeTimer();
         _events.Dispose();
     }
 
@@ -215,6 +244,14 @@ public sealed partial class TerminalFrontend : ITerminalDeviceListener, IDisposa
                     ScheduleSequenceTimeout();
                     break;
 
+                case FrontendEvent.EscapeTimedOut timedOut when timedOut.Generation == _escapeGeneration:
+                    _escapeTimer?.Dispose();
+                    _escapeTimer = null;
+                    _parser.Flush(_parsed);
+                    HandleParsed();
+                    ScheduleSequenceTimeout();
+                    break;
+
                 case FrontendEvent.Callback callback:
                     RunCallback(callback);
                     break;
@@ -253,25 +290,173 @@ public sealed partial class TerminalFrontend : ITerminalDeviceListener, IDisposa
 
     /**
     * <summary>
-    * Decodes input and hands the keys to the key bindings, then starts or stops the timer
-    * of the sequence in progress.
+    * Turns on the mouse reports (unless turned off in the settings) and asks whether the
+    * terminal supports the kitty keyboard protocol; the answer arrives as input.
+    * </summary>
+    * <returns>False when the terminal is gone.</returns>
+    */
+    private bool StartInputReports()
+    {
+        try
+        {
+            _session.SetMouseReporting(_settings.GetValue(InputSettings.Mouse));
+            _session.Write(TerminalSequences.QueryKeyboardProtocol);
+            return true;
+        }
+        catch (IOException exception)
+        {
+            LogTerminalGone(exception);
+            return false;
+        }
+    }
+
+    /**
+    * <summary>
+    * Parses input and handles what it contains, then starts or stops the escape timer and
+    * the timer of the key sequence in progress.
     * </summary>
     * <param name="bytes">The bytes read.</param>
     */
     private void HandleInput(byte[] bytes)
     {
-        IReadOnlyList<KeyChord> keys = _decoder.Decode(bytes, out int skipped);
-        if (skipped > 0)
+        StopEscapeTimer();
+        _parser.Parse(bytes, _parsed);
+        HandleParsed();
+        if (_parser.HasPending)
         {
-            LogInputSkipped(skipped);
-        }
-
-        foreach (KeyChord key in keys)
-        {
-            _keys.Press(key);
+            long milliseconds = _settings.GetValue(InputSettings.EscapeTimeout);
+            if (milliseconds > 0)
+            {
+                int generation = _escapeGeneration;
+                _escapeTimer = _time.CreateTimer(_ => Post(new FrontendEvent.EscapeTimedOut(generation)), null, TimeSpan.FromMilliseconds(milliseconds), Timeout.InfiniteTimeSpan);
+            }
+            else
+            {
+                _parser.Flush(_parsed);
+                HandleParsed();
+            }
         }
 
         ScheduleSequenceTimeout();
+    }
+
+    /**
+    * <summary>
+    * Handles the parsed input, in order, and forgets it: keys go to the key bindings, pasted
+    * text and focus changes are published, and replies complete the keyboard protocol
+    * detection.
+    * </summary>
+    */
+    private void HandleParsed()
+    {
+        foreach (TerminalInput input in _parsed)
+        {
+            switch (input)
+            {
+                case TerminalInput.Key key:
+                    _keys.Press(key.Chord);
+                    break;
+
+                case TerminalInput.Paste paste:
+                    // A paste is not keys: the sequence in progress ends before it
+                    _keys.EndPending();
+                    LogPasted(paste.Text.Length);
+                    _coreEvents.Publish(new TextPasted(paste.Text));
+                    break;
+
+                case TerminalInput.Focus focus:
+                    LogFocusChanged(focus.HasFocus);
+                    _coreEvents.Publish(new TerminalFocusChanged(focus.HasFocus));
+                    break;
+
+                case TerminalInput.Mouse mouse:
+                    LogMouse(mouse.Action, mouse.Button, mouse.Column, mouse.Row, mouse.Modifiers);
+                    break;
+
+                case TerminalInput.KeyboardProtocolReply reply when !_terminalAnswered:
+                    _keyboardProtocolSupported = true;
+                    bool use = _settings.GetValue(InputSettings.KittyKeyboard);
+                    LogKeyboardProtocol(reply.Flags, use ? "using it" : "not using it (input.kitty-keyboard is false)");
+                    TrySetKeyboardProtocol(use);
+                    break;
+
+                case TerminalInput.DeviceAttributesReply attributes when !_terminalAnswered:
+                    _terminalAnswered = true;
+                    if (!_keyboardProtocolSupported)
+                    {
+                        LogNoKeyboardProtocol(attributes.Attributes);
+                    }
+
+                    break;
+
+                case TerminalInput.Unrecognized unrecognized:
+                    LogUnrecognized(unrecognized.Text);
+                    break;
+
+                default:
+                    break;
+            }
+        }
+
+        _parsed.Clear();
+    }
+
+    /**
+    * <summary>
+    * Applies changed input settings: mouse reports and the keyboard protocol turn on or off
+    * at once. The escape timeout is read each time it is needed.
+    * </summary>
+    * <param name="changed">The settings that changed.</param>
+    */
+    private void OnConfigurationChanged(ConfigurationChanged changed)
+    {
+        try
+        {
+            if (changed.Keys.Contains(InputSettings.Mouse.Key))
+            {
+                _session.SetMouseReporting(_settings.GetValue(InputSettings.Mouse));
+            }
+        }
+        catch (IOException exception)
+        {
+            // The next frame finds the terminal gone and ends the loop
+            LogTerminalGone(exception);
+        }
+
+        if (changed.Keys.Contains(InputSettings.KittyKeyboard.Key) && _keyboardProtocolSupported)
+        {
+            TrySetKeyboardProtocol(_settings.GetValue(InputSettings.KittyKeyboard));
+        }
+    }
+
+    /**
+    * <summary>
+    * Turns the keyboard protocol on or off, logging a terminal that is gone.
+    * </summary>
+    * <param name="on">True to turn it on.</param>
+    */
+    private void TrySetKeyboardProtocol(bool on)
+    {
+        try
+        {
+            _session.SetKeyboardProtocol(on);
+        }
+        catch (IOException exception)
+        {
+            LogTerminalGone(exception);
+        }
+    }
+
+    /**
+    * <summary>
+    * Stops the escape timer, so a timeout already queued is ignored.
+    * </summary>
+    */
+    private void StopEscapeTimer()
+    {
+        _escapeGeneration++;
+        _escapeTimer?.Dispose();
+        _escapeTimer = null;
     }
 
     /**
@@ -414,11 +599,51 @@ public sealed partial class TerminalFrontend : ITerminalDeviceListener, IDisposa
     private partial void LogQuittingAnyway(string reason);
 
     /**
-    * <summary>Logs input that cannot be decoded until the input pipeline exists.</summary>
-    * <param name="count">The bytes skipped.</param>
+    * <summary>Logs input that was not recognized or that termde does not use.</summary>
+    * <param name="text">The bytes, readable.</param>
     */
-    [LoggerMessage(Level = LogLevel.Debug, Message = "Skipped {Count} bytes of input that termde cannot decode yet")]
-    private partial void LogInputSkipped(int count);
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Skipped input termde does not use: {Text}")]
+    private partial void LogUnrecognized(string text);
+
+    /**
+    * <summary>Logs a paste.</summary>
+    * <param name="length">Its length in UTF-16 code units.</param>
+    */
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Pasted {Length} characters")]
+    private partial void LogPasted(int length);
+
+    /**
+    * <summary>Logs a focus change.</summary>
+    * <param name="hasFocus">True when the terminal gained the focus.</param>
+    */
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Terminal focus: {HasFocus}")]
+    private partial void LogFocusChanged(bool hasFocus);
+
+    /**
+    * <summary>Logs a mouse report.</summary>
+    * <param name="action">What happened.</param>
+    * <param name="button">The button or wheel direction.</param>
+    * <param name="column">The column.</param>
+    * <param name="row">The row.</param>
+    * <param name="modifiers">The modifiers held.</param>
+    */
+    [LoggerMessage(Level = LogLevel.Trace, Message = "Mouse {Action} {Button} at column {Column}, row {Row} ({Modifiers})")]
+    private partial void LogMouse(MouseAction action, MouseButton button, int column, int row, KeyModifiers modifiers);
+
+    /**
+    * <summary>Logs that the terminal supports the kitty keyboard protocol.</summary>
+    * <param name="flags">The flags it reported.</param>
+    * <param name="decision">Whether termde uses it.</param>
+    */
+    [LoggerMessage(Level = LogLevel.Information, Message = "The terminal supports the kitty keyboard protocol (flags {Flags}): {Decision}")]
+    private partial void LogKeyboardProtocol(int flags, string decision);
+
+    /**
+    * <summary>Logs that the terminal does not support the kitty keyboard protocol.</summary>
+    * <param name="attributes">The device attributes it reported.</param>
+    */
+    [LoggerMessage(Level = LogLevel.Information, Message = "The terminal does not support the kitty keyboard protocol (device attributes {Attributes}); some chords cannot be told apart")]
+    private partial void LogNoKeyboardProtocol(string attributes);
 
     /**
     * <summary>Logs work posted to the loop that threw.</summary>

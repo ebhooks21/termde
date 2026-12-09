@@ -30,6 +30,7 @@ using Termde.Sdk.Keymaps;
 using Termde.Sdk.Notifications;
 using Termde.Sdk.Threading;
 using Termde.Tui;
+using Termde.Tui.Input;
 using Termde.Tui.Terminal;
 using Termde.Tui.Terminal.Unix;
 
@@ -192,6 +193,7 @@ internal static class TermdeHost
 
         // Each feature adds its settings here
         services.AddSingleton<ISettingContributor, KeymapSettings>();
+        services.AddSingleton<ISettingContributor, InputSettings>();
 
         // Loads the files when the host starts, after KeyBindingRegistration has set the default bindings
         services.AddHostedService<ConfigurationLoading>();
