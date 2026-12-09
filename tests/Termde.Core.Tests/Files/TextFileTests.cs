@@ -1,0 +1,501 @@
+/**
+* TextFileTests.cs
+* Author: Eric Hooks, 2026
+* Purpose: Tests for open files: opening and saving back byte for byte, warnings, binary
+* and large files, .editorconfig on open and save, saving while editing goes on, changes
+* made on disk, reloading as an edit that can be undone, read-only files, characters the
+* encoding cannot hold, new files, and saving under another name.
+*/
+
+using System.Text;
+using Termde.Core.Files;
+using Termde.Core.Text;
+using Termde.Sdk.Text;
+
+namespace Termde.Core.Tests.Files;
+
+/**
+* <summary>
+* Tests for <see cref="TextFile"/>.
+* </summary>
+*/
+public sealed class TextFileTests : IDisposable
+{
+    /** <summary>A folder for the test's files, with an .editorconfig marked root so none above it applies.</summary> */
+    private readonly string _folder = Directory.CreateTempSubdirectory("termde-file-").FullName;
+
+    /** <summary>Options that read the test's .editorconfig, with LF for new files on every system.</summary> */
+    private readonly TextFileOptions _options = new() { LineEnding = LineEnding.Lf };
+
+    /**
+    * <summary>
+    * Creates the test's folder.
+    * </summary>
+    */
+    public TextFileTests()
+    {
+        WriteText(".editorconfig", "root = true\n");
+    }
+
+    /**
+    * <summary>
+    * A file opens in its encoding and line ending, and saves back byte for byte after edits
+    * that were undone.
+    * </summary>
+    */
+    [Fact]
+    public async Task FilesSaveBackByteForByte()
+    {
+        byte[] bytes = [0xEF, 0xBB, 0xBF, .. "café\r\nline two\r\n"u8];
+        string path = WriteBytes("a.txt", bytes);
+        using TextFile file = TextFile.Open(path, _options);
+
+        Assert.Equal(FileEncoding.Utf8Bom, file.Encoding);
+        Assert.Equal(LineEnding.CrLf, file.Buffer.LineEnding);
+        Assert.Equal("café\nline two\n", file.Buffer.Current.GetText());
+        Assert.Empty(file.Warnings);
+        Assert.False(file.IsModified);
+        Assert.False(file.IsReadOnly);
+        Assert.False(file.IsLarge);
+
+        file.Buffer.Insert(0, "x");
+        Assert.True(file.IsModified);
+        file.History.Undo();
+        await file.SaveAsync(cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal(bytes, File.ReadAllBytes(path));
+        Assert.False(file.IsModified);
+    }
+
+    /**
+    * <summary>
+    * A file that is not valid UTF-8 opens in the fallback encoding with a warning, and saves
+    * back byte for byte; mixed line endings are warned about too.
+    * </summary>
+    */
+    [Fact]
+    public async Task FilesThatAreNotUtf8OpenWithWarnings()
+    {
+        byte[] bytes = [.. "na"u8, 0xEF, 0x76, .. "e\r\nmostly\r\nmixed\n"u8];
+        string path = WriteBytes("a.txt", bytes);
+        using TextFile file = TextFile.Open(path, _options);
+
+        Assert.Equal(FileEncoding.Windows1252, file.Encoding);
+        Assert.Equal(
+            ["a.txt is not valid UTF-8, so it was opened as Windows-1252, which keeps every byte as it is.", "a.txt has mixed line endings; saving writes them all as CRLF."],
+            file.Warnings);
+
+        await file.SaveAsync(cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal([.. "na"u8, 0xEF, 0x76, .. "e\r\nmostly\r\nmixed\r\n"u8], File.ReadAllBytes(path));
+    }
+
+    /**
+    * <summary>
+    * Binary files are refused unless allowed, and missing files are not found.
+    * </summary>
+    */
+    [Fact]
+    public void BinaryFilesAreRefused()
+    {
+        string path = WriteBytes("a.bin", [0x7F, (byte)'E', (byte)'L', (byte)'F', 0x02, 0x00, 0x00, 0x01, 0xFF]);
+
+        Assert.Throws<NotTextFileException>(() => TextFile.Open(path, _options));
+        using TextFile file = TextFile.Open(path, _options with { AllowBinary = true });
+        Assert.Equal(["a.bin looks binary, so it was opened as Windows-1252, which keeps every byte as it is."], file.Warnings);
+        Assert.Throws<FileNotFoundException>(() => TextFile.Open(Path.Combine(_folder, "missing.txt"), _options));
+    }
+
+    /**
+    * <summary>
+    * A file at least the large-file size opens in large-file mode.
+    * </summary>
+    */
+    [Fact]
+    public void LargeFilesAreMarked()
+    {
+        string path = WriteText("a.txt", "0123456789");
+
+        using TextFile small = TextFile.Open(path, _options with { LargeFileSize = 11 });
+        using TextFile large = TextFile.Open(path, _options with { LargeFileSize = 10 });
+
+        Assert.False(small.IsLarge);
+        Assert.True(large.IsLarge);
+    }
+
+    /**
+    * <summary>
+    * .editorconfig's charset and line ending decide how the file saves, and saving trims
+    * trailing whitespace and adds the final line break as one step that can be undone.
+    * </summary>
+    */
+    [Fact]
+    public async Task EditorConfigAppliesOnSave()
+    {
+        WriteText("sub/.editorconfig", "[*.txt]\ncharset = utf-8-bom\nend_of_line = crlf\ntrim_trailing_whitespace = true\ninsert_final_newline = true\nindent_style = tab\n");
+        string path = WriteText("sub/a.txt", "one  \ntwo\t");
+        using TextFile file = TextFile.Open(path, _options);
+
+        Assert.Equal(FileEncoding.Utf8Bom, file.Encoding);
+        Assert.Equal(LineEnding.CrLf, file.Buffer.LineEnding);
+        Assert.Equal(IndentStyle.Tab, file.EditorConfig.IndentStyle);
+        await file.SaveAsync(cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal([0xEF, 0xBB, 0xBF, .. "one\r\ntwo\r\n"u8], File.ReadAllBytes(path));
+        Assert.False(file.IsModified);
+        file.History.Undo();
+        Assert.Equal("one  \ntwo\t", file.Buffer.Current.GetText());
+        Assert.True(file.IsModified);
+    }
+
+    /**
+    * <summary>
+    * With .editorconfig turned off, files open and save as they are.
+    * </summary>
+    */
+    [Fact]
+    public async Task EditorConfigCanBeTurnedOff()
+    {
+        WriteText("sub/.editorconfig", "[*]\nend_of_line = crlf\ntrim_trailing_whitespace = true\n");
+        string path = WriteText("sub/a.txt", "one  \n");
+        using TextFile file = TextFile.Open(path, _options with { UseEditorConfig = false });
+
+        await file.SaveAsync(cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Empty(file.EditorConfig.Values);
+        Assert.Equal("one  \n"u8.ToArray(), File.ReadAllBytes(path));
+    }
+
+    /**
+    * <summary>
+    * Editing that goes on while a save writes the file is not saved, so the file stays
+    * modified; the history is marked with the text written.
+    * </summary>
+    */
+    [Fact]
+    public void EditsDuringASaveStayModified()
+    {
+        string path = WriteText("a.txt", "abc");
+        using TextFile file = TextFile.Open(path, _options);
+        file.Buffer.Insert(3, "d");
+        TestLoop loop = new();
+
+        Task save = loop.Run(() =>
+        {
+            Task saving = file.SaveAsync(cancellationToken: TestContext.Current.CancellationToken);
+            file.Buffer.Insert(4, "e");
+            return saving;
+        });
+
+        Assert.Equal("abcd", File.ReadAllText(path));
+        Assert.True(save.IsCompletedSuccessfully);
+        Assert.True(file.IsModified);
+        file.History.Undo();
+        Assert.Equal("abcd", file.Buffer.Current.GetText());
+        Assert.False(file.IsModified);
+    }
+
+    /**
+    * <summary>
+    * A file changed on disk is noticed, and saving refuses to overwrite it unless asked.
+    * </summary>
+    */
+    [Fact]
+    public async Task ChangesOnDiskAreNotOverwritten()
+    {
+        string path = WriteText("a.txt", "mine");
+        using TextFile file = TextFile.Open(path, _options);
+        Assert.Equal(DiskChange.None, file.CheckDisk());
+
+        File.WriteAllText(path, "someone else's");
+
+        Assert.Equal(DiskChange.Changed, file.CheckDisk());
+        FileChangedOnDiskException exception = await Assert.ThrowsAsync<FileChangedOnDiskException>(() => file.SaveAsync(cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Equal("a.txt changed on disk since it was opened or saved; reload it, or save again to overwrite the changes.", exception.Message);
+        Assert.Equal("someone else's", File.ReadAllText(path));
+
+        await file.SaveAsync(overwrite: true, TestContext.Current.CancellationToken);
+        Assert.Equal("mine", File.ReadAllText(path));
+        Assert.Equal(DiskChange.None, file.CheckDisk());
+    }
+
+    /**
+    * <summary>
+    * A file deleted on disk is noticed, and saving writes it again.
+    * </summary>
+    */
+    [Fact]
+    public async Task DeletedFilesAreSavedAgain()
+    {
+        string path = WriteText("a.txt", "keep me");
+        using TextFile file = TextFile.Open(path, _options);
+
+        File.Delete(path);
+
+        Assert.Equal(DiskChange.Deleted, file.CheckDisk());
+        await file.SaveAsync(cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal("keep me", File.ReadAllText(path));
+    }
+
+    /**
+    * <summary>
+    * Reloading takes the file's text as one edit that reports only what differs, marks the
+    * file saved, and can be undone.
+    * </summary>
+    */
+    [Fact]
+    public void ReloadingIsAnEditThatCanBeUndone()
+    {
+        string path = WriteText("a.txt", "one\ntwo\nthree\n");
+        using TextFile file = TextFile.Open(path, _options);
+        TextBuffer buffer = file.Buffer;
+        List<TextChange> changes = [];
+        buffer.Changed += (_, set) => changes.AddRange(set.Changes);
+        File.WriteAllText(path, "one\n2\nthree\n");
+
+        file.Reload();
+
+        Assert.Same(buffer, file.Buffer);
+        Assert.Equal("one\n2\nthree\n", buffer.Current.GetText());
+        TextChange change = Assert.Single(changes);
+        Assert.Equal((4, "two", "2"), (change.Offset, change.RemovedText, change.InsertedText));
+        Assert.False(file.IsModified);
+        Assert.Equal(DiskChange.None, file.CheckDisk());
+
+        file.History.Undo();
+
+        Assert.Equal("one\ntwo\nthree\n", buffer.Current.GetText());
+        Assert.True(file.IsModified);
+    }
+
+    /**
+    * <summary>
+    * Reloading reads the encoding and line ending again, and changes nothing when the text is the same.
+    * </summary>
+    */
+    [Fact]
+    public void ReloadingReadsTheFormatAgain()
+    {
+        string path = WriteText("a.txt", "a\nb");
+        using TextFile file = TextFile.Open(path, _options);
+        WriteBytes("a.txt", [0xFF, 0xFE, .. Encoding.Unicode.GetBytes("a\r\nb")]);
+
+        file.Reload();
+
+        Assert.Equal(FileEncoding.Utf16LE, file.Encoding);
+        Assert.Equal(LineEnding.CrLf, file.Buffer.LineEnding);
+        Assert.False(file.History.CanUndo);
+        Assert.False(file.IsModified);
+    }
+
+    /**
+    * <summary>
+    * A read-only file is marked so, and saving it is refused.
+    * </summary>
+    */
+    [Fact]
+    public async Task ReadOnlyFilesAreNotSaved()
+    {
+        string path = WriteText("a.txt", "locked");
+        SafeFileWriterTests.MakeReadOnly(path);
+        using TextFile file = TextFile.Open(path, _options);
+        Assert.SkipUnless(file.IsReadOnly, "The user can write any file, as root can.");
+        file.Buffer.Insert(0, "un");
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => file.SaveAsync(cancellationToken: TestContext.Current.CancellationToken));
+
+        Assert.Equal("locked", File.ReadAllText(path));
+        Assert.True(file.IsModified);
+    }
+
+    /**
+    * <summary>
+    * Text the encoding cannot hold is not saved, and the file keeps its contents.
+    * </summary>
+    */
+    [Fact]
+    public async Task UnencodableTextIsNotSaved()
+    {
+        string path = WriteText("a.txt", "price");
+        using TextFile file = TextFile.Open(path, _options);
+        file.Encoding = FileEncoding.Latin1;
+        file.Buffer.Insert(5, " €5");
+
+        UnencodableTextException exception = await Assert.ThrowsAsync<UnencodableTextException>(() => file.SaveAsync(cancellationToken: TestContext.Current.CancellationToken));
+
+        Assert.Equal(6, exception.Offset);
+        Assert.Equal("price", File.ReadAllText(path));
+        Assert.True(file.IsModified);
+    }
+
+    /**
+    * <summary>
+    * An untitled file saves only under a name, in the encoding and line ending of new files,
+    * and that name's .editorconfig applies.
+    * </summary>
+    */
+    [Fact]
+    public async Task UntitledFilesSaveUnderAName()
+    {
+        WriteText("crlf/.editorconfig", "[*]\nend_of_line = crlf\n");
+        using TextFile file = TextFile.CreateNew(null, _options with { Encoding = FileEncoding.Utf16BE });
+        file.Buffer.Insert(0, "a\nb");
+
+        Assert.Null(file.Path);
+        Assert.Equal("Untitled", file.DisplayName);
+        Assert.True(file.IsModified);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => file.SaveAsync(cancellationToken: TestContext.Current.CancellationToken));
+
+        string path = Path.Combine(_folder, "crlf", "new.txt");
+        await file.SaveAsAsync(path, TestContext.Current.CancellationToken);
+
+        Assert.Equal(path, file.Path);
+        Assert.Equal("new.txt", file.DisplayName);
+        Assert.False(file.IsModified);
+        Assert.Equal(LineEnding.CrLf, file.Buffer.LineEnding);
+        Assert.Equal([0xFE, 0xFF, .. Encoding.BigEndianUnicode.GetBytes("a\r\nb")], File.ReadAllBytes(path));
+    }
+
+    /**
+    * <summary>
+    * A new file named for a path takes that path's .editorconfig, and is not saved over a
+    * file someone else created there meanwhile.
+    * </summary>
+    */
+    [Fact]
+    public async Task NewFilesDoNotOverwriteFilesCreatedSince()
+    {
+        WriteText("latin/.editorconfig", "[*]\ncharset = latin1\nend_of_line = cr\n");
+        string path = Path.Combine(_folder, "latin", "new.txt");
+        using TextFile file = TextFile.CreateNew(path, _options);
+        file.Buffer.Insert(0, "é\n");
+
+        Assert.Equal(FileEncoding.Latin1, file.Encoding);
+        Assert.Equal(LineEnding.Cr, file.Buffer.LineEnding);
+        await file.SaveAsync(cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal([0xE9, 0x0D], File.ReadAllBytes(path));
+
+        using TextFile other = TextFile.CreateNew(Path.Combine(_folder, "other.txt"), _options);
+        WriteText("other.txt", "theirs");
+        await Assert.ThrowsAsync<FileChangedOnDiskException>(() => other.SaveAsync(cancellationToken: TestContext.Current.CancellationToken));
+    }
+
+    /**
+    * <summary>
+    * A disposed file cannot be saved.
+    * </summary>
+    */
+    [Fact]
+    public async Task DisposedFilesCannotBeSaved()
+    {
+        TextFile file = TextFile.CreateNew(Path.Combine(_folder, "a.txt"), _options);
+        file.Dispose();
+        file.Dispose();
+
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => file.SaveAsync(cancellationToken: TestContext.Current.CancellationToken));
+    }
+
+    /**
+    * <summary>
+    * Removes the test's files.
+    * </summary>
+    */
+    public void Dispose()
+    {
+        foreach (string file in Directory.EnumerateFiles(_folder, "*", SearchOption.AllDirectories))
+        {
+            File.SetAttributes(file, FileAttributes.Normal);
+        }
+
+        Directory.Delete(_folder, recursive: true);
+    }
+
+    /**
+    * <summary>
+    * Writes text to a file under the test's folder.
+    * </summary>
+    * <param name="path">The file, relative to the folder.</param>
+    * <param name="text">Its text, in UTF-8.</param>
+    * <returns>The file's full path.</returns>
+    */
+    private string WriteText(string path, string text)
+    {
+        return WriteBytes(path, Encoding.UTF8.GetBytes(text));
+    }
+
+    /**
+    * <summary>
+    * Writes bytes to a file under the test's folder.
+    * </summary>
+    * <param name="path">The file, relative to the folder.</param>
+    * <param name="bytes">Its bytes.</param>
+    * <returns>The file's full path.</returns>
+    */
+    private string WriteBytes(string path, byte[] bytes)
+    {
+        string file = Path.Combine(_folder, path);
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        File.WriteAllBytes(file, bytes);
+        return file;
+    }
+
+    /**
+    * <summary>
+    * A single-threaded context, as the editor loop is: work posted to it runs on the test's
+    * thread, so continuations after a save's write never race the test's edits.
+    * </summary>
+    */
+    private sealed class TestLoop : SynchronizationContext
+    {
+        /** <summary>The work posted and not yet run.</summary> */
+        private readonly Queue<(SendOrPostCallback Callback, object? State)> _posted = [];
+
+        /** <inheritdoc/> */
+        public override void Post(SendOrPostCallback d, object? state)
+        {
+            lock (_posted)
+            {
+                _posted.Enqueue((d, state));
+                Monitor.Pulse(_posted);
+            }
+        }
+
+        /**
+        * <summary>
+        * Starts work on this context and runs what it posts until its task completes.
+        * </summary>
+        * <param name="start">Starts the work.</param>
+        * <returns>The work's task, completed.</returns>
+        */
+        public Task Run(Func<Task> start)
+        {
+            SynchronizationContext? previous = Current;
+            SetSynchronizationContext(this);
+            try
+            {
+                Task task = start();
+                while (!task.IsCompleted)
+                {
+                    (SendOrPostCallback Callback, object? State) work;
+                    lock (_posted)
+                    {
+                        while (_posted.Count == 0)
+                        {
+                            Monitor.Wait(_posted);
+                        }
+
+                        work = _posted.Dequeue();
+                    }
+
+                    work.Callback(work.State);
+                }
+
+                return task;
+            }
+            finally
+            {
+                SetSynchronizationContext(previous);
+            }
+        }
+    }
+}

@@ -1,7 +1,8 @@
 /**
 * UnixFileSystem.cs
 * Author: Eric Hooks, 2026
-* Purpose: File system calls .NET does not offer with the needed behavior on Linux and macOS.
+* Purpose: File system calls .NET does not offer with the needed behavior on Linux and macOS:
+* renaming without copying, whether the user may write a file, and a file's owner and links.
 */
 
 using System.Runtime.InteropServices;
@@ -35,6 +36,100 @@ internal static partial class UnixFileSystem
 
     /**
     * <summary>
+    * Whether the user may write a file, as access(2) says: the permissions as they apply to
+    * the user (owner, group, or others), the root user, and read-only file systems.
+    * </summary>
+    * <param name="path">The file.</param>
+    * <returns>True when it may be written.</returns>
+    */
+    public static bool CanWrite(string path)
+    {
+        const int WriteAccess = 2;
+        return AccessNative(path, WriteAccess) == 0;
+    }
+
+    /**
+    * <summary>
+    * Gets a file's owner, group, and number of hard links with statx(2), on Linux.
+    * </summary>
+    * <param name="path">The file; symbolic links are followed.</param>
+    * <param name="ownership">The owner, group, and links.</param>
+    * <returns>True when they were read; false when the file cannot be read or the C library has no statx.</returns>
+    */
+    public static bool TryGetOwnership(string path, out FileOwnership ownership)
+    {
+        const int CurrentDirectory = -100;
+        const uint LinksOwnerAndGroup = 0x04 | 0x08 | 0x10;
+        ownership = default;
+        try
+        {
+            if (StatXNative(CurrentDirectory, path, 0, LinksOwnerAndGroup, out StatX status) != 0 || (status.Mask & LinksOwnerAndGroup) != LinksOwnerAndGroup)
+            {
+                return false;
+            }
+
+            ownership = new FileOwnership(status.UserId, status.GroupId, status.Links);
+            return true;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    /**
+    * <summary>
+    * Changes a file's owner and group with chown(2).
+    * </summary>
+    * <param name="path">The file.</param>
+    * <param name="userId">The owner.</param>
+    * <param name="groupId">The group.</param>
+    * <returns>True when it changed; false when the user may not give the file away.</returns>
+    */
+    public static bool ChangeOwner(string path, uint userId, uint groupId)
+    {
+        return ChangeOwnerNative(path, userId, groupId) == 0;
+    }
+
+    /**
+    * <summary>
+    * access(2).
+    * </summary>
+    * <param name="path">The file.</param>
+    * <param name="mode">What to check: 2 for writing.</param>
+    * <returns>0 when allowed, -1 otherwise.</returns>
+    */
+    [LibraryImport("libc", EntryPoint = "access", SetLastError = true, StringMarshalling = StringMarshalling.Utf8)]
+    private static partial int AccessNative(string path, int mode);
+
+    /**
+    * <summary>
+    * statx(2).
+    * </summary>
+    * <param name="directory">The folder relative paths start from.</param>
+    * <param name="path">The file.</param>
+    * <param name="flags">How to look the file up.</param>
+    * <param name="mask">What to read.</param>
+    * <param name="status">What was read.</param>
+    * <returns>0 on success, -1 on failure.</returns>
+    */
+    [LibraryImport("libc", EntryPoint = "statx", SetLastError = true, StringMarshalling = StringMarshalling.Utf8)]
+    private static partial int StatXNative(int directory, string path, int flags, uint mask, out StatX status);
+
+    /**
+    * <summary>
+    * chown(2).
+    * </summary>
+    * <param name="path">The file.</param>
+    * <param name="userId">The owner.</param>
+    * <param name="groupId">The group.</param>
+    * <returns>0 on success, -1 on failure.</returns>
+    */
+    [LibraryImport("libc", EntryPoint = "chown", SetLastError = true, StringMarshalling = StringMarshalling.Utf8)]
+    private static partial int ChangeOwnerNative(string path, uint userId, uint groupId);
+
+    /**
+    * <summary>
     * rename(2).
     * </summary>
     * <param name="source">The existing path.</param>
@@ -43,4 +138,40 @@ internal static partial class UnixFileSystem
     */
     [LibraryImport("libc", EntryPoint = "rename", SetLastError = true, StringMarshalling = StringMarshalling.Utf8)]
     private static partial int RenameNative(string source, string destination);
+}
+
+/**
+* <summary>
+* A file's owner, group, and number of hard links.
+* </summary>
+* <param name="UserId">The owner.</param>
+* <param name="GroupId">The group.</param>
+* <param name="Links">How many names the file has.</param>
+*/
+internal readonly record struct FileOwnership(uint UserId, uint GroupId, uint Links);
+
+/**
+* <summary>
+* The start of struct statx, whose layout is the same on every Linux architecture; the rest
+* of its 256 bytes are not read.
+* </summary>
+*/
+[StructLayout(LayoutKind.Explicit, Size = 256)]
+internal struct StatX
+{
+    /** <summary>Which fields were filled in.</summary> */
+    [FieldOffset(0)]
+    public uint Mask;
+
+    /** <summary>The number of hard links.</summary> */
+    [FieldOffset(16)]
+    public uint Links;
+
+    /** <summary>The owner.</summary> */
+    [FieldOffset(20)]
+    public uint UserId;
+
+    /** <summary>The group.</summary> */
+    [FieldOffset(24)]
+    public uint GroupId;
 }

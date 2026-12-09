@@ -123,6 +123,28 @@ internal static class ChangeRanges
 
     /**
     * <summary>
+    * Finds the one range two texts differ in after their common start and end, as when a
+    * file changed on disk is read again: what lies between is reported as changed.
+    * </summary>
+    * <param name="before">The earlier text.</param>
+    * <param name="after">The later text.</param>
+    * <returns>The range, or none when the texts are the same.</returns>
+    */
+    public static List<ChangeRange> Between(ITextSnapshot before, ITextSnapshot after)
+    {
+        int shorter = Math.Min(before.Length, after.Length);
+        int prefix = CommonLength(before, after, shorter, fromEnd: false);
+        int suffix = CommonLength(before, after, shorter - prefix, fromEnd: true);
+        if (prefix == before.Length && prefix == after.Length)
+        {
+            return [];
+        }
+
+        return [new ChangeRange(prefix, before.Length - suffix, prefix, after.Length - suffix)];
+    }
+
+    /**
+    * <summary>
     * Leaves out ranges whose text is the same before and after, as when a character was
     * replaced by itself, or typed and deleted again.
     * </summary>
@@ -134,6 +156,53 @@ internal static class ChangeRanges
     public static List<ChangeRange> WithoutUnchanged(List<ChangeRange> ranges, ITextSnapshot before, ITextSnapshot after)
     {
         return ranges.FindAll(range => range.OldEnd - range.OldStart != range.NewEnd - range.NewStart || !SameText(before, range.OldStart, after, range.NewStart, range.OldEnd - range.OldStart));
+    }
+
+    /**
+    * <summary>
+    * Counts the characters two texts share at their start or their end, a block at a time.
+    * </summary>
+    * <param name="left">One text.</param>
+    * <param name="right">The other.</param>
+    * <param name="limit">The most to count.</param>
+    * <param name="fromEnd">Whether to count from the end.</param>
+    * <returns>How many characters they share.</returns>
+    */
+    private static int CommonLength(ITextSnapshot left, ITextSnapshot right, int limit, bool fromEnd)
+    {
+        char[] leftBlock = ArrayPool<char>.Shared.Rent(CompareBlock);
+        char[] rightBlock = ArrayPool<char>.Shared.Rent(CompareBlock);
+        try
+        {
+            int common = 0;
+            while (common < limit)
+            {
+                int count = Math.Min(CompareBlock, limit - common);
+                left.CopyTo(fromEnd ? left.Length - common - count : common, leftBlock.AsSpan(0, count));
+                right.CopyTo(fromEnd ? right.Length - common - count : common, rightBlock.AsSpan(0, count));
+                Span<char> leftPart = leftBlock.AsSpan(0, count);
+                Span<char> rightPart = rightBlock.AsSpan(0, count);
+                if (fromEnd)
+                {
+                    leftPart.Reverse();
+                    rightPart.Reverse();
+                }
+
+                int same = leftPart.CommonPrefixLength(rightPart);
+                common += same;
+                if (same < count)
+                {
+                    break;
+                }
+            }
+
+            return common;
+        }
+        finally
+        {
+            ArrayPool<char>.Shared.Return(leftBlock);
+            ArrayPool<char>.Shared.Return(rightBlock);
+        }
     }
 
     /**

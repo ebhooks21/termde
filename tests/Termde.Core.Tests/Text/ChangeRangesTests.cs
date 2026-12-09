@@ -151,6 +151,51 @@ public sealed class ChangeRangesTests
 
     /**
     * <summary>
+    * Two texts differ in the one range between their common start and end, as reloading a
+    * file reports; texts that are the same differ in none.
+    * </summary>
+    * <param name="before">One text.</param>
+    * <param name="after">The other.</param>
+    * <param name="expected">The range, as OldStart-OldEnd/NewStart-NewEnd, or empty.</param>
+    */
+    [Theory]
+    [InlineData("abc", "abc", "")]
+    [InlineData("a\nb\nc", "a\nX\nc", "2-3/2-3")]
+    [InlineData("abc", "abXc", "2-2/2-3")]
+    [InlineData("aaa", "aa", "2-3/2-2")]
+    [InlineData("", "new", "0-0/0-3")]
+    [InlineData("old", "", "0-3/0-0")]
+    [InlineData("abcd", "xbcy", "0-4/0-4")]
+    public void TextsDifferBetweenTheirCommonStartAndEnd(string before, string after, string expected)
+    {
+        List<ChangeRange> ranges = ChangeRanges.Between(TextBuffer.FromText(before).Current, TextBuffer.FromText(after).Current);
+
+        Assert.Equal(expected, string.Join(", ", ranges.Select(range => $"{range.OldStart}-{range.OldEnd}/{range.NewStart}-{range.NewEnd}")));
+    }
+
+    /**
+    * <summary>
+    * Long texts are compared a block at a time, finding a change anywhere in them.
+    * </summary>
+    * <param name="offset">Where the one character changes.</param>
+    */
+    [Theory]
+    [InlineData(0)]
+    [InlineData(4095)]
+    [InlineData(4096)]
+    [InlineData(10_000)]
+    [InlineData(19_999)]
+    public void LongTextsDifferWhereTheyChange(int offset)
+    {
+        char[] text = [.. Enumerable.Repeat('a', 20_000)];
+        TextSnapshot before = TextBuffer.FromText(new string(text)).Current;
+        text[offset] = 'b';
+
+        Assert.Equal([new ChangeRange(offset, offset + 1, offset, offset + 1)], ChangeRanges.Between(before, TextBuffer.FromText(new string(text)).Current));
+    }
+
+    /**
+    * <summary>
     * Makes edits on a buffer and composes their ranges.
     * </summary>
     * <param name="text">The text to start with.</param>
