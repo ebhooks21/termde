@@ -1,7 +1,7 @@
 /**
 * WorkbenchRenderer.cs
 * Author: Eric Hooks, 2026
-* Purpose: Draws a workbench snapshot with Spectre.Tui: the editor area (the hints, or the
+* Purpose: Draws a workbench snapshot with Spectre.Tui, in its theme: the editor area (the hints, or the
 * view on top with its title and visible lines), the status bar, and the notifications as
 * boxes stacked above the status bar's right end.
 */
@@ -42,31 +42,20 @@ internal static class WorkbenchRenderer
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(view);
+        TuiTheme theme = TuiTheme.For(view.Theme);
         WorkbenchLayout layout = WorkbenchLayout.For(new Size(context.Viewport.Width, context.Viewport.Height));
+        context.Render(new ClearWidget(' ', theme.Get(StyleTokens.Editor)), layout.Editor);
         if (view.Editor.ActiveView is { } active)
         {
-            RenderTextView(context, layout, active);
+            RenderTextView(context, theme, layout, active);
         }
         else
         {
-            RenderHints(context, layout.Editor, view.Editor.Hints);
+            RenderHints(context, theme, layout.Editor, view.Editor.Hints);
         }
 
-        RenderStatus(context, layout.Status, view.Status);
-        RenderNotifications(context, layout.Editor, view.Notifications);
-    }
-
-    /**
-    * <summary>
-    * Converts styled text to Spectre.Tui's, with the style of each token.
-    * </summary>
-    * <param name="line">The line.</param>
-    * <returns>The Spectre.Tui line.</returns>
-    */
-    public static TextLine ToTextLine(StyledLine line)
-    {
-        ArgumentNullException.ThrowIfNull(line);
-        return new TextLine(line.Spans.Select(span => new TextSpan(span.Text, TuiStyles.For(span.Style))));
+        RenderStatus(context, theme, layout.Status, view.Status);
+        RenderNotifications(context, theme, layout.Editor, view.Notifications);
     }
 
     /**
@@ -75,16 +64,17 @@ internal static class WorkbenchRenderer
     * do not fit are left out at the bottom.
     * </summary>
     * <param name="context">The frame.</param>
+    * <param name="theme">The theme.</param>
     * <param name="area">The editor area.</param>
     * <param name="hints">The lines.</param>
     */
-    private static void RenderHints(RenderContext context, Rectangle area, IReadOnlyList<StyledLine> hints)
+    private static void RenderHints(RenderContext context, TuiTheme theme, Rectangle area, IReadOnlyList<StyledLine> hints)
     {
         int count = Math.Min(hints.Count, area.Height);
         int top = area.Y + ((area.Height - count) / 2);
         for (int index = 0; index < count; index++)
         {
-            TextLine line = ToTextLine(hints[index]);
+            TextLine line = theme.ToTextLine(hints[index], StyleTokens.Editor);
             int left = area.X + Math.Max(0, (area.Width - line.GetWidth()) / 2);
             context.SetLine(left, top + index, line, area.Right - left);
         }
@@ -96,59 +86,61 @@ internal static class WorkbenchRenderer
     * visible lines, cut at the right edge.
     * </summary>
     * <param name="context">The frame.</param>
+    * <param name="theme">The theme.</param>
     * <param name="layout">The areas.</param>
     * <param name="view">The view.</param>
     */
-    private static void RenderTextView(RenderContext context, WorkbenchLayout layout, TextView view)
+    private static void RenderTextView(RenderContext context, TuiTheme theme, WorkbenchLayout layout, TextView view)
     {
         Rectangle title = layout.ViewTitle;
         if (title.Height > 0)
         {
-            Position end = context.SetString(title.X, title.Y, $" {view.Title} ", TuiStyles.ViewTitle, title.Width);
+            Position end = context.SetString(title.X, title.Y, $" {view.Title} ", theme.Get(StyleTokens.EditorViewTitle), title.Width);
             string position = view.LineCount == 0
                 ? "empty"
                 : string.Create(CultureInfo.InvariantCulture, $"{view.TopLine + 1}-{view.TopLine + view.Lines.Count} of {view.LineCount}");
             int positionX = title.Right - position.Length - 1;
             if (positionX > end.X)
             {
-                context.SetString(positionX, title.Y, position, TuiStyles.ViewPosition);
+                context.SetString(positionX, title.Y, position, theme.Get(StyleTokens.EditorViewPosition));
             }
         }
 
         Rectangle text = layout.ViewText;
         for (int index = 0; index < Math.Min(view.Lines.Count, text.Height); index++)
         {
-            context.SetLine(text.X, text.Y + index, ToTextLine(view.Lines[index]), text.Width);
+            context.SetLine(text.X, text.Y + index, theme.ToTextLine(view.Lines[index], StyleTokens.Editor), text.Width);
         }
     }
 
     /**
     * <summary>
     * Draws the status bar: left segments from the left edge, right segments toward the
-    * right edge, each with a space on either side.
+    * right edge, each with a space on either side and in its token over the bar's.
     * </summary>
     * <param name="context">The frame.</param>
+    * <param name="theme">The theme.</param>
     * <param name="area">The status bar.</param>
     * <param name="segments">The segments.</param>
     */
-    private static void RenderStatus(RenderContext context, Rectangle area, IReadOnlyList<StatusSegment> segments)
+    private static void RenderStatus(RenderContext context, TuiTheme theme, Rectangle area, IReadOnlyList<StatusSegment> segments)
     {
         if (area.Height == 0)
         {
             return;
         }
 
-        context.SetStyle(area, TuiStyles.StatusBar);
+        context.SetStyle(area, theme.Get(StyleTokens.StatusBar));
         int left = area.X;
         foreach (StatusSegment segment in segments.Where(segment => segment.Alignment == StatusAlignment.Left))
         {
-            left = context.SetString(left, area.Y, $" {segment.Text} ", TuiStyles.For(segment.Style), Math.Max(0, area.Right - left)).X;
+            left = context.SetString(left, area.Y, $" {segment.Text} ", theme.Get(segment.Style, StyleTokens.StatusBar), Math.Max(0, area.Right - left)).X;
         }
 
         int right = area.Right;
         foreach (StatusSegment segment in segments.Where(segment => segment.Alignment == StatusAlignment.Right).Reverse())
         {
-            TextSpan text = new($" {segment.Text} ", TuiStyles.For(segment.Style));
+            TextSpan text = new($" {segment.Text} ", theme.Get(segment.Style, StyleTokens.StatusBar));
             right -= text.GetWidth();
             if (right < left)
             {
@@ -162,13 +154,15 @@ internal static class WorkbenchRenderer
     /**
     * <summary>
     * Draws the notifications as boxes at the bottom right of the editor area, the newest
-    * lowest, stacked upward while they fit. Each box clears what is behind it.
+    * lowest, stacked upward while they fit. Each box covers what is behind it with its own
+    * background, and its border and title take the severity's token.
     * </summary>
     * <param name="context">The frame.</param>
+    * <param name="theme">The theme.</param>
     * <param name="area">The editor area.</param>
     * <param name="notifications">The notifications, oldest first.</param>
     */
-    private static void RenderNotifications(RenderContext context, Rectangle area, IReadOnlyList<Notification> notifications)
+    private static void RenderNotifications(RenderContext context, TuiTheme theme, Rectangle area, IReadOnlyList<Notification> notifications)
     {
         int width = Math.Min(MaxNotificationWidth, area.Width - 2);
         if (width < MinNotificationWidth)
@@ -180,7 +174,7 @@ internal static class WorkbenchRenderer
         for (int index = notifications.Count - 1; index >= 0; index--)
         {
             Notification notification = notifications[index];
-            Paragraph text = Paragraph.FromString(notification.Message, TuiStyles.NotificationText);
+            Paragraph text = Paragraph.FromString(notification.Message, theme.Get(StyleTokens.Notification));
             int textWidth = width - 4;
             int textHeight = Math.Clamp(text.GetWrappedHeight(textWidth), 1, MaxNotificationLines);
             Rectangle box = new(area.Right - width - 1, bottom - textHeight - 2, width, textHeight + 2);
@@ -189,12 +183,29 @@ internal static class WorkbenchRenderer
                 return;
             }
 
-            Style border = TuiStyles.NotificationBorder(notification.Severity);
+            Style border = theme.Get(BorderToken(notification.Severity));
             string title = notification.Source is null ? $" {notification.Severity} " : $" {notification.Severity}: {notification.Source} ";
-            context.Render(new ClearWidget(' ', Style.Plain), box);
+            context.Render(new ClearWidget(' ', theme.Get(StyleTokens.Notification)), box);
             context.Render(new BoxWidget(border).Border(Border.Rounded).TitlePadding(1).Title(new TextLine(new TextSpan(title, border))), box);
             context.Render(text, new Rectangle(box.X + 2, box.Y + 1, textWidth, textHeight));
             bottom = box.Y;
         }
+    }
+
+    /**
+    * <summary>
+    * The token of a notification's border and title.
+    * </summary>
+    * <param name="severity">The notification's severity.</param>
+    * <returns>The token.</returns>
+    */
+    private static string BorderToken(NotificationSeverity severity)
+    {
+        return severity switch
+        {
+            NotificationSeverity.Error => StyleTokens.NotificationError,
+            NotificationSeverity.Warning => StyleTokens.NotificationWarning,
+            _ => StyleTokens.NotificationInfo,
+        };
     }
 }
