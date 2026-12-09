@@ -49,6 +49,13 @@ internal sealed record CommandLineOptions
 
     /**
     * <summary>
+    * True when --list-keys was given: print the key bindings in effect and exit.
+    * </summary>
+    */
+    public bool ListKeys { get; init; }
+
+    /**
+    * <summary>
     * True when -h or --help was given: print the usage and exit.
     * </summary>
     */

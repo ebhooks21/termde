@@ -4,6 +4,7 @@
 * Purpose: Entry point of the termde executable. It reads the command line, checks that
 * termde runs in a terminal, opens the log file, builds the host, and runs the terminal
 * frontend on the main thread, making sure the terminal is given back however termde ends.
+* With --list-keys it prints the key bindings instead, without a terminal.
 */
 
 using System.Runtime.InteropServices;
@@ -14,7 +15,11 @@ using Termde.App.CommandLine;
 using Termde.App.Hosting;
 using Termde.App.Logging;
 using Termde.Core;
+using Termde.Core.Keymaps;
 using Termde.Core.Platform;
+using Termde.Sdk.Commands;
+using Termde.Sdk.Keymaps;
+using Termde.Sdk.Notifications;
 using Termde.Tui;
 using Termde.Tui.Terminal;
 
@@ -70,7 +75,8 @@ internal static partial class Program
             return ExitCodes.Failure;
         }
 
-        if (Console.IsInputRedirected || Console.IsOutputRedirected)
+        // Listing the key bindings needs no terminal, so its output can go to a pipe or a file
+        if (!options.ListKeys && (Console.IsInputRedirected || Console.IsOutputRedirected))
         {
             Console.Error.WriteLine("termde must run in a terminal: standard input and output must not be redirected.");
             return ExitCodes.Failure;
@@ -100,11 +106,36 @@ internal static partial class Program
         }
 
         XdgAppDirectories directories = new(baseDirectories);
+        if (options.ListKeys)
+        {
+            // No log file: listing changes nothing worth recording
+            using IHost listingHost = TermdeHost.Build(options, baseDirectories, directories, logProvider: null);
+            listingHost.Start();
+            int listed = ListKeys(listingHost.Services, Console.Out);
+            listingHost.StopAsync().GetAwaiter().GetResult();
+            return listed;
+        }
 
         // Disposed last, after the host, so the shutdown messages are written too
         using FileLoggerProvider? logProvider = OpenLog(directories.LogDirectory, options.LogLevel);
         using IHost host = TermdeHost.Build(options, baseDirectories, directories, logProvider);
         return RunHost(host, options, logProvider?.FilePath);
+    }
+
+    /**
+    * <summary>
+    * Prints the key bindings in effect and the problems found in them, for --list-keys.
+    * </summary>
+    * <param name="services">The services of a started host, whose start set the default bindings.</param>
+    * <param name="output">Where to print.</param>
+    * <returns>1 when a binding has an error, otherwise 0.</returns>
+    */
+    internal static int ListKeys(IServiceProvider services, TextWriter output)
+    {
+        IKeymap keymap = services.GetRequiredService<IKeymap>();
+        output.Write(KeymapReport.Format(keymap, services.GetRequiredService<ICommandRegistry>()));
+        output.Flush();
+        return keymap.GetDiagnostics().Any(diagnostic => diagnostic.Severity == NotificationSeverity.Error) ? ExitCodes.Failure : ExitCodes.Success;
     }
 
     /**
