@@ -8,6 +8,8 @@ termde is a keyboard-first IDE that runs in the terminal, with mouse support. It
 ## Requirements
 - [.NET 10 SDK](https://dotnet.microsoft.com/download) (version 10.0.100 or later)
 - Linux for now: Windows support is planned for Phase 15 and macOS for Phase 16. The build and the unit tests already run on Windows.
+- `setsid` (util-linux, installed on every common distribution): termde starts external programs through it so they cannot draw on its screen.
+- Optional: `wl-clipboard` (Wayland), or `xclip` or `xsel` (X11), for the system clipboard; without one, copy and paste work within termde only. `gio` (GLib) or `trash-put` (trash-cli), to move files on other disks to the trash.
 
 ## Build, test, and run
 ```sh
@@ -33,7 +35,9 @@ termde [options] [path]
 
 termde must run in a terminal. It always gives the terminal back (raw mode off, alternate screen left, cursor shown): on Ctrl+Q, after an error, and on SIGTERM, SIGHUP, SIGINT, or SIGQUIT. Suspending and resuming the process (SIGSTOP and SIGCONT) keeps the screen and raw mode.
 
-**Logs:** one file per run in `$XDG_STATE_HOME/termde/logs/` (by default `~/.local/state/termde/logs/`), named after the start time and process id; the 20 most recent are kept. Nothing is logged to the terminal.
+**Logs:** one file per run in `$XDG_STATE_HOME/termde/logs/` (by default `~/.local/state/termde/logs/`), named after the start time and process id; the 20 most recent are kept. Nothing is logged to the terminal. The log records which clipboard termde uses and, at `debug`, every external program it runs.
+
+**Desktop integration:** the clipboard is the desktop's (through `wl-copy`/`wl-paste` under Wayland, `xclip` or `xsel` under X11) and deleted files go to the desktop trash (`$XDG_DATA_HOME/Trash`, by default `~/.local/share/Trash`), where the file manager can restore them. Files on a temporary file system such as `/tmp` cannot be trashed ([findings/0017](findings/0017-no-trash-on-tmpfs.md)). Both are used by the editor from Phases 4 and 5.
 
 **Exit codes:** `0` normal exit, `1` error (including the terminal closing), `2` invalid command line, `128 + n` after signal `n` (`143` for SIGTERM, `129` for SIGHUP).
 
@@ -41,11 +45,11 @@ termde must run in a terminal. It always gives the terminal back (raw mode off, 
 | Path | Contents |
 |---|---|
 | `src/Termde.App` | The `termde` executable: command line, .NET Generic Host, signal handling, and log files |
-| `src/Termde.Core` | Headless editor engine; never references a user interface library. `Platform/` holds the operating system services (directories so far) |
+| `src/Termde.Core` | Headless editor engine; never references a user interface library. `Platform/` holds the operating system services: directories, executable lookup and process launching (`Processes/`), clipboard, and trash |
 | `src/Termde.Sdk` | Public contracts for plugins and frontends |
 | `src/Termde.Tui` | Terminal frontend: the terminal device and session (raw mode, input, signals) in `Terminal/`, and the event loop; rendering with Spectre.Tui comes next (see [findings/0003](findings/0003-spectre-tui-spike-results.md)) |
 | `tests/Termde.App.Tests` | Unit tests for the executable: command line, host, lifetime, logging |
-| `tests/Termde.Core.Tests` | Unit tests for the core |
+| `tests/Termde.Core.Tests` | Unit tests for the core, including the platform services against real programs (`Platform/`) |
 | `tests/Termde.Tui.Tests` | Unit tests for the terminal frontend, through a fake terminal device |
 | `tests/Termde.Architecture.Tests` | Dependency rules between the assemblies |
 | `tests/pty` | Checks that run the real `termde` in a pseudo-terminal (Linux) |
