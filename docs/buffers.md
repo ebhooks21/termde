@@ -1,0 +1,43 @@
+# Buffers
+The buffers termde has open: `BufferManager` and `EditorBuffer` in `Termde.Core/Buffers`. A buffer is a file open for editing (its `TextFile`: the text, its undo history, and how it is stored, see [files.md](files.md)) with a number and a place in the order of use. Editors (Phase 3) show buffers; several editors can show one buffer.
+
+Use the manager and its buffers on the editor loop. Changes it finds on disk, the terminal regaining focus, and setting changes are posted there.
+
+## Numbers, names, and order
+- **Numbers** start at 1, in the order buffers open, and are never reused while termde runs, so a number always means the same buffer, as in Vim (`:ls`, `:b 3`). `Buffers` lists the open buffers by number; `TryGet(id, out buffer)` finds one.
+- **Names**: a buffer with a file is named by its file name; an untitled buffer is `Untitled-1`, `Untitled-2`, and so on, taking the lowest number no open untitled buffer has, as VS Code does.
+- **Order of use**: `RecentlyUsed` lists the buffers the most recently used first. Opening, creating, and `Activate` (as showing a buffer in an editor does) put a buffer first. Editors will use it to choose what to show after a buffer closes (Phase 3).
+
+## Opening and closing
+| Method | What it does |
+|---|---|
+| `Open(path, allowBinary)` | Opens a file, or the buffer already open for it (the same file through a symbolic link included), and makes it the most recent. A file that does not exist opens empty, and saving creates it; a folder throws `IOException`, a binary file `NotTextFileException` unless allowed. The file's warnings (an encoding it was not valid in, mixed line endings) are posted as notifications |
+| `CreateUntitled()` | Creates an empty untitled buffer |
+| `Find(path)` | The buffer open for a file, or null |
+| `SaveAsync(buffer, overwrite)` | Saves the buffer's file (see [files.md](files.md), "Saving") and marks it in sync with the disk |
+| `SaveAsAsync(buffer, path)` | Saves under another path, which becomes the buffer's file; refused when another buffer has that file open |
+| `Close(buffer, discardChanges)` | Closes a buffer and disposes its file; a buffer with unsaved changes needs `discardChanges` (Vim's `:bd!`), and one being saved cannot close |
+
+`Changed` reports what happens to buffers (`BufferChange`): `Opened`, `Closed`, `Activated`, `PathChanged` (saved under another name), `ModifiedChanged`, and `DiskStateChanged`. Its handlers must not edit buffers, since it can be raised while a buffer reports an edit.
+
+## Unsaved changes
+`HasUnsavedChanges` tells whether quitting must ask, and `GetUnsaved()` lists the buffers with unsaved changes, by number, for the question (Phase 4 `file-commands`). A buffer is modified when its undo history is not at the step that was saved (`UndoHistory.IsModified`), which includes an untitled buffer with text and a buffer whose file was deleted on disk.
+
+Each buffer's undo history keeps `editor.undo-limit` steps (1,000 by default, Vim's `undolevels`); changing the setting applies to the open buffers at once.
+
+## Files changed on disk
+The manager watches the files of the open buffers, and checks them all when the terminal regains focus, because watchers can miss changes (network file systems, a sleeping laptop). `CheckAll()` checks them on demand (Vim's `:checktime`).
+
+| On disk | The buffer has no unsaved changes | The buffer has unsaved changes |
+|---|---|---|
+| The file changed | Reloaded, as one edit that can be undone; nothing is posted | `DiskState.Changed`, with a warning: the user chooses (the dialog comes with Phase 3 `dialog-framework`) |
+| The file was deleted | `DiskState.Deleted`, with a warning; the buffer stays open and becomes modified, so closing it asks, and saving writes the file again | The same |
+
+For a buffer in `DiskState.Changed`, the user's choices are:
+- `Reload(buffer)` reads the file again: one edit that can be undone, after which the buffer is saved.
+- `KeepChanges(buffer)` keeps the buffer's text; the buffer stays modified, and the next save overwrites the file without asking again. A later change on disk is noticed again.
+- Saving without choosing fails with `FileChangedOnDiskException`, so the save command asks whether to overwrite.
+
+A file that cannot be read again (it became binary, or unreadable) leaves the buffer's text as it is, marked `Changed`, with a warning. `Reload` is also Revert (Phase 4) and Vim's `:e!`.
+
+**Watching.** On Linux every `FileSystemWatcher` takes one of the user's inotify instances, often limited to 128 (`findings/0027`), so the files of one folder share one watcher of that folder (`FileSetWatcher`), whatever their number. A watcher sees a file written, replaced by a rename (as safe saves do), or deleted, and the checks run once the folder has been quiet for 150 ms, so a burst of writes is checked once. termde's own saves are not mistaken for changes: a check skips a buffer while it is being saved, and a save records the file as it wrote it, so the check after it finds nothing.
