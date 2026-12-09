@@ -84,6 +84,19 @@ internal sealed class CellTerminal : ITerminal
 
     /**
     * <summary>
+    * The symbol of a cell: what is drawn there, or empty for the second cell of a wide character.
+    * </summary>
+    * <param name="x">The zero-based column.</param>
+    * <param name="y">The zero-based row.</param>
+    * <returns>The symbol.</returns>
+    */
+    public string SymbolAt(int x, int y)
+    {
+        return _symbols[y, x];
+    }
+
+    /**
+    * <summary>
     * The style of a cell.
     * </summary>
     * <param name="x">The zero-based column.</param>

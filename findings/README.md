@@ -31,3 +31,4 @@ Errors and issues found during development, one file per finding, so they can be
 | [0020](0020-escape-x-is-alt-not-a-control-string.md) | Escape followed by X or ^ is an Alt chord, not a control string | Resolved |
 | [0021](0021-spectre-tui-renderer-assumes-its-last-frame.md) | Spectre.Tui's renderer writes only what changed, starting from a blank screen | Resolved |
 | [0022](0022-ansi-terminal-flushes-from-its-constructor.md) | Spectre.Tui's `AnsiTerminal` flushes from its constructor | Resolved |
+| [0023](0023-first-keystroke-allocated-96-kb.md) | A buffer's first typed character allocated 96 KB | Resolved |

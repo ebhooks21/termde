@@ -3,7 +3,7 @@ Terminal Based Generic IDE
 
 termde is a keyboard-first IDE that runs in the terminal, with mouse support. It is planned to have a file and project tree, tabbed editing with syntax highlighting, an optional Vim mode with EX commands, language server support, git integration, build systems and run configurations, NuGet and NPM package managers, and an integrated terminal. Linux comes first, then Windows and macOS.
 
-**Status:** early development; Phase 1 of the [plan](plan.md), the core architecture, is complete. termde takes over the terminal and shows an empty workbench with a status bar and notifications; Ctrl+Q quits, Ctrl+K Ctrl+S shows the key bindings, and keys (including arrows, function keys, Alt chords, and with the kitty keyboard protocol every Ctrl+Shift chord) can be bound to commands in the configuration file, which applies changes while termde runs. The editor itself comes in the next phases.
+**Status:** early development, Phase 2 of the [plan](plan.md): the text model, of which the text buffer exists but is not shown yet. Phase 1, the core architecture, is complete: termde takes over the terminal and shows an empty workbench with a status bar and notifications; Ctrl+Q quits, Ctrl+K Ctrl+S shows the key bindings, and keys (including arrows, function keys, Alt chords, and with the kitty keyboard protocol every Ctrl+Shift chord) can be bound to commands in the configuration file, which applies changes while termde runs. The editor itself comes in the next phases.
 
 ## Requirements
 - [.NET 10 SDK](https://dotnet.microsoft.com/download) (version 10.0.100 or later)
@@ -58,16 +58,17 @@ termde must run in a terminal (except with `--list-keys` and `--check-config`). 
 | Path | Contents |
 |---|---|
 | `src/Termde.App` | The `termde` executable: command line, .NET Generic Host, signal handling, and log files |
-| `src/Termde.Core` | Headless editor engine; never references a user interface library. `Commands/` (registry, dispatcher, built-in commands), `Conditions/` (the condition language), `Context/`, `Events/`, and `Notifications/` implement the command system, `Keymaps/` the key bindings, `Configuration/` the settings and configuration files, `Threading/` the editor loop, and `Views/` the workbench, the model of what termde shows; `Platform/` holds the operating system services: directories, executable lookup and process launching (`Processes/`), clipboard, and trash |
-| `src/Termde.Sdk` | Public contracts for plugins and frontends: commands, context keys, events, notifications, keys, key bindings, input events, settings, the editor loop, and the workbench and its snapshots (`Views/`) so far |
+| `src/Termde.Core` | Headless editor engine; never references a user interface library. `Commands/` (registry, dispatcher, built-in commands), `Conditions/` (the condition language), `Context/`, `Events/`, and `Notifications/` implement the command system, `Keymaps/` the key bindings, `Configuration/` the settings and configuration files, `Threading/` the editor loop, `Views/` the workbench, the model of what termde shows, and `Text/` the text buffer (a piece table with snapshots) and the mapping of text to screen cells; `Platform/` holds the operating system services: directories, executable lookup and process launching (`Processes/`), clipboard, and trash |
+| `src/Termde.Sdk` | Public contracts for plugins and frontends: commands, context keys, events, notifications, keys, key bindings, input events, settings, the editor loop, the workbench and its snapshots (`Views/`), and text snapshots, positions, edits, and changes (`Text/`) so far |
 | `src/Termde.Tui` | Terminal frontend: the terminal device and session (raw mode, input, signals) in `Terminal/`, the input parser (keys, paste, mouse, focus, the kitty keyboard protocol) in `Input/`, the event loop, and drawing the workbench with Spectre.Tui in `Rendering/` (see [docs/workbench.md](docs/workbench.md)) |
 | `tests/Termde.App.Tests` | Unit tests for the executable: command line, host, lifetime, logging |
 | `tests/Termde.Core.Tests` | Unit tests for the core, including the platform services against real programs (`Platform/`) |
 | `tests/Termde.Tui.Tests` | Unit tests for the terminal frontend, through a fake terminal device |
 | `tests/Termde.Architecture.Tests` | Dependency rules between the assemblies |
 | `tests/pty` | Checks that run the real `termde` in a pseudo-terminal (Linux) |
+| `benchmarks/Termde.Benchmarks` | Performance benchmarks (BenchmarkDotNet), such as edits in a 100 MB text; run with `dotnet run -c Release --project benchmarks/Termde.Benchmarks -- --filter '*'` |
 | `spikes/` | Throwaway prototypes that answer design questions; not part of the solution ([spikes/README.md](spikes/README.md)) |
-| `docs/` | User and developer guides, added as features are built; [docs/commands.md](docs/commands.md) explains commands, conditions, and events, [docs/keymaps.md](docs/keymaps.md) key bindings, and [docs/configuration.md](docs/configuration.md) the configuration files |
+| `docs/` | User and developer guides, added as features are built; [docs/commands.md](docs/commands.md) explains commands, conditions, and events, [docs/keymaps.md](docs/keymaps.md) key bindings, [docs/configuration.md](docs/configuration.md) the configuration files, [docs/workbench.md](docs/workbench.md) what termde shows, and [docs/text.md](docs/text.md) text buffers |
 | `findings/` | Errors and issues found during development, and how they were resolved |
 | `plan.md` | Design, rules, development phases, and decisions |
 
