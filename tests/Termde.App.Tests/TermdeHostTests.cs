@@ -12,10 +12,15 @@ using Microsoft.Extensions.Logging;
 using Termde.App.CommandLine;
 using Termde.App.Hosting;
 using Termde.App.Logging;
+using Termde.Core.Commands;
 using Termde.Core.Platform;
 using Termde.Core.Platform.Clipboard;
 using Termde.Core.Platform.Processes;
 using Termde.Core.Platform.Trash;
+using Termde.Sdk.Commands;
+using Termde.Sdk.Context;
+using Termde.Sdk.Events;
+using Termde.Sdk.Notifications;
 using Termde.Tui;
 using Termde.Tui.Terminal;
 
@@ -57,6 +62,42 @@ public sealed class TermdeHostTests : IDisposable
         Assert.NotNull(host.Services.GetRequiredService<TerminalFrontend>());
         Assert.IsType<RecordingTerminalDevice>(host.Services.GetRequiredService<ITerminalDevice>());
         Assert.Same(host.Services.GetRequiredService<TerminalSession>(), host.Services.GetRequiredService<TerminalSession>());
+    }
+
+    /**
+    * <summary>
+    * The command system resolves as singletons, and starting the host registers the
+    * built-in commands: the quit command runs and asks the frontend to quit.
+    * </summary>
+    * <returns>A task that completes when the test is done.</returns>
+    */
+    [Fact]
+    public async Task StartingTheHostRegistersTheBuiltInCommands()
+    {
+        using IHost host = BuildHost(new CommandLineOptions(), logProvider: null);
+        IServiceProvider services = host.Services;
+        Assert.Same(services.GetRequiredService<IEventBus>(), services.GetRequiredService<IEventBus>());
+        Assert.Same(services.GetRequiredService<ICommandRegistry>(), services.GetRequiredService<CommandRegistry>());
+        Assert.NotNull(services.GetRequiredService<IContextKeys>());
+        Assert.NotNull(services.GetRequiredService<INotificationService>());
+        ICommandRegistry registry = services.GetRequiredService<ICommandRegistry>();
+        Assert.Empty(registry.Commands);
+
+        // Only the hosted services are started: TermdeHostLifetime would register signal handlers
+        foreach (IHostedService hostedService in services.GetServices<IHostedService>())
+        {
+            await hostedService.StartAsync(TestContext.Current.CancellationToken);
+        }
+
+        int quitRequests = 0;
+        using IDisposable subscription = services.GetRequiredService<IEventBus>().Subscribe<QuitRequested>(_ => quitRequests++);
+        CommandResult result = await services.GetRequiredService<ICommandDispatcher>().ExecuteAsync(
+            ApplicationCommands.QuitId,
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Contains(registry.Commands, command => command.Id == ApplicationCommands.QuitId);
+        Assert.True(result.Succeeded);
+        Assert.Equal(1, quitRequests);
     }
 
     /**

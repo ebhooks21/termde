@@ -26,3 +26,4 @@ Errors and issues found during development, one file per finding, so they can be
 | [0015](0015-child-processes-open-the-terminal.md) | External programs can open termde's terminal even with every stream redirected | Resolved |
 | [0016](0016-clipboard-tools-keep-output-open.md) | Clipboard tools keep running after copying and hold the output pipes open | Resolved |
 | [0017](0017-no-trash-on-tmpfs.md) | Files on /tmp and other internal mounts cannot be moved to the trash | Open |
+| [0018](0018-ampersand-in-file-header.md) | An `&` in a `/** */` file header fails the build (CS1570) | Resolved |

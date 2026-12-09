@@ -2,7 +2,8 @@
 * FrontendEvent.cs
 * Author: Eric Hooks, 2026
 * Purpose: The events the terminal frontend's loop waits for: input, the end of input, a
-* resize, a resume after suspend, and a stop request from the host.
+* resize, a resume after suspend, a stop request from the host, a quit request from the
+* core, and continuations of asynchronous work started on the loop.
 */
 
 namespace Termde.Tui;
@@ -34,4 +35,16 @@ internal abstract record FrontendEvent
 
     /** <summary>The host asked the frontend to stop.</summary> */
     public sealed record StopRequested : FrontendEvent;
+
+    /** <summary>The user asked to quit (the quit command ran).</summary> */
+    public sealed record QuitRequested : FrontendEvent;
+
+    /**
+    * <summary>
+    * Work to run on the loop thread, posted through <see cref="FrontendSynchronizationContext"/>.
+    * </summary>
+    * <param name="Work">The callback.</param>
+    * <param name="State">Its argument.</param>
+    */
+    public sealed record Callback(SendOrPostCallback Work, object? State) : FrontendEvent;
 }

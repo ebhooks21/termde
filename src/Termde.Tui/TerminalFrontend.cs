@@ -2,13 +2,17 @@
 * TerminalFrontend.cs
 * Author: Eric Hooks, 2026
 * Purpose: The terminal frontend's event loop. It takes over the terminal, draws only when
-* something happened (input, a resize, a resume, or a stop request), and always gives the
-* terminal back when the loop ends. For now it draws the placeholder screen and quits on
-* Ctrl+Q; the input pipeline and the Spectre.Tui renderer arrive later in Phase 1.
+* something happened (input, a resize, a resume, or a stop request), runs the continuations
+* of commands started on it, and always gives the terminal back when the loop ends. For now
+* it draws the placeholder screen and runs the quit command on Ctrl+Q; the input pipeline,
+* key maps, and the Spectre.Tui renderer arrive later in Phase 1.
 */
 
 using System.Collections.Concurrent;
 using Microsoft.Extensions.Logging;
+using Termde.Core.Commands;
+using Termde.Sdk.Commands;
+using Termde.Sdk.Events;
 using Termde.Tui.Terminal;
 
 namespace Termde.Tui;
@@ -17,6 +21,8 @@ namespace Termde.Tui;
 * <summary>
 * Runs the frontend on the calling thread until the user quits, the host asks it to stop,
 * or the terminal goes away. Events from other threads are queued and handled in order.
+* While the loop runs, its thread has a <see cref="FrontendSynchronizationContext"/>, so
+* asynchronous commands started from the loop continue on it.
 * </summary>
 */
 public sealed partial class TerminalFrontend : ITerminalDeviceListener, IDisposable
@@ -29,6 +35,12 @@ public sealed partial class TerminalFrontend : ITerminalDeviceListener, IDisposa
 
     /** <summary>The full-screen lifecycle built on the device.</summary> */
     private readonly TerminalSession _session;
+
+    /** <summary>Runs commands.</summary> */
+    private readonly ICommandDispatcher _commands;
+
+    /** <summary>Delivers the core's events, such as a quit request.</summary> */
+    private readonly IEventBus _coreEvents;
 
     /** <summary>Writes diagnostics to the log file.</summary> */
     private readonly ILogger<TerminalFrontend> _logger;
@@ -45,12 +57,16 @@ public sealed partial class TerminalFrontend : ITerminalDeviceListener, IDisposa
     * </summary>
     * <param name="device">The operating system terminal.</param>
     * <param name="session">The full-screen lifecycle built on the device.</param>
+    * <param name="commands">Runs commands.</param>
+    * <param name="coreEvents">Delivers the core's events.</param>
     * <param name="logger">The log.</param>
     */
-    public TerminalFrontend(ITerminalDevice device, TerminalSession session, ILogger<TerminalFrontend> logger)
+    public TerminalFrontend(ITerminalDevice device, TerminalSession session, ICommandDispatcher commands, IEventBus coreEvents, ILogger<TerminalFrontend> logger)
     {
         _device = device;
         _session = session;
+        _commands = commands;
+        _coreEvents = coreEvents;
         _logger = logger;
     }
 
@@ -65,10 +81,14 @@ public sealed partial class TerminalFrontend : ITerminalDeviceListener, IDisposa
     */
     public FrontendExitReason Run(CancellationToken stop)
     {
+        SynchronizationContext? previousContext = SynchronizationContext.Current;
+        using IDisposable quitSubscription = _coreEvents.Subscribe<QuitRequested>(_ => Post(new FrontendEvent.QuitRequested()));
+
         // The device registers its signal handlers here, before raw mode (findings/0006)
         _device.StartListening(this);
         try
         {
+            SynchronizationContext.SetSynchronizationContext(new FrontendSynchronizationContext(Post));
             _session.Enter();
             using CancellationTokenRegistration stopRegistration = stop.Register(() => Post(new FrontendEvent.StopRequested()));
             LogStarted();
@@ -82,6 +102,7 @@ public sealed partial class TerminalFrontend : ITerminalDeviceListener, IDisposa
             // Give the terminal back first; stopping the input thread can take a moment
             _session.Restore();
             _device.StopListening();
+            SynchronizationContext.SetSynchronizationContext(previousContext);
         }
     }
 
@@ -153,11 +174,17 @@ public sealed partial class TerminalFrontend : ITerminalDeviceListener, IDisposa
         {
             switch (_events.Take())
             {
+                // Until key maps exist (keymap-system), Ctrl+Q is the one key with a command
                 case FrontendEvent.Input input when input.Bytes.Contains(CtrlQ):
-                    return FrontendExitReason.UserQuit;
+                    _ = QuitAsync();
+                    break;
 
                 case FrontendEvent.Input:
                     // The input pipeline (later in Phase 1) parses keys and runs commands
+                    break;
+
+                case FrontendEvent.Callback callback:
+                    RunCallback(callback);
                     break;
 
                 case FrontendEvent.Resized:
@@ -177,6 +204,9 @@ public sealed partial class TerminalFrontend : ITerminalDeviceListener, IDisposa
 
                     break;
 
+                case FrontendEvent.QuitRequested:
+                    return FrontendExitReason.UserQuit;
+
                 case FrontendEvent.InputClosed:
                     return FrontendExitReason.TerminalClosed;
 
@@ -186,6 +216,50 @@ public sealed partial class TerminalFrontend : ITerminalDeviceListener, IDisposa
                 default:
                     break;
             }
+        }
+    }
+
+    /**
+    * <summary>
+    * Runs the quit command. If it cannot run (it is missing or failed), termde quits
+    * anyway: Ctrl+Q is the user's only way out until key maps exist, so it must always work.
+    * </summary>
+    * <returns>A task that completes when the command has run; it never fails.</returns>
+    */
+    private async Task QuitAsync()
+    {
+        CommandResult result;
+        try
+        {
+            result = await _commands.ExecuteAsync(ApplicationCommands.QuitId, source: CommandSource.KeyBinding);
+        }
+        catch (Exception exception)
+        {
+            result = new CommandResult(CommandOutcome.Failed, exception.Message, exception);
+        }
+
+        if (!result.Succeeded)
+        {
+            LogQuitCommandFailed(result.Outcome, result.Message);
+            Post(new FrontendEvent.QuitRequested());
+        }
+    }
+
+    /**
+    * <summary>
+    * Runs work posted to the loop. A failure is logged, not allowed to end the loop.
+    * </summary>
+    * <param name="callback">The work.</param>
+    */
+    private void RunCallback(FrontendEvent.Callback callback)
+    {
+        try
+        {
+            callback.Work(callback.State);
+        }
+        catch (Exception exception)
+        {
+            LogCallbackFailed(exception);
         }
     }
 
@@ -240,6 +314,21 @@ public sealed partial class TerminalFrontend : ITerminalDeviceListener, IDisposa
     */
     [LoggerMessage(Level = LogLevel.Warning, Message = "Could not draw: the terminal is gone")]
     private partial void LogTerminalGone(Exception exception);
+
+    /**
+    * <summary>Logs that the quit command did not run, so termde quits directly.</summary>
+    * <param name="outcome">How the command ended.</param>
+    * <param name="message">Why.</param>
+    */
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The quit command ended with {Outcome} ({Message}); quitting anyway")]
+    private partial void LogQuitCommandFailed(CommandOutcome outcome, string? message);
+
+    /**
+    * <summary>Logs work posted to the loop that threw.</summary>
+    * <param name="exception">What it threw.</param>
+    */
+    [LoggerMessage(Level = LogLevel.Error, Message = "Work posted to the frontend loop failed")]
+    private partial void LogCallbackFailed(Exception exception);
 
     /**
     * <summary>Logs why the loop ended.</summary>

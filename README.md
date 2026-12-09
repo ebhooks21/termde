@@ -45,8 +45,8 @@ termde must run in a terminal. It always gives the terminal back (raw mode off, 
 | Path | Contents |
 |---|---|
 | `src/Termde.App` | The `termde` executable: command line, .NET Generic Host, signal handling, and log files |
-| `src/Termde.Core` | Headless editor engine; never references a user interface library. `Platform/` holds the operating system services: directories, executable lookup and process launching (`Processes/`), clipboard, and trash |
-| `src/Termde.Sdk` | Public contracts for plugins and frontends |
+| `src/Termde.Core` | Headless editor engine; never references a user interface library. `Commands/` (registry, dispatcher, built-in commands), `Conditions/` (the condition language), `Context/`, `Events/`, and `Notifications/` implement the command system; `Platform/` holds the operating system services: directories, executable lookup and process launching (`Processes/`), clipboard, and trash |
+| `src/Termde.Sdk` | Public contracts for plugins and frontends: commands, context keys, events, and notifications so far |
 | `src/Termde.Tui` | Terminal frontend: the terminal device and session (raw mode, input, signals) in `Terminal/`, and the event loop; rendering with Spectre.Tui comes next (see [findings/0003](findings/0003-spectre-tui-spike-results.md)) |
 | `tests/Termde.App.Tests` | Unit tests for the executable: command line, host, lifetime, logging |
 | `tests/Termde.Core.Tests` | Unit tests for the core, including the platform services against real programs (`Platform/`) |
@@ -54,7 +54,7 @@ termde must run in a terminal. It always gives the terminal back (raw mode off, 
 | `tests/Termde.Architecture.Tests` | Dependency rules between the assemblies |
 | `tests/pty` | Checks that run the real `termde` in a pseudo-terminal (Linux) |
 | `spikes/` | Throwaway prototypes that answer design questions; not part of the solution ([spikes/README.md](spikes/README.md)) |
-| `docs/` | User and developer guides, added as features are built |
+| `docs/` | User and developer guides, added as features are built; [docs/commands.md](docs/commands.md) explains commands, conditions, and events |
 | `findings/` | Errors and issues found during development, and how they were resolved |
 | `plan.md` | Design, rules, development phases, and decisions |
 

@@ -3,6 +3,7 @@ User and developer documentation for termde. Each guide is written in the phase 
 
 | Guide | Added in |
 |---|---|
+| [commands.md](commands.md): defining and running commands, the condition language, events, and threads | Phase 1 |
 | `colorschemes.md`: writing colorschemes | Phase 6 |
 | `platform-checklist.md`: manual checks on each platform | Phase 15 |
 | `plugins.md`: writing plugins | Phase 17 |

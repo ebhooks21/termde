@@ -2,10 +2,17 @@
 * TerminalFrontendTests.cs
 * Author: Eric Hooks, 2026
 * Purpose: Tests for TerminalFrontend's event loop: how each event is handled, how the loop
-* ends, and that the terminal is always given back.
+* ends, that the terminal is always given back, that Ctrl+Q goes through the quit command,
+* and that asynchronous commands continue on the loop thread.
 */
 
 using Microsoft.Extensions.Logging.Abstractions;
+using Termde.Core.Commands;
+using Termde.Core.Context;
+using Termde.Core.Events;
+using Termde.Core.Notifications;
+using Termde.Sdk.Commands;
+using Termde.Sdk.Events;
 using Termde.Tui.Terminal;
 
 namespace Termde.Tui.Tests;
@@ -28,18 +35,26 @@ public sealed class TerminalFrontendTests : IDisposable
     /** <summary>The fake terminal under the frontend.</summary> */
     private readonly FakeTerminalDevice _device = new();
 
+    /** <summary>The core's event bus.</summary> */
+    private readonly EventBus _events = new(NullLogger<EventBus>.Instance);
+
+    /** <summary>The command registry, empty until a test registers commands.</summary> */
+    private readonly CommandRegistry _registry = new();
+
     /** <summary>The frontend under test.</summary> */
     private readonly TerminalFrontend _frontend;
 
     /**
     * <summary>
-    * Creates a frontend over a fake terminal.
+    * Creates a frontend over a fake terminal, with the real command services.
     * </summary>
     */
     public TerminalFrontendTests()
     {
         TerminalSession session = new(_device, NullLogger<TerminalSession>.Instance);
-        _frontend = new TerminalFrontend(_device, session, NullLogger<TerminalFrontend>.Instance);
+        NotificationService notifications = new(_events, TimeProvider.System, NullLogger<NotificationService>.Instance);
+        CommandDispatcher dispatcher = new(_registry, new ContextKeys(_events), notifications, _events, NullLogger<CommandDispatcher>.Instance);
+        _frontend = new TerminalFrontend(_device, session, dispatcher, _events, NullLogger<TerminalFrontend>.Instance);
     }
 
     /**
@@ -61,13 +76,138 @@ public sealed class TerminalFrontendTests : IDisposable
     [Fact]
     public async Task CtrlQQuits()
     {
+        RegisterApplicationCommands();
+        List<CommandExecuted> executed = [];
+        using IDisposable recording = _events.Subscribe<CommandExecuted>(executed.Add);
         Task<FrontendExitReason> run = StartAndWaitForFirstFrame(TestContext.Current.CancellationToken);
 
         _device.Listener!.OnInput("x\u0003"u8);
         _device.Listener!.OnInput([CtrlQ]);
 
         Assert.Equal(FrontendExitReason.UserQuit, await run.WaitAsync(RunTimeout, TestContext.Current.CancellationToken));
+        Assert.Equal([new CommandExecuted(ApplicationCommands.QuitId, CommandSource.KeyBinding, CommandOutcome.Succeeded)], executed);
         AssertTerminalGivenBack();
+    }
+
+    /**
+    * <summary>
+    * Ctrl+Q quits even when the quit command is missing or fails, because until key maps
+    * exist it is the only way out.
+    * </summary>
+    * <param name="registerFailingQuit">True to register a quit command that throws; false to register none.</param>
+    * <returns>A task that completes when the test is done.</returns>
+    */
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CtrlQQuitsWithoutAWorkingQuitCommand(bool registerFailingQuit)
+    {
+        if (registerFailingQuit)
+        {
+            _registry.Register(QuitCommand(CommandDefinition.Run(_ => throw new InvalidOperationException("broken quit"))));
+        }
+
+        Task<FrontendExitReason> run = StartAndWaitForFirstFrame(TestContext.Current.CancellationToken);
+        _device.Listener!.OnInput([CtrlQ]);
+
+        Assert.Equal(FrontendExitReason.UserQuit, await run.WaitAsync(RunTimeout, TestContext.Current.CancellationToken));
+    }
+
+    /**
+    * <summary>
+    * A quit request published by the core, from any thread, ends the loop.
+    * </summary>
+    * <returns>A task that completes when the test is done.</returns>
+    */
+    [Fact]
+    public async Task QuitRequestFromTheCoreEndsTheLoop()
+    {
+        Task<FrontendExitReason> run = StartAndWaitForFirstFrame(TestContext.Current.CancellationToken);
+
+        await Task.Run(() => _events.Publish(new QuitRequested()), TestContext.Current.CancellationToken);
+
+        Assert.Equal(FrontendExitReason.UserQuit, await run.WaitAsync(RunTimeout, TestContext.Current.CancellationToken));
+    }
+
+    /**
+    * <summary>
+    * A command started from the loop runs on the loop thread, continues on it after an
+    * await, and the loop's synchronization context is removed when the loop ends.
+    * </summary>
+    * <returns>A task that completes when the test is done.</returns>
+    */
+    [Fact]
+    public async Task AsynchronousCommandsContinueOnTheLoopThread()
+    {
+        int beforeAwait = 0;
+        int afterAwait = 0;
+        _registry.Register(QuitCommand(async (_, _) =>
+        {
+            beforeAwait = Environment.CurrentManagedThreadId;
+            await Task.Delay(20, TestContext.Current.CancellationToken);
+            afterAwait = Environment.CurrentManagedThreadId;
+            _events.Publish(new QuitRequested());
+        }));
+        int loopThread = 0;
+        SynchronizationContext? contextAfterRun = new();
+
+        Task<FrontendExitReason> run = Task.Run(
+            () =>
+            {
+                loopThread = Environment.CurrentManagedThreadId;
+                FrontendExitReason reason = _frontend.Run(TestContext.Current.CancellationToken);
+                contextAfterRun = SynchronizationContext.Current;
+                return reason;
+            },
+            TestContext.Current.CancellationToken);
+        Assert.True(_device.WaitForOutput(PlaceholderScreen.Lines[^1]), "The first frame was not drawn.");
+        _device.Listener!.OnInput([CtrlQ]);
+
+        Assert.Equal(FrontendExitReason.UserQuit, await run.WaitAsync(RunTimeout, TestContext.Current.CancellationToken));
+        Assert.Equal(loopThread, beforeAwait);
+        Assert.Equal(loopThread, afterAwait);
+        Assert.Null(contextAfterRun);
+    }
+
+    /**
+    * <summary>
+    * Work posted to the loop that throws is logged, and the loop keeps running.
+    * </summary>
+    * <returns>A task that completes when the test is done.</returns>
+    */
+    [Fact]
+    public async Task FailingPostedWorkDoesNotEndTheLoop()
+    {
+        _registry.Register(QuitCommand(CommandDefinition.Run(_ =>
+        {
+            SynchronizationContext loop = SynchronizationContext.Current!;
+            loop.Post(_ => throw new InvalidOperationException("posted work failed"), null);
+            loop.Post(_ => _events.Publish(new QuitRequested()), null);
+        })));
+        Task<FrontendExitReason> run = StartAndWaitForFirstFrame(TestContext.Current.CancellationToken);
+
+        _device.Listener!.OnInput([CtrlQ]);
+
+        Assert.Equal(FrontendExitReason.UserQuit, await run.WaitAsync(RunTimeout, TestContext.Current.CancellationToken));
+    }
+
+    /**
+    * <summary>
+    * The loop's synchronization context queues posted work as loop events, is its own
+    * copy, and refuses synchronous calls, which could wait forever once the loop has ended.
+    * </summary>
+    */
+    [Fact]
+    public void SynchronizationContextQueuesWork()
+    {
+        List<object> posted = [];
+        FrontendSynchronizationContext context = new(posted.Add);
+
+        context.Post(_ => { }, "state");
+
+        Assert.Equal("state", Assert.IsType<FrontendEvent.Callback>(Assert.Single(posted)).State);
+        Assert.Same(context, context.CreateCopy());
+        Assert.Throws<NotSupportedException>(() => context.Send(_ => { }, null));
     }
 
     /**
@@ -80,6 +220,7 @@ public sealed class TerminalFrontendTests : IDisposable
     [Fact]
     public async Task ListensBeforeRawModeAndRestoresBeforeStopping()
     {
+        RegisterApplicationCommands();
         Task<FrontendExitReason> run = StartAndWaitForFirstFrame(TestContext.Current.CancellationToken);
         _device.Listener!.OnInput([CtrlQ]);
         await run.WaitAsync(RunTimeout, TestContext.Current.CancellationToken);
@@ -233,6 +374,31 @@ public sealed class TerminalFrontendTests : IDisposable
 
         listener.OnResized();
         listener.OnInput([CtrlQ]);
+    }
+
+    /**
+    * <summary>
+    * Creates a replacement quit command with the given handler.
+    * </summary>
+    * <param name="handler">The handler.</param>
+    * <returns>The command.</returns>
+    */
+    private static CommandDefinition QuitCommand(CommandHandler handler)
+    {
+        return new CommandDefinition { Id = ApplicationCommands.QuitId, Title = "Quit", Category = "File", Handler = handler };
+    }
+
+    /**
+    * <summary>
+    * Registers the real application commands.
+    * </summary>
+    */
+    private void RegisterApplicationCommands()
+    {
+        foreach (CommandDefinition command in new ApplicationCommands(_events).GetCommands())
+        {
+            _registry.Register(command);
+        }
     }
 
     /**
