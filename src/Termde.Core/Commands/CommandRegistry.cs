@@ -97,7 +97,7 @@ public sealed partial class CommandRegistry : ICommandRegistry
     */
     private static Condition Check(CommandDefinition command)
     {
-        if (command.Id is null || !IdPattern().IsMatch(command.Id))
+        if (!IsValidId(command.Id))
         {
             throw new ArgumentException(
                 $"'{command.Id}' is not a valid command id: use two or more dot-separated words, each starting with a lowercase letter, such as 'file.save'.",
@@ -178,6 +178,19 @@ public sealed partial class CommandRegistry : ICommandRegistry
                 _sorted = null;
             }
         }
+    }
+
+    /**
+    * <summary>
+    * Checks the form of a command id: dot-separated words, at least two, each starting with
+    * a lowercase letter and continuing with letters and digits.
+    * </summary>
+    * <param name="id">The id.</param>
+    * <returns>True when the id has that form.</returns>
+    */
+    internal static bool IsValidId(string? id)
+    {
+        return id is not null && IdPattern().IsMatch(id);
     }
 
     /**
