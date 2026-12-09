@@ -116,8 +116,8 @@ The phases below build the application from an empty solution up to the full des
 | 19 | Polish, performance, documentation, and release | 1.0 |
 
 ## Progress
-- **Current:** Phase 2. `buffer-manager`, its last feature, is in review; Phase 3 `theme-tokens` is next.
-- **Merged features:** `project-scaffolding` and `spectre-tui-spike` (Phase 0, complete); `application-host`, `platform-services`, `command-system`, `keymap-system`, `configuration-system`, `input-pipeline`, and `frontend-boundary` (Phase 1, complete); `text-buffer`, `cursor-selection-model`, `undo-redo`, and `file-io-encoding` (Phase 2).
+- **Current:** Phase 3. `theme-tokens`, its first feature, is in review; `application-layout` is next.
+- **Merged features:** `project-scaffolding` and `spectre-tui-spike` (Phase 0, complete); `application-host`, `platform-services`, `command-system`, `keymap-system`, `configuration-system`, `input-pipeline`, and `frontend-boundary` (Phase 1, complete); `text-buffer`, `cursor-selection-model`, `undo-redo`, `file-io-encoding`, and `buffer-manager` (Phase 2, complete).
 
 ## Guiding Architecture
 - **Headless core, thin frontends**: `Termde.Core` holds all editor state and logic (buffers, editing, modes, commands, workspace) and never references Spectre.Tui. The TUI renders view models and forwards input. This makes the future client/server architecture a transport change instead of a rewrite.
@@ -255,8 +255,10 @@ Every feature follows the Rules section:
 **Depends on:** Phases 1 and 2.
 - `theme-tokens`
     - All UI colors resolve from named theme tokens (`editor.background`, `statusbar.mode.insert`, `tabs.active`, and so on) with one built-in default theme. No hard-coded colors; the full colorscheme system arrives in Phase 6.
+    - **Result:** documented in `docs/themes.md`. A theme token names a part of the interface and holds a whole style (`ThemeStyle`: foreground, background, and bold, dim, italic, underline, strikethrough, and reverse, each set or left unset), so the editor's background is the `editor` token's background rather than an `editor.background` token (see Decisions). Colors (`ThemeColor`) are the terminal's default, its 256 palette colors (the first 16 by name), or exact `#rrggbb`. A token inherits from the one its name extends (`statusbar.pending-keys` from `statusbar`), so a theme sets only what differs and a token it does not know looks like its parent; text is drawn over the area it is in (`Theme.Resolve(token, area)`), keeping the area's background, since Spectre.Tui replaces a cell's whole style (`findings/0008`). Features define tokens with a description and a default style through `IThemeTokenContributor`, as they define settings; `ThemeService` (in `Termde.Core/Themes`) checks them at startup, makes the default theme from their defaults, makes themes over it (`CreateTheme`), and puts one in use (`Apply`, publishing `ThemeChanged`). Every `WorkbenchView` carries its theme, so a theme change is a new snapshot and a redraw. The workbench defines 16 tokens (`WorkbenchThemeTokens`: the editor area and its view titles, the text tokens, the status bar, and notifications and their severities); the default theme draws them in the terminal's default and 16 palette colors, which reach the terminal as palette numbers, so termde follows the user's terminal colors, and looks as it did before. In `Termde.Tui`, `TuiTheme` converts a theme's resolved styles once per theme and is the only code that names a color or a text attribute; `TuiStyles` is gone. `ThemeSourceTests` reads the source to fail on a color named anywhere else (in the frontend, or outside the theme model and the files that define tokens) and checks that `docs/themes.md` lists every workbench token. Tests cover colors as written, styles laid over one another, inheritance, the service's checks, a new theme's snapshot, the conversion to Spectre.Tui, and a theme coloring every part of the screen.
 - `application-layout`
     - Regions: menu bar (top), icon bar (far left), side panel, editor area with tab strip, an optional bottom panel (hidden by default; used later for Output and Problems), status bar, and the command line (Vim mode only).
+    - Each region gets a theme token for its background and one for its borders, defined in an `IThemeTokenContributor` with a default style in the terminal's own colors, and the focused region's border its own token (`theme-tokens`).
     - Side and bottom panels can be resized with the keyboard or by dragging with the mouse, and toggled; keyboard shortcuts move focus between regions.
 - `icon-bar`
     - Vertical buttons that switch the side panel view. Providers contribute the entries, so Project Layout, NuGet, and NPM appear only when their project type is detected.
@@ -268,20 +270,25 @@ Every feature follows the Rules section:
     - Files named on the command line open through `BufferManager.Open`, and showing a buffer in an editor calls `Activate` (`buffer-manager`).
     - The cursor's cell comes from `TextMotions.GetCell`, the highlighted text from `SelectionSpans` (only for the visible lines), and moving the cursor from `TextMotions`; the editor keeps its selections in a `SelectionTracker` (`cursor-selection-model`).
     - Spectre.Tui does not layer styles (writing text replaces a cell's whole style), so the theme background, current line, selection, search matches, diagnostics, and syntax colors are resolved into one style per span before drawing (`findings/0008`).
+    - Tokens under `editor` (line numbers, the current line and its number, the gutter, and selections) layer as text does over areas: `ThemeStyle.Over` puts selection over current line over `editor` (`theme-tokens`).
 - `buffer-tabs`
     - Tab strip across the top of the editor area: file name, modified marker, close button, scrolling when tabs overflow, mouse selection.
     - Tabs show `EditorBuffer.Name` and follow `BufferManager.Changed`: a modified marker on `ModifiedChanged`, a mark for files changed or deleted on disk (`DiskState`), and renames on `PathChanged`; closing a tab shows the most recently used buffer (`RecentlyUsed`) (`buffer-manager`).
     - Cycling with Ctrl+Left/Right (the design's default), the mouse, or any custom binding.
+    - Tokens `tabs`, `tabs.active`, `tabs.modified`, and `tabs.disk-changed` (`theme-tokens`).
 - `status-bar`
     - Segment-based (plugins can add segments). Shows the mode (Vim only), VCS branch (connected in Phase 10), file name and path left-truncated to fit, current line / total lines and percentage, cursor line and column, file type, and encoding with line ending.
     - Example: ` NORMAL │  main │ …/Core/Buffers/PieceTable.cs ● │ Ln 42/310 13% │ 42:8 │ C# │ UTF-8 LF `
     - The encoding is `TextFile.Encoding.DisplayName` (`UTF-8 with BOM`, `Windows-1252`), the line ending `Buffer.LineEnding`, and read-only files (`TextFile.IsReadOnly`) get a marker (`file-io-encoding`).
     - At the very bottom when Vim mode is off; directly above the command line when it is on.
+    - Segments carry theme tokens under `statusbar` (`statusbar.mode.normal`, `statusbar.mode.insert`, `statusbar.branch`), drawn over the bar's style, so a colorscheme can color each mode (`theme-tokens`).
 - `menu-bar`
     - File, Edit, View, Workspace, Build, Run, VCS, Tools, Help. Every item is a command, shows its current key binding, and is disabled when it does not apply. Opened from the keyboard (F10, and Alt+letter where the window manager leaves Alt free) or the mouse.
+    - Tokens `menu`, `menu.selected`, `menu.disabled`, and `menu.keys` (`theme-tokens`).
 - `dialog-framework`
     - Reusable modal components: confirmation (Save / Don't Save / Cancel), text prompt, fuzzy-filtered pick list (reused for opening files, branch pickers, colorscheme picker, package versions), and short-lived notifications.
     - The first confirmation asks about a buffer whose file changed on disk while it had unsaved changes (`DiskState.Changed`): Reload (`BufferManager.Reload`) or Keep My Changes (`KeepChanges`) (`buffer-manager`).
+    - Tokens `dialog`, `dialog.border`, `dialog.selected`, and `dialog.match` for the characters a fuzzy filter matched; notifications already have theirs (`theme-tokens`).
 
 **Done when:** the full frame renders and resizes correctly, files passed on the command line open in tabs, tabs cycle with Ctrl+Left/Right and the mouse, and every status bar field is accurate.
 
@@ -357,12 +364,13 @@ Every feature follows the Rules section:
         blue = "#61afef"
 
         [ui]
-        "editor.background" = "bg"
-        "statusbar.mode.normal" = { fg = "bg", bg = "blue", bold = true }
+        "editor" = { fg = "fg", bg = "bg" }
+        "statusbar.mode.normal" = { fg = "bg", bg = "blue", bold = true, reverse = false }
 
         [syntax]
         "keyword" = { fg = "blue", italic = true }
         ```
+    - A scheme's `[ui]` keys are theme token names and its values styles (`theme-tokens`): a palette name or any color `ThemeColor.TryParse` reads (`red`, `color208`, `#61afef`), and the attributes of `ThemeStyle`. A scheme becomes a `Theme` through `ThemeService.CreateTheme` over its `extends` chain, and `Apply` shows it live. An unknown token is reported with a suggestion, as a misspelled setting is, from `IThemeService.Tokens`.
     - Bundled dark, light, and high-contrast schemes; user schemes loaded from `~/.config/termde/colorschemes/`; live reload while editing a scheme; automatic fallback from truecolor to 256 or 16 colors; a picker with live preview (`:colorscheme` comes in Phase 8).
     - `docs/colorschemes.md` authoring guide.
 
@@ -630,6 +638,7 @@ Every feature follows the Rules section:
 - **File encodings** (2026-12-09): files are decoded strictly in the encoding a byte order mark, `.editorconfig`, the `files.encoding` setting, or detection gives, and a file not valid in it is read in a fallback that gives every byte a character, Windows-1252 by default, so any file saves back unchanged. Detection only tells UTF-8, UTF-16 without a mark, and binary apart, rather than guessing code pages from letter statistics as chardet does: guesses are often wrong on short files and silently pick a different encoding each time, while UTF-8 covers most files today and the others can be chosen in `.editorconfig` or with Reopen with Encoding (Phase 4 `file-commands`). Windows-1252 rather than ISO-8859-1 as the fallback: both keep every byte, but Windows-1252 shows the curly quotes, dashes, and euro sign that legacy Windows files hold, where ISO-8859-1 shows control characters, and HTML5 reads `latin1` labels as Windows-1252 for the same reason.
 - **Saving files** (2026-12-09): a save writes a temporary file and renames it over the old one, so a crash, a full disk, or a failed write never leaves half a file. It writes in place when renaming would lose something, much as Vim's `backupcopy=auto` decides (other hard links, an owner the user cannot set, and a folder they cannot write), and refuses read-only files, which a rename would get around. A save refuses a file changed on disk since it was read unless told to overwrite, and the history's save point is the snapshot written, not the text when the save ends. `.editorconfig` wins over the file settings, as the project's choice. `insert_final_newline = false` leaves a final line break alone: the specification says `false` ensures there is none, but editors' plugins differ on it, and removing the line break from a file that has one changes its last line without the user seeing why.
 - **Files changed on disk** (2026-12-09): a buffer without unsaved changes is reloaded at once when its file changes on disk, as VS Code does and Vim's `autoread` does, and the reload can be undone; a buffer with unsaved changes is never changed behind the user's back, but marked so they choose between the file's text and theirs, and a save refuses to overwrite until they do. A deleted file's buffer stays open and becomes modified, so closing or quitting asks, rather than closing on its own and losing the text. Buffers are numbered for good, as in Vim, so `:b 3` always means the same buffer, and a file opened through a symbolic link is the buffer of the file it leads to.
+- **Theme tokens** (2026-12-09): a theme token names a part of the interface (`statusbar`, `tabs.active`) and holds a whole style, foreground, background, and attributes, rather than one color per key as VS Code's theme colors do (`statusBar.background`, `statusBar.foreground`): half the keys, and bold and reverse video, which terminal interfaces lean on, are part of the theme. Tokens inherit from the token their name extends, as TextMate scopes do, so a colorscheme that sets `statusbar` restyles every part of the status bar, and plugins' tokens look right in schemes written before them. The default theme uses only the terminal's own default and 16 palette colors, so termde matches the user's terminal, light or dark, until they choose a colorscheme (`docs/themes.md`).
 - **Undo** (2026-12-09): one linear history per buffer, shared by its editors, that records every edit the buffer reports, so edits from anywhere can be undone; transactions and merge keys group edits into steps. Undo and redo put back the trees of earlier snapshots instead of applying inverse edits, and report only the ranges that differ. Vim's undo branches (`g-`, `g+`, `:earlier`, `:later`) are not planned: an edit after an undo drops the steps that could have been redone, as in VS Code.
 
 ## Open

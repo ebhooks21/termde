@@ -2,12 +2,18 @@
 * WorkbenchRendererTests.cs
 * Author: Eric Hooks, 2026
 * Purpose: Tests for drawing workbench snapshots: the layout, the hints, a text view, the
-* status bar, notification boxes, the styles of tokens, and screens too small for some parts.
+* status bar, notification boxes, the theme's styles on every part, and screens too small
+* for some parts.
 */
 
+using Microsoft.Extensions.Logging.Abstractions;
 using Spectre.Console;
 using Spectre.Tui;
+using Termde.Core.Events;
+using Termde.Core.Themes;
+using Termde.Core.Views;
 using Termde.Sdk.Notifications;
+using Termde.Sdk.Themes;
 using Termde.Sdk.Views;
 using Termde.Tui.Rendering;
 
@@ -16,13 +22,16 @@ namespace Termde.Tui.Tests;
 /**
 * <summary>
 * Tests for <see cref="WorkbenchRenderer"/>, <see cref="WorkbenchLayout"/>, and
-* <see cref="TuiStyles"/>.
+* <see cref="TuiTheme"/>.
 * </summary>
 */
 public sealed class WorkbenchRendererTests
 {
     /** <summary>When the test notifications were posted.</summary> */
     private static readonly DateTimeOffset Posted = new(2026, 12, 9, 12, 0, 0, TimeSpan.Zero);
+
+    /** <summary>The theme service with the workbench's tokens, whose default theme the snapshots are drawn in.</summary> */
+    private static readonly ThemeService Themes = new([new WorkbenchThemeTokens()], new EventBus(NullLogger<EventBus>.Instance));
 
     /**
     * <summary>
@@ -185,14 +194,90 @@ public sealed class WorkbenchRendererTests
 
     /**
     * <summary>
-    * Unknown tokens draw in the default style.
+    * A theme colors every part: the editor area's empty cells and the text in it, the status
+    * bar and its segments, and the notification boxes; text keeps the background of the
+    * area it is in.
     * </summary>
     */
     [Fact]
-    public void UnknownTokensDrawInTheDefaultStyle()
+    public void TheThemeColorsEveryPart()
     {
-        Assert.Equal(Style.Plain, TuiStyles.For("plugin.unknown"));
-        Assert.Equal(Style.Plain, TuiStyles.For(StyleTokens.Default));
+        Theme theme = Themes.CreateTheme("test", new Dictionary<string, ThemeStyle>
+        {
+            [StyleTokens.Editor] = new() { Foreground = ThemeColor.Rgb(0xdd, 0xdd, 0xdd), Background = ThemeColor.Rgb(0x1b, 0x1e, 0x28) },
+            [StyleTokens.StatusBar] = new() { Foreground = ThemeColor.Black, Background = ThemeColor.Blue },
+            [StyleTokens.Error] = new() { Foreground = ThemeColor.Rgb(0xff, 0x55, 0x55), Bold = true },
+            [StyleTokens.Notification] = new() { Background = ThemeColor.Indexed(236) },
+        });
+        Color editor = new(0x1b, 0x1e, 0x28);
+        Color error = new(0xff, 0x55, 0x55);
+        WorkbenchView view = View(
+            hints: [new StyledLine([new StyledSpan("plain "), new StyledSpan("error", StyleTokens.Error)])],
+            status: [new StatusSegment("left", "failed", StyleTokens.Error, StatusAlignment.Left)],
+            notifications: [new Notification(NotificationSeverity.Error, "Bad.", null, Posted)],
+            theme: theme);
+
+        CellTerminal screen = CellTerminal.Draw(40, 12, context => WorkbenchRenderer.Render(context, view));
+
+        // The hint is centered on row 5; the notification box takes rows 8 to 10 at columns 1 to 38
+        Assert.Equal(new Style(new Color(0xdd, 0xdd, 0xdd), editor, Decoration.None), screen.StyleAt(0, 0));
+        Assert.Equal(new Style(new Color(0xdd, 0xdd, 0xdd), editor, Decoration.None), screen.StyleAt(14, 5));
+        Assert.Equal(new Style(error, editor, Decoration.Bold), screen.StyleAt(20, 5));
+        Assert.Equal(new Style(new Color(0xdd, 0xdd, 0xdd), editor, Decoration.None), screen.StyleAt(39, 5));
+        Assert.Equal(new Style(Color.Black, Color.Navy, Decoration.None), screen.StyleAt(30, 11));
+        Assert.Equal(new Style(error, Color.Navy, Decoration.Bold), screen.StyleAt(1, 11));
+        Assert.Equal(new Style(Color.Default, Color.FromInt32(236), Decoration.None), screen.StyleAt(5, 9));
+        Assert.Equal(new Style(Color.Maroon, Color.FromInt32(236), Decoration.None), screen.StyleAt(1, 8));
+        Assert.Equal(new Style(new Color(0xdd, 0xdd, 0xdd), editor, Decoration.None), screen.StyleAt(39, 9));
+    }
+
+    /**
+    * <summary>
+    * Theme styles become Spectre.Tui styles: palette colors stay palette colors, exact colors
+    * stay exact, attributes become decorations, and what a style leaves unset is the
+    * terminal's default.
+    * </summary>
+    */
+    [Fact]
+    public void ThemeStylesBecomeSpectreStyles()
+    {
+        ThemeStyle everything = new()
+        {
+            Foreground = ThemeColor.Indexed(208),
+            Background = ThemeColor.Rgb(1, 2, 3),
+            Bold = true,
+            Dim = true,
+            Italic = true,
+            Underline = true,
+            Strikethrough = true,
+            Reverse = true,
+        };
+
+        Assert.Equal(
+            new Style(Color.FromInt32(208), new Color(1, 2, 3), Decoration.Bold | Decoration.Dim | Decoration.Italic | Decoration.Underline | Decoration.Strikethrough | Decoration.Invert),
+            TuiTheme.ToStyle(everything));
+        Assert.Equal(Style.Plain, TuiTheme.ToStyle(new ThemeStyle { Foreground = ThemeColor.Default, Bold = false }));
+        Assert.Equal(Color.Grey, TuiTheme.ToColor(ThemeColor.BrightBlack));
+        Assert.Equal(Color.Default, TuiTheme.ToColor(null));
+    }
+
+    /**
+    * <summary>
+    * Tokens the theme does not know draw like the token they extend, or in the style of the
+    * area they are in; each theme is converted once.
+    * </summary>
+    */
+    [Fact]
+    public void UnknownTokensDrawLikeTheirParents()
+    {
+        TuiTheme theme = TuiTheme.For(Themes.Default);
+
+        Assert.Same(theme, TuiTheme.For(Themes.Default));
+        Assert.Equal(Style.Plain, theme.Get("plugin.unknown"));
+        Assert.Equal(Style.Plain, theme.Get(StyleTokens.Default));
+        Assert.Equal(new Style(decoration: Decoration.Invert), theme.Get("statusbar.plugin.unknown"));
+        Assert.Equal(new Style(decoration: Decoration.Invert), theme.Get(StyleTokens.Default, StyleTokens.StatusBar));
+        Assert.Equal(new Style(decoration: Decoration.Invert), theme.Get("plugin.unknown", StyleTokens.StatusBar));
     }
 
     /**
@@ -203,10 +288,11 @@ public sealed class WorkbenchRendererTests
     * <param name="hints">The hints.</param>
     * <param name="status">The status segments.</param>
     * <param name="notifications">The notifications.</param>
+    * <param name="theme">The theme; the default theme when null.</param>
     * <returns>The snapshot.</returns>
     */
-    private static WorkbenchView View(TextView? active = null, StyledLine[]? hints = null, StatusSegment[]? status = null, Notification[]? notifications = null)
+    private static WorkbenchView View(TextView? active = null, StyledLine[]? hints = null, StatusSegment[]? status = null, Notification[]? notifications = null, Theme? theme = null)
     {
-        return new WorkbenchView(1, WorkbenchRegion.Editor, new EditorAreaView(active, hints ?? []), status ?? [], notifications ?? []);
+        return new WorkbenchView(1, WorkbenchRegion.Editor, new EditorAreaView(active, hints ?? []), status ?? [], notifications ?? [], theme ?? Themes.Default);
     }
 }

@@ -15,6 +15,7 @@ using Termde.Sdk.Events;
 using Termde.Sdk.Keymaps;
 using Termde.Sdk.Keys;
 using Termde.Sdk.Notifications;
+using Termde.Sdk.Themes;
 using Termde.Sdk.Threading;
 using Termde.Sdk.Views;
 
@@ -64,6 +65,9 @@ public sealed class Workbench : IWorkbench, IDisposable
     /** <summary>The commands, for the hints' titles.</summary> */
     private readonly ICommandRegistry _commands;
 
+    /** <summary>The theme the snapshots are drawn in.</summary> */
+    private readonly IThemeService _themes;
+
     /** <summary>Times the notifications and the status message.</summary> */
     private readonly TimeProvider _time;
 
@@ -105,9 +109,10 @@ public sealed class Workbench : IWorkbench, IDisposable
     * <param name="notifications">The notifications posted so far.</param>
     * <param name="keymap">The key bindings, for the hints.</param>
     * <param name="commands">The commands, for the hints' titles.</param>
+    * <param name="themes">The theme the snapshots are drawn in.</param>
     * <param name="time">Times the notifications and the status message.</param>
     */
-    public Workbench(IEditorLoop loop, IEventBus events, IContextKeys context, INotificationService notifications, IKeymap keymap, ICommandRegistry commands, TimeProvider time)
+    public Workbench(IEditorLoop loop, IEventBus events, IContextKeys context, INotificationService notifications, IKeymap keymap, ICommandRegistry commands, IThemeService themes, TimeProvider time)
     {
         ArgumentNullException.ThrowIfNull(notifications);
         _loop = loop;
@@ -115,6 +120,7 @@ public sealed class Workbench : IWorkbench, IDisposable
         _context = context;
         _keymap = keymap;
         _commands = commands;
+        _themes = themes;
         _time = time;
         _current = Build(0);
         UpdateContextKeys();
@@ -133,6 +139,7 @@ public sealed class Workbench : IWorkbench, IDisposable
             _events.Subscribe<PendingKeysChanged>(changed => _loop.Post(() => ShowPendingKeys(changed.Pending))),
             _events.Subscribe<KeysNotBound>(notBound => _loop.Post(() => ReportNotBound(notBound))),
             _events.Subscribe<KeymapChanged>(_ => _loop.Post(Publish)),
+            _events.Subscribe<ThemeChanged>(_ => _loop.Post(Publish)),
         ];
     }
 
@@ -458,7 +465,7 @@ public sealed class Workbench : IWorkbench, IDisposable
         }
 
         EditorAreaView editor = new(active, active is null ? BuildHints() : []);
-        return new WorkbenchView(version, WorkbenchRegion.Editor, editor, [.. _status], [.. _notifications.Select(shown => shown.Notification)]);
+        return new WorkbenchView(version, WorkbenchRegion.Editor, editor, [.. _status], [.. _notifications.Select(shown => shown.Notification)], _themes.Current);
     }
 
     /**

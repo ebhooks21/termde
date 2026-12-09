@@ -23,6 +23,7 @@ using Termde.Core.Platform;
 using Termde.Core.Platform.Clipboard;
 using Termde.Core.Platform.Processes;
 using Termde.Core.Platform.Trash;
+using Termde.Core.Themes;
 using Termde.Core.Threading;
 using Termde.Core.Views;
 using Termde.Sdk.Commands;
@@ -31,6 +32,7 @@ using Termde.Sdk.Context;
 using Termde.Sdk.Events;
 using Termde.Sdk.Keymaps;
 using Termde.Sdk.Notifications;
+using Termde.Sdk.Themes;
 using Termde.Sdk.Threading;
 using Termde.Sdk.Views;
 using Termde.Tui;
@@ -217,12 +219,16 @@ internal static class TermdeHost
 
     /**
     * <summary>
-    * Registers the workbench: the core's model of the window, which the frontend draws.
+    * Registers the workbench: the core's model of the window, which the frontend draws, and
+    * the theme it is drawn in, made of the tokens each feature defines.
     * </summary>
     * <param name="services">The services.</param>
     */
     private static void AddWorkbench(IServiceCollection services)
     {
+        services.AddSingleton<IThemeTokenContributor, WorkbenchThemeTokens>();
+        services.AddSingleton<ThemeService>();
+        services.AddSingleton<IThemeService>(services => services.GetRequiredService<ThemeService>());
         services.AddSingleton<Workbench>();
         services.AddSingleton<IWorkbench>(services => services.GetRequiredService<Workbench>());
     }

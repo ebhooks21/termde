@@ -20,12 +20,16 @@ using Termde.Core.Platform;
 using Termde.Core.Platform.Clipboard;
 using Termde.Core.Platform.Processes;
 using Termde.Core.Platform.Trash;
+using Termde.Core.Themes;
+using Termde.Core.Views;
 using Termde.Sdk.Commands;
 using Termde.Sdk.Configuration;
 using Termde.Sdk.Context;
 using Termde.Sdk.Events;
 using Termde.Sdk.Keymaps;
 using Termde.Sdk.Notifications;
+using Termde.Sdk.Themes;
+using Termde.Sdk.Views;
 using Termde.Tui;
 using Termde.Tui.Terminal;
 
@@ -54,7 +58,8 @@ public sealed class TermdeHostTests : IDisposable
     /**
     * <summary>
     * Every service resolves (the container also validates the wiring when it is built),
-    * termde's lifetime replaces the Generic Host's console lifetime, and no buffer is open.
+    * termde's lifetime replaces the Generic Host's console lifetime, no buffer is open, and
+    * the workbench is drawn in the default theme, which sets every workbench token.
     * </summary>
     */
     [Fact]
@@ -68,6 +73,10 @@ public sealed class TermdeHostTests : IDisposable
         Assert.IsType<RecordingTerminalDevice>(host.Services.GetRequiredService<ITerminalDevice>());
         Assert.Same(host.Services.GetRequiredService<TerminalSession>(), host.Services.GetRequiredService<TerminalSession>());
         Assert.Empty(host.Services.GetRequiredService<BufferManager>().Buffers);
+        ThemeService themes = host.Services.GetRequiredService<ThemeService>();
+        Assert.Same(themes, host.Services.GetRequiredService<IThemeService>());
+        Assert.Same(themes.Default, host.Services.GetRequiredService<IWorkbench>().Current.Theme);
+        Assert.Equal(new WorkbenchThemeTokens().GetTokens().Select(token => token.Name).Order(StringComparer.Ordinal), themes.Tokens.Select(token => token.Name));
     }
 
     /**

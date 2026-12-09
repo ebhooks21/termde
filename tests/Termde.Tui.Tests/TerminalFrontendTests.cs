@@ -16,6 +16,7 @@ using Termde.Core.Context;
 using Termde.Core.Events;
 using Termde.Core.Keymaps;
 using Termde.Core.Notifications;
+using Termde.Core.Themes;
 using Termde.Core.Threading;
 using Termde.Core.Views;
 using Termde.Sdk.Commands;
@@ -94,7 +95,7 @@ public sealed class TerminalFrontendTests : IDisposable
         _keymap = new Keymap(_registry, _events, NullLogger<Keymap>.Instance);
         _keymap.SetLayer(KeymapLayer.Default, new ApplicationCommands(_events).GetKeyBindings());
         KeyInput keys = new(_keymap, dispatcher, context, _events, _settings, NullLogger<KeyInput>.Instance);
-        _workbench = new Workbench(_loop, _events, context, _notifications, _keymap, _registry, _time);
+        _workbench = new Workbench(_loop, _events, context, _notifications, _keymap, _registry, new ThemeService([new WorkbenchThemeTokens()], _events), _time);
         _frontend = new TerminalFrontend(_device, session, keys, _events, _loop, _settings, _workbench, new TerminalColors(Spectre.Console.ColorSystem.Standard), _time, NullLogger<TerminalFrontend>.Instance);
     }
 
