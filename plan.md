@@ -116,8 +116,8 @@ The phases below build the application from an empty solution up to the full des
 | 19 | Polish, performance, documentation, and release | 1.0 |
 
 ## Progress
-- **Current:** Phase 2. `cursor-selection-model` is in review; `undo-redo` is next.
-- **Merged features:** `project-scaffolding` and `spectre-tui-spike` (Phase 0, complete); `application-host`, `platform-services`, `command-system`, `keymap-system`, `configuration-system`, `input-pipeline`, and `frontend-boundary` (Phase 1, complete); `text-buffer` (Phase 2).
+- **Current:** Phase 2. `undo-redo` is in review; `file-io-encoding` is next.
+- **Merged features:** `project-scaffolding` and `spectre-tui-spike` (Phase 0, complete); `application-host`, `platform-services`, `command-system`, `keymap-system`, `configuration-system`, `input-pipeline`, and `frontend-boundary` (Phase 1, complete); `text-buffer` and `cursor-selection-model` (Phase 2).
 
 ## Guiding Architecture
 - **Headless core, thin frontends**: `Termde.Core` holds all editor state and logic (buffers, editing, modes, commands, workspace) and never references Spectre.Tui. The TUI renders view models and forwards input. This makes the future client/server architecture a transport change instead of a rewrite.
@@ -234,13 +234,16 @@ Every feature follows the Rules section:
 - `undo-redo`
     - Transactions that group related edits (one insert-mode session is one undo step), cursor restoration, and save-point tracking for the modified flag.
     - Selection sets never change, so a transaction keeps the editor's `SelectionSet` from before and after it, and undo and redo set them back on the `SelectionTracker` (`cursor-selection-model`).
+    - **Result:** documented in `docs/text.md`, "Undo and redo". `UndoHistory` (in `Termde.Core/Text`) is one linear history per buffer, shared by its editors, that records every edit the buffer reports: edits outside a transaction are a step each, and `Begin` opens a transaction whose edits are one step (transactions inside it join it). Transactions record the editor's selections before and after, which undo and redo return (`UndoResult`) for that editor to set; other editors' selections follow the changes. A transaction with a merge key merges into the last step when nothing came between them, including a cursor move, so typing is one step per run; steps that change nothing, and merges that cancel the last step, are dropped. Each step keeps its snapshots before and after and the ranges where they differ, composed as its edits come (`ChangeRanges`); undo and redo put back the earlier tree as a new version (`TextBuffer.Restore`), copying nothing and reporting only those ranges as changes. `IsModified` follows the save point that `MarkSaved` records, also for a snapshot older than the current text, and `Changed` reports when undo, redo, or the modified flag change. A step limit (1,000 by default) drops the oldest steps. Handlers of `TextBuffer.Changed` can no longer edit the buffer, so every handler sees every edit in order. Undoing and redoing a word takes 0.7 µs and a replacement in 1,000 places 1 ms in a 100 MB text; recording adds about 1 µs a keystroke. Tests compose thousands of random edits and check the ranges rebuild the result, and run thousands of random edits, transactions, undos, redos, and saves against a model, checking every text, every reported change, and the modified flag.
 - `file-io-encoding`
     - Encoding detection (byte order mark, UTF-8 validation, configurable fallback); encoding, byte order mark, line endings (LF/CRLF), and final newline are all preserved on save.
     - Files are read into buffers with `TextBuffer.Load` and saved with `TextSnapshot.WriteTo`; a file whose line endings were mixed (`TextBuffer.MixedLineEndings`) is reported when it is opened, because saving makes them all the same.
     - Atomic saves (write a temporary file, then rename, keeping permissions), read-only detection, binary-file detection, a large-file mode, and detection of changes made outside the editor with a reload prompt.
     - `.editorconfig` support (indent style and size, line endings, charset, whitespace trimming).
+    - A save calls `UndoHistory.MarkSaved` with the snapshot it wrote, also when editing went on during the save. Reloading a file changed outside the editor is an edit, so it can be undone, followed by `MarkSaved` (`undo-redo`).
 - `buffer-manager`
     - Open buffers with stable numeric ids (for `:ls` and `:b N`), most-recently-used order, untitled buffers, and the unsaved-changes queries the close and quit logic needs.
+    - Each buffer gets its `UndoHistory`, with the step limit from a setting; the unsaved-changes queries read `UndoHistory.IsModified` (`undo-redo`).
 
 **Done when:** unit tests cover the buffer, including round-tripping files with a byte order mark, CRLF endings, and non-UTF-8 encodings byte for byte, and benchmarks (BenchmarkDotNet) show edits and line lookups on a 100 MB file stay well under one frame (16 ms).
 
@@ -280,6 +283,7 @@ Every feature follows the Rules section:
 **Depends on:** Phase 3.
 - `standard-keymap`
     - Ctrl+S save, Ctrl+C/X/V clipboard, Ctrl+Z/Y undo and redo, Ctrl+A select all, Ctrl+F find, Ctrl+G go to line, Ctrl+N new, Ctrl+O open, Ctrl+W close tab, Shift with arrows/Home/End to select, word-wise movement and selection, Tab and Shift+Tab to indent and outdent, double-click to select a word.
+    - Undo and redo run `UndoHistory.Undo` and `Redo` and set the selections they return. Typing records each character with a merge key, so a run of characters is one step until the cursor moves; like VS Code, a run also breaks at the first space after a word (`UndoHistory.Break`) (`undo-redo`).
     - Combinations many terminals cannot tell apart (several Ctrl+Shift chords, for example) get terminal-safe defaults. Word-wise selection needs a default other than Ctrl+Shift+Left/Right, which WezTerm keeps for pane navigation (`findings/0011`).
     - Check the default bindings with the spike's `keys` mode in Alacritty, Konsole, and inside tmux (deferred from the Phase 0 spike, which covered WezTerm).
     - The bindings form the keymap's `Preset` layer, and the test that keeps default bindings reachable without Alt, Ctrl+Shift, or Super (`keymap-system`) covers them too. Adds the setting that chooses the preset (standard now, Vim from Phase 7), as a `Setting<string>` that fills the `Preset` layer again when it changes (`configuration-system`).
@@ -360,6 +364,7 @@ Every feature follows the Rules section:
 - `vim-mode-engine`
     - Mode state machine: Normal, Insert, Visual (character, line, block), Replace, Operator-pending, and Command-line. It translates key sequences into core commands, so Vim and standard modes share the same buffer and command layer.
     - Command grammar `[count]["register]operator[count]motion-or-text-object`; dot-repeat records the last change.
+    - Each Insert-mode session is one undo step: entering Insert mode opens an `UndoHistory` transaction and leaving it completes the transaction. `u` and Ctrl-R put the cursor at the start of the changed text, from `UndoResult.Changes` (`undo-redo`).
     - Turned on or off by setting, menu (View > Vim Mode), or command. Turning it off switches to the standard key map and hides the command line.
     - Vim's bindings are the keymap's `Preset` layer, with `when` conditions on mode context keys that the engine keeps up to date (`vimMode`, and one for the mode); sequences such as `g g` and Insert-mode mappings such as `j k` follow the keymap's sequence rules and timeout (`docs/keymaps.md`). Counts, registers, and operator-pending input are the engine's own.
 - `vim-motions`
@@ -611,6 +616,7 @@ Every feature follows the Rules section:
 - **Line endings in buffers** (2026-12-09): buffers store every line ending as `"\n"`. `"\r\n"`, `"\r"`, and `"\n"` all end lines when text is loaded or inserted, which is what language servers count, so line numbers always agree with theirs. The file's most common ending is remembered and written back on save, so files with one kind of ending round-trip byte for byte; a file with mixed endings is changed to its most common one when loaded, as VS Code does, and the user is told. Keeping each line's own ending would round-trip mixed files too, but every edit and lookup would have to handle `"\r\n"` pairs split between pieces, and the stored text would no longer be what language servers, search, and copy see (`docs/text.md`).
 - **Character widths** (2026-12-09): the core measures characters in terminal cells with the Wcwidth library at the version Spectre.Tui compiles in, and splits grapheme clusters as Spectre.Tui does (.NET's UAX #29 segmentation), so the core's columns and the renderer's cells always agree; `CellWidthAgreementTests` draws text with Spectre.Tui to check it, and the two libraries are updated together. Terminals differ among themselves on some emoji sequences and on characters of ambiguous width; termde follows Wcwidth rather than guessing per terminal.
 - **Cursors and selections** (2026-12-09): a cursor is an offset between grapheme clusters, and one model serves both editing styles: Vim's cursor on a character is the offset before it, and Vim's Visual modes cover the character under the cursor too (inclusive spans), where standard editing covers only the text between the ends. Editors hold a set of selections with a primary from the start, merged as VS Code merges them, so multiple cursors need no second model later.
+- **Undo** (2026-12-09): one linear history per buffer, shared by its editors, that records every edit the buffer reports, so edits from anywhere can be undone; transactions and merge keys group edits into steps. Undo and redo put back the trees of earlier snapshots instead of applying inverse edits, and report only the ranges that differ. Vim's undo branches (`g-`, `g+`, `:earlier`, `:later`) are not planned: an edit after an undo drops the steps that could have been redone, as in VS Code.
 
 ## Open
 The phases assume the recommendations below. Confirm or change each before the phase that needs it.
