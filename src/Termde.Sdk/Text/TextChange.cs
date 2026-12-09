@@ -3,7 +3,8 @@
 * Author: Eric Hooks, 2026
 * Purpose: Edits asked of a text buffer, and the changes it reports for them: what was
 * removed and inserted where, in offsets and in lines and columns, for undo, highlighting,
-* language servers, and later the client/server protocol.
+* language servers, and later the client/server protocol. Offsets kept elsewhere (cursors,
+* marks, diagnostics) follow the text through a change with MapOffset.
 */
 
 namespace Termde.Sdk.Text;
@@ -76,6 +77,49 @@ public sealed record TextChange(int Offset, string RemovedText, string InsertedT
 
     /** <summary>How many lines the text gained (negative when it lost some).</summary> */
     public int LineDelta => NewEnd.Line - OldEnd.Line;
+
+    /**
+    * <summary>
+    * Finds where an offset in the text before the change is after it. Offsets before the
+    * change, and at the start of removed text, stay; offsets after it, and at the end of
+    * removed text, move with the text after it. Offsets inside removed text, and where text
+    * was only inserted, go to the edge of the inserted text that <paramref name="bias"/> names.
+    * </summary>
+    * <param name="offset">The offset before the change.</param>
+    * <param name="bias">Which edge of the inserted text an offset inside the change, or where text was only inserted, goes to.</param>
+    * <returns>The offset after the change.</returns>
+    */
+    public int MapOffset(int offset, OffsetBias bias)
+    {
+        int removedEnd = Offset + RemovedText.Length;
+        bool removed = RemovedText.Length > 0;
+        if (offset < Offset || (offset == Offset && removed))
+        {
+            return offset;
+        }
+
+        if (offset > removedEnd || (offset == removedEnd && removed))
+        {
+            return offset - RemovedText.Length + InsertedText.Length;
+        }
+
+        return bias == OffsetBias.Before ? Offset : Offset + InsertedText.Length;
+    }
+}
+
+/**
+* <summary>
+* Where an offset goes when text is inserted exactly there, or when the text around it is
+* replaced.
+* </summary>
+*/
+public enum OffsetBias
+{
+    /** <summary>Before the inserted text: the offset stays with the text before it.</summary> */
+    Before,
+
+    /** <summary>After the inserted text: the offset stays with the text after it, as a caret does when typing.</summary> */
+    After,
 }
 
 /**
@@ -90,4 +134,53 @@ public sealed record TextChange(int Offset, string RemovedText, string InsertedT
 * <param name="After">The text after it.</param>
 * <param name="Changes">The changes, from the end of the text to its start; empty when the edit changed nothing.</param>
 */
-public sealed record TextChangeSet(ITextSnapshot Before, ITextSnapshot After, IReadOnlyList<TextChange> Changes);
+public sealed record TextChangeSet(ITextSnapshot Before, ITextSnapshot After, IReadOnlyList<TextChange> Changes)
+{
+    /**
+    * <summary>
+    * Finds where an offset in <see cref="Before"/> is in <see cref="After"/>, through every
+    * change in turn (see <see cref="TextChange.MapOffset"/>).
+    * </summary>
+    * <param name="offset">The offset in the text before.</param>
+    * <param name="bias">Which edge of inserted text an offset inside a change, or where text was only inserted, goes to.</param>
+    * <returns>The offset in the text after.</returns>
+    */
+    public int MapOffset(int offset, OffsetBias bias)
+    {
+        foreach (TextChange change in Changes)
+        {
+            offset = change.MapOffset(offset, bias);
+        }
+
+        return offset;
+    }
+}
+
+/**
+* <summary>
+* A run of text by offsets: <paramref name="Length"/> code units from <paramref name="Offset"/>.
+* </summary>
+* <param name="Offset">Where it starts.</param>
+* <param name="Length">How many code units; zero for a place between two characters.</param>
+*/
+public readonly record struct TextSpan(int Offset, int Length)
+{
+    /** <summary>Where it ends.</summary> */
+    public int End => Offset + Length;
+
+    /** <summary>Whether it holds no text.</summary> */
+    public bool IsEmpty => Length == 0;
+
+    /**
+    * <summary>
+    * Creates a span from its start and end.
+    * </summary>
+    * <param name="start">Where it starts.</param>
+    * <param name="end">Where it ends; not before the start.</param>
+    * <returns>The span.</returns>
+    */
+    public static TextSpan FromBounds(int start, int end)
+    {
+        return new TextSpan(start, end - start);
+    }
+}
