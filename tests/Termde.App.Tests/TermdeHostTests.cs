@@ -108,7 +108,8 @@ public sealed class TermdeHostTests : IDisposable
     * <summary>
     * Starting the host puts the default key bindings in the keymap after the commands are
     * registered, so Ctrl+Q runs the quit command through the key input, and --list-keys
-    * prints them without problems.
+    * prints them without problems: the application's, the workbench's view commands, and
+    * the key bindings view's.
     * </summary>
     * <returns>A task that completes when the test is done.</returns>
     */
@@ -137,8 +138,18 @@ public sealed class TermdeHostTests : IDisposable
         Assert.Equal(ExitCodes.Success, Program.ListKeys(services, output));
         Assert.Equal(
             """
-            Keys    Command   Title       When  Layer
-            ctrl+q  app.quit  File: Quit        default
+            Keys           Command              Title                    When           Layer
+            ctrl+end       view.scrollToBottom  View: Scroll to Bottom   textViewFocus  default
+            ctrl+home      view.scrollToTop     View: Scroll to Top      textViewFocus  default
+            ctrl+k ctrl+s  keys.showBindings    Help: Show Key Bindings                 default
+            ctrl+q         app.quit             File: Quit                              default
+            down           view.scrollDown      View: Scroll Down        textViewFocus  default
+            end            view.scrollToBottom  View: Scroll to Bottom   textViewFocus  default
+            escape         view.close           View: Close View         textViewFocus  default
+            home           view.scrollToTop     View: Scroll to Top      textViewFocus  default
+            pagedown       view.pageDown        View: Page Down          textViewFocus  default
+            pageup         view.pageUp          View: Page Up            textViewFocus  default
+            up             view.scrollUp        View: Scroll Up          textViewFocus  default
 
             No problems found.
 

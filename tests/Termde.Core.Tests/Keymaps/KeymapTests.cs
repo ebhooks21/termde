@@ -13,6 +13,7 @@ using Termde.Sdk.Commands;
 using Termde.Sdk.Keymaps;
 using Termde.Sdk.Keys;
 using Termde.Sdk.Notifications;
+using Termde.Sdk.Views;
 
 namespace Termde.Core.Tests.Keymaps;
 
@@ -320,6 +321,46 @@ public sealed class KeymapTests : IDisposable
 
             """.ReplaceLineEndings(),
             report);
+    }
+
+    /**
+    * <summary>
+    * The report's lines carry styles: headings, overridden bindings muted, and problems by
+    * severity; their text is the plain report.
+    * </summary>
+    */
+    [Fact]
+    public void TheReportLinesCarryStyles()
+    {
+        _kit.Bind(KeymapLayer.Default, ("ctrl+s", "file.save"));
+        _kit.Keymap.SetLayer(KeymapLayer.User,
+        [
+            new KeyBindingDefinition { Keys = "ctrl+s", Command = "file.saveAll" },
+            new KeyBindingDefinition { Keys = "ctrl+e", Command = "plugin.missing" },
+            new KeyBindingDefinition { Keys = "gg", Command = "file.save" },
+        ]);
+
+        IReadOnlyList<StyledLine> lines = KeymapReport.FormatLines(_kit.Keymap, _kit.Commands.Registry);
+
+        Assert.Equal(
+            [
+                (StyleTokens.Heading, "Keys"),
+                (StyleTokens.Default, "ctrl+e"),
+                (StyleTokens.Default, "ctrl+s  file.saveAll"),
+                (StyleTokens.Muted, "ctrl+s  file.save "),
+                (StyleTokens.Default, string.Empty),
+                (StyleTokens.Heading, "Problems (1 error, 1 warning, 0 notes):"),
+                (StyleTokens.Error, "  error: user:"),
+                (StyleTokens.Warning, "  warning: user:"),
+            ],
+            lines.Select(line => (line.Spans.Count == 0 ? StyleTokens.Default : Assert.Single(line.Spans).Style, Prefix(line.Text))));
+        Assert.Equal(KeymapReport.Format(_kit.Keymap, _kit.Commands.Registry), string.Concat(lines.Select(line => line.Text + Environment.NewLine)));
+
+        static string Prefix(string text)
+        {
+            string[] known = ["Keys", "ctrl+e", "ctrl+s  file.saveAll", "ctrl+s  file.save ", "Problems (1 error, 1 warning, 0 notes):", "  error: user:", "  warning: user:"];
+            return known.FirstOrDefault(prefix => text.StartsWith(prefix, StringComparison.Ordinal)) ?? text;
+        }
     }
 
     /**
