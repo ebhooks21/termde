@@ -19,6 +19,7 @@ Purpose: The headless editor engine: buffers, editing, modes, commands, workspac
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
     <PackageReference Include="Tomlyn" />
+    <PackageReference Include="Wcwidth" />
   </ItemGroup>
 
   <ItemGroup>

@@ -21,6 +21,13 @@ Purpose: Central package management. This is the only place NuGet package versio
     <PackageVersion Include="Tomlyn" Version="2.11.1" />
   </ItemGroup>
 
+  <!--
+  Character widths in terminal cells: the same version Spectre.Tui 0.14.0 compiles in (as Wcwidth.Sources),
+  so the core's columns and the renderer's cells agree. Update the two together.
+  -->
+  <ItemGroup>
+    <PackageVersion Include="Wcwidth" Version="4.0.2-preview.0.1" />
+  </ItemGroup>
   <!-- Terminal user interface (pre-1.0; evaluated by spikes/SpectreTuiSpike, which also uses Spectre.Tui.App) -->
   <ItemGroup>
     <PackageVersion Include="Spectre.Tui" Version="0.14.0" />
