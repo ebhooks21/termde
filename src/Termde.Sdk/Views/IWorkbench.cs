@@ -8,6 +8,7 @@
 */
 
 using Termde.Sdk.Notifications;
+using Termde.Sdk.Themes;
 
 namespace Termde.Sdk.Views;
 
@@ -97,8 +98,9 @@ public sealed record EditorAreaView(TextView? ActiveView, IReadOnlyList<StyledLi
 * <param name="Editor">What the editor area shows.</param>
 * <param name="Status">The status bar segments, in order within each end.</param>
 * <param name="Notifications">The notifications on screen, oldest first.</param>
+* <param name="Theme">The theme to draw it in: a new theme makes a new snapshot.</param>
 */
-public sealed record WorkbenchView(long Version, WorkbenchRegion Focus, EditorAreaView Editor, IReadOnlyList<StatusSegment> Status, IReadOnlyList<Notification> Notifications);
+public sealed record WorkbenchView(long Version, WorkbenchRegion Focus, EditorAreaView Editor, IReadOnlyList<StatusSegment> Status, IReadOnlyList<Notification> Notifications, Theme Theme);
 
 /**
 * <summary>

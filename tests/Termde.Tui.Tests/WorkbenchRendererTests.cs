@@ -5,9 +5,14 @@
 * status bar, notification boxes, the styles of tokens, and screens too small for some parts.
 */
 
+using Microsoft.Extensions.Logging.Abstractions;
 using Spectre.Console;
 using Spectre.Tui;
+using Termde.Core.Events;
+using Termde.Core.Themes;
+using Termde.Core.Views;
 using Termde.Sdk.Notifications;
+using Termde.Sdk.Themes;
 using Termde.Sdk.Views;
 using Termde.Tui.Rendering;
 
@@ -23,6 +28,9 @@ public sealed class WorkbenchRendererTests
 {
     /** <summary>When the test notifications were posted.</summary> */
     private static readonly DateTimeOffset Posted = new(2026, 12, 9, 12, 0, 0, TimeSpan.Zero);
+
+    /** <summary>The theme service with the workbench's tokens, whose default theme the snapshots are drawn in.</summary> */
+    private static readonly ThemeService Themes = new([new WorkbenchThemeTokens()], new EventBus(NullLogger<EventBus>.Instance));
 
     /**
     * <summary>
@@ -203,10 +211,11 @@ public sealed class WorkbenchRendererTests
     * <param name="hints">The hints.</param>
     * <param name="status">The status segments.</param>
     * <param name="notifications">The notifications.</param>
+    * <param name="theme">The theme; the default theme when null.</param>
     * <returns>The snapshot.</returns>
     */
-    private static WorkbenchView View(TextView? active = null, StyledLine[]? hints = null, StatusSegment[]? status = null, Notification[]? notifications = null)
+    private static WorkbenchView View(TextView? active = null, StyledLine[]? hints = null, StatusSegment[]? status = null, Notification[]? notifications = null, Theme? theme = null)
     {
-        return new WorkbenchView(1, WorkbenchRegion.Editor, new EditorAreaView(active, hints ?? []), status ?? [], notifications ?? []);
+        return new WorkbenchView(1, WorkbenchRegion.Editor, new EditorAreaView(active, hints ?? []), status ?? [], notifications ?? [], theme ?? Themes.Default);
     }
 }

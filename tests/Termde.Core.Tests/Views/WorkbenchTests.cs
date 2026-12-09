@@ -14,11 +14,13 @@ using Termde.Core.Context;
 using Termde.Core.Events;
 using Termde.Core.Keymaps;
 using Termde.Core.Notifications;
+using Termde.Core.Themes;
 using Termde.Core.Views;
 using Termde.Sdk.Commands;
 using Termde.Sdk.Keymaps;
 using Termde.Sdk.Keys;
 using Termde.Sdk.Notifications;
+using Termde.Sdk.Themes;
 using Termde.Sdk.Threading;
 using Termde.Sdk.Views;
 
@@ -53,6 +55,9 @@ public sealed class WorkbenchTests : IDisposable
     /** <summary>The key bindings.</summary> */
     private readonly Keymap _keymap;
 
+    /** <summary>The theme.</summary> */
+    private readonly ThemeService _themes;
+
     /** <summary>The snapshot versions announced, in order.</summary> */
     private readonly List<long> _changes = [];
 
@@ -72,8 +77,9 @@ public sealed class WorkbenchTests : IDisposable
         _context = new ContextKeys(_events);
         _notifications = new NotificationService(_events, _time, NullLogger<NotificationService>.Instance);
         _keymap = new Keymap(_registry, _events, NullLogger<Keymap>.Instance);
+        _themes = new ThemeService([new WorkbenchThemeTokens()], _events);
         _recording = _events.Subscribe<WorkbenchChanged>(changed => _changes.Add(changed.Version));
-        _workbench = new Workbench(_loop, _events, _context, _notifications, _keymap, _registry, _time);
+        _workbench = new Workbench(_loop, _events, _context, _notifications, _keymap, _registry, _themes, _time);
     }
 
     /** <inheritdoc/> */
@@ -228,7 +234,7 @@ public sealed class WorkbenchTests : IDisposable
         _time.Advance(TimeSpan.FromSeconds(6));
         _notifications.Post(NotificationSeverity.Error, "posted early");
         _time.Advance(TimeSpan.FromSeconds(1));
-        using Workbench workbench = new(_loop, _events, _context, _notifications, _keymap, _registry, _time);
+        using Workbench workbench = new(_loop, _events, _context, _notifications, _keymap, _registry, _themes, _time);
         _loop.RunAll();
         Assert.Equal(["posted early"], Shown(workbench));
 
@@ -393,6 +399,25 @@ public sealed class WorkbenchTests : IDisposable
     {
         ValueTask run = command.Handler(new CommandInvocation(command, CommandArguments.Empty, CommandSource.Program), CancellationToken.None);
         Assert.True(run.IsCompletedSuccessfully);
+    }
+
+    /**
+    * <summary>
+    * Snapshots carry the theme in use, and a new theme makes a new snapshot on the loop.
+    * </summary>
+    */
+    [Fact]
+    public void ANewThemeMakesANewSnapshot()
+    {
+        Assert.Same(_themes.Default, _workbench.Current.Theme);
+        Theme theme = _themes.CreateTheme("test", new Dictionary<string, ThemeStyle> { [StyleTokens.StatusBar] = new() { Background = ThemeColor.Blue } });
+
+        _themes.Apply(theme);
+        Assert.Same(_themes.Default, _workbench.Current.Theme);
+        _loop.RunAll();
+
+        Assert.Same(theme, _workbench.Current.Theme);
+        Assert.Equal(_workbench.Current.Version, Assert.Single(_changes));
     }
 
     /**
