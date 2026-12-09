@@ -3,8 +3,10 @@ terminal_lifecycle_check.py
 Author: Eric Hooks, 2026
 Purpose: Runs the built termde inside a pseudo-terminal and checks the terminal lifecycle
 from the outside: raw mode, the alternate screen, Ctrl+Q, resize, suspend and resume, the
-termination signals (SIGTERM, SIGHUP, SIGINT, SIGQUIT), a real hang-up, and the log file.
-These are the paths unit tests cannot reach, because they need a real terminal.
+termination signals (SIGTERM, SIGHUP, SIGINT, SIGQUIT), a real hang-up, the log file, and a
+key bound in the configuration file, loaded at startup and reloaded live. These are the paths
+unit tests cannot reach, because they need a real terminal. Each run gets its own empty
+configuration folder (XDG_CONFIG_HOME), so the user's own configuration is never read.
 
 Linux only; Python 3.11 or later; no third-party packages. Run from the repository root:
     dotnet build
@@ -43,13 +45,18 @@ def report(name, ok, detail=""):
 class Termde:
     """termde running in a new pseudo-terminal, as the session leader (like a terminal's shell)."""
 
-    def __init__(self, cols=100, rows=30, args=()):
+    def __init__(self, cols=100, rows=30, args=(), config=None):
         self.master, slave = os.openpty()
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
         self.original = termios.tcgetattr(slave)
         self.state = tempfile.mkdtemp(prefix="termde-state-")
-        state_dirs.append(self.state)
-        env = dict(os.environ, TERM="xterm-256color", XDG_STATE_HOME=self.state)
+        self.config_home = tempfile.mkdtemp(prefix="termde-config-")
+        self.workspace = tempfile.mkdtemp(prefix="termde-workspace-")
+        state_dirs.extend((self.state, self.config_home, self.workspace))
+        if config is not None:
+            self.write_config(config)
+        env = dict(os.environ, TERM="xterm-256color", XDG_STATE_HOME=self.state, XDG_CONFIG_HOME=self.config_home)
+        args = (*args, self.workspace)
         self.started = time.monotonic()
         self.pid = os.fork()
         if self.pid == 0:
@@ -112,6 +119,24 @@ class Termde:
         os.waitpid(self.pid, 0)
         return None
 
+    def config_file(self):
+        return os.path.join(self.config_home, "termde", "config.toml")
+
+    def write_config(self, text):
+        # Written next to the file and renamed over it, as many editors save
+        os.makedirs(os.path.dirname(self.config_file()), exist_ok=True)
+        with open(self.config_file() + ".tmp", "w") as file:
+            file.write(text)
+        os.replace(self.config_file() + ".tmp", self.config_file())
+
+    def wait_for_log(self, needle, timeout=5.0):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if needle in self.log_text():
+                return True
+            self.pump(0.05)
+        return False
+
     def log_text(self):
         files = glob.glob(os.path.join(self.state, "termde", "logs", "termde-*.log"))
         return open(files[0]).read() if len(files) == 1 else ""
@@ -166,6 +191,34 @@ for sig, code_expected in ((signal.SIGTERM, 143), (signal.SIGHUP, 129), (signal.
         report(f"{name}: terminal settings restored exactly", t.restored())
         log = t.log_text()
         report(f"{name}: logged as a graceful stop", "stopping" in log and "StopRequested" in log and f"exiting with code {code_expected}" in log)
+
+BIND_CTRL_T = """
+[[keys.bindings]]
+keys = "ctrl+t"
+command = "app.quit"
+"""
+
+print("=== a key bound in config.toml ===")
+t = Termde(args=("--log-level", "debug"), config="[keys]\nsequence-timeout = 500\n" + BIND_CTRL_T)
+if started(t, "config binding"):
+    report("config.toml read at startup", t.wait_for_log("1 settings, 1 key bindings, 0 problems"))
+    t.send(b"\x14")  # Ctrl+T
+    code = t.wait_exit()
+    report("Ctrl+T bound in config.toml quits with 0", code == 0, f"exit {code}")
+    report("logged as the user's binding", "ctrl+t runs app.quit (User binding)" in t.log_text())
+
+print("=== configuration reloaded live ===")
+t = Termde(args=("--log-level", "debug"))
+if started(t, "live reload"):
+    t.send(b"\x14")
+    report("Ctrl+T does nothing before it is bound", os.waitpid(t.pid, os.WNOHANG)[0] == 0)
+    t.write_config(BIND_CTRL_T)
+    report("config.toml created in a new folder is read", t.wait_for_log("Reloaded"))
+    t.write_config("[[keys.bindings]\n")
+    report("a broken edit is reported", t.wait_for_log("is not valid TOML, so none of it was applied"))
+    t.send(b"\x14")
+    code = t.wait_exit()
+    report("Ctrl+T still quits: the last good version stays in effect", code == 0, f"exit {code}")
 
 print("=== hang-up (terminal closed) ===")
 t = Termde()

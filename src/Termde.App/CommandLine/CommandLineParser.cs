@@ -89,6 +89,8 @@ internal static class CommandLineParser
 
         Options:
           --config <file>      Read settings from <file> instead of the user configuration file
+          --check-config       Check the configuration files, print their problems, then exit
+                               (exit code 1 if a file has an error)
           --log-level <level>  Least severe messages to write to the log: trace, debug,
                                information, warning, error, critical, or none
                                (default: information)
@@ -98,6 +100,8 @@ internal static class CommandLineParser
           -h, --help           Print this help and exit
           --                   Treat the next argument as the path, even if it starts with "-"
 
+        Settings are read from $XDG_CONFIG_HOME/termde/config.toml (default ~/.config/termde/config.toml),
+        then from .termde/settings.toml in the folder opened, whose settings take precedence.
         Logs are written to $XDG_STATE_HOME/termde/logs (default ~/.local/state/termde/logs).
         """;
 
@@ -167,6 +171,7 @@ internal static class CommandLineParser
                 case "--help":
                 case "--version":
                 case "--list-keys":
+                case "--check-config":
                     if (inlineValue is not null)
                     {
                         return CommandLineParseResult.Failure($"{name} does not take a value");
@@ -176,6 +181,7 @@ internal static class CommandLineParser
                     {
                         "--version" => options with { ShowVersion = true },
                         "--list-keys" => options with { ListKeys = true },
+                        "--check-config" => options with { CheckConfig = true },
                         _ => options with { ShowHelp = true },
                     };
                     break;

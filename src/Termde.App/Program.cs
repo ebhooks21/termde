@@ -15,6 +15,7 @@ using Termde.App.CommandLine;
 using Termde.App.Hosting;
 using Termde.App.Logging;
 using Termde.Core;
+using Termde.Core.Configuration;
 using Termde.Core.Keymaps;
 using Termde.Core.Platform;
 using Termde.Sdk.Commands;
@@ -75,8 +76,8 @@ internal static partial class Program
             return ExitCodes.Failure;
         }
 
-        // Listing the key bindings needs no terminal, so its output can go to a pipe or a file
-        if (!options.ListKeys && (Console.IsInputRedirected || Console.IsOutputRedirected))
+        // Listing the key bindings and checking the configuration need no terminal, so their output can go to a pipe or a file
+        if (!options.ListKeys && !options.CheckConfig && (Console.IsInputRedirected || Console.IsOutputRedirected))
         {
             Console.Error.WriteLine("termde must run in a terminal: standard input and output must not be redirected.");
             return ExitCodes.Failure;
@@ -106,14 +107,20 @@ internal static partial class Program
         }
 
         XdgAppDirectories directories = new(baseDirectories);
-        if (options.ListKeys)
+        if (options.ListKeys || options.CheckConfig)
         {
-            // No log file: listing changes nothing worth recording
-            using IHost listingHost = TermdeHost.Build(options, baseDirectories, directories, logProvider: null);
-            listingHost.Start();
-            int listed = ListKeys(listingHost.Services, Console.Out);
-            listingHost.StopAsync().GetAwaiter().GetResult();
-            return listed;
+            // No log file: printing changes nothing worth recording
+            using IHost printingHost = TermdeHost.Build(options, baseDirectories, directories, logProvider: null);
+            printingHost.Start();
+            int checkedCode = options.CheckConfig ? CheckConfig(printingHost.Services, Console.Out) : ExitCodes.Success;
+            if (options.CheckConfig && options.ListKeys)
+            {
+                Console.Out.WriteLine();
+            }
+
+            int listedCode = options.ListKeys ? ListKeys(printingHost.Services, Console.Out) : ExitCodes.Success;
+            printingHost.StopAsync().GetAwaiter().GetResult();
+            return Math.Max(checkedCode, listedCode);
         }
 
         // Disposed last, after the host, so the shutdown messages are written too
@@ -136,6 +143,66 @@ internal static partial class Program
         output.Write(KeymapReport.Format(keymap, services.GetRequiredService<ICommandRegistry>()));
         output.Flush();
         return keymap.GetDiagnostics().Any(diagnostic => diagnostic.Severity == NotificationSeverity.Error) ? ExitCodes.Failure : ExitCodes.Success;
+    }
+
+    /**
+    * <summary>
+    * Prints the configuration files and their problems, for --check-config. Run after the
+    * host started, which loaded the files.
+    * </summary>
+    * <param name="services">The started host's services.</param>
+    * <param name="output">Where to print.</param>
+    * <returns>1 when a file has an error, otherwise 0.</returns>
+    */
+    internal static int CheckConfig(IServiceProvider services, TextWriter output)
+    {
+        ConfigurationFiles files = services.GetRequiredService<ConfigurationFiles>();
+        IReadOnlyList<ConfigurationProblem> problems = services.GetRequiredService<ConfigurationService>().GetProblems();
+        output.WriteLine("Configuration files:");
+        foreach (string file in (string[])[files.UserFile, files.WorkspaceFile])
+        {
+            output.WriteLine(File.Exists(file) ? $"  {files.Display(file)}" : $"  {files.Display(file)} (does not exist)");
+        }
+
+        output.WriteLine();
+        foreach (ConfigurationProblem problem in problems)
+        {
+            output.WriteLine(problem.ToString());
+        }
+
+        int errors = problems.Count(problem => problem.Severity == NotificationSeverity.Error);
+        int warnings = problems.Count(problem => problem.Severity == NotificationSeverity.Warning);
+        int notes = problems.Count - errors - warnings;
+        if (problems.Count == 0)
+        {
+            output.WriteLine("No problems found.");
+        }
+        else
+        {
+            output.WriteLine();
+            output.WriteLine(string.Join(", ", ((string?[])[Count(errors, "error"), Count(warnings, "warning"), Count(notes, "note")]).OfType<string>()) + ".");
+        }
+
+        output.Flush();
+        return errors > 0 ? ExitCodes.Failure : ExitCodes.Success;
+    }
+
+    /**
+    * <summary>
+    * Counts things in words, such as "2 errors".
+    * </summary>
+    * <param name="count">How many.</param>
+    * <param name="noun">The thing, singular.</param>
+    * <returns>The words, or null when there are none.</returns>
+    */
+    private static string? Count(int count, string noun)
+    {
+        return count switch
+        {
+            0 => null,
+            1 => $"1 {noun}",
+            _ => $"{count} {noun}s",
+        };
     }
 
     /**
