@@ -53,7 +53,7 @@ CommandResult result = await dispatcher.ExecuteAsync("editor.goToLine", CommandA
 Throw `CommandException` for an expected failure the user should simply read ("Nothing to save."). `ICommandDispatcher.IsEnabled` tells menus and the palette whether a command applies right now. Every run is announced as a `CommandExecuted` event.
 
 ## Conditions
-Enablement conditions (and, from `keymap-system`, key binding conditions) are written in a small language over **context keys**: named values that the part of termde owning a piece of state keeps up to date through `IContextKeys` (for example `editorFocus`, `vimMode`, `projectType`).
+Enablement conditions and the `when` conditions of key bindings ([keymaps.md](keymaps.md)) are written in a small language over **context keys**: named values that the part of termde owning a piece of state keeps up to date through `IContextKeys` (for example `editorFocus`, `vimMode`, `projectType`).
 
 | Condition | True when |
 |---|---|
