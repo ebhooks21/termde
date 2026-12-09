@@ -116,8 +116,8 @@ The phases below build the application from an empty solution up to the full des
 | 19 | Polish, performance, documentation, and release | 1.0 |
 
 ## Progress
-- **Current:** Phase 1. `application-host` is in review; `platform-services` is next.
-- **Merged features:** `project-scaffolding` and `spectre-tui-spike` (Phase 0, complete).
+- **Current:** Phase 1. `platform-services` is in review; `command-system` is next.
+- **Merged features:** `project-scaffolding` and `spectre-tui-spike` (Phase 0, complete); `application-host` (Phase 1).
 
 ## Guiding Architecture
 - **Headless core, thin frontends**: `Termde.Core` holds all editor state and logic (buffers, editing, modes, commands, workspace) and never references Spectre.Tui. The TUI renders view models and forwards input. This makes the future client/server architecture a transport change instead of a rewrite.
@@ -188,6 +188,7 @@ Every feature follows the Rules section:
     - Interfaces for everything OS-specific: configuration, state, and log directories; terminal mode control; clipboard; trash; executable lookup and process launching; default shell; and (from Phase 14) pseudo-terminals.
     - Linux implementations now; Windows implementations in Phase 15 and macOS in Phase 16.
     - The directories (`IAppDirectories`, XDG) and the terminal device (`ITerminalDevice`, termios raw mode) arrived with `application-host`; this feature adds the rest and registers them all with the host.
+    - **Result:** in `Termde.Core/Platform`, registered with the host. `IExecutableLocator` (`PathExecutableLocator`) searches `PATH` on every call, skipping relative entries so a project cannot plant a program termde would run, and tries `PATHEXT` on Windows. `IProcessRunner` (`ProcessRunner`) runs programs without a shell: output captured exactly or streamed line by line (never after the call returns), input written or closed at once, environment changes, a timeout, and cancellation; a timeout or cancellation stops the whole process tree. On Linux every program starts through `setsid`, without a controlling terminal: a program with all three streams redirected could otherwise still open `/dev/tty` and prompt over termde's screen, as git, ssh, and gpg do for credentials (`findings/0015`). After a program exits, its output is read for at most one more second, because the clipboard tools leave a background process holding the pipes (`findings/0016`). `IShell` (`UnixShell`) gives the user's shell from `$SHELL` and runs command lines with `/bin/sh -c`. `IClipboard` uses wl-clipboard under Wayland, then xclip or xsel under X11, and an in-memory clipboard otherwise, and logs its choice. `ITrash` (`FreedesktopTrash`) follows the freedesktop.org Trash specification for the home trash and hands items on other file systems to `gio trash` or `trash-put`; on macOS and Windows it refuses (`UnavailableTrash`) until Phases 16 and 15, rather than hide files where the system's file manager cannot show them. Files on tmpfs mounts such as `/tmp` cannot be trashed at all, so deleting must offer permanent deletion (`findings/0017`). `XdgBaseDirectories` now holds the user's XDG directories for both termde's directories and the trash. Checked for real besides the unit tests: a copy and paste through xclip, trashing on the same and on another file system, and, from a pseudo-terminal, that a program started by the runner cannot open `/dev/tty` while one started directly can. Pseudo-terminals stay in Phase 14.
 - `command-system`
     - Command registry: id, title, category, handler, arguments, and enablement conditions (for example `editorFocus`, `vimMode`, `projectType == dotnet`).
     - Command failures surface as notifications, never as crashes.
@@ -268,6 +269,7 @@ Every feature follows the Rules section:
     - Check the default bindings with the spike's `keys` mode in Alacritty, Konsole, and inside tmux (deferred from the Phase 0 spike, which covered WezTerm).
 - `clipboard-integration`
     - Provider chain: Wayland (`wl-copy`/`wl-paste`), X11 (`xclip`/`xsel`), OSC 52 (works over SSH and inside tmux), and an in-memory fallback. Bracketed paste inserts text exactly as pasted. Windows and macOS providers arrive in Phases 15 and 16.
+    - The Wayland, X11, and in-memory providers exist since Phase 1 `platform-services` (`IClipboard`, `CommandClipboard.Detect`); this feature adds OSC 52, the primary selection (for middle click and Vim's `*` register), and the key bindings.
     - Ctrl+V is a key termde handles itself (paste from the provider chain); the terminal's own paste (Ctrl+Shift+V, Shift+Insert) arrives as a bracketed paste. While mouse reporting is on, middle click reaches termde as a mouse event instead of pasting, so termde pastes the primary selection itself on middle click (X11 and Wayland). Holding Shift bypasses mouse reporting in most terminals, for the terminal's own text selection; the Help documents this (`findings/0011`).
 - `editing-behaviors`
     - Auto-indent, tabs or spaces per file type and `.editorconfig`, optional bracket and quote pairing, optional trailing-whitespace trimming.
@@ -290,6 +292,7 @@ Every feature follows the Rules section:
     - Lazily loaded tree of the workspace folders, navigable by keyboard (j/k in Vim mode) and mouse; live updates from file system watching; option to hide git-ignored files; reveal the active file; file-type icons.
 - `file-operations`
     - Create, rename, move, delete (to trash where supported), duplicate, and copy path. Open buffers follow renames and moves.
+    - Deleting uses `ITrash`. When an item cannot go to the trash (it is on a tmpfs such as `/tmp`, or on a disk without a trash helper), offer to delete it permanently, with a confirmation that names the item and the reason (`findings/0017`).
 - `workspaces`
     - A workspace is a root directory containing `.termde/workspace.toml`, similar to a VS Code workspace: one or more folders, workspace settings, and (in Phase 12) run configurations.
     - "Initialize Workspace" command and menu item, recent workspaces list, and detection of the workspace when `termde` starts in or is given its root.
@@ -406,6 +409,7 @@ Every feature follows the Rules section:
 - `vcs-provider-git` (new project `Termde.Vcs.Git`)
     - An `IVersionControlProvider` interface with a git implementation that runs the `git` CLI with machine-readable output (`status --porcelain=v2`, custom `log` formats). Recommended over LibGit2Sharp: no native dependency, complete feature coverage, and it honors the user's git configuration, hooks, credential helpers, and commit signing.
     - Watches the repository to stay current: branch name in the status bar, file tree decorations (modified, added, untracked, ignored), and change signs in the editor gutter.
+    - Credentials: git runs without a terminal (`findings/0015`), so it cannot prompt for a user name, password, or passphrase. termde sets `GIT_ASKPASS` and `SSH_ASKPASS` (with `SSH_ASKPASS_REQUIRE=force`) to a small helper that asks through termde's own prompt, and `GIT_TERMINAL_PROMPT=0`; credential helpers configured by the user keep working.
 - `vcs-view-commit`
     - Changed files grouped as staged and unstaged, stage and unstage per file or all, discard changes (with confirmation), and a unified or side-by-side diff viewer.
     - Commit title field, commit message field, and Commit action (with an amend option); hook output is shown when a commit fails.
@@ -437,6 +441,7 @@ Every feature follows the Rules section:
 **Depends on:** Phase 11.
 - `task-runner-output` (new project `Termde.Build`)
     - Runs build and run tasks through the process service, streaming output to an Output panel (ANSI colors kept), with cancellation, exit status, elapsed time, and concurrent tasks.
+    - Programs whose output is redirected usually turn colors off. Keep them on with the common variables (`FORCE_COLOR`, `CLICOLOR_FORCE`, and for .NET `DOTNET_SYSTEM_CONSOLE_ALLOW_ANSI_COLOR_REDIRECTION`), or run a task in a pseudo-terminal (Phase 14) when it needs one.
     - Sample projects for each build system under `tests/fixtures/` for integration tests.
 - `build-system-providers`
     - An `IBuildSystemProvider` interface with implementations for Make (target discovery), CMake (configure presets, build directory, build and clean), Ninja (`ninja -t targets`), dotnet (build, rebuild, clean, test, and publish per project or solution), and Gradle (prefers `./gradlew`; task list cached).
@@ -486,7 +491,7 @@ Every feature follows the Rules section:
     - Win32 clipboard provider, deletion to the Recycle Bin, and file system differences: drive letters, `\` separators, case-insensitive paths, long paths, and saving files that another process holds open.
     - CRLF as the default line ending for new files on Windows (configurable; `.editorconfig` still wins).
 - `windows-process-launching`
-    - Executable lookup through `PATH` and `PATHEXT`, because many tools are `.cmd` or `.bat` shims (`npm.cmd`, `gradlew.bat`, and language servers installed with npm).
+    - Executable lookup through `PATH` and `PATHEXT`, because many tools are `.cmd` or `.bat` shims (`npm.cmd`, `gradlew.bat`, and language servers installed with npm). `PathExecutableLocator` already tries `PATHEXT` (Phase 1); verify it on Windows. cmd.exe parses the arguments of `.cmd` and `.bat` files by its own rules, so arguments passed to them need cmd's escaping (the 2024 "BatBadBut" vulnerabilities).
     - Default shell for tasks and the terminal: PowerShell 7 (`pwsh`) when installed, otherwise Windows PowerShell; configurable, including `cmd`.
     - Cancelling a task ends its whole process tree (Windows job objects).
 - `windows-pty`
@@ -506,7 +511,7 @@ Every feature follows the Rules section:
     - Keyboard behavior in Terminal.app and iTerm2: Alt bindings need the terminal's "Option as Meta" setting (documented), and the Command key is not passed to terminal applications, so every default binding stays Ctrl- or Alt-based. Color-depth fallback where truecolor is unavailable.
 - `macos-platform-services`
     - Directories: `~/.config/termde` and `~/.local/state/termde`, honoring XDG variables when set, as Neovim and other terminal editors do on macOS.
-    - Clipboard through `pbcopy`/`pbpaste`, deletion to the Trash, and case-insensitive (case-preserving) file systems.
+    - Clipboard through `pbcopy`/`pbpaste`, deletion to the Trash, and case-insensitive (case-preserving) file systems. Until then macOS gets the in-memory clipboard and a trash that refuses (`UnavailableTrash`), so deleting offers permanent deletion.
 - `macos-pty-toolchains`
     - Verify the Unix pseudo-terminal code from Phase 14 on macOS, with `zsh` as the default shell. Toolchains: Xcode command line tools (Clang, Make), CMake, Ninja, and Gradle, including tools installed through Homebrew.
 - `macos-release`
@@ -567,6 +572,7 @@ Every feature follows the Rules section:
 - **Spectre.Tui** (2026-12-07; confirmed on Linux by the automated checks and WezTerm; checks in other terminals deferred, see Phase 0): go. termde uses the `Spectre.Tui` package for rendering, layout, widgets, and text widths, behind `Termde.Tui`, with the version pinned. `Spectre.Tui.App` is not used (`findings/0003`).
 - **Input handling** (2026-12-07): termde's own raw-mode reader and VT input parser, with optional kitty keyboard protocol support (Phase 1 `input-pipeline`; `findings/0004`).
 - **Event loop** (2026-12-07): termde's own on-demand loop drives Spectre.Tui's renderer, drawing only when something changed (Phase 1 `frontend-boundary`; `findings/0005`).
+- **External programs** (2026-12-08): every external program runs through `IProcessRunner` with its streams redirected and, on Linux, through `setsid` without a controlling terminal, so it can never draw on termde's screen or read its keys. Programs that need to ask the user something go through termde's own prompts: askpass helpers for git and ssh (Phase 10), the integrated terminal for interactive programs (Phase 14) (`findings/0015`).
 
 ## Open
 The phases assume the recommendations below. Confirm or change each before the phase that needs it.

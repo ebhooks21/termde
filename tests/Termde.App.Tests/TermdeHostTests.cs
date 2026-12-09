@@ -13,6 +13,9 @@ using Termde.App.CommandLine;
 using Termde.App.Hosting;
 using Termde.App.Logging;
 using Termde.Core.Platform;
+using Termde.Core.Platform.Clipboard;
+using Termde.Core.Platform.Processes;
+using Termde.Core.Platform.Trash;
 using Termde.Tui;
 using Termde.Tui.Terminal;
 
@@ -54,6 +57,41 @@ public sealed class TermdeHostTests : IDisposable
         Assert.NotNull(host.Services.GetRequiredService<TerminalFrontend>());
         Assert.IsType<RecordingTerminalDevice>(host.Services.GetRequiredService<ITerminalDevice>());
         Assert.Same(host.Services.GetRequiredService<TerminalSession>(), host.Services.GetRequiredService<TerminalSession>());
+    }
+
+    /**
+    * <summary>
+    * The platform services resolve as singletons, with the implementation for the system:
+    * on Linux the freedesktop trash in the user's data directory and the Unix shells.
+    * </summary>
+    * <returns>A task that completes when the test is done.</returns>
+    */
+    [Fact]
+    public async Task PlatformServicesResolve()
+    {
+        using IHost host = BuildHost(new CommandLineOptions(), logProvider: null);
+
+        Assert.IsType<PathExecutableLocator>(host.Services.GetRequiredService<IExecutableLocator>());
+        Assert.Same(host.Services.GetRequiredService<IProcessRunner>(), host.Services.GetRequiredService<IProcessRunner>());
+        Assert.Same(host.Services.GetRequiredService<IClipboard>(), host.Services.GetRequiredService<IClipboard>());
+        ITrash trash = host.Services.GetRequiredService<ITrash>();
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Throws<PlatformNotSupportedException>(host.Services.GetRequiredService<IShell>);
+            await Assert.ThrowsAsync<IOException>(() => trash.MoveToTrashAsync(_folder, TestContext.Current.CancellationToken));
+            return;
+        }
+
+        Assert.IsType<UnixShell>(host.Services.GetRequiredService<IShell>());
+        if (OperatingSystem.IsLinux())
+        {
+            string file = Path.Combine(_folder, "deleted.txt");
+            await File.WriteAllTextAsync(file, "x", TestContext.Current.CancellationToken);
+
+            await trash.MoveToTrashAsync(file, TestContext.Current.CancellationToken);
+
+            Assert.True(File.Exists(Path.Combine(_folder, ".local", "share", "Trash", "files", "deleted.txt")));
+        }
     }
 
     /**
@@ -118,7 +156,7 @@ public sealed class TermdeHostTests : IDisposable
     */
     private IHost BuildHost(CommandLineOptions options, ILoggerProvider? logProvider)
     {
-        XdgAppDirectories directories = new(_ => null, _folder);
-        return TermdeHost.Build(options, directories, logProvider, services => services.AddSingleton<ITerminalDevice>(new RecordingTerminalDevice()));
+        XdgBaseDirectories baseDirectories = new(_ => null, _folder);
+        return TermdeHost.Build(options, baseDirectories, new XdgAppDirectories(baseDirectories), logProvider, services => services.AddSingleton<ITerminalDevice>(new RecordingTerminalDevice()));
     }
 }

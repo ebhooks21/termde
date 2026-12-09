@@ -6,6 +6,10 @@ Purpose: Unit tests for Termde.Core, the headless editor engine.
 <Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\Termde.Core\Termde.Core.csproj" />
   </ItemGroup>
 

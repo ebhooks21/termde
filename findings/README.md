@@ -23,3 +23,6 @@ Errors and issues found during development, one file per finding, so they can be
 | [0012](0012-nerd-font-icons-depend-on-terminal-font.md) | Nerd Font icons drawn small and unevenly: they depend on the terminal's fonts | Resolved |
 | [0013](0013-hang-up-write-crashes-termde.md) | Closing the terminal crashed termde: writes to a hung-up terminal fail | Resolved |
 | [0014](0014-generic-host-startup-cost.md) | The .NET Generic Host adds about 90 ms to startup | Open |
+| [0015](0015-child-processes-open-the-terminal.md) | External programs can open termde's terminal even with every stream redirected | Resolved |
+| [0016](0016-clipboard-tools-keep-output-open.md) | Clipboard tools keep running after copying and hold the output pipes open | Resolved |
+| [0017](0017-no-trash-on-tmpfs.md) | Files on /tmp and other internal mounts cannot be moved to the trash | Open |
