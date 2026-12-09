@@ -15,6 +15,7 @@ using Termde.Core.Commands;
 using Termde.Core.Configuration;
 using Termde.Core.Context;
 using Termde.Core.Events;
+using Termde.Core.Files;
 using Termde.Core.Keymaps;
 using Termde.Core.Notifications;
 using Termde.Core.Platform;
@@ -205,6 +206,7 @@ internal static class TermdeHost
         // Each feature adds its settings here
         services.AddSingleton<ISettingContributor, KeymapSettings>();
         services.AddSingleton<ISettingContributor, InputSettings>();
+        services.AddSingleton<ISettingContributor, FileSettings>();
 
         // Loads the files when the host starts, after KeyBindingRegistration has set the default bindings
         services.AddHostedService<ConfigurationLoading>();

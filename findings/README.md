@@ -32,3 +32,6 @@ Errors and issues found during development, one file per finding, so they can be
 | [0021](0021-spectre-tui-renderer-assumes-its-last-frame.md) | Spectre.Tui's renderer writes only what changed, starting from a blank screen | Resolved |
 | [0022](0022-ansi-terminal-flushes-from-its-constructor.md) | Spectre.Tui's `AnsiTerminal` flushes from its constructor | Resolved |
 | [0023](0023-first-keystroke-allocated-96-kb.md) | A buffer's first typed character allocated 96 KB | Resolved |
+| [0024](0024-default-encodings-replace-silently.md) | .NET's default encodings replace what they cannot convert, silently | Resolved |
+| [0025](0025-atomic-save-bypasses-read-only.md) | Saving by renaming a temporary file gets around a read-only file's permissions | Resolved |
+| [0026](0026-platform-analyzer-ignores-xunit-skips.md) | The platform compatibility analyzer does not count xUnit skips as guards | Resolved |

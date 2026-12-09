@@ -137,7 +137,7 @@ public sealed class TextBuffer
     * <param name="reader">The text.</param>
     * <param name="fallbackLineEnding">The line ending when the text has no line breaks.</param>
     * <returns>The buffer.</returns>
-    * <exception cref="InvalidOperationException">The text is longer than <see cref="int.MaxValue"/> characters.</exception>
+    * <exception cref="TextTooLongException">The text is longer than <see cref="int.MaxValue"/> characters.</exception>
     * <exception cref="IOException">The text cannot be read.</exception>
     */
     public static TextBuffer Load(TextReader reader, LineEnding fallbackLineEnding = LineEnding.Lf)
@@ -247,11 +247,12 @@ public sealed class TextBuffer
 
     /**
     * <summary>
-    * Puts back text the buffer had, as undo and redo do: the new version shares the earlier
-    * snapshot's tree, so nothing is copied and the tree is exactly as it was, and the changes
-    * reported say what differs, as an edit's would.
+    * Puts back text the buffer had, as undo and redo do, or takes the text of another
+    * buffer, as reloading a file does: the new version shares the target snapshot's tree, so
+    * nothing is copied and the tree is exactly the target's, and the changes reported say
+    * what differs, as an edit's would.
     * </summary>
-    * <param name="target">A snapshot of this buffer whose text to put back.</param>
+    * <param name="target">The snapshot whose text to take, of this buffer or another (their storage never changes, so it can be shared).</param>
     * <param name="ranges">Where the texts differ, from the start of the text to its end: each range in the current text, and what replaces it in the target's.</param>
     * <returns>The change set, reported through <see cref="Changed"/> unless it changed nothing.</returns>
     * <exception cref="InvalidOperationException">The ranges do not turn the current text's length into the target's, or the buffer is reporting a change.</exception>

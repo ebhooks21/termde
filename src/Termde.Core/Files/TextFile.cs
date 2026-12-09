@@ -1,0 +1,388 @@
+/**
+* TextFile.cs
+* Author: Eric Hooks, 2026
+* Purpose: A file open for editing: its buffer and undo history, and how it is stored on disk
+* (encoding, byte order mark, line ending), so saving writes it back as it was. Saves are
+* atomic, run off the editor loop, refuse read-only files and files changed on disk since,
+* apply .editorconfig's whitespace edits, and mark the history saved; reloading a file
+* changed on disk is an edit that can be undone.
+*/
+
+using Termde.Core.Text;
+using Termde.Sdk.Text;
+using IOPath = System.IO.Path;
+
+namespace Termde.Core.Files;
+
+/**
+* <summary>
+* A file open for editing. Use it on the editor loop: saving waits for the disk on another
+* thread and comes back to the caller's context to mark the history saved.
+* </summary>
+*/
+public sealed class TextFile : IDisposable
+{
+    /** <summary>How files are opened and saved.</summary> */
+    private readonly TextFileOptions _options;
+
+    /** <summary>Lets one save run at a time.</summary> */
+    private readonly SemaphoreSlim _saving = new(1, 1);
+
+    /** <summary>What the file looked like on disk when it was last read or saved; null when it never was.</summary> */
+    private FileStamp? _stamp;
+
+    /** <summary>Whether the file was disposed.</summary> */
+    private bool _disposed;
+
+    /**
+    * <summary>
+    * Creates an open file.
+    * </summary>
+    * <param name="path">The file's full path, or null for a file never saved.</param>
+    * <param name="buffer">The text.</param>
+    * <param name="encoding">The encoding to save in.</param>
+    * <param name="options">How files are opened and saved.</param>
+    * <param name="editorConfig">The file's .editorconfig properties.</param>
+    */
+    private TextFile(string? path, TextBuffer buffer, FileEncoding encoding, TextFileOptions options, EditorConfigProperties editorConfig)
+    {
+        Path = path;
+        Buffer = buffer;
+        History = new UndoHistory(buffer);
+        Encoding = encoding;
+        _options = options;
+        EditorConfig = editorConfig;
+    }
+
+    /** <summary>The file's full path, or null for a file never saved.</summary> */
+    public string? Path { get; private set; }
+
+    /** <summary>The file's name for messages: its file name, or "Untitled".</summary> */
+    public string DisplayName => Path is null ? "Untitled" : IOPath.GetFileName(Path);
+
+    /** <summary>The text. Reloading changes it in place, so it stays the same buffer.</summary> */
+    public TextBuffer Buffer { get; }
+
+    /** <summary>The undo history of the text.</summary> */
+    public UndoHistory History { get; }
+
+    /** <summary>The encoding the next save writes, with whether it has a byte order mark; changing it does not mark the file modified.</summary> */
+    public FileEncoding Encoding
+    {
+        get;
+        set => field = value ?? throw new ArgumentNullException(nameof(value));
+    }
+
+    /** <summary>The file's .editorconfig properties, or none when they are turned off.</summary> */
+    public EditorConfigProperties EditorConfig { get; private set; }
+
+    /** <summary>Whether the user may not write the file, as of when it was last read, saved, or checked.</summary> */
+    public bool IsReadOnly { get; private set; }
+
+    /** <summary>Whether the file is at least the large-file size, so features that read the whole text leave it alone.</summary> */
+    public bool IsLarge { get; private set; }
+
+    /** <summary>What the user should know about how the file was read: an encoding it was not valid in, or mixed line endings.</summary> */
+    public IReadOnlyList<string> Warnings { get; private set; } = [];
+
+    /** <summary>Whether the text differs from what was last read or saved.</summary> */
+    public bool IsModified => History.IsModified;
+
+    /**
+    * <summary>
+    * Opens a file: reads it in its encoding, with the encoding, line ending, and indentation
+    * its .editorconfig gives.
+    * </summary>
+    * <param name="path">The file.</param>
+    * <param name="options">How files are opened and saved.</param>
+    * <returns>The open file.</returns>
+    * <exception cref="FileNotFoundException">The file does not exist.</exception>
+    * <exception cref="NotTextFileException">The file looks binary and <see cref="TextFileOptions.AllowBinary"/> is not set.</exception>
+    * <exception cref="TextTooLongException">The text is longer than a buffer holds.</exception>
+    * <exception cref="IOException">The file cannot be read.</exception>
+    * <exception cref="UnauthorizedAccessException">The user may not read the file.</exception>
+    */
+    public static TextFile Open(string path, TextFileOptions options)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(path);
+        ArgumentNullException.ThrowIfNull(options);
+        string full = IOPath.GetFullPath(path);
+        EditorConfigProperties editorConfig = options.UseEditorConfig ? Files.EditorConfig.Resolve(full) : EditorConfigProperties.Empty;
+        FileRead read = Read(full, options, editorConfig);
+        TextFile file = new(full, read.Result.Buffer, read.SaveEncoding, options, editorConfig);
+        file.Loaded(read, editorConfig);
+        return file;
+    }
+
+    /**
+    * <summary>
+    * Creates a file that is not on disk yet, in the encoding and line ending of new files.
+    * </summary>
+    * <param name="path">Where it will be saved, or null for an untitled file.</param>
+    * <param name="options">How files are opened and saved.</param>
+    * <returns>The new file, empty.</returns>
+    */
+    public static TextFile CreateNew(string? path, TextFileOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        string? full = path is null ? null : IOPath.GetFullPath(path);
+        EditorConfigProperties editorConfig = full is not null && options.UseEditorConfig ? Files.EditorConfig.Resolve(full) : EditorConfigProperties.Empty;
+        TextBuffer buffer = new(editorConfig.EndOfLine ?? options.LineEnding);
+        return new TextFile(full, buffer, editorConfig.Charset ?? options.Encoding ?? FileEncoding.Utf8, options, editorConfig);
+    }
+
+    /**
+    * <summary>
+    * Saves the text to the file: makes the edits .editorconfig asks for (trailing whitespace,
+    * the final line break) as one step that can be undone, checks the encoding can hold every
+    * character, writes the file atomically on another thread, then marks the history saved
+    * with the text written, even if editing went on meanwhile. One save runs at a time.
+    * </summary>
+    * <param name="overwrite">Whether to save over changes made on disk since the file was read or saved.</param>
+    * <param name="cancellationToken">Stops waiting for an earlier save; a write under way finishes.</param>
+    * <returns>A task that completes when the file is saved.</returns>
+    * <exception cref="InvalidOperationException">The file has no path; save it with <see cref="SaveAsAsync"/>.</exception>
+    * <exception cref="FileChangedOnDiskException">The file changed on disk and <paramref name="overwrite"/> is false.</exception>
+    * <exception cref="UnencodableTextException">The encoding cannot hold a character; nothing was written.</exception>
+    * <exception cref="UnauthorizedAccessException">The file is read-only, or its folder cannot be written.</exception>
+    * <exception cref="IOException">The file cannot be written.</exception>
+    */
+    public Task SaveAsync(bool overwrite = false, CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        string path = Path ?? throw new InvalidOperationException("The file has no path yet; save it with SaveAsAsync.");
+        return SaveAsync(path, overwrite, moving: false, cancellationToken);
+    }
+
+    /**
+    * <summary>
+    * Saves the text to another file, which becomes this file's path. The other file's
+    * .editorconfig applies, and an existing file there is replaced: ask before calling.
+    * </summary>
+    * <param name="path">The new path.</param>
+    * <param name="cancellationToken">Stops waiting for an earlier save; a write under way finishes.</param>
+    * <returns>A task that completes when the file is saved.</returns>
+    * <exception cref="UnencodableTextException">The encoding cannot hold a character; nothing was written.</exception>
+    * <exception cref="UnauthorizedAccessException">The file is read-only, or its folder cannot be written.</exception>
+    * <exception cref="IOException">The file cannot be written.</exception>
+    */
+    public Task SaveAsAsync(string path, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(path);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        return SaveAsync(IOPath.GetFullPath(path), overwrite: true, moving: true, cancellationToken);
+    }
+
+    /**
+    * <summary>
+    * Checks whether the file changed on disk since it was read or saved, and whether it is
+    * read-only now. A save under way is not a change.
+    * </summary>
+    * <returns>How it changed.</returns>
+    */
+    public DiskChange CheckDisk()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (Path is null || _stamp is null || _saving.CurrentCount == 0)
+        {
+            return DiskChange.None;
+        }
+
+        FileStamp? current = FileStamp.Read(Path);
+        IsReadOnly = current is not null && SafeFileWriter.IsReadOnly(SafeFileWriter.ResolveTarget(Path));
+        return current is null ? DiskChange.Deleted : current != _stamp ? DiskChange.Changed : DiskChange.None;
+    }
+
+    /**
+    * <summary>
+    * Reads the file again, as after it changed on disk: the text becomes the file's, as one
+    * edit that can be undone (only the part between the common start and end is reported as
+    * changed), and the file is marked saved. Its encoding, line ending, and .editorconfig are
+    * read again too.
+    * </summary>
+    * <exception cref="InvalidOperationException">The file has no path, or a save is under way.</exception>
+    * <exception cref="NotTextFileException">The file looks binary now.</exception>
+    * <exception cref="IOException">The file cannot be read, or no longer exists.</exception>
+    * <exception cref="UnauthorizedAccessException">The user may not read the file.</exception>
+    */
+    public void Reload()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        string path = Path ?? throw new InvalidOperationException("The file has no path, so there is nothing to reload.");
+        if (_saving.CurrentCount == 0)
+        {
+            throw new InvalidOperationException("The file is being saved; reload it after the save.");
+        }
+
+        EditorConfigProperties editorConfig = _options.UseEditorConfig ? Files.EditorConfig.Resolve(path) : EditorConfigProperties.Empty;
+        FileRead read = Read(path, _options, editorConfig);
+        TextSnapshot incoming = read.Result.Buffer.Current;
+        List<ChangeRange> ranges = ChangeRanges.Between(Buffer.Current, incoming);
+        if (ranges.Count > 0)
+        {
+            using UndoTransaction reload = History.Begin();
+            Buffer.Restore(incoming, [.. ranges.Select(range => new RestoreRange(range.OldStart, range.OldEnd, range.NewStart, range.NewEnd))]);
+        }
+
+        Buffer.LineEnding = read.Result.Buffer.LineEnding;
+        Encoding = read.SaveEncoding;
+        Loaded(read, editorConfig);
+        History.MarkSaved(Buffer.Current);
+    }
+
+    /** <inheritdoc/> */
+    public void Dispose()
+    {
+        if (!_disposed)
+        {
+            _disposed = true;
+            History.Dispose();
+            _saving.Dispose();
+        }
+    }
+
+    /**
+    * <summary>
+    * Reads a file into a new buffer, with the encoding and line ending its .editorconfig gives.
+    * </summary>
+    * <param name="path">The file's full path.</param>
+    * <param name="options">How files are opened.</param>
+    * <param name="editorConfig">The file's .editorconfig properties.</param>
+    * <returns>What was read.</returns>
+    */
+    private static FileRead Read(string path, TextFileOptions options, EditorConfigProperties editorConfig)
+    {
+        // The stamp is taken first, so a write while reading shows as a change afterwards
+        FileStamp stamp = FileStamp.Read(path) ?? throw new FileNotFoundException($"{path} does not exist.", path);
+        using FileStream stream = new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        TextFileReadResult result = TextFileReader.Read(stream, new TextFileReadOptions
+        {
+            Encoding = editorConfig.Charset ?? options.Encoding,
+            FallbackEncoding = options.FallbackEncoding,
+            FallbackLineEnding = options.LineEnding,
+            AllowBinary = options.AllowBinary,
+        });
+
+        // .editorconfig's line ending and charset are what saving writes; a file read in the
+        // fallback encoding keeps it, as its bytes are not valid in the charset
+        if (editorConfig.EndOfLine is { } lineEnding)
+        {
+            result.Buffer.LineEnding = lineEnding;
+        }
+
+        FileEncoding saveEncoding = result.UsedFallbackEncoding ? result.Encoding : editorConfig.Charset ?? result.Encoding;
+        return new FileRead(result, saveEncoding, stamp, stream.Length);
+    }
+
+    /**
+    * <summary>
+    * Takes in what reading the file found.
+    * </summary>
+    * <param name="read">What was read.</param>
+    * <param name="editorConfig">The file's .editorconfig properties.</param>
+    */
+    private void Loaded(FileRead read, EditorConfigProperties editorConfig)
+    {
+        _stamp = read.Stamp;
+        EditorConfig = editorConfig;
+        IsLarge = read.Length >= _options.LargeFileSize;
+        IsReadOnly = SafeFileWriter.IsReadOnly(SafeFileWriter.ResolveTarget(Path!));
+        List<string> warnings = [];
+        TextFileReadResult result = read.Result;
+        if (result.UsedFallbackEncoding)
+        {
+            string reason = result.LooksBinary ? "looks binary" : $"is not valid {result.InvalidEncoding?.DisplayName ?? "text"}";
+            warnings.Add($"{DisplayName} {reason}, so it was opened as {result.Encoding.DisplayName}, which keeps every byte as it is.");
+        }
+
+        if (result.Buffer.MixedLineEndings)
+        {
+            warnings.Add($"{DisplayName} has mixed line endings; saving writes them all as {Describe(read.Result.Buffer.LineEnding)}.");
+        }
+
+        Warnings = warnings;
+    }
+
+    /**
+    * <summary>
+    * Saves the text to a path.
+    * </summary>
+    * <param name="path">The full path.</param>
+    * <param name="overwrite">Whether to save over changes made on disk.</param>
+    * <param name="moving">Whether the path is new, so its .editorconfig applies.</param>
+    * <param name="cancellationToken">Stops waiting for an earlier save.</param>
+    * <returns>A task that completes when the file is saved.</returns>
+    */
+    private async Task SaveAsync(string path, bool overwrite, bool moving, CancellationToken cancellationToken)
+    {
+        await _saving.WaitAsync(cancellationToken);
+        try
+        {
+            EditorConfigProperties editorConfig = !moving ? EditorConfig : _options.UseEditorConfig ? Files.EditorConfig.Resolve(path) : EditorConfigProperties.Empty;
+            FileEncoding encoding = moving ? editorConfig.Charset ?? Encoding : Encoding;
+            LineEnding lineEnding = moving ? editorConfig.EndOfLine ?? Buffer.LineEnding : Buffer.LineEnding;
+            if (!overwrite && FileStamp.Read(path) is { } current && current != _stamp)
+            {
+                throw new FileChangedOnDiskException($"{DisplayName} changed on disk since it was opened or saved; reload it, or save again to overwrite the changes.");
+            }
+
+            List<TextEdit> edits = SaveEdits.Get(Buffer.Current, editorConfig.TrimTrailingWhitespace == true, editorConfig.InsertFinalNewline == true);
+            if (edits.Count > 0)
+            {
+                using UndoTransaction cleanUp = History.Begin();
+                Buffer.Edit(edits);
+            }
+
+            // Checking and writing read the whole text, so they run off the editor loop
+            TextSnapshot snapshot = Buffer.Current;
+            FileStamp? stamp = await Task.Run(
+                () =>
+                {
+                    TextFileWriter.CheckEncodable(snapshot, encoding);
+                    SafeFileWriter.Write(path, stream => TextFileWriter.Write(stream, snapshot, encoding, lineEnding));
+                    return FileStamp.Read(path);
+                },
+                CancellationToken.None);
+
+            History.MarkSaved(snapshot);
+            _stamp = stamp;
+            Path = path;
+            EditorConfig = editorConfig;
+            Encoding = encoding;
+            Buffer.LineEnding = lineEnding;
+            IsReadOnly = false;
+        }
+        finally
+        {
+            _saving.Release();
+        }
+    }
+
+    /**
+    * <summary>
+    * Names a line ending for messages.
+    * </summary>
+    * <param name="lineEnding">The line ending.</param>
+    * <returns>LF, CRLF, or CR.</returns>
+    */
+    private static string Describe(LineEnding lineEnding)
+    {
+        return lineEnding switch
+        {
+            LineEnding.CrLf => "CRLF",
+            LineEnding.Cr => "CR",
+            _ => "LF",
+        };
+    }
+
+    /**
+    * <summary>
+    * What reading a file found.
+    * </summary>
+    * <param name="Result">The text and how it was stored.</param>
+    * <param name="SaveEncoding">The encoding saving writes.</param>
+    * <param name="Stamp">The file's stamp from before it was read.</param>
+    * <param name="Length">Its length in bytes.</param>
+    */
+    private sealed record FileRead(TextFileReadResult Result, FileEncoding SaveEncoding, FileStamp Stamp, long Length);
+}
