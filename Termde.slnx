@@ -1,4 +1,7 @@
 <Solution>
+  <Folder Name="/benchmarks/">
+    <Project Path="benchmarks/Termde.Benchmarks/Termde.Benchmarks.csproj" />
+  </Folder>
   <Folder Name="/src/">
     <Project Path="src/Termde.App/Termde.App.csproj" />
     <Project Path="src/Termde.Core/Termde.Core.csproj" />

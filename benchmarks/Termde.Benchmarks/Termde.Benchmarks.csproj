@@ -1,0 +1,22 @@
+<!--
+Termde.Benchmarks.csproj
+Author: Eric Hooks, 2026
+Purpose: Performance benchmarks (BenchmarkDotNet) for the editor core, such as edits and
+         line lookups in a 100 MB text. How to run them is in docs/text.md.
+-->
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Termde.Core\Termde.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="BenchmarkDotNet" />
+  </ItemGroup>
+
+</Project>

@@ -34,6 +34,10 @@ Purpose: Central package management. This is the only place NuGet package versio
     <PackageVersion Include="Spectre.Tui.App" Version="0.14.0" />
   </ItemGroup>
 
+  <!-- Benchmarks (benchmarks/Termde.Benchmarks) -->
+  <ItemGroup>
+    <PackageVersion Include="BenchmarkDotNet" Version="0.15.8" />
+  </ItemGroup>
   <!-- Testing (xUnit v3 runs on Microsoft.Testing.Platform; see findings/0002-dotnet-test-requires-testing-platform.md) -->
   <ItemGroup>
     <PackageVersion Include="Microsoft.Extensions.TimeProvider.Testing" Version="10.11.1" />
