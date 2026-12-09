@@ -1,8 +1,9 @@
 /**
 * TermdeHost.cs
 * Author: Eric Hooks, 2026
-* Purpose: Builds the .NET Generic Host that wires termde together: the service container,
-* logging to the log file, and the host lifetime that handles termination signals.
+* Purpose: Builds the .NET Generic Host that wires termde together: the service container
+* with the platform services, logging to the log file, and the host lifetime that handles
+* termination signals.
 */
 
 using Microsoft.Extensions.DependencyInjection;
@@ -11,6 +12,9 @@ using Microsoft.Extensions.Logging;
 using Termde.App.CommandLine;
 using Termde.Core;
 using Termde.Core.Platform;
+using Termde.Core.Platform.Clipboard;
+using Termde.Core.Platform.Processes;
+using Termde.Core.Platform.Trash;
 using Termde.Tui;
 using Termde.Tui.Terminal;
 using Termde.Tui.Terminal.Unix;
@@ -31,6 +35,7 @@ internal static class TermdeHost
     * Builds the host with every termde service registered.
     * </summary>
     * <param name="options">The parsed command line.</param>
+    * <param name="baseDirectories">The user's XDG directories, where the trash is.</param>
     * <param name="directories">Where termde keeps its files.</param>
     * <param name="logProvider">Writes the log file, or null to run without one. The caller owns
     * it and disposes it after the host, so shutdown messages are still written.</param>
@@ -40,6 +45,7 @@ internal static class TermdeHost
     */
     public static IHost Build(
         CommandLineOptions options,
+        XdgBaseDirectories baseDirectories,
         IAppDirectories directories,
         ILoggerProvider? logProvider,
         Action<IServiceCollection>? replaceServices = null)
@@ -65,8 +71,10 @@ internal static class TermdeHost
 
         // Startup values and platform services
         builder.Services.AddSingleton(options);
+        builder.Services.AddSingleton(baseDirectories);
         builder.Services.AddSingleton(directories);
         builder.Services.AddSingleton(TimeProvider.System);
+        AddPlatformServices(builder.Services);
 
         // The terminal frontend
         builder.Services.AddSingleton<ITerminalDevice>(CreateTerminalDevice);
@@ -79,6 +87,68 @@ internal static class TermdeHost
 
         replaceServices?.Invoke(builder.Services);
         return builder.Build();
+    }
+
+    /**
+    * <summary>
+    * Registers the platform services other than directories and the terminal device: program
+    * lookup and launching, the shells, the clipboard, and the trash.
+    * </summary>
+    * <param name="services">The service collection.</param>
+    */
+    private static void AddPlatformServices(IServiceCollection services)
+    {
+        services.AddSingleton<IExecutableLocator, PathExecutableLocator>();
+        services.AddSingleton<IProcessRunner, ProcessRunner>();
+        services.AddSingleton<IShell>(CreateShell);
+        services.AddSingleton(services => CommandClipboard.Detect(
+            Environment.GetEnvironmentVariable,
+            services.GetRequiredService<IExecutableLocator>(),
+            services.GetRequiredService<IProcessRunner>(),
+            services.GetRequiredService<ILoggerFactory>()));
+        services.AddSingleton<ITrash>(CreateTrash);
+    }
+
+    /**
+    * <summary>
+    * Creates the shells for the current operating system.
+    * </summary>
+    * <param name="services">The service container.</param>
+    * <returns>The shells.</returns>
+    * <exception cref="PlatformNotSupportedException">On Windows, until Phase 15.</exception>
+    */
+    private static IShell CreateShell(IServiceProvider services)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            throw new PlatformNotSupportedException("termde does not support Windows shells yet (planned for Phase 15).");
+        }
+
+        return new UnixShell();
+    }
+
+    /**
+    * <summary>
+    * Creates the trash for the current operating system: the freedesktop.org trash on Linux
+    * and other Unix desktops; none yet on macOS (Phase 16) and Windows (Phase 15), whose own
+    * trash is what their file managers show.
+    * </summary>
+    * <param name="services">The service container.</param>
+    * <returns>The trash.</returns>
+    */
+    private static ITrash CreateTrash(IServiceProvider services)
+    {
+        if (OperatingSystem.IsMacOS() || OperatingSystem.IsWindows())
+        {
+            return new UnavailableTrash("termde cannot use this system's trash yet.");
+        }
+
+        return new FreedesktopTrash(
+            services.GetRequiredService<XdgBaseDirectories>(),
+            services.GetRequiredService<IExecutableLocator>(),
+            services.GetRequiredService<IProcessRunner>(),
+            services.GetRequiredService<TimeProvider>(),
+            services.GetRequiredService<ILogger<FreedesktopTrash>>());
     }
 
     /**

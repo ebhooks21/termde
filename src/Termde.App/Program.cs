@@ -88,10 +88,10 @@ internal static partial class Program
     */
     private static int Run(CommandLineOptions options)
     {
-        XdgAppDirectories directories;
+        XdgBaseDirectories baseDirectories;
         try
         {
-            directories = new XdgAppDirectories();
+            baseDirectories = new XdgBaseDirectories();
         }
         catch (InvalidOperationException exception)
         {
@@ -99,9 +99,11 @@ internal static partial class Program
             return ExitCodes.Failure;
         }
 
+        XdgAppDirectories directories = new(baseDirectories);
+
         // Disposed last, after the host, so the shutdown messages are written too
         using FileLoggerProvider? logProvider = OpenLog(directories.LogDirectory, options.LogLevel);
-        using IHost host = TermdeHost.Build(options, directories, logProvider);
+        using IHost host = TermdeHost.Build(options, baseDirectories, directories, logProvider);
         return RunHost(host, options, logProvider?.FilePath);
     }
 
