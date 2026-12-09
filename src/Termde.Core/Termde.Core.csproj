@@ -1,10 +1,24 @@
 <!--
 Termde.Core.csproj
 Author: Eric Hooks, 2026
-Purpose: The headless editor engine: buffers, editing, modes, commands, and workspaces.
-         It must never reference a user interface library (enforced by Termde.Architecture.Tests).
+Purpose: The headless editor engine: buffers, editing, modes, commands, workspaces, and the
+         platform services (directories, processes, clipboard, trash). It must never reference
+         a user interface library (enforced by Termde.Architecture.Tests).
 -->
 <Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- The generated native call code (LibraryImport) uses pointers -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Termde.Core.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\Termde.Sdk\Termde.Sdk.csproj" />

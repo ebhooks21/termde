@@ -95,6 +95,21 @@ public sealed class XdgAppDirectoriesTests
 
     /**
     * <summary>
+    * The data directory (where the trash lives) follows $XDG_DATA_HOME, with ~/.local/share
+    * as the default.
+    * </summary>
+    */
+    [Fact]
+    public void DataHomeFollowsXdgDataHome()
+    {
+        string data = Path.Combine(Path.GetTempPath(), "xdg-data");
+
+        Assert.Equal(Path.Combine(Home, ".local", "share"), new XdgBaseDirectories(name => name == "HOME" ? Home : null, null).DataHome);
+        Assert.Equal(data, new XdgBaseDirectories(name => name == "XDG_DATA_HOME" ? data : null, Home).DataHome);
+    }
+
+    /**
+    * <summary>
     * Creates the directories from a fixed set of environment variables.
     * </summary>
     * <param name="variables">The variables that are set.</param>

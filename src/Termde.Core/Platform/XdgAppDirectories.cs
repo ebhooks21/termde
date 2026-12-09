@@ -23,7 +23,7 @@ public sealed class XdgAppDirectories : IAppDirectories
     * <exception cref="InvalidOperationException">The home directory cannot be determined.</exception>
     */
     public XdgAppDirectories()
-        : this(Environment.GetEnvironmentVariable, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile))
+        : this(new XdgBaseDirectories())
     {
     }
 
@@ -37,18 +37,22 @@ public sealed class XdgAppDirectories : IAppDirectories
     * <exception cref="InvalidOperationException">Neither HOME nor <paramref name="fallbackHome"/> is an absolute path.</exception>
     */
     public XdgAppDirectories(Func<string, string?> getEnvironmentVariable, string? fallbackHome)
+        : this(new XdgBaseDirectories(getEnvironmentVariable, fallbackHome))
     {
-        ArgumentNullException.ThrowIfNull(getEnvironmentVariable);
+    }
 
-        string home = AbsoluteOrNull(getEnvironmentVariable("HOME"))
-            ?? AbsoluteOrNull(fallbackHome)
-            ?? throw new InvalidOperationException("The home directory is unknown: set the HOME environment variable.");
+    /**
+    * <summary>
+    * Places termde's directories under the given base directories.
+    * </summary>
+    * <param name="baseDirectories">The user's XDG base directories.</param>
+    */
+    public XdgAppDirectories(XdgBaseDirectories baseDirectories)
+    {
+        ArgumentNullException.ThrowIfNull(baseDirectories);
 
-        string configHome = AbsoluteOrNull(getEnvironmentVariable("XDG_CONFIG_HOME")) ?? Path.Combine(home, ".config");
-        string stateHome = AbsoluteOrNull(getEnvironmentVariable("XDG_STATE_HOME")) ?? Path.Combine(home, ".local", "state");
-
-        ConfigDirectory = Path.Combine(configHome, ProductInfo.Name);
-        StateDirectory = Path.Combine(stateHome, ProductInfo.Name);
+        ConfigDirectory = Path.Combine(baseDirectories.ConfigHome, ProductInfo.Name);
+        StateDirectory = Path.Combine(baseDirectories.StateHome, ProductInfo.Name);
         LogDirectory = Path.Combine(StateDirectory, "logs");
     }
 
@@ -60,17 +64,4 @@ public sealed class XdgAppDirectories : IAppDirectories
 
     /** <inheritdoc/> */
     public string LogDirectory { get; }
-
-    /**
-    * <summary>
-    * Returns the path when it is absolute. The XDG specification says a relative path in
-    * one of its variables is invalid and must be ignored, and an empty value means unset.
-    * </summary>
-    * <param name="path">A path from the environment, or null.</param>
-    * <returns>The path, or null when it is missing, empty, or relative.</returns>
-    */
-    private static string? AbsoluteOrNull(string? path)
-    {
-        return !string.IsNullOrEmpty(path) && Path.IsPathFullyQualified(path) ? path : null;
-    }
 }
