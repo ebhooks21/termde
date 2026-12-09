@@ -1,5 +1,5 @@
 # Text buffers
-How termde stores and edits text: `TextBuffer` and `TextSnapshot` in `Termde.Core/Text`, and the contracts plugins and frontends see (`ITextSnapshot`, positions, edits, and changes) in `Termde.Sdk/Text`. Files are read and written by Phase 2 `file-io-encoding`, which builds on this.
+How termde stores and edits text: `TextBuffer` and `TextSnapshot` in `Termde.Core/Text`, and the contracts plugins and frontends see (`ITextSnapshot`, positions, edits, and changes) in `Termde.Sdk/Text`; and the cursors and selections of editors. Files are read and written by Phase 2 `file-io-encoding`, which builds on this.
 
 ## Offsets, lines, and columns
 - An **offset** counts UTF-16 code units (.NET `char`s) from the start of the text.
@@ -60,6 +60,55 @@ The text takes two bytes per character and four per line break, plus about 70 by
 `Enumerate(line, tabSize)` lists the clusters with their columns and cells, without allocating. `GetCell` gives a column's cell (a column inside a cluster gives the cluster's first cell), `GetColumn` the column drawn at a cell (a cell inside a wide character or tab gives its column), and `GetLineWidth` the cells of a line.
 
 Clusters follow .NET's grapheme segmentation (Unicode UAX #29), and widths come from the Wcwidth library at the version Spectre.Tui compiles in, so these cells are the cells the renderer draws. `CellWidthAgreementTests` (in `tests/Termde.Tui.Tests`) draws text with Spectre.Tui and checks every cluster's cell, so updating either library is caught if they no longer agree. Terminals themselves still differ on some emoji sequences and on characters whose width Unicode leaves ambiguous; termde follows Wcwidth.
+
+## Cursors and selections
+A cursor is an offset between two grapheme clusters. Vim's cursor sits *on* a character: that is the offset before it, and Visual mode also covers the character it is on. Both editing styles share one model, in `Termde.Sdk/Text`:
+
+- **`Selection`**: `Anchor` is where the selection was started and stays; `Active` is the cursor, which moves. A caret is a character selection whose ends are the same. `Kind` is `Character` (the text between the ends), `Line` (every line from one end's to the other's, whole), or `Block` (a rectangle of screen cells, for Vim's Visual block mode). `DesiredCell` is the cell moves up and down aim for, so the cursor returns to its column after a shorter line: null for the cursor's own cell, `Selection.EndOfLine` for the end of every line (Vim's `$`).
+- **`SelectionSet`**: an editor's selections, at least one, sorted by where they start, with one of them the `Primary` (the one the view follows). Several cursors need no other model: commands change every selection with `Transform`, `Add` adds a cursor, and `KeepPrimary` leaves one. Sets never change, so undo can keep them.
+
+A set merges selections that overlap whenever it is made, as VS Code does:
+
+| Selections | Merged? |
+|---|---|
+| Two carets at the same offset | Yes |
+| A caret at the edge of a selection, or inside it | Yes |
+| Two selections that share text | Yes, into one covering both, facing the way of the primary if either is |
+| Two selections that only touch | No |
+
+### Following edits
+`TextChange.MapOffset` and `TextChangeSet.MapOffset` find where an offset is after an edit. Offsets before a change, and at the start of removed text, stay. Offsets after it, and at the end of removed text, move with the text after it. An offset inside removed text, or where text was only inserted, goes to the edge of the inserted text that its `OffsetBias` names.
+
+`Selection.Map` uses that so that:
+
+- a caret moves after text inserted where it is, as when typing;
+- a selection grows to take in text inserted at either of its edges;
+- ends inside removed text go to the edge of what replaced it.
+
+The desired cell is kept while the cursor stays where it was (and always when it is `EndOfLine`), and dropped when an edit moves the cursor.
+
+`SelectionTracker` (in `Termde.Core/Text`) keeps one editor's selections with its buffer. Each editor of a buffer, such as each side of a split, has a tracker of its own. Every edit of the buffer, from any editor, moves every tracker's selections. `Set` replaces them and checks that they are in the text. `Changed` reports each change with the selections before and after and its reason (`Set` or `Edit`). It is reported only when the selections differ. `Dispose` stops following the buffer when the editor closes. Like the buffer, a tracker belongs to the thread that edits it.
+
+### Moves
+`TextMotions` has the moves standard and Vim editing share. Words, paragraphs and the rest come with the key maps that define them (Phases 4 and 7).
+
+| Move | Method | Notes |
+|---|---|---|
+| One character right, left | `NextClusterBoundary`, `PreviousClusterBoundary` | A whole grapheme cluster: an emoji sequence, a flag, a letter with its accents. A line break is one character, so moving right at a line's end reaches the next line. Only the text near the cursor is read, so a very long line costs no more. |
+| Line start, end | `LineStart`, `LineEnd` | The end is before the line break. |
+| First non-blank character | `FirstNonBlank` | For Home and Vim's `^`. A blank line gives its end. |
+| Up, down | `MoveVertically` | Goes toward the desired cell (or the cursor's own), onto the tab or wide character covering it, or to the end of a shorter line; it returns the cell to keep aiming for. Moves past the first or last line stop there. |
+
+### What a selection covers
+`SelectionSpans` gives the text a selection covers, for the view to highlight and for commands to copy, delete or change. *Inclusive* is Vim's Visual mode, which covers the character under the cursor too; *exclusive* is standard editing.
+
+| Kind | Covers |
+|---|---|
+| Character | The text between the ends. When inclusive, also the cluster after the last end: the line break at a line's end, nothing at the text's end. |
+| Line | Its lines whole, with their line breaks. |
+| Block | On each line, the clusters with a cell between the leftmost end's cell and the rightmost's (`GetBlock`, `GetBlockSpan`). When inclusive, the clusters at both ends are covered whole. A tab or wide character the block's edge cuts through is covered whole. A line too short for the block has an empty span at its end. When the desired cell is `EndOfLine`, every line is covered to its end. |
+
+`GetSpans` gives one span for a character or line selection, and one per line for a block. A block's spans are found only as they are read.
 
 ## Performance
 `benchmarks/Termde.Benchmarks` measures a text of 100 million characters (100 MB of source-like text, about 2 million lines), freshly loaded and after 100,000 scattered edits (about 200,000 pieces). Each edit starts from the same text in a new buffer, so it includes the buffer's first typing chunk. On a 2014 laptop (Intel Core i7-4810MQ, .NET 10, BenchmarkDotNet's short run):
