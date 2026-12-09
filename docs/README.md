@@ -7,6 +7,7 @@ User and developer documentation for termde. Each guide is written in the phase 
 | [keymaps.md](keymaps.md): writing keys, binding layers and removals, key sequences, checking bindings with `--list-keys`, and what the terminal sends (escape timeout, kitty keyboard protocol) | Phase 1 |
 | [configuration.md](configuration.md): the configuration files and their layers, settings, key bindings in TOML, problems and `--check-config`, live reload, and defining settings | Phase 1 |
 | [workbench.md](workbench.md): what termde shows: snapshots, style tokens, drawing, text views and their keys, context keys, the status bar, and notifications | Phase 1 |
+| [text.md](text.md): text buffers: offsets, lines, and columns, line endings, snapshots, edits and the changes they report, how text is stored, screen cells, and performance | Phase 2 |
 | `colorschemes.md`: writing colorschemes | Phase 6 |
 | `platform-checklist.md`: manual checks on each platform | Phase 15 |
 | `plugins.md`: writing plugins | Phase 17 |
