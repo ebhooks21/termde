@@ -116,8 +116,8 @@ The phases below build the application from an empty solution up to the full des
 | 19 | Polish, performance, documentation, and release | 1.0 |
 
 ## Progress
-- **Current:** Phase 0. `spectre-tui-spike` is in review; Phase 1 (`application-host`) is next.
-- **Merged features:** `project-scaffolding` (Phase 0).
+- **Current:** Phase 1. `application-host` is in review; `platform-services` is next.
+- **Merged features:** `project-scaffolding` and `spectre-tui-spike` (Phase 0, complete).
 
 ## Guiding Architecture
 - **Headless core, thin frontends**: `Termde.Core` holds all editor state and logic (buffers, editing, modes, commands, workspace) and never references Spectre.Tui. The TUI renders view models and forwards input. This makes the future client/server architecture a transport change instead of a rewrite.
@@ -157,7 +157,7 @@ Every feature follows the Rules section:
         ├── docs/
         └── findings/
         ```
-    - `tests/Termde.Tui.Tests` is created with the first frontend code (Phase 1, `frontend-boundary`). An empty test project would add nothing.
+    - `tests/Termde.Tui.Tests` is created with the first frontend code (it arrived with Phase 1's `application-host`). An empty test project would add nothing.
     - `Directory.Build.props`: nullable reference types, warnings as errors, .NET analyzers, XML documentation output with missing-documentation warnings (CS1591) enabled to enforce the documentation rule. C# reads XML doc tags inside `/** */` block comments, so the comment style in the Rules still applies; CS1587 is suppressed so the `/** */` file headers build (see `findings/0001`).
     - `.editorconfig` for code style; `.gitattributes` keeping LF line endings; `global.json` pinning the .NET 10 SDK; test projects using xUnit v3 on Microsoft.Testing.Platform (see `findings/0002`).
     - `findings/README.md` (index) and `findings/TEMPLATE.md` (title, date, context, symptoms, cause, resolution, status).
@@ -183,9 +183,11 @@ Every feature follows the Rules section:
     - The terminal is always restored (raw mode off, alternate screen exited, cursor shown) on normal exit, unhandled exceptions, and termination signals.
     - SIGTERM and SIGHUP (on Windows: console close, logoff, shutdown) must be registered explicitly: .NET's default handling ends the process without running any managed cleanup. The handlers cancel the default, post a shutdown event (so unsaved work can go to a recovery file), and fall back to a direct restore after a short timeout (see `findings/0007`).
     - After a suspend, SIGCONT re-applies raw mode, cancels .NET's default handling (which would restore the startup terminal settings), and redraws the whole screen (see `findings/0006`).
+    - **Result:** `termde [options] [path]` with `--config`, `--log-level`, `--version`, and `--help` (`--server` comes with Phase 18); exit codes 0, 1 (error or terminal closed), 2 (invalid command line), and 128 + the signal number. The host starts from an empty `HostApplicationBuilder` (no console logging, appsettings, or command-line configuration) with container validation on, and `TermdeHostLifetime` replaces the console lifetime: SIGTERM, SIGHUP, SIGINT, and SIGQUIT cancel .NET's default handling and stop the application, a 3-second grace period or a second signal restores the terminal directly and exits, and an unhandled exception on any thread restores the terminal before the runtime ends the process. One log file per run in the state directory, the 20 most recent kept, flushed per message so a crash loses nothing. Two pieces of `platform-services` came with this feature because the host needs them: the terminal device (`ITerminalDevice`, Linux implementation `UnixTerminalDevice`: termios raw mode kept across SIGCONT, a raw input thread, direct writes, SIGWINCH) with `TerminalSession` on top (alternate screen, hidden cursor, restore exactly once from any thread), all in `Termde.Tui`; and the configuration, state, and log directories (`IAppDirectories`, `XdgAppDirectories`) in `Termde.Core`. Until the renderer exists, `TerminalFrontend` runs the on-demand event loop with a placeholder screen and quits on Ctrl+Q. On Windows termde reports that it is not supported yet (Phase 15). Closing the terminal first crashed termde, because writes to a hung-up terminal fail (`findings/0013`). The host adds about 90 ms to startup, inside the budget (`findings/0014`). `tests/pty/terminal_lifecycle_check.py` runs the real executable in a pseudo-terminal (33 checks: raw mode, Ctrl+Q, resize, suspend and resume, each signal, a real hang-up, the log) and runs in CI on Linux.
 - `platform-services`
     - Interfaces for everything OS-specific: configuration, state, and log directories; terminal mode control; clipboard; trash; executable lookup and process launching; default shell; and (from Phase 14) pseudo-terminals.
-    - Linux implementations now (XDG directories, termios raw mode); Windows implementations in Phase 15 and macOS in Phase 16.
+    - Linux implementations now; Windows implementations in Phase 15 and macOS in Phase 16.
+    - The directories (`IAppDirectories`, XDG) and the terminal device (`ITerminalDevice`, termios raw mode) arrived with `application-host`; this feature adds the rest and registers them all with the host.
 - `command-system`
     - Command registry: id, title, category, handler, arguments, and enablement conditions (for example `editorFocus`, `vimMode`, `projectType == dotnet`).
     - Command failures surface as notifications, never as crashes.
@@ -199,11 +201,11 @@ Every feature follows the Rules section:
     - Layering: built-in defaults, then user (`~/.config/termde/config.toml` on Linux), then workspace (`.termde/settings.toml`). Strongly typed options classes, validation with line-numbered error messages, and live reload when a file changes.
 - `input-pipeline`
     - Raw terminal input becomes normalized key, mouse, paste, resize, and focus events, which go through key map resolution to command dispatch. Configurable escape-sequence timeout (like Vim's `ttimeoutlen`).
-    - Termde's own raw-mode reader and VT input parser, as decided in Phase 0 (`findings/0003`, `findings/0004`): raw mode through termios (Windows: `SetConsoleMode` with virtual terminal input), a reader thread, and a parser for keys with modifiers, SGR mouse, bracketed paste, focus reports, and terminal replies. Spectre.Tui.App's input is not used. Optional kitty keyboard protocol support for terminals that offer it, which makes chords like Ctrl+Shift+S distinguishable. The spike's parser and its pseudo-terminal harness are the starting point for the parser's test suite.
+    - Termde's own raw-mode reader and VT input parser, as decided in Phase 0 (`findings/0003`, `findings/0004`): raw mode through termios (Windows: `SetConsoleMode` with virtual terminal input), a reader thread, and a parser for keys with modifiers, SGR mouse, bracketed paste, focus reports, and terminal replies. Raw mode and the reader thread exist since `application-host` (`UnixTerminalDevice` delivers raw bytes); this feature adds the parser, the escape timeout, and turning the reporting modes on and off in `TerminalSession`, so the restore paths turn them off too. Spectre.Tui.App's input is not used. Optional kitty keyboard protocol support for terminals that offer it, which makes chords like Ctrl+Shift+S distinguishable. The spike's parser and its pseudo-terminal harness are the starting point for the parser's test suite.
 - `frontend-boundary`
     - The view-model and event contracts the core exposes to a frontend (layout regions, viewport lines with style spans, cursor, status segments, menus, dialogs, notifications) and the `Termde.Tui` adapter that renders them. Phase 18 puts a transport across this seam.
-    - An on-demand event loop drives Spectre.Tui's `Renderer` with no target frame rate: it blocks until input, a resize (SIGWINCH; a buffer-size event on Windows), or a core event arrives, then draws one frame. Spectre.Tui.App's loop is not used: it keeps about 40% of a core busy while idle (`findings/0005`). Only the `Spectre.Tui` package is referenced.
-    - Creates `tests/Termde.Tui.Tests` for the frontend code.
+    - An on-demand event loop drives Spectre.Tui's `Renderer` with no target frame rate: it blocks until input, a resize (SIGWINCH; a buffer-size event on Windows), or a core event arrives, then draws one frame. Spectre.Tui.App's loop is not used: it keeps about 40% of a core busy while idle (`findings/0005`). Only the `Spectre.Tui` package is referenced. The loop exists since `application-host` (`TerminalFrontend`, drawing a placeholder screen); this feature replaces the placeholder with the renderer, writing through `TerminalSession`.
+    - Adds tests for the adapter to `tests/Termde.Tui.Tests` (created by `application-host`).
 
 **Done when:** the app starts in a blank full-screen layout, a test command bound to a key in `config.toml` runs when pressed, configuration changes apply live, and quitting or crashing always restores the terminal.
 
@@ -548,6 +550,7 @@ Every feature follows the Rules section:
 - `performance-pass`
     - Profile startup, typing latency, scrolling, and large files and workspaces; set budgets (for example startup under 300 ms and keystroke-to-screen under 16 ms) and add benchmarks that guard them.
     - Scrolling output: Spectre.Tui rewrites nearly the whole screen on a one-line scroll (about 12 KB at 120×40). If remote use (SSH, Phase 18) needs it, scroll the editor region with terminal scroll regions before drawing (`findings/0009`).
+    - Startup: building the .NET Generic Host takes about 90 ms of JIT compilation (first output 160 to 200 ms after launch in `application-host`; 116 to 135 ms with ReadyToRun). Options, cheapest first: ReadyToRun builds, a first frame drawn before the host is built, or the plain DI container without the Generic Host (`findings/0014`).
 - `help-system`
     - `:help` and a Help menu with a searchable key binding reference, a command list, and links into `docs/`.
 - `documentation`

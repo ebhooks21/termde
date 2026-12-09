@@ -3,28 +3,52 @@ Terminal Based Generic IDE
 
 termde is a keyboard-first IDE that runs in the terminal, with mouse support. It is planned to have a file and project tree, tabbed editing with syntax highlighting, an optional Vim mode with EX commands, language server support, git integration, build systems and run configurations, NuGet and NPM package managers, and an integrated terminal. Linux comes first, then Windows and macOS.
 
-**Status:** early development, Phase 0 of the [plan](plan.md). The executable only reports its version so far.
+**Status:** early development, Phase 1 of the [plan](plan.md). termde takes over the terminal and shows a placeholder screen; Ctrl+Q quits. The editor itself comes in the next phases.
 
 ## Requirements
 - [.NET 10 SDK](https://dotnet.microsoft.com/download) (version 10.0.100 or later)
+- Linux for now: Windows support is planned for Phase 15 and macOS for Phase 16. The build and the unit tests already run on Windows.
 
 ## Build, test, and run
 ```sh
 dotnet build                                        # build everything (warnings fail the build)
 dotnet test                                         # run all tests
 dotnet run --project src/Termde.App                 # start termde
-dotnet run --project src/Termde.App -- --version    # print the version
+dotnet run --project src/Termde.App -- --help       # show the command-line options
+python3 tests/pty/terminal_lifecycle_check.py src/Termde.App/bin/Debug/net10.0/termde   # check the terminal lifecycle (Linux)
 ```
+
+## Running termde
+```
+termde [options] [path]
+```
+
+| Option | Effect |
+|---|---|
+| `path` | File or folder to open (default: the current folder). Parsed and logged now; opening files arrives in Phase 3 and workspaces in Phase 5. |
+| `--config <file>` | Use `<file>` instead of the user configuration file. The file must exist; the configuration system that reads it arrives later in Phase 1. |
+| `--log-level <level>` | Least severe messages to log: `trace`, `debug`, `information` (default), `warning`, `error`, `critical`, or `none` (no log file) |
+| `--version` | Print the version and exit |
+| `-h`, `--help` | Print the options and exit |
+
+termde must run in a terminal. It always gives the terminal back (raw mode off, alternate screen left, cursor shown): on Ctrl+Q, after an error, and on SIGTERM, SIGHUP, SIGINT, or SIGQUIT. Suspending and resuming the process (SIGSTOP and SIGCONT) keeps the screen and raw mode.
+
+**Logs:** one file per run in `$XDG_STATE_HOME/termde/logs/` (by default `~/.local/state/termde/logs/`), named after the start time and process id; the 20 most recent are kept. Nothing is logged to the terminal.
+
+**Exit codes:** `0` normal exit, `1` error (including the terminal closing), `2` invalid command line, `128 + n` after signal `n` (`143` for SIGTERM, `129` for SIGHUP).
 
 ## Repository layout
 | Path | Contents |
 |---|---|
-| `src/Termde.App` | The `termde` executable: entry point and wiring |
-| `src/Termde.Core` | Headless editor engine; never references a user interface library |
+| `src/Termde.App` | The `termde` executable: command line, .NET Generic Host, signal handling, and log files |
+| `src/Termde.Core` | Headless editor engine; never references a user interface library. `Platform/` holds the operating system services (directories so far) |
 | `src/Termde.Sdk` | Public contracts for plugins and frontends |
-| `src/Termde.Tui` | Terminal frontend, rendering with Spectre.Tui (see [findings/0003](findings/0003-spectre-tui-spike-results.md)) |
+| `src/Termde.Tui` | Terminal frontend: the terminal device and session (raw mode, input, signals) in `Terminal/`, and the event loop; rendering with Spectre.Tui comes next (see [findings/0003](findings/0003-spectre-tui-spike-results.md)) |
+| `tests/Termde.App.Tests` | Unit tests for the executable: command line, host, lifetime, logging |
 | `tests/Termde.Core.Tests` | Unit tests for the core |
+| `tests/Termde.Tui.Tests` | Unit tests for the terminal frontend, through a fake terminal device |
 | `tests/Termde.Architecture.Tests` | Dependency rules between the assemblies |
+| `tests/pty` | Checks that run the real `termde` in a pseudo-terminal (Linux) |
 | `spikes/` | Throwaway prototypes that answer design questions; not part of the solution ([spikes/README.md](spikes/README.md)) |
 | `docs/` | User and developer guides, added as features are built |
 | `findings/` | Errors and issues found during development, and how they were resolved |
@@ -35,4 +59,4 @@ dotnet run --project src/Termde.App -- --version    # print the version
 - **Comments:** every file starts with the header block described in the Rules section of [plan.md](plan.md), and multi-line comments use `/** */`.
 - **Packages:** versions are set only in `Directory.Packages.props`.
 - **Tests:** xUnit v3 on Microsoft.Testing.Platform (selected in `global.json`).
-- **Workflow:** one branch per feature, named with hyphens. CI builds and tests on Linux and Windows for every pull request.
+- **Workflow:** one branch per feature, named with hyphens. CI builds and tests on Linux and Windows for every pull request, and runs the pseudo-terminal check on Linux.
