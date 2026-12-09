@@ -3,8 +3,9 @@
 * Author: Eric Hooks, 2026
 * Purpose: Tests for TerminalFrontend's event loop: how each event is handled, how the loop
 * ends, that the terminal is always given back, that keys run their bindings (Ctrl+Q the quit
-* command, and quits even without it), that key sequences time out, and that asynchronous
-* commands continue on the loop thread.
+* command, and quits even without it), that key sequences time out, that asynchronous
+* commands continue on the loop thread, and that frames show the workbench, drawn only when
+* it or the size changed.
 */
 
 using Microsoft.Extensions.Logging.Abstractions;
@@ -16,12 +17,15 @@ using Termde.Core.Events;
 using Termde.Core.Keymaps;
 using Termde.Core.Notifications;
 using Termde.Core.Threading;
+using Termde.Core.Views;
 using Termde.Sdk.Commands;
 using Termde.Sdk.Configuration;
 using Termde.Sdk.Events;
 using Termde.Sdk.Input;
 using Termde.Sdk.Keymaps;
+using Termde.Sdk.Notifications;
 using Termde.Tui.Input;
+using Termde.Tui.Rendering;
 using Termde.Tui.Terminal;
 
 namespace Termde.Tui.Tests;
@@ -40,6 +44,9 @@ public sealed class TerminalFrontendTests : IDisposable
 
     /** <summary>The byte the terminal sends for Ctrl+Q.</summary> */
     private const byte CtrlQ = 0x11;
+
+    /** <summary>The first line of the hints in the empty editor area.</summary> */
+    private static readonly string ProductLine = $"{Termde.Core.ProductInfo.Name} {Termde.Core.ProductInfo.Version}";
 
     /** <summary>The fake terminal under the frontend.</summary> */
     private readonly FakeTerminalDevice _device = new();
@@ -62,35 +69,44 @@ public sealed class TerminalFrontendTests : IDisposable
     /** <summary>The settings, at their defaults until a test sets them.</summary> */
     private readonly Settings _settings = new();
 
+    /** <summary>The notifications, on the fake clock.</summary> */
+    private readonly NotificationService _notifications;
+
+    /** <summary>What the frontend draws.</summary> */
+    private readonly Workbench _workbench;
+
     /** <summary>The frontend under test.</summary> */
     private readonly TerminalFrontend _frontend;
 
     /**
     * <summary>
-    * Creates a frontend over a fake terminal, with the real command and key binding services
-    * and termde's default bindings (whose commands each test registers as it needs).
+    * Creates a frontend over a fake terminal, with the real command, key binding, and
+    * workbench services and termde's default bindings (whose commands each test registers as
+    * it needs).
     * </summary>
     */
     public TerminalFrontendTests()
     {
         TerminalSession session = new(_device, NullLogger<TerminalSession>.Instance);
-        NotificationService notifications = new(_events, TimeProvider.System, NullLogger<NotificationService>.Instance);
+        _notifications = new NotificationService(_events, _time, NullLogger<NotificationService>.Instance);
         ContextKeys context = new(_events);
-        CommandDispatcher dispatcher = new(_registry, context, notifications, _events, NullLogger<CommandDispatcher>.Instance);
+        CommandDispatcher dispatcher = new(_registry, context, _notifications, _events, NullLogger<CommandDispatcher>.Instance);
         _keymap = new Keymap(_registry, _events, NullLogger<Keymap>.Instance);
         _keymap.SetLayer(KeymapLayer.Default, new ApplicationCommands(_events).GetKeyBindings());
         KeyInput keys = new(_keymap, dispatcher, context, _events, _settings, NullLogger<KeyInput>.Instance);
-        _frontend = new TerminalFrontend(_device, session, keys, _events, _loop, _settings, _time, NullLogger<TerminalFrontend>.Instance);
+        _workbench = new Workbench(_loop, _events, context, _notifications, _keymap, _registry, _time);
+        _frontend = new TerminalFrontend(_device, session, keys, _events, _loop, _settings, _workbench, new TerminalColors(Spectre.Console.ColorSystem.Standard), _time, NullLogger<TerminalFrontend>.Instance);
     }
 
     /**
     * <summary>
-    * Disposes the frontend.
+    * Disposes the frontend and the workbench.
     * </summary>
     */
     public void Dispose()
     {
         _frontend.Dispose();
+        _workbench.Dispose();
     }
 
     /**
@@ -186,7 +202,7 @@ public sealed class TerminalFrontendTests : IDisposable
                 return _frontend.Run(TestContext.Current.CancellationToken);
             },
             TestContext.Current.CancellationToken);
-        Assert.True(_device.WaitForOutput(PlaceholderScreen.Lines[^1]), "The first frame was not drawn.");
+        WaitForFirstFrame();
         _device.Listener!.OnInput([CtrlQ]);
         _device.Listener!.OnInput("aZ"u8);
 
@@ -216,7 +232,7 @@ public sealed class TerminalFrontendTests : IDisposable
                 return _frontend.Run(TestContext.Current.CancellationToken);
             },
             TestContext.Current.CancellationToken);
-        Assert.True(_device.WaitForOutput(PlaceholderScreen.Lines[^1]), "The first frame was not drawn.");
+        WaitForFirstFrame();
         await Task.Run(
             () => _loop.Post(() =>
             {
@@ -253,7 +269,7 @@ public sealed class TerminalFrontendTests : IDisposable
         RegisterApplicationCommands();
 
         Task<FrontendExitReason> run = StartAndWaitForFirstFrame(TestContext.Current.CancellationToken);
-        Assert.True(_device.WaitForOutput(PlaceholderScreen.Lines[^1] + TerminalSequences.EnableMouse + TerminalSequences.QueryKeyboardProtocol));
+        Assert.True(_device.WaitForOutput(TerminalSequences.EnableMouse + TerminalSequences.QueryKeyboardProtocol));
         _device.Listener!.OnInput("\e[A\ex\e[15;5~"u8);
         _device.Listener!.OnInput([CtrlQ]);
 
@@ -495,7 +511,7 @@ public sealed class TerminalFrontendTests : IDisposable
                 return reason;
             },
             TestContext.Current.CancellationToken);
-        Assert.True(_device.WaitForOutput(PlaceholderScreen.Lines[^1]), "The first frame was not drawn.");
+        WaitForFirstFrame();
         _device.Listener!.OnInput([CtrlQ]);
 
         Assert.Equal(FrontendExitReason.UserQuit, await run.WaitAsync(RunTimeout, TestContext.Current.CancellationToken));
@@ -603,12 +619,103 @@ public sealed class TerminalFrontendTests : IDisposable
 
     /**
     * <summary>
-    * A resize redraws the whole screen at the new size.
+    * The first frame shows the empty editor area's hints in the middle; the key bindings
+    * view opens and closes with its default keys, and the status bar shows the sequence in
+    * progress meanwhile.
     * </summary>
     * <returns>A task that completes when the test is done.</returns>
     */
     [Fact]
-    public async Task ResizeRedrawsAtTheNewSize()
+    public async Task FramesShowTheWorkbench()
+    {
+        RegisterApplicationCommands();
+        using KeyBindingsView bindingsView = new(_workbench, _keymap, _registry, _events, _loop);
+        WorkbenchCommands viewCommands = new(_workbench);
+        foreach (CommandDefinition command in bindingsView.GetCommands().Concat(viewCommands.GetCommands()))
+        {
+            _registry.Register(command);
+        }
+
+        _keymap.SetLayer(KeymapLayer.Default, [.. new ApplicationCommands(_events).GetKeyBindings(), .. bindingsView.GetKeyBindings(), .. viewCommands.GetKeyBindings()]);
+        Task<FrontendExitReason> run = StartAndWaitForFirstFrame(TestContext.Current.CancellationToken);
+
+        // 80x24: 23 rows of editor area, 4 lines of hints from row 9
+        TerminalScreen screen = _device.Screen;
+        Assert.Equal(new string(' ', (80 - ProductLine.Length) / 2) + ProductLine, screen.Row(9));
+        Assert.Equal("Show Key Bindings  ctrl+k ctrl+s", screen.Row(11).Trim());
+        Assert.Equal("Quit  ctrl+q", screen.Row(12).Trim());
+
+        _device.Listener!.OnInput([0x0b]);
+        AssertScreen(screen => screen.Row(23).EndsWith(" ctrl+k", StringComparison.Ordinal));
+        _device.Listener!.OnInput([0x13]);
+        AssertScreen(screen => screen.Row(0).StartsWith(" Key Bindings ", StringComparison.Ordinal) && screen.Row(1).StartsWith("Keys ", StringComparison.Ordinal) && screen.Row(23).Length == 0);
+        Assert.EndsWith("of 14", _device.Screen.Row(0), StringComparison.Ordinal);
+
+        _device.Listener!.OnInput("\e"u8);
+        WaitUntilTheLoopHasHandledEverything();
+        _time.Advance(TimeSpan.FromMilliseconds(50));
+        AssertScreen(screen => screen.Row(9).Contains(ProductLine, StringComparison.Ordinal) && screen.Row(0).Length == 0);
+
+        _device.Listener!.OnInput([CtrlQ]);
+        Assert.Equal(FrontendExitReason.UserQuit, await run.WaitAsync(RunTimeout, TestContext.Current.CancellationToken));
+    }
+
+    /**
+    * <summary>
+    * Notifications appear as boxes above the status bar, also when posted from another
+    * thread, and go when they expire.
+    * </summary>
+    * <returns>A task that completes when the test is done.</returns>
+    */
+    [Fact]
+    public async Task NotificationsAppearAndGo()
+    {
+        RegisterApplicationCommands();
+        Task<FrontendExitReason> run = StartAndWaitForFirstFrame(TestContext.Current.CancellationToken);
+
+        await Task.Run(() => _notifications.Post(NotificationSeverity.Error, "Something broke.", "Test"), TestContext.Current.CancellationToken);
+        AssertScreen(screen => screen.Row(20).Contains("Error: Test", StringComparison.Ordinal) && screen.Row(21).Contains("Something broke.", StringComparison.Ordinal));
+
+        _time.Advance(Workbench.NotificationDuration(NotificationSeverity.Error));
+        AssertScreen(screen => !screen.Contains("Something broke."));
+
+        _device.Listener!.OnInput([CtrlQ]);
+        Assert.Equal(FrontendExitReason.UserQuit, await run.WaitAsync(RunTimeout, TestContext.Current.CancellationToken));
+    }
+
+    /**
+    * <summary>
+    * Events that change nothing on screen draw nothing: an unbound key, posted work, and a
+    * timer leave the output as it was.
+    * </summary>
+    * <returns>A task that completes when the test is done.</returns>
+    */
+    [Fact]
+    public async Task NothingIsDrawnWhenNothingChanged()
+    {
+        RegisterApplicationCommands();
+        Task<FrontendExitReason> run = StartAndWaitForFirstFrame(TestContext.Current.CancellationToken);
+        Assert.True(_device.WaitForOutput(TerminalSequences.QueryKeyboardProtocol));
+        int length = _device.Output.Length;
+
+        _device.Listener!.OnInput("x"u8);
+        _loop.Post(() => { });
+        WaitUntilTheLoopHasHandledEverything();
+        WaitUntilTheLoopHasHandledEverything();
+
+        Assert.Equal(length, _device.Output.Length);
+        _device.Listener!.OnInput([CtrlQ]);
+        Assert.Equal(FrontendExitReason.UserQuit, await run.WaitAsync(RunTimeout, TestContext.Current.CancellationToken));
+    }
+
+    /**
+    * <summary>
+    * A resize repaints the whole screen at the new size, from a cleared screen.
+    * </summary>
+    * <returns>A task that completes when the test is done.</returns>
+    */
+    [Fact]
+    public async Task ResizeRepaintsAtTheNewSize()
     {
         Task<FrontendExitReason> run = StartAndWaitForFirstFrame(TestContext.Current.CancellationToken);
         int mark = _device.Output.Length;
@@ -616,26 +723,30 @@ public sealed class TerminalFrontendTests : IDisposable
         _device.Size = new TerminalSize(40, 10);
         _device.Listener!.OnResized();
 
-        Assert.True(_device.WaitForOutput(PlaceholderScreen.Render(new TerminalSize(40, 10)), mark));
+        // 9 rows of editor area; with no commands registered, the hints are the product line alone, in row 4
+        Assert.True(_device.WaitForOutput(TerminalSequences.ClearScreen, mark));
+        AssertScreenSince(mark, 40, 10, screen => screen.Row(4) == new string(' ', (40 - ProductLine.Length) / 2) + ProductLine);
         _device.Listener!.OnInput([CtrlQ]);
         await run.WaitAsync(RunTimeout, TestContext.Current.CancellationToken);
     }
 
     /**
     * <summary>
-    * After a resume the screen is taken back (enter sequence and mouse reports) and redrawn.
+    * After a resume the screen is taken back (enter sequence and mouse reports), cleared,
+    * and repainted.
     * </summary>
     * <returns>A task that completes when the test is done.</returns>
     */
     [Fact]
-    public async Task ResumeTakesTheScreenBackAndRedraws()
+    public async Task ResumeTakesTheScreenBackAndRepaints()
     {
         Task<FrontendExitReason> run = StartAndWaitForFirstFrame(TestContext.Current.CancellationToken);
         int mark = _device.Output.Length;
 
         _device.Listener!.OnResumed();
 
-        Assert.True(_device.WaitForOutput(TerminalSequences.Enter + TerminalSequences.EnableMouse + PlaceholderScreen.Render(_device.Size), mark));
+        Assert.True(_device.WaitForOutput(TerminalSequences.Enter + TerminalSequences.EnableMouse + TerminalSequences.ClearScreen, mark));
+        AssertScreenSince(mark, 80, 24, screen => screen.Contains(ProductLine));
         _device.Listener!.OnInput([CtrlQ]);
         await run.WaitAsync(RunTimeout, TestContext.Current.CancellationToken);
     }
@@ -760,21 +871,64 @@ public sealed class TerminalFrontendTests : IDisposable
     private Task<FrontendExitReason> StartAndWaitForFirstFrame(CancellationToken stop)
     {
         Task<FrontendExitReason> run = Task.Run(() => _frontend.Run(stop), TestContext.Current.CancellationToken);
-        Assert.True(_device.WaitForOutput(PlaceholderScreen.Lines[^1]), "The first frame was not drawn.");
+        WaitForFirstFrame();
         return run;
     }
 
     /**
     * <summary>
-    * Waits until the loop has handled the events queued so far, by queuing a resize behind
-    * them and waiting for its frame.
+    * Waits until the first frame shows the hints.
+    * </summary>
+    */
+    private void WaitForFirstFrame()
+    {
+        AssertScreen(screen => screen.Contains(ProductLine));
+    }
+
+    /**
+    * <summary>
+    * Waits until the screen satisfies a condition, and shows it when it never does.
+    * </summary>
+    * <param name="condition">The condition.</param>
+    */
+    private void AssertScreen(Func<TerminalScreen, bool> condition)
+    {
+        (bool satisfied, TerminalScreen screen) = _device.WaitForScreen(condition);
+        Assert.True(satisfied, $"The screen did not show what was expected:\n{screen}");
+    }
+
+    /**
+    * <summary>
+    * Waits until the output written from a position on, applied to a blank screen,
+    * satisfies a condition: what a repaint draws by itself.
+    * </summary>
+    * <param name="mark">Where in the output to start.</param>
+    * <param name="width">The screen's columns.</param>
+    * <param name="height">The screen's rows.</param>
+    * <param name="condition">The condition.</param>
+    */
+    private void AssertScreenSince(int mark, int width, int height, Func<TerminalScreen, bool> condition)
+    {
+        DateTime deadline = DateTime.UtcNow + RunTimeout;
+        TerminalScreen screen;
+        while (!condition(screen = TerminalScreen.Of(_device.Output[mark..], width, height)))
+        {
+            Assert.True(DateTime.UtcNow < deadline, $"The repaint did not show what was expected:\n{screen}");
+            Thread.Sleep(10);
+        }
+    }
+
+    /**
+    * <summary>
+    * Waits until the loop has handled the events queued so far, by posting work behind them
+    * and waiting for it to run.
     * </summary>
     */
     private void WaitUntilTheLoopHasHandledEverything()
     {
-        int mark = _device.Output.Length;
-        _device.Listener!.OnResized();
-        Assert.True(_device.WaitForOutput(PlaceholderScreen.Render(_device.Size), mark), "The loop did not redraw.");
+        using ManualResetEventSlim handled = new();
+        _loop.Post(handled.Set);
+        Assert.True(handled.Wait(RunTimeout), "The loop did not run the work posted.");
     }
 
     /**

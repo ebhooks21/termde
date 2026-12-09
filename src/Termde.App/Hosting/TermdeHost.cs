@@ -33,6 +33,7 @@ using Termde.Sdk.Threading;
 using Termde.Sdk.Views;
 using Termde.Tui;
 using Termde.Tui.Input;
+using Termde.Tui.Rendering;
 using Termde.Tui.Terminal;
 using Termde.Tui.Terminal.Unix;
 
@@ -100,6 +101,7 @@ internal static class TermdeHost
         // The terminal frontend
         builder.Services.AddSingleton<ITerminalDevice>(CreateTerminalDevice);
         builder.Services.AddSingleton<TerminalSession>();
+        builder.Services.AddSingleton(_ => TerminalColors.Detect());
         builder.Services.AddSingleton<TerminalFrontend>();
 
         // The host lifetime, also resolvable by its own type so Program can ask which signal ended termde
