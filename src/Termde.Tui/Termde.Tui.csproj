@@ -1,10 +1,24 @@
 <!--
 Termde.Tui.csproj
 Author: Eric Hooks, 2026
-Purpose: The terminal user interface frontend. It renders the core's view models and forwards
-         user input to the core. The Spectre.Tui package is added once the Phase 0 spike approves it.
+Purpose: The terminal user interface frontend. It owns the terminal (raw mode, the full-screen
+         lifecycle, input, and signals), renders the core's view models, and forwards user input
+         to the core. The Spectre.Tui package is added with the renderer (Phase 1, frontend-boundary).
 -->
 <Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- The generated native call code (LibraryImport) and the terminal write use pointers -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Termde.Tui.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\Termde.Core\Termde.Core.csproj" />

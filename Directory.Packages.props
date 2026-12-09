@@ -10,6 +10,11 @@ Purpose: Central package management. This is the only place NuGet package versio
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
   </PropertyGroup>
 
+  <!-- Logging (the .NET 10 servicing line, matching the target framework) -->
+  <ItemGroup>
+    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.16" />
+  </ItemGroup>
+
   <!-- Terminal user interface (pre-1.0; evaluated by spikes/SpectreTuiSpike) -->
   <ItemGroup>
     <PackageVersion Include="Spectre.Tui.App" Version="0.14.0" />
