@@ -11,6 +11,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Termde.App.CommandLine;
 using Termde.Core;
+using Termde.Core.Buffers;
 using Termde.Core.Commands;
 using Termde.Core.Configuration;
 using Termde.Core.Context;
@@ -98,6 +99,7 @@ internal static class TermdeHost
         AddKeymaps(builder.Services);
         AddConfiguration(builder.Services);
         AddWorkbench(builder.Services);
+        AddBuffers(builder.Services);
 
         // The terminal frontend
         builder.Services.AddSingleton<ITerminalDevice>(CreateTerminalDevice);
@@ -207,6 +209,7 @@ internal static class TermdeHost
         services.AddSingleton<ISettingContributor, KeymapSettings>();
         services.AddSingleton<ISettingContributor, InputSettings>();
         services.AddSingleton<ISettingContributor, FileSettings>();
+        services.AddSingleton<ISettingContributor, BufferSettings>();
 
         // Loads the files when the host starts, after KeyBindingRegistration has set the default bindings
         services.AddHostedService<ConfigurationLoading>();
@@ -222,6 +225,18 @@ internal static class TermdeHost
     {
         services.AddSingleton<Workbench>();
         services.AddSingleton<IWorkbench>(services => services.GetRequiredService<Workbench>());
+    }
+
+    /**
+    * <summary>
+    * Registers the buffer manager: the open buffers, their files, and the watching of them.
+    * The container disposes it, closing every file, when the host stops.
+    * </summary>
+    * <param name="services">The services.</param>
+    */
+    private static void AddBuffers(IServiceCollection services)
+    {
+        services.AddSingleton<BufferManager>();
     }
 
     /**

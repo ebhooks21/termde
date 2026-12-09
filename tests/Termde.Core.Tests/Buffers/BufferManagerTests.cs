@@ -1,0 +1,585 @@
+/**
+* BufferManagerTests.cs
+* Author: Eric Hooks, 2026
+* Purpose: Tests for the buffer manager: numbers that are never reused, most-recently-used
+* order, untitled names, opening files (again, through links, new, folders, binary, with
+* warnings), unsaved-changes queries and closing, the modified flag, the undo limit setting,
+* saving and saving under another name, and files changed or deleted on disk, found by
+* checks, by the terminal regaining focus, and by the file watcher.
+*/
+
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Time.Testing;
+using Termde.Core.Buffers;
+using Termde.Core.Configuration;
+using Termde.Core.Events;
+using Termde.Core.Files;
+using Termde.Core.Notifications;
+using Termde.Sdk.Configuration;
+using Termde.Sdk.Input;
+using Termde.Sdk.Notifications;
+using Termde.Sdk.Threading;
+
+namespace Termde.Core.Tests.Buffers;
+
+/**
+* <summary>
+* Tests for <see cref="BufferManager"/>.
+* </summary>
+*/
+public sealed class BufferManagerTests : IDisposable
+{
+    /** <summary>A folder for the test's files, with an .editorconfig marked root so none above it applies.</summary> */
+    private readonly string _folder = Directory.CreateTempSubdirectory("termde-buffers-").FullName;
+
+    /** <summary>The event bus.</summary> */
+    private readonly EventBus _events = new(NullLogger<EventBus>.Instance);
+
+    /** <summary>The settings, with the file and buffer settings registered.</summary> */
+    private readonly Settings _settings = new();
+
+    /** <summary>The loop, run by the test.</summary> */
+    private readonly ManualLoop _loop = new();
+
+    /** <summary>The notifications posted.</summary> */
+    private readonly NotificationService _notifications;
+
+    /** <summary>The manager.</summary> */
+    private readonly BufferManager _manager;
+
+    /** <summary>The changes the manager reported, as "id kind".</summary> */
+    private readonly List<string> _changes = [];
+
+    /**
+    * <summary>
+    * Creates the manager over the test's folder, with time that only the test moves.
+    * </summary>
+    */
+    public BufferManagerTests()
+    {
+        File.WriteAllText(Path.Combine(_folder, ".editorconfig"), "root = true\n");
+        foreach (SettingDefinition setting in new FileSettings().GetSettings().Concat(new BufferSettings().GetSettings()))
+        {
+            _settings.Register(setting);
+        }
+
+        _notifications = new NotificationService(_events, TimeProvider.System, NullLogger<NotificationService>.Instance);
+        _manager = Create(new FakeTimeProvider());
+    }
+
+    /**
+    * <summary>
+    * Buffers are numbered from 1 in the order they open, and numbers are never reused.
+    * </summary>
+    */
+    [Fact]
+    public void NumbersAreNeverReused()
+    {
+        EditorBuffer a = _manager.Open(Write("a.txt", "a"));
+        EditorBuffer b = _manager.CreateUntitled();
+        EditorBuffer c = _manager.Open(Write("c.txt", "c"));
+
+        _manager.Close(b);
+        EditorBuffer d = _manager.CreateUntitled();
+
+        Assert.Equal([1, 2, 3, 4], new[] { a, b, c, d }.Select(buffer => buffer.Id));
+        Assert.Equal([a, c, d], _manager.Buffers);
+        Assert.True(_manager.TryGet(3, out EditorBuffer? found));
+        Assert.Same(c, found);
+        Assert.False(_manager.TryGet(2, out _));
+        Assert.True(b.IsClosed);
+        Assert.Equal("3 c.txt", c.ToString());
+    }
+
+    /**
+    * <summary>
+    * Opening, creating, and activating make a buffer the most recently used.
+    * </summary>
+    */
+    [Fact]
+    public void RecentlyUsedComesFirst()
+    {
+        EditorBuffer a = _manager.Open(Write("a.txt", "a"));
+        EditorBuffer b = _manager.Open(Write("b.txt", "b"));
+        EditorBuffer c = _manager.CreateUntitled();
+        Assert.Equal([c, b, a], _manager.RecentlyUsed);
+        _changes.Clear();
+
+        _manager.Activate(a);
+        _manager.Activate(a);
+
+        Assert.Equal([a, c, b], _manager.RecentlyUsed);
+        Assert.Equal(["1 Activated"], _changes);
+        Assert.Same(b, _manager.Open(b.Path!));
+        Assert.Equal([b, a, c], _manager.RecentlyUsed);
+        _manager.Close(b);
+        Assert.Equal([a, c], _manager.RecentlyUsed);
+    }
+
+    /**
+    * <summary>
+    * Untitled buffers take the lowest number no open untitled buffer has.
+    * </summary>
+    */
+    [Fact]
+    public void UntitledBuffersAreNumbered()
+    {
+        EditorBuffer first = _manager.CreateUntitled();
+        EditorBuffer second = _manager.CreateUntitled();
+        _manager.Close(first);
+        EditorBuffer third = _manager.CreateUntitled();
+
+        Assert.Equal(["Untitled-2", "Untitled-1"], new[] { second, third }.Select(buffer => buffer.Name));
+        Assert.True(third.IsUntitled);
+        Assert.Null(third.Path);
+        Assert.False(third.IsModified);
+    }
+
+    /**
+    * <summary>
+    * A file open already, also through a symbolic link, opens as the same buffer.
+    * </summary>
+    */
+    [Fact]
+    public void FilesOpenOnce()
+    {
+        string path = Write("a.txt", "a");
+        EditorBuffer buffer = _manager.Open(path);
+
+        Assert.Same(buffer, _manager.Open(Path.Combine(_folder, ".", "a.txt")));
+        Assert.Same(buffer, _manager.Find(path));
+        Assert.Null(_manager.Find(Path.Combine(_folder, "b.txt")));
+        if (!OperatingSystem.IsWindows())
+        {
+            string link = Path.Combine(_folder, "link.txt");
+            File.CreateSymbolicLink(link, path);
+            Assert.Same(buffer, _manager.Open(link));
+        }
+
+        Assert.Single(_manager.Buffers);
+    }
+
+    /**
+    * <summary>
+    * A file that does not exist opens empty, and saving creates it; a folder is refused.
+    * </summary>
+    * <returns>A task that completes when the test is done.</returns>
+    */
+    [Fact]
+    public async Task MissingFilesOpenEmpty()
+    {
+        string path = Path.Combine(_folder, "new.txt");
+        EditorBuffer buffer = _manager.Open(path);
+
+        Assert.Equal(string.Empty, buffer.Text.Current.GetText());
+        Assert.False(buffer.IsModified);
+        buffer.Text.Insert(0, "hello");
+        await _manager.SaveAsync(buffer, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal("hello", File.ReadAllText(path));
+        Assert.Throws<IOException>(() => _manager.Open(_folder));
+    }
+
+    /**
+    * <summary>
+    * A binary file opens only when allowed, and a file's warnings are posted as notifications.
+    * </summary>
+    */
+    [Fact]
+    public void BinaryFilesAndWarnings()
+    {
+        string binary = Path.Combine(_folder, "a.bin");
+        File.WriteAllBytes(binary, [0x01, 0x00, 0x02, 0x00, 0x00, 0x03]);
+
+        Assert.Throws<NotTextFileException>(() => _manager.Open(binary));
+        Assert.Empty(_manager.Buffers);
+        _manager.Open(binary, allowBinary: true);
+        _manager.Open(Write("mixed.txt", "a\r\nb\r\nc\n"));
+
+        Assert.Equal(
+            ["a.bin looks binary, so it was opened as Windows-1252, which keeps every byte as it is.", "mixed.txt has mixed line endings; saving writes them all as CRLF."],
+            _notifications.Recent.Select(notification => notification.Message));
+        Assert.All(_notifications.Recent, notification => Assert.Equal(NotificationSeverity.Warning, notification.Severity));
+        Assert.Equal(Path.Combine(_folder, "mixed.txt"), _notifications.Recent[^1].Source);
+    }
+
+    /**
+    * <summary>
+    * The unsaved-changes queries list modified buffers, and closing one needs discarding its changes.
+    * </summary>
+    */
+    [Fact]
+    public void UnsavedChangesAreKnown()
+    {
+        EditorBuffer a = _manager.Open(Write("a.txt", "a"));
+        EditorBuffer b = _manager.CreateUntitled();
+        EditorBuffer c = _manager.Open(Write("c.txt", "c"));
+        Assert.False(_manager.HasUnsavedChanges);
+
+        c.Text.Insert(0, "x");
+        b.Text.Insert(0, "y");
+
+        Assert.True(_manager.HasUnsavedChanges);
+        Assert.Equal([b, c], _manager.GetUnsaved());
+        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => _manager.Close(c));
+        Assert.Equal("c.txt has unsaved changes.", refused.Message);
+        _manager.Close(c, discardChanges: true);
+        _manager.Close(a);
+        Assert.Equal([b], _manager.GetUnsaved());
+        Assert.Throws<ArgumentException>(() => _manager.Close(a));
+        Assert.Throws<ArgumentException>(() => _manager.Activate(c));
+    }
+
+    /**
+    * <summary>
+    * Becoming modified and saved again is reported, as are opening and closing.
+    * </summary>
+    * <returns>A task that completes when the test is done.</returns>
+    */
+    [Fact]
+    public async Task ChangesAreReported()
+    {
+        EditorBuffer buffer = _manager.Open(Write("a.txt", "a"));
+        buffer.Text.Insert(0, "x");
+        buffer.Text.Insert(0, "y");
+        buffer.History.Undo();
+        buffer.History.Undo();
+        buffer.Text.Insert(0, "z");
+        await _manager.SaveAsync(buffer, cancellationToken: TestContext.Current.CancellationToken);
+        _manager.Close(buffer);
+
+        Assert.Equal(["1 Opened", "1 ModifiedChanged", "1 ModifiedChanged", "1 ModifiedChanged", "1 ModifiedChanged", "1 Closed"], _changes);
+    }
+
+    /**
+    * <summary>
+    * Each buffer's undo history keeps the steps the setting says, also after it changes.
+    * </summary>
+    */
+    [Fact]
+    public void TheUndoLimitComesFromTheSetting()
+    {
+        _settings.SetLayer(ConfigurationLayer.User, new Dictionary<string, object> { ["editor.undo-limit"] = 5L });
+        EditorBuffer buffer = _manager.Open(Write("a.txt", "a"));
+        Assert.Equal(5, buffer.History.Limit);
+
+        _settings.SetLayer(ConfigurationLayer.User, new Dictionary<string, object> { ["editor.undo-limit"] = 7L });
+        _events.Publish(new ConfigurationChanged(["editor.undo-limit"]));
+        _events.Publish(new ConfigurationChanged(["files.encoding"]));
+        Assert.Equal(5, buffer.History.Limit);
+        _loop.RunAll();
+
+        Assert.Equal(7, buffer.History.Limit);
+        Assert.False(new BufferSettings().GetSettings().Single().TryConvert(0L, out _, out string problem));
+        Assert.Equal("must be between 1 and 100000 steps", problem);
+    }
+
+    /**
+    * <summary>
+    * Saving under another name moves the buffer to the new path; a path open in another
+    * buffer is refused.
+    * </summary>
+    * <returns>A task that completes when the test is done.</returns>
+    */
+    [Fact]
+    public async Task SavingUnderAnotherName()
+    {
+        CancellationToken cancel = TestContext.Current.CancellationToken;
+        EditorBuffer untitled = _manager.CreateUntitled();
+        EditorBuffer other = _manager.Open(Write("other.txt", "other"));
+        untitled.Text.Insert(0, "text");
+        string first = Path.Combine(_folder, "first.txt");
+        _changes.Clear();
+
+        InvalidOperationException refused = await Assert.ThrowsAsync<InvalidOperationException>(() => _manager.SaveAsAsync(untitled, other.Path!, cancel));
+        Assert.Equal("other.txt is open in buffer 2; close it before saving over it.", refused.Message);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _manager.SaveAsync(untitled, cancellationToken: cancel));
+        await _manager.SaveAsAsync(untitled, first, cancel);
+
+        Assert.Equal("first.txt", untitled.Name);
+        Assert.Same(untitled, _manager.Find(first));
+        Assert.Equal(["1 ModifiedChanged", "1 PathChanged"], _changes);
+
+        string second = Path.Combine(_folder, "second.txt");
+        await _manager.SaveAsAsync(untitled, second, cancel);
+        Assert.Null(_manager.Find(first));
+        Assert.Same(untitled, _manager.Find(second));
+        Assert.Same(untitled, _manager.Open(second));
+        Assert.Equal("text", File.ReadAllText(second));
+    }
+
+    /**
+    * <summary>
+    * A buffer without unsaved changes whose file changed on disk is reloaded, as an edit
+    * that can be undone.
+    * </summary>
+    */
+    [Fact]
+    public void UnmodifiedBuffersReload()
+    {
+        string path = Write("a.txt", "one");
+        EditorBuffer buffer = _manager.Open(path);
+        File.WriteAllText(path, "two");
+
+        _manager.CheckAll();
+
+        Assert.Equal("two", buffer.Text.Current.GetText());
+        Assert.Equal(DiskState.InSync, buffer.DiskState);
+        Assert.False(buffer.IsModified);
+        Assert.Empty(_notifications.Recent);
+        buffer.History.Undo();
+        Assert.Equal("one", buffer.Text.Current.GetText());
+        Assert.True(buffer.IsModified);
+    }
+
+    /**
+    * <summary>
+    * A buffer with unsaved changes whose file changed on disk waits for the user, who can
+    * reload it.
+    * </summary>
+    */
+    [Fact]
+    public void ModifiedBuffersAskToReload()
+    {
+        string path = Write("a.txt", "one");
+        EditorBuffer buffer = _manager.Open(path);
+        buffer.Text.Insert(3, "!");
+        File.WriteAllText(path, "two");
+        _changes.Clear();
+
+        _manager.CheckAll();
+        _manager.CheckAll();
+
+        Assert.Equal("one!", buffer.Text.Current.GetText());
+        Assert.Equal(DiskState.Changed, buffer.DiskState);
+        Assert.Equal(["1 DiskStateChanged"], _changes);
+        Notification notice = Assert.Single(_notifications.Recent);
+        Assert.Equal("a.txt changed on disk, and it has unsaved changes here: reload it, or keep your changes and save over it.", notice.Message);
+
+        _manager.Reload(buffer);
+
+        Assert.Equal("two", buffer.Text.Current.GetText());
+        Assert.Equal(DiskState.InSync, buffer.DiskState);
+        Assert.False(buffer.IsModified);
+    }
+
+    /**
+    * <summary>
+    * A user who keeps their changes over a file changed on disk saves over it without
+    * being asked again.
+    * </summary>
+    * <returns>A task that completes when the test is done.</returns>
+    */
+    [Fact]
+    public async Task KeptChangesSaveOverTheDisk()
+    {
+        string path = Write("a.txt", "one");
+        EditorBuffer buffer = _manager.Open(path);
+        buffer.Text.Insert(3, "!");
+        File.WriteAllText(path, "two");
+        _manager.CheckAll();
+
+        _manager.KeepChanges(buffer);
+        _manager.CheckAll();
+
+        Assert.Equal(DiskState.InSync, buffer.DiskState);
+        Assert.True(buffer.IsModified);
+        await _manager.SaveAsync(buffer, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal("one!", File.ReadAllText(path));
+        Assert.False(buffer.IsModified);
+    }
+
+    /**
+    * <summary>
+    * A buffer whose file was deleted stays open, modified, and saving writes the file again.
+    * </summary>
+    * <returns>A task that completes when the test is done.</returns>
+    */
+    [Fact]
+    public async Task DeletedFilesStayOpenModified()
+    {
+        string path = Write("a.txt", "keep");
+        EditorBuffer buffer = _manager.Open(path);
+        File.Delete(path);
+
+        _manager.CheckAll();
+        _manager.CheckAll();
+
+        Assert.Equal(DiskState.Deleted, buffer.DiskState);
+        Assert.True(buffer.IsModified);
+        Assert.Equal([buffer], _manager.GetUnsaved());
+        Notification notice = Assert.Single(_notifications.Recent);
+        Assert.Equal("a.txt was deleted on disk; it stays open, and saving writes it again.", notice.Message);
+
+        await _manager.SaveAsync(buffer, cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal("keep", File.ReadAllText(path));
+        Assert.Equal(DiskState.InSync, buffer.DiskState);
+        Assert.False(buffer.IsModified);
+    }
+
+    /**
+    * <summary>
+    * A changed file that can no longer be read keeps the buffer's text, and the user is told.
+    * </summary>
+    */
+    [Fact]
+    public void UnreadableChangesKeepTheText()
+    {
+        string path = Write("a.txt", "text");
+        EditorBuffer buffer = _manager.Open(path);
+        File.WriteAllBytes(path, [0x01, 0x00, 0x02, 0x00, 0x00, 0x03, 0x04]);
+
+        _manager.CheckAll();
+
+        Assert.Equal("text", buffer.Text.Current.GetText());
+        Assert.Equal(DiskState.Changed, buffer.DiskState);
+        Assert.StartsWith("a.txt changed on disk, but it cannot be read again, so it keeps its text: ", Assert.Single(_notifications.Recent).Message, StringComparison.Ordinal);
+    }
+
+    /**
+    * <summary>
+    * The terminal regaining focus checks the files, on the loop.
+    * </summary>
+    */
+    [Fact]
+    public void RegainingFocusChecksTheFiles()
+    {
+        string path = Write("a.txt", "one");
+        EditorBuffer buffer = _manager.Open(path);
+        File.WriteAllText(path, "two");
+
+        _events.Publish(new TerminalFocusChanged(false));
+        _loop.RunAll();
+        Assert.Equal("one", buffer.Text.Current.GetText());
+        _events.Publish(new TerminalFocusChanged(true));
+        Assert.Equal("one", buffer.Text.Current.GetText());
+        _loop.RunAll();
+
+        Assert.Equal("two", buffer.Text.Current.GetText());
+    }
+
+    /**
+    * <summary>
+    * The file watcher finds a change on disk and has it checked on the loop.
+    * </summary>
+    * <returns>A task that completes when the test is done.</returns>
+    */
+    [Fact]
+    public async Task TheWatcherFindsChanges()
+    {
+        CancellationToken cancel = TestContext.Current.CancellationToken;
+        using BufferManager manager = Create(TimeProvider.System);
+        string path = Write("a.txt", "one");
+        EditorBuffer buffer = manager.Open(path);
+
+        File.WriteAllText(path, "two");
+
+        for (int attempt = 0; attempt < 100 && buffer.Text.Current.GetText() != "two"; attempt++)
+        {
+            await Task.Delay(100, cancel);
+            _loop.RunAll();
+        }
+
+        Assert.Equal("two", buffer.Text.Current.GetText());
+    }
+
+    /**
+    * <summary>
+    * Disposing the manager closes every buffer.
+    * </summary>
+    */
+    [Fact]
+    public void DisposingClosesEveryBuffer()
+    {
+        BufferManager manager = Create(new FakeTimeProvider());
+        EditorBuffer buffer = manager.Open(Write("a.txt", "a"));
+        buffer.Text.Insert(0, "unsaved");
+
+        manager.Dispose();
+        manager.Dispose();
+
+        Assert.True(buffer.IsClosed);
+        Assert.Empty(manager.Buffers);
+        Assert.Throws<ObjectDisposedException>(manager.CreateUntitled);
+    }
+
+    /**
+    * <summary>
+    * Closes the buffers and removes the test's files.
+    * </summary>
+    */
+    public void Dispose()
+    {
+        _manager.Dispose();
+        Directory.Delete(_folder, recursive: true);
+    }
+
+    /**
+    * <summary>
+    * Creates a manager over the test's settings, events, and loop.
+    * </summary>
+    * <param name="time">The time its watcher uses.</param>
+    * <returns>The manager.</returns>
+    */
+    private BufferManager Create(TimeProvider time)
+    {
+        BufferManager manager = new(_settings, _notifications, _events, _loop, time, NullLogger<BufferManager>.Instance);
+        manager.Changed += (_, change) => _changes.Add($"{change.Buffer.Id} {change.Kind}");
+        return manager;
+    }
+
+    /**
+    * <summary>
+    * Writes a file in the test's folder.
+    * </summary>
+    * <param name="name">The file's name.</param>
+    * <param name="text">Its text.</param>
+    * <returns>Its full path.</returns>
+    */
+    private string Write(string name, string text)
+    {
+        string path = Path.Combine(_folder, name);
+        File.WriteAllText(path, text);
+        return path;
+    }
+
+    /**
+    * <summary>
+    * An editor loop that keeps posted work until the test runs it.
+    * </summary>
+    */
+    private sealed class ManualLoop : IEditorLoop
+    {
+        /** <summary>The work posted, in order.</summary> */
+        private readonly List<Action> _posted = [];
+
+        /** <inheritdoc/> */
+        public void Post(Action work)
+        {
+            lock (_posted)
+            {
+                _posted.Add(work);
+            }
+        }
+
+        /**
+        * <summary>
+        * Runs and forgets the work posted, in order.
+        * </summary>
+        */
+        public void RunAll()
+        {
+            Action[] work;
+            lock (_posted)
+            {
+                work = [.. _posted];
+                _posted.Clear();
+            }
+
+            foreach (Action item in work)
+            {
+                item();
+            }
+        }
+    }
+}
