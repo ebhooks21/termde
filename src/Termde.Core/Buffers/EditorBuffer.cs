@@ -1,0 +1,97 @@
+/**
+* EditorBuffer.cs
+* Author: Eric Hooks, 2026
+* Purpose: A buffer the editor has open: its stable number, its file (text, undo history,
+* encoding), and whether the file on disk still matches it.
+*/
+
+using Termde.Core.Files;
+using Termde.Core.Text;
+
+namespace Termde.Core.Buffers;
+
+/**
+* <summary>
+* How a buffer's file on disk stands.
+* </summary>
+*/
+public enum DiskState
+{
+    /** <summary>The file is as the buffer last read or saved it, or the buffer has no file yet.</summary> */
+    InSync,
+
+    /** <summary>The file changed on disk while the buffer had unsaved changes: the user chooses between reloading it and keeping theirs.</summary> */
+    Changed,
+
+    /** <summary>The file was deleted or moved away on disk; the buffer stays open, modified, and saving writes the file again.</summary> */
+    Deleted,
+}
+
+/**
+* <summary>
+* A buffer the editor has open. The <see cref="BufferManager"/> creates and closes them; use
+* them on the editor loop.
+* </summary>
+*/
+public sealed class EditorBuffer
+{
+    /**
+    * <summary>
+    * Creates a buffer.
+    * </summary>
+    * <param name="id">Its number.</param>
+    * <param name="file">Its file.</param>
+    * <param name="untitledNumber">The number in its name while it has no path.</param>
+    */
+    internal EditorBuffer(int id, TextFile file, int untitledNumber)
+    {
+        Id = id;
+        File = file;
+        UntitledNumber = untitledNumber;
+    }
+
+    /** <summary>The buffer's number, from 1, never reused while termde runs (Vim's <c>:ls</c> and <c>:b N</c>).</summary> */
+    public int Id { get; }
+
+    /** <summary>The file: the text, its undo history, encoding, and line ending, and saving.</summary> */
+    public TextFile File { get; }
+
+    /** <summary>The text.</summary> */
+    public TextBuffer Text => File.Buffer;
+
+    /** <summary>The text's undo history.</summary> */
+    public UndoHistory History => File.History;
+
+    /** <summary>The file's full path, or null for an untitled buffer.</summary> */
+    public string? Path => File.Path;
+
+    /** <summary>Whether the buffer has no file yet.</summary> */
+    public bool IsUntitled => File.Path is null;
+
+    /** <summary>The buffer's name: its file name, or "Untitled-1", "Untitled-2", and so on.</summary> */
+    public string Name => File.Path is null ? $"Untitled-{UntitledNumber}" : System.IO.Path.GetFileName(File.Path);
+
+    /** <summary>Whether the text has changes that are not saved, including a file deleted on disk.</summary> */
+    public bool IsModified => File.IsModified;
+
+    /** <summary>How the file on disk stands.</summary> */
+    public DiskState DiskState { get; internal set; }
+
+    /** <summary>Whether the buffer was closed; its file is disposed.</summary> */
+    public bool IsClosed { get; internal set; }
+
+    /** <summary>The number in its name while it has no path.</summary> */
+    internal int UntitledNumber { get; }
+
+    /** <summary>The path it is known by (symbolic links resolved), or null while untitled.</summary> */
+    internal string? Key { get; set; }
+
+    /** <summary>The modified flag last reported.</summary> */
+    internal bool ReportedModified { get; set; }
+
+    /** <inheritdoc/> */
+    public override string ToString()
+    {
+        return $"{Id} {Name}";
+    }
+}

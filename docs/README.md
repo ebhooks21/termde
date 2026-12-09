@@ -9,6 +9,7 @@ User and developer documentation for termde. Each guide is written in the phase 
 | [workbench.md](workbench.md): what termde shows: snapshots, style tokens, drawing, text views and their keys, context keys, the status bar, and notifications | Phase 1 |
 | [text.md](text.md): text buffers: offsets, lines, and columns, line endings, snapshots, edits and the changes they report, how text is stored, screen cells, cursors and selections (moves, following edits, and the text they cover), undo and redo, and performance | Phase 2 |
 | [files.md](files.md): opening and saving files: encodings and their detection, binary and large files, safe saves, changes on disk and reloading, `.editorconfig`, and the file settings | Phase 2 |
+| [buffers.md](buffers.md): the open buffers: numbers, names, and order of use, opening and closing, unsaved changes, and files changed or deleted on disk | Phase 2 |
 | `colorschemes.md`: writing colorschemes | Phase 6 |
 | `platform-checklist.md`: manual checks on each platform | Phase 15 |
 | `plugins.md`: writing plugins | Phase 17 |

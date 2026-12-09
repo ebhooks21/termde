@@ -88,6 +88,9 @@ public sealed class TextFile : IDisposable
     /** <summary>Whether the text differs from what was last read or saved.</summary> */
     public bool IsModified => History.IsModified;
 
+    /** <summary>Whether a save is under way.</summary> */
+    public bool IsSaving => _saving.CurrentCount == 0;
+
     /**
     * <summary>
     * Opens a file: reads it in its encoding, with the encoding, line ending, and indentation
@@ -183,7 +186,7 @@ public sealed class TextFile : IDisposable
     public DiskChange CheckDisk()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        if (Path is null || _stamp is null || _saving.CurrentCount == 0)
+        if (Path is null || _stamp is null || IsSaving)
         {
             return DiskChange.None;
         }
@@ -209,7 +212,7 @@ public sealed class TextFile : IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         string path = Path ?? throw new InvalidOperationException("The file has no path, so there is nothing to reload.");
-        if (_saving.CurrentCount == 0)
+        if (IsSaving)
         {
             throw new InvalidOperationException("The file is being saved; reload it after the save.");
         }
@@ -228,6 +231,23 @@ public sealed class TextFile : IDisposable
         Encoding = read.SaveEncoding;
         Loaded(read, editorConfig);
         History.MarkSaved(Buffer.Current);
+    }
+
+    /**
+    * <summary>
+    * Keeps the text after the file changed on disk, instead of reloading it: the file as it
+    * is now becomes what the next save checks against, so that save overwrites it without
+    * <see cref="FileChangedOnDiskException"/>, and the text counts as modified until then,
+    * because it is not what the file holds. A change on disk after this is noticed again.
+    * </summary>
+    * <exception cref="InvalidOperationException">The file has no path.</exception>
+    */
+    public void KeepChanges()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        string path = Path ?? throw new InvalidOperationException("The file has no path, so it has nothing on disk to keep changes over.");
+        _stamp = FileStamp.Read(path);
+        History.ClearSavePoint();
     }
 
     /** <inheritdoc/> */

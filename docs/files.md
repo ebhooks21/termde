@@ -72,7 +72,7 @@ Each read and save records the file's length and last write time (`FileStamp`). 
 
 `Reload()` reads the file again and makes the buffer's text the file's: one edit, one step of the history, so it can be undone, followed by `MarkSaved`. Only the part between the texts' common start and end is reported as changed (`ChangeRanges.Between`), so cursors elsewhere stay where they are. The buffer stays the same object and shares the new text's tree, so nothing is copied. The encoding, line ending, `.editorconfig`, and warnings are read again too.
 
-The buffer manager (Phase 2 `buffer-manager`) watches open files and calls these: a file that changed on disk is reloaded when it has no unsaved changes, and the user is asked otherwise (the dialog comes with Phase 3 `dialog-framework`).
+`KeepChanges()` keeps the text instead, as when the user chooses their changes over the file's: the next save overwrites the file without `FileChangedOnDiskException`, and the text stays modified until then. The buffer manager watches open files and calls these: a file that changed on disk is reloaded when it has no unsaved changes, and the user is asked otherwise ([buffers.md](buffers.md), "Files changed on disk").
 
 ## .editorconfig
 termde reads [EditorConfig](https://editorconfig.org) files (`EditorConfig.Resolve`), unless `files.editorconfig` is false: every `.editorconfig` from the file's folder up to the first one with `root = true`, applying the sections whose globs match the file, the farthest first, so nearer files and later sections win. A value of `unset` removes a property. Keys and the values of known properties are not case-sensitive; files that cannot be read are skipped.

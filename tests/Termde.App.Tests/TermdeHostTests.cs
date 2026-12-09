@@ -12,6 +12,7 @@ using Microsoft.Extensions.Logging;
 using Termde.App.CommandLine;
 using Termde.App.Hosting;
 using Termde.App.Logging;
+using Termde.Core.Buffers;
 using Termde.Core.Commands;
 using Termde.Core.Configuration;
 using Termde.Core.Keymaps;
@@ -52,8 +53,8 @@ public sealed class TermdeHostTests : IDisposable
 
     /**
     * <summary>
-    * Every service resolves (the container also validates the wiring when it is built), and
-    * termde's lifetime replaces the Generic Host's console lifetime.
+    * Every service resolves (the container also validates the wiring when it is built),
+    * termde's lifetime replaces the Generic Host's console lifetime, and no buffer is open.
     * </summary>
     */
     [Fact]
@@ -66,6 +67,7 @@ public sealed class TermdeHostTests : IDisposable
         Assert.NotNull(host.Services.GetRequiredService<TerminalFrontend>());
         Assert.IsType<RecordingTerminalDevice>(host.Services.GetRequiredService<ITerminalDevice>());
         Assert.Same(host.Services.GetRequiredService<TerminalSession>(), host.Services.GetRequiredService<TerminalSession>());
+        Assert.Empty(host.Services.GetRequiredService<BufferManager>().Buffers);
     }
 
     /**
@@ -208,7 +210,7 @@ public sealed class TermdeHostTests : IDisposable
         Assert.Same(services.GetRequiredService<ISettings>(), services.GetRequiredService<Settings>());
         await StartHostedServicesAsync(services);
 
-        Assert.Equal(["files.editorconfig", "files.encoding", "files.fallback-encoding", "files.large-file-size", "files.line-ending", "input.escape-timeout", "input.kitty-keyboard", "input.mouse", "keys.sequence-timeout"], services.GetRequiredService<ISettings>().Definitions.Select(setting => setting.Key));
+        Assert.Equal(["editor.undo-limit", "files.editorconfig", "files.encoding", "files.fallback-encoding", "files.large-file-size", "files.line-ending", "input.escape-timeout", "input.kitty-keyboard", "input.mouse", "keys.sequence-timeout"], services.GetRequiredService<ISettings>().Definitions.Select(setting => setting.Key));
         Assert.Equal(400L, services.GetRequiredService<ISettings>().GetValue(KeymapSettings.SequenceTimeout));
         int quitRequests = 0;
         using IDisposable subscription = services.GetRequiredService<IEventBus>().Subscribe<QuitRequested>(_ => quitRequests++);
