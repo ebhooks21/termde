@@ -120,7 +120,7 @@ public sealed class CommandLineParserTests
 
     /**
     * <summary>
-    * --help, -h, --version, and --list-keys set their flags.
+    * --help, -h, --version, --list-keys, and --check-config set their flags.
     * </summary>
     */
     [Fact]
@@ -133,6 +133,9 @@ public sealed class CommandLineParserTests
         Assert.True(ParseOk("--list-keys").ListKeys);
         Assert.False(ParseOk("--list-keys").ShowHelp);
         Assert.False(ParseOk().ListKeys);
+        Assert.True(ParseOk("--check-config").CheckConfig);
+        Assert.False(ParseOk("--check-config").ListKeys);
+        Assert.False(ParseOk().CheckConfig);
     }
 
     /**
@@ -153,6 +156,7 @@ public sealed class CommandLineParserTests
     [InlineData("--version does not take a value", "--version=yes")]
     [InlineData("--help does not take a value", "--help=1")]
     [InlineData("--list-keys does not take a value", "--list-keys=all")]
+    [InlineData("--check-config does not take a value", "--check-config=yes")]
     public void InvalidCommandLinesFail(string expectedError, params string[] args)
     {
         CommandLineParseResult result = CommandLineParser.Parse(args);
@@ -172,6 +176,7 @@ public sealed class CommandLineParserTests
     [InlineData("--log-level")]
     [InlineData("--version")]
     [InlineData("--list-keys")]
+    [InlineData("--check-config")]
     [InlineData("--help")]
     [InlineData("-h")]
     public void UsageMentionsEveryOption(string option)

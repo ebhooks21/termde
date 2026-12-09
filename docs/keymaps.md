@@ -1,5 +1,5 @@
 # Key bindings
-A key binding runs a command when keys are pressed. This guide explains how keys are written, how bindings in different layers combine, how key sequences behave, and how to check bindings with `termde --list-keys`. It is for developers now; the configuration reference (Phase 19) covers the user's side once bindings can be set in `config.toml` (`configuration-system`).
+A key binding runs a command when keys are pressed. This guide explains how keys are written, how bindings in different layers combine, how key sequences behave, and how to check bindings with `termde --list-keys`. Bindings are set in the configuration files as described in [configuration.md](configuration.md).
 
 Commands and the condition language are explained in [commands.md](commands.md). The contracts are in `Termde.Sdk` (`Keys/`, `Keymaps/`) and the implementations in `Termde.Core/Keymaps`.
 
@@ -37,7 +37,7 @@ A key that begins a longer bound sequence waits for the next key (the status bar
     - a sequence that started with Ctrl, Alt, or Super is dropped as a whole, with the key that ended it, as in VS Code (`ctrl+k x` is reported as not bound);
     - one that started with another key reports its first key and handles the rest again. With Vim's Insert-mode `j k` bound, `j x` types `j` and then `x`, and `j j k` types `j` and runs the binding.
 
-A sequence that waits longer than the **sequence timeout** (one second, like Vim's `timeoutlen`) ends as if the next key could not continue it: with `g` and `g g` bound, `g` and a pause runs `g`. Keys that are bound alone and also begin a longer sequence are noted by `--list-keys`, because they wait.
+A sequence that waits longer than the **sequence timeout** (the setting `keys.sequence-timeout`: one second by default, like Vim's `timeoutlen`, or no timeout at `0`) ends as if the next key could not continue it: with `g` and `g g` bound, `g` and a pause runs `g`. Keys that are bound alone and also begin a longer sequence are noted by `--list-keys`, because they wait.
 
 Keys that are not bound are published as `KeysNotBound`; the editor will type the ones that are text. The sequence in progress is published as `PendingKeysChanged`.
 
@@ -55,7 +55,7 @@ Keys that are not bound are published as `KeysNotBound`; the editor will type th
 | info | A chord most terminals send as another one unless they use the kitty keyboard protocol, such as `ctrl+shift+s` (sent as `ctrl+s`), `ctrl+i` (tab), `ctrl+enter`, `ctrl+backspace`, or any `super` chord |
 | info | Keys that are bound alone and also begin a longer sequence, so they wait for the next key |
 
-The exit code is 1 when there is an error, so a configuration can be checked from a script. Problems in the default bindings are also written to the log when termde starts.
+The exit code is 1 when there is an error, so a configuration can be checked from a script; `--check-config` checks the rest of the configuration files ([configuration.md](configuration.md#problems)). Problems in the default bindings are also written to the log when termde starts, and problems in the configuration files' bindings are posted as notifications.
 
 ## Until the input pipeline
 Until `input-pipeline` (Phase 1) parses escape sequences, termde decodes only control keys (Ctrl with a letter, Tab, Enter, Backspace, a lone Escape) and text; arrows, function keys, Alt chords, and the mouse are skipped. Ctrl+Q quits even when no binding for it can run, because until the command palette (Phase 4) it is the only way out.

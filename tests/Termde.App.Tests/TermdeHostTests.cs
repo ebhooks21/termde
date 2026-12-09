@@ -13,12 +13,14 @@ using Termde.App.CommandLine;
 using Termde.App.Hosting;
 using Termde.App.Logging;
 using Termde.Core.Commands;
+using Termde.Core.Configuration;
 using Termde.Core.Keymaps;
 using Termde.Core.Platform;
 using Termde.Core.Platform.Clipboard;
 using Termde.Core.Platform.Processes;
 using Termde.Core.Platform.Trash;
 using Termde.Sdk.Commands;
+using Termde.Sdk.Configuration;
 using Termde.Sdk.Context;
 using Termde.Sdk.Events;
 using Termde.Sdk.Keymaps;
@@ -169,6 +171,106 @@ public sealed class TermdeHostTests : IDisposable
 
     /**
     * <summary>
+    * Starting the host registers the settings and loads the user's configuration file after
+    * the default bindings, so a key bound in the file runs its command, its settings apply,
+    * and --check-config and --list-keys report it.
+    * </summary>
+    * <returns>A task that completes when the test is done.</returns>
+    */
+    [Fact]
+    public async Task StartingTheHostLoadsTheConfigurationFiles()
+    {
+        string configFile = Path.Combine(_folder, "my-config.toml");
+        await File.WriteAllTextAsync(
+            configFile,
+            """
+            [keys]
+            sequence-timeout = 400
+
+            [[keys.bindings]]
+            keys = "ctrl+t"
+            command = "app.quit"
+            """,
+            TestContext.Current.CancellationToken);
+        using IHost host = BuildHost(new CommandLineOptions { ConfigFile = configFile, CheckConfig = true }, logProvider: null);
+        IServiceProvider services = host.Services;
+        Assert.Same(services.GetRequiredService<ISettings>(), services.GetRequiredService<Settings>());
+        await StartHostedServicesAsync(services);
+
+        Assert.Equal(["keys.sequence-timeout"], services.GetRequiredService<ISettings>().Definitions.Select(setting => setting.Key));
+        Assert.Equal(400L, services.GetRequiredService<ISettings>().GetValue(KeymapSettings.SequenceTimeout));
+        int quitRequests = 0;
+        using IDisposable subscription = services.GetRequiredService<IEventBus>().Subscribe<QuitRequested>(_ => quitRequests++);
+        services.GetRequiredService<IKeyInput>().Press(Termde.Sdk.Keys.KeyChord.Parse("ctrl+t"));
+        Assert.Equal(1, quitRequests);
+        KeyBinding binding = Assert.Single(services.GetRequiredService<IKeymap>().Bindings, binding => binding.Layer == KeymapLayer.User);
+        Assert.Equal("~/my-config.toml line 5", binding.Origin);
+
+        using StringWriter check = new();
+        Assert.Equal(ExitCodes.Success, Program.CheckConfig(services, check));
+        Assert.Equal(
+            """
+            Configuration files:
+              ~/my-config.toml
+              ~/.termde/settings.toml (does not exist)
+
+            No problems found.
+
+            """.ReplaceLineEndings(),
+            check.ToString());
+
+        using StringWriter list = new();
+        Assert.Equal(ExitCodes.Success, Program.ListKeys(services, list));
+        Assert.Contains(list.ToString().Split(Environment.NewLine), line => line.StartsWith("ctrl+t", StringComparison.Ordinal) && line.EndsWith("user", StringComparison.Ordinal));
+    }
+
+    /**
+    * <summary>
+    * --check-config prints every problem of the files and exits with 1 when one is an error;
+    * the workspace's file is .termde/settings.toml in the folder opened.
+    * </summary>
+    * <returns>A task that completes when the test is done.</returns>
+    */
+    [Fact]
+    public async Task CheckingTheConfigurationReportsItsProblems()
+    {
+        string workspaceFile = Path.Combine(_folder, ".termde", "settings.toml");
+        Directory.CreateDirectory(Path.GetDirectoryName(workspaceFile)!);
+        await File.WriteAllTextAsync(
+            workspaceFile,
+            """
+            [keys]
+            sequence-timeout = "slow"
+            sequence-timout = 3
+
+            [[keys.bindings]]
+            keys = "ctrl+t"
+            command = "test.missing"
+            """,
+            TestContext.Current.CancellationToken);
+        using IHost host = BuildHost(new CommandLineOptions { CheckConfig = true }, logProvider: null);
+        await StartHostedServicesAsync(host.Services);
+
+        using StringWriter output = new();
+        Assert.Equal(ExitCodes.Failure, Program.CheckConfig(host.Services, output));
+        Assert.Equal(
+            """
+            Configuration files:
+              ~/.config/termde/config.toml (does not exist)
+              ~/.termde/settings.toml
+
+            error: ~/.termde/settings.toml line 2: keys.sequence-timeout must be a whole number, not "slow"; it keeps the value it would have without this line.
+            warning: ~/.termde/settings.toml line 3: There is no setting keys.sequence-timout; did you mean keys.sequence-timeout?
+            warning: ~/.termde/settings.toml line 6: ctrl+t runs test.missing, which is not a command, so it does nothing.
+
+            1 error, 2 warnings.
+
+            """.ReplaceLineEndings(),
+            output.ToString());
+    }
+
+    /**
+    * <summary>
     * The platform services resolve as singletons, with the implementation for the system:
     * on Linux the freedesktop trash in the user's data directory and the Unix shells.
     * </summary>
@@ -256,6 +358,21 @@ public sealed class TermdeHostTests : IDisposable
 
     /**
     * <summary>
+    * Starts the hosted services only: TermdeHostLifetime would register signal handlers.
+    * </summary>
+    * <param name="services">The host's services.</param>
+    * <returns>A task that completes when they started.</returns>
+    */
+    private static async Task StartHostedServicesAsync(IServiceProvider services)
+    {
+        foreach (IHostedService hostedService in services.GetServices<IHostedService>())
+        {
+            await hostedService.StartAsync(TestContext.Current.CancellationToken);
+        }
+    }
+
+    /**
+    * <summary>
     * Builds the host with a recording terminal device and directories in the temporary folder.
     * </summary>
     * <param name="options">The command line.</param>
@@ -264,6 +381,8 @@ public sealed class TermdeHostTests : IDisposable
     */
     private IHost BuildHost(CommandLineOptions options, ILoggerProvider? logProvider)
     {
+        // The workspace is the temporary folder unless the test opens another, never the folder the tests run in
+        options = options.Path is null ? options with { Path = _folder } : options;
         XdgBaseDirectories baseDirectories = new(_ => null, _folder);
         return TermdeHost.Build(options, baseDirectories, new XdgAppDirectories(baseDirectories), logProvider, services => services.AddSingleton<ITerminalDevice>(new RecordingTerminalDevice()));
     }

@@ -56,6 +56,14 @@ internal sealed record CommandLineOptions
 
     /**
     * <summary>
+    * True when --check-config was given: check the configuration files, print their
+    * problems, and exit.
+    * </summary>
+    */
+    public bool CheckConfig { get; init; }
+
+    /**
+    * <summary>
     * True when -h or --help was given: print the usage and exit.
     * </summary>
     */

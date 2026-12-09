@@ -1,0 +1,390 @@
+/**
+* ConfigurationService.cs
+* Author: Eric Hooks, 2026
+* Purpose: Loads the user's and the workspace's configuration files into the settings and the
+* keymap, reports their problems as notifications, and reloads them when they change.
+*/
+
+using Microsoft.Extensions.Logging;
+using Termde.Sdk.Configuration;
+using Termde.Sdk.Events;
+using Termde.Sdk.Keymaps;
+using Termde.Sdk.Notifications;
+using Termde.Sdk.Threading;
+
+namespace Termde.Core.Configuration;
+
+/**
+* <summary>
+* Loads and reloads the configuration files. Each file sets its configuration layer's
+* settings and its keymap layer's bindings. A file that is not valid TOML, or cannot be read,
+* is not applied: what it applied last stays in effect. A file that does not exist sets
+* nothing. Files are read on a background thread and applied on the editor's loop.
+* </summary>
+*/
+public sealed partial class ConfigurationService : IDisposable
+{
+    /** <summary>How long the files must be quiet after a change before they are read, so a save that writes in steps is read once.</summary> */
+    public static readonly TimeSpan QuietPeriod = TimeSpan.FromMilliseconds(150);
+
+    /** <summary>The most notifications posted for one file at a time; the rest are counted.</summary> */
+    private const int NotificationLimit = 10;
+
+    /** <summary>Where notifications say they come from.</summary> */
+    private const string NotificationSource = "Configuration";
+
+    /** <summary>The files and how to name them.</summary> */
+    private readonly ConfigurationFiles _files;
+
+    /** <summary>The settings the files set.</summary> */
+    private readonly Settings _settings;
+
+    /** <summary>The keymap the files' bindings go to.</summary> */
+    private readonly IKeymap _keymap;
+
+    /** <summary>Shows the problems to the user.</summary> */
+    private readonly INotificationService _notifications;
+
+    /** <summary>Announces changed settings.</summary> */
+    private readonly IEventBus _events;
+
+    /** <summary>Where reloaded files are applied.</summary> */
+    private readonly IEditorLoop _loop;
+
+    /** <summary>Times the quiet period of the watcher.</summary> */
+    private readonly TimeProvider _time;
+
+    /** <summary>Writes diagnostics to the log file.</summary> */
+    private readonly ILogger<ConfigurationService> _logger;
+
+    /** <summary>The user's file, then the workspace's.</summary> */
+    private readonly FileState[] _states;
+
+    /** <summary>Numbers the reads, so an older read applied late is ignored.</summary> */
+    private long _readCount;
+
+    /** <summary>Watches the files once <see cref="StartWatching"/> was called.</summary> */
+    private FileChangeWatcher? _watcher;
+
+    /**
+    * <summary>
+    * Creates the service; nothing is read until <see cref="Load"/>.
+    * </summary>
+    * <param name="files">The files.</param>
+    * <param name="settings">The settings the files set.</param>
+    * <param name="keymap">The keymap their bindings go to.</param>
+    * <param name="notifications">Shows the problems.</param>
+    * <param name="events">Announces changed settings.</param>
+    * <param name="loop">Where reloaded files are applied.</param>
+    * <param name="time">Times the watcher's quiet period.</param>
+    * <param name="logger">The log.</param>
+    */
+    public ConfigurationService(
+        ConfigurationFiles files,
+        Settings settings,
+        IKeymap keymap,
+        INotificationService notifications,
+        IEventBus events,
+        IEditorLoop loop,
+        TimeProvider time,
+        ILogger<ConfigurationService> logger)
+    {
+        _files = files;
+        _settings = settings;
+        _keymap = keymap;
+        _notifications = notifications;
+        _events = events;
+        _loop = loop;
+        _time = time;
+        _logger = logger;
+        _states =
+        [
+            new FileState(files.UserFile, files.Display(files.UserFile), ConfigurationLayer.User, KeymapLayer.User),
+            new FileState(files.WorkspaceFile, files.Display(files.WorkspaceFile), ConfigurationLayer.Workspace, KeymapLayer.Workspace),
+        ];
+    }
+
+    /** <summary>The files read, as messages name them: the user's, then the workspace's.</summary> */
+    public IReadOnlyList<string> Locations => [.. _states.Select(state => state.Location)];
+
+    /**
+    * <summary>
+    * Reads and applies both files now. Called once at startup, before the editor's loop
+    * runs, after the settings and commands are registered (so the files are checked against
+    * them).
+    * </summary>
+    */
+    public void Load()
+    {
+        Apply(ReadAll());
+    }
+
+    /**
+    * <summary>
+    * Starts watching the files; changes are read after <see cref="QuietPeriod"/> and applied
+    * on the editor's loop.
+    * </summary>
+    */
+    public void StartWatching()
+    {
+        _watcher ??= new FileChangeWatcher(_states.Select(state => state.Path), QuietPeriod, _time, Reload, _logger);
+    }
+
+    /**
+    * <summary>
+    * Reads both files on the calling thread and applies them on the editor's loop. The
+    * watcher calls it after changes.
+    * </summary>
+    */
+    public void Reload()
+    {
+        FileRead[] reads = ReadAll();
+        _loop.Post(() => Apply(reads));
+    }
+
+    /**
+    * <summary>
+    * Lists the problems of both files: those found reading them, then those of their key
+    * bindings (including notes, such as chords some terminals cannot send).
+    * </summary>
+    * <returns>The problems, the user's file first.</returns>
+    */
+    public IReadOnlyList<ConfigurationProblem> GetProblems()
+    {
+        IReadOnlyList<KeymapDiagnostic> diagnostics = _keymap.GetDiagnostics();
+        List<ConfigurationProblem> problems = [];
+        foreach (FileState state in _states)
+        {
+            problems.AddRange(state.Problems);
+            problems.AddRange(diagnostics
+                .Where(diagnostic => diagnostic.Layer == state.KeymapLayer)
+                .Select(diagnostic => new ConfigurationProblem(diagnostic.Severity, diagnostic.Origin ?? state.Location, diagnostic.Message)));
+        }
+
+        return problems;
+    }
+
+    /** <inheritdoc/> */
+    public void Dispose()
+    {
+        _watcher?.Dispose();
+        _watcher = null;
+    }
+
+    /**
+    * <summary>
+    * Reads both files.
+    * </summary>
+    * <returns>What was read, in the order of the states.</returns>
+    */
+    private FileRead[] ReadAll()
+    {
+        long number = Interlocked.Increment(ref _readCount);
+        return [.. _states.Select(state => ReadFile(state.Path, number))];
+    }
+
+    /**
+    * <summary>
+    * Reads one file.
+    * </summary>
+    * <param name="path">The file.</param>
+    * <param name="number">The number of this read.</param>
+    * <returns>Its text, null text when it does not exist, or why it cannot be read.</returns>
+    */
+    private static FileRead ReadFile(string path, long number)
+    {
+        try
+        {
+            return new FileRead(number, File.Exists(path) ? File.ReadAllText(path) : null, null);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return new FileRead(number, null, exception.Message);
+        }
+    }
+
+    /**
+    * <summary>
+    * Applies what was read: each file that changed sets its layers and reports its problems,
+    * and changed settings are announced. Runs on the editor's loop (or at startup before it).
+    * </summary>
+    * <param name="reads">What was read, in the order of the states.</param>
+    */
+    private void Apply(FileRead[] reads)
+    {
+        List<string> changed = [];
+        for (int index = 0; index < _states.Length; index++)
+        {
+            FileState state = _states[index];
+            FileRead read = reads[index];
+            if (read.Number < state.ReadNumber || (state.ReadNumber > 0 && read.Text == state.Text && read.Error == state.Error))
+            {
+                continue;
+            }
+
+            bool isReload = state.ReadNumber > 0;
+            state.ReadNumber = read.Number;
+            state.Text = read.Text;
+            state.Error = read.Error;
+            changed.AddRange(ApplyFile(state, read, isReload));
+        }
+
+        if (changed.Count > 0)
+        {
+            string[] keys = [.. changed.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
+            if (_logger.IsEnabled(LogLevel.Information))
+            {
+                string list = string.Join(", ", keys);
+                LogSettingsChanged(keys.Length, list);
+            }
+
+            _events.Publish(new ConfigurationChanged(keys));
+        }
+    }
+
+    /**
+    * <summary>
+    * Applies one file that changed.
+    * </summary>
+    * <param name="state">The file's state, already updated with the read.</param>
+    * <param name="read">What was read.</param>
+    * <param name="isReload">True after the first time the file was read.</param>
+    * <returns>The keys of the settings whose values changed.</returns>
+    */
+    private IReadOnlyList<string> ApplyFile(FileState state, FileRead read, bool isReload)
+    {
+        List<ConfigurationProblem> problems = [];
+        IReadOnlyList<string> changed = [];
+        if (read.Error is not null)
+        {
+            problems.Add(new ConfigurationProblem(NotificationSeverity.Error, state.Location, $"The file cannot be read: {read.Error} {Kept(state)}"));
+        }
+        else
+        {
+            ConfigurationFileContents contents = read.Text is null ? ConfigurationFileContents.Empty : ConfigurationReader.Read(read.Text, state.Location, _settings);
+            problems.AddRange(contents.Problems);
+            if (contents.IsValid)
+            {
+                changed = _settings.SetLayer(state.Layer, contents.Values);
+                _keymap.SetLayer(state.KeymapLayer, contents.Bindings);
+                state.HasApplied = true;
+                LogApplied(isReload ? "Reloaded" : "Read", state.Location, read.Text is not null, contents.Values.Count, contents.Bindings.Count, contents.Problems.Count);
+            }
+            else
+            {
+                problems.Add(new ConfigurationProblem(NotificationSeverity.Warning, state.Location, $"The file is not valid TOML, so none of it was applied. {Kept(state)}"));
+            }
+        }
+
+        state.Problems = problems;
+        IEnumerable<ConfigurationProblem> bindingProblems = _keymap.GetDiagnostics()
+            .Where(diagnostic => diagnostic.Layer == state.KeymapLayer && diagnostic.Severity != NotificationSeverity.Information)
+            .Select(diagnostic => new ConfigurationProblem(diagnostic.Severity, diagnostic.Origin ?? state.Location, diagnostic.Message));
+        Notify(state, [.. problems.Where(problem => problem.Severity != NotificationSeverity.Information), .. bindingProblems]);
+        return changed;
+    }
+
+    /**
+    * <summary>
+    * Describes what stays in effect when a file cannot be applied.
+    * </summary>
+    * <param name="state">The file's state.</param>
+    * <returns>The sentence.</returns>
+    */
+    private static string Kept(FileState state)
+    {
+        return state.HasApplied
+            ? "Its last version that could be applied stays in effect until it is fixed."
+            : "It is ignored until it is fixed.";
+    }
+
+    /**
+    * <summary>
+    * Posts a file's problems as notifications, at most <see cref="NotificationLimit"/>.
+    * </summary>
+    * <param name="state">The file.</param>
+    * <param name="problems">Its problems.</param>
+    */
+    private void Notify(FileState state, IReadOnlyList<ConfigurationProblem> problems)
+    {
+        foreach (ConfigurationProblem problem in problems.Take(NotificationLimit))
+        {
+            _notifications.Post(problem.Severity, $"{problem.Location}: {problem.Message}", NotificationSource);
+        }
+
+        if (problems.Count > NotificationLimit)
+        {
+            NotificationSeverity worst = problems.Skip(NotificationLimit).Max(problem => problem.Severity);
+            _notifications.Post(worst, $"{state.Location} has {problems.Count - NotificationLimit} more problems: run termde --check-config to see them all.", NotificationSource);
+        }
+    }
+
+    /**
+    * <summary>Logs an applied file.</summary>
+    * <param name="action">"Read" or "Reloaded".</param>
+    * <param name="location">The file.</param>
+    * <param name="exists">Whether it exists.</param>
+    * <param name="settings">The settings it sets.</param>
+    * <param name="bindings">The key bindings it adds.</param>
+    * <param name="problems">The problems found.</param>
+    */
+    [LoggerMessage(Level = LogLevel.Information, Message = "{Action} {Location} (exists: {Exists}): {Settings} settings, {Bindings} key bindings, {Problems} problems")]
+    private partial void LogApplied(string action, string location, bool exists, int settings, int bindings, int problems);
+
+    /**
+    * <summary>Logs changed settings.</summary>
+    * <param name="count">How many.</param>
+    * <param name="keys">Their keys.</param>
+    */
+    [LoggerMessage(Level = LogLevel.Information, Message = "{Count} settings changed: {Keys}")]
+    private partial void LogSettingsChanged(int count, string keys);
+
+    /**
+    * <summary>
+    * What one read of a file found.
+    * </summary>
+    * <param name="Number">The number of the read.</param>
+    * <param name="Text">The text, or null when the file does not exist or cannot be read.</param>
+    * <param name="Error">Why it cannot be read, or null.</param>
+    */
+    private sealed record FileRead(long Number, string? Text, string? Error);
+
+    /**
+    * <summary>
+    * What is known about one file. Changed only where files are applied.
+    * </summary>
+    * <param name="path">The file.</param>
+    * <param name="location">How messages name it.</param>
+    * <param name="layer">The configuration layer it sets.</param>
+    * <param name="keymapLayer">The keymap layer its bindings go to.</param>
+    */
+    private sealed class FileState(string path, string location, ConfigurationLayer layer, KeymapLayer keymapLayer)
+    {
+        /** <summary>The file.</summary> */
+        public string Path { get; } = path;
+
+        /** <summary>How messages name it.</summary> */
+        public string Location { get; } = location;
+
+        /** <summary>The configuration layer it sets.</summary> */
+        public ConfigurationLayer Layer { get; } = layer;
+
+        /** <summary>The keymap layer its bindings go to.</summary> */
+        public KeymapLayer KeymapLayer { get; } = keymapLayer;
+
+        /** <summary>The number of the read applied last; 0 before the first.</summary> */
+        public long ReadNumber { get; set; }
+
+        /** <summary>The text read last, or null.</summary> */
+        public string? Text { get; set; }
+
+        /** <summary>Why it could not be read last, or null.</summary> */
+        public string? Error { get; set; }
+
+        /** <summary>True once a version of it (or its absence) has been applied.</summary> */
+        public bool HasApplied { get; set; }
+
+        /** <summary>The problems found when it was read last.</summary> */
+        public IReadOnlyList<ConfigurationProblem> Problems { get; set; } = [];
+    }
+}

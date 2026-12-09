@@ -12,6 +12,7 @@
 using System.Collections.Concurrent;
 using Microsoft.Extensions.Logging;
 using Termde.Core.Commands;
+using Termde.Core.Threading;
 using Termde.Sdk.Commands;
 using Termde.Sdk.Events;
 using Termde.Sdk.Keymaps;
@@ -25,7 +26,8 @@ namespace Termde.Tui;
 * Runs the frontend on the calling thread until the user quits, the host asks it to stop,
 * or the terminal goes away. Events from other threads are queued and handled in order.
 * While the loop runs, its thread has a <see cref="FrontendSynchronizationContext"/>, so
-* asynchronous commands started from the loop continue on it.
+* asynchronous commands started from the loop continue on it, and the editor loop
+* (<see cref="EditorLoop"/>) sends the work posted from other threads to it.
 * </summary>
 */
 public sealed partial class TerminalFrontend : ITerminalDeviceListener, IDisposable
@@ -44,6 +46,9 @@ public sealed partial class TerminalFrontend : ITerminalDeviceListener, IDisposa
 
     /** <summary>Delivers the core's events, such as a quit request.</summary> */
     private readonly IEventBus _coreEvents;
+
+    /** <summary>Hands the work posted from other threads to this loop while it runs.</summary> */
+    private readonly EditorLoop _loop;
 
     /** <summary>Creates the key sequence timer.</summary> */
     private readonly TimeProvider _time;
@@ -74,15 +79,17 @@ public sealed partial class TerminalFrontend : ITerminalDeviceListener, IDisposa
     * <param name="session">The full-screen lifecycle built on the device.</param>
     * <param name="keys">Turns key presses into commands.</param>
     * <param name="coreEvents">Delivers the core's events.</param>
+    * <param name="loop">Hands the work posted from other threads to this loop while it runs.</param>
     * <param name="time">Creates the key sequence timer.</param>
     * <param name="logger">The log.</param>
     */
-    public TerminalFrontend(ITerminalDevice device, TerminalSession session, IKeyInput keys, IEventBus coreEvents, TimeProvider time, ILogger<TerminalFrontend> logger)
+    public TerminalFrontend(ITerminalDevice device, TerminalSession session, IKeyInput keys, IEventBus coreEvents, EditorLoop loop, TimeProvider time, ILogger<TerminalFrontend> logger)
     {
         _device = device;
         _session = session;
         _keys = keys;
         _coreEvents = coreEvents;
+        _loop = loop;
         _time = time;
         _logger = logger;
     }
@@ -107,7 +114,9 @@ public sealed partial class TerminalFrontend : ITerminalDeviceListener, IDisposa
         _device.StartListening(this);
         try
         {
-            SynchronizationContext.SetSynchronizationContext(new FrontendSynchronizationContext(Post));
+            FrontendSynchronizationContext context = new(Post);
+            SynchronizationContext.SetSynchronizationContext(context);
+            _loop.Attach(context);
             _session.Enter();
             using CancellationTokenRegistration stopRegistration = stop.Register(() => Post(new FrontendEvent.StopRequested()));
             LogStarted();
@@ -120,6 +129,7 @@ public sealed partial class TerminalFrontend : ITerminalDeviceListener, IDisposa
         {
             // Give the terminal back first; stopping the input thread can take a moment
             _session.Restore();
+            _loop.Detach();
             _device.StopListening();
             StopSequenceTimer();
             SynchronizationContext.SetSynchronizationContext(previousContext);

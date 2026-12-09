@@ -12,6 +12,7 @@ using Microsoft.Extensions.Logging;
 using Termde.App.CommandLine;
 using Termde.Core;
 using Termde.Core.Commands;
+using Termde.Core.Configuration;
 using Termde.Core.Context;
 using Termde.Core.Events;
 using Termde.Core.Keymaps;
@@ -20,11 +21,14 @@ using Termde.Core.Platform;
 using Termde.Core.Platform.Clipboard;
 using Termde.Core.Platform.Processes;
 using Termde.Core.Platform.Trash;
+using Termde.Core.Threading;
 using Termde.Sdk.Commands;
+using Termde.Sdk.Configuration;
 using Termde.Sdk.Context;
 using Termde.Sdk.Events;
 using Termde.Sdk.Keymaps;
 using Termde.Sdk.Notifications;
+using Termde.Sdk.Threading;
 using Termde.Tui;
 using Termde.Tui.Terminal;
 using Termde.Tui.Terminal.Unix;
@@ -87,6 +91,7 @@ internal static class TermdeHost
         AddPlatformServices(builder.Services);
         AddCommandSystem(builder.Services);
         AddKeymaps(builder.Services);
+        AddConfiguration(builder.Services);
 
         // The terminal frontend
         builder.Services.AddSingleton<ITerminalDevice>(CreateTerminalDevice);
@@ -162,6 +167,34 @@ internal static class TermdeHost
 
         // Sets the default layer when the host starts, after CommandRegistration has registered the commands
         services.AddHostedService<KeyBindingRegistration>();
+    }
+
+    /**
+    * <summary>
+    * Adds the editor loop, the settings, and the configuration files: the user's and the
+    * workspace's files are read when the host starts and watched while termde runs.
+    * </summary>
+    * <param name="services">The services.</param>
+    */
+    private static void AddConfiguration(IServiceCollection services)
+    {
+        services.AddSingleton<EditorLoop>();
+        services.AddSingleton<IEditorLoop>(services => services.GetRequiredService<EditorLoop>());
+        services.AddSingleton<Settings>();
+        services.AddSingleton<ISettings>(services => services.GetRequiredService<Settings>());
+        services.AddSingleton(services => ConfigurationFiles.Locate(
+            services.GetRequiredService<CommandLineOptions>().ConfigFile,
+            services.GetRequiredService<IAppDirectories>().ConfigDirectory,
+            services.GetRequiredService<CommandLineOptions>().Path,
+            Environment.CurrentDirectory,
+            services.GetRequiredService<XdgBaseDirectories>().Home));
+        services.AddSingleton<ConfigurationService>();
+
+        // Each feature adds its settings here
+        services.AddSingleton<ISettingContributor, KeymapSettings>();
+
+        // Loads the files when the host starts, after KeyBindingRegistration has set the default bindings
+        services.AddHostedService<ConfigurationLoading>();
     }
 
     /**

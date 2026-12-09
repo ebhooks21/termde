@@ -6,6 +6,7 @@
 */
 
 using Microsoft.Extensions.Logging.Abstractions;
+using Termde.Core.Configuration;
 using Termde.Core.Keymaps;
 using Termde.Core.Tests.Commands;
 using Termde.Sdk.Commands;
@@ -33,7 +34,7 @@ internal sealed class KeymapTestKit : IDisposable
     public KeymapTestKit(params string[] commandIds)
     {
         Keymap = new Keymap(Commands.Registry, Commands.Events, NullLogger<Keymap>.Instance);
-        Input = new KeyInput(Keymap, Commands.Dispatcher, Commands.Context, Commands.Events, NullLogger<KeyInput>.Instance);
+        Input = new KeyInput(Keymap, Commands.Dispatcher, Commands.Context, Commands.Events, Settings, NullLogger<KeyInput>.Instance);
         foreach (string id in commandIds)
         {
             AddCommand(id);
@@ -46,6 +47,9 @@ internal sealed class KeymapTestKit : IDisposable
 
     /** <summary>The command services.</summary> */
     public CommandTestKit Commands { get; } = new();
+
+    /** <summary>The settings, with nothing registered or set until a test does.</summary> */
+    public Settings Settings { get; } = new();
 
     /** <summary>The keymap.</summary> */
     public Keymap Keymap { get; }

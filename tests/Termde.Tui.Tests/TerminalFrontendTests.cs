@@ -10,10 +10,12 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 using Termde.Core.Commands;
+using Termde.Core.Configuration;
 using Termde.Core.Context;
 using Termde.Core.Events;
 using Termde.Core.Keymaps;
 using Termde.Core.Notifications;
+using Termde.Core.Threading;
 using Termde.Sdk.Commands;
 using Termde.Sdk.Events;
 using Termde.Sdk.Keymaps;
@@ -51,6 +53,9 @@ public sealed class TerminalFrontendTests : IDisposable
     /** <summary>The time the key sequence timer runs on.</summary> */
     private readonly FakeTimeProvider _time = new();
 
+    /** <summary>Hands work from other threads to the frontend's loop.</summary> */
+    private readonly EditorLoop _loop = new();
+
     /** <summary>The frontend under test.</summary> */
     private readonly TerminalFrontend _frontend;
 
@@ -68,8 +73,8 @@ public sealed class TerminalFrontendTests : IDisposable
         CommandDispatcher dispatcher = new(_registry, context, notifications, _events, NullLogger<CommandDispatcher>.Instance);
         _keymap = new Keymap(_registry, _events, NullLogger<Keymap>.Instance);
         _keymap.SetLayer(KeymapLayer.Default, new ApplicationCommands(_events).GetKeyBindings());
-        KeyInput keys = new(_keymap, dispatcher, context, _events, NullLogger<KeyInput>.Instance);
-        _frontend = new TerminalFrontend(_device, session, keys, _events, _time, NullLogger<TerminalFrontend>.Instance);
+        KeyInput keys = new(_keymap, dispatcher, context, _events, new Settings(), NullLogger<KeyInput>.Instance);
+        _frontend = new TerminalFrontend(_device, session, keys, _events, _loop, _time, NullLogger<TerminalFrontend>.Instance);
     }
 
     /**
@@ -181,6 +186,42 @@ public sealed class TerminalFrontendTests : IDisposable
 
         Assert.Equal(FrontendExitReason.UserQuit, await run.WaitAsync(RunTimeout, TestContext.Current.CancellationToken));
         Assert.Equal([$"first on {loopThread}", $"second on {loopThread}"], ran);
+    }
+
+    /**
+    * <summary>
+    * Work posted to the editor loop runs on the loop thread: work posted before the loop
+    * started runs when it starts, work posted from another thread while it runs runs next,
+    * and work posted after it ended is dropped.
+    * </summary>
+    * <returns>A task that completes when the test is done.</returns>
+    */
+    [Fact]
+    public async Task TheEditorLoopRunsWorkOnTheLoopThread()
+    {
+        List<string> ran = [];
+        int loopThread = 0;
+        _loop.Post(() => ran.Add($"early on {Environment.CurrentManagedThreadId}"));
+
+        Task<FrontendExitReason> run = Task.Run(
+            () =>
+            {
+                loopThread = Environment.CurrentManagedThreadId;
+                return _frontend.Run(TestContext.Current.CancellationToken);
+            },
+            TestContext.Current.CancellationToken);
+        Assert.True(_device.WaitForOutput(PlaceholderScreen.Lines[^1]), "The first frame was not drawn.");
+        await Task.Run(
+            () => _loop.Post(() =>
+            {
+                ran.Add($"later on {Environment.CurrentManagedThreadId}");
+                _events.Publish(new QuitRequested());
+            }),
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(FrontendExitReason.UserQuit, await run.WaitAsync(RunTimeout, TestContext.Current.CancellationToken));
+        _loop.Post(() => ran.Add("too late"));
+        Assert.Equal([$"early on {loopThread}", $"later on {loopThread}"], ran);
     }
 
     /**

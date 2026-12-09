@@ -8,6 +8,7 @@
 
 using Microsoft.Extensions.Logging;
 using Termde.Sdk.Commands;
+using Termde.Sdk.Configuration;
 using Termde.Sdk.Context;
 using Termde.Sdk.Events;
 using Termde.Sdk.Keymaps;
@@ -24,9 +25,6 @@ namespace Termde.Core.Keymaps;
 */
 public sealed partial class KeyInput : IKeyInput
 {
-    /** <summary>How long a sequence waits for its next key unless configured otherwise, as Vim's 'timeoutlen'.</summary> */
-    public static readonly TimeSpan DefaultSequenceTimeout = TimeSpan.FromSeconds(1);
-
     /** <summary>Runs commands.</summary> */
     private readonly ICommandDispatcher _commands;
 
@@ -39,8 +37,8 @@ public sealed partial class KeyInput : IKeyInput
     /** <summary>Resolves presses against the keymap.</summary> */
     private readonly KeySequenceResolver _resolver;
 
-    /** <summary>How long a sequence waits; see <see cref="SequenceTimeout"/>.</summary> */
-    private TimeSpan? _sequenceTimeout = DefaultSequenceTimeout;
+    /** <summary>Holds the sequence timeout.</summary> */
+    private readonly ISettings _settings;
 
     /**
     * <summary>
@@ -50,12 +48,14 @@ public sealed partial class KeyInput : IKeyInput
     * <param name="commands">Runs commands and tells whether they are enabled.</param>
     * <param name="context">The context keys that binding conditions read.</param>
     * <param name="events">The event bus.</param>
+    * <param name="settings">Holds the sequence timeout (<see cref="KeymapSettings.SequenceTimeout"/>).</param>
     * <param name="logger">The log.</param>
     */
-    public KeyInput(Keymap keymap, ICommandDispatcher commands, IContextKeys context, IEventBus events, ILogger<KeyInput> logger)
+    public KeyInput(Keymap keymap, ICommandDispatcher commands, IContextKeys context, IEventBus events, ISettings settings, ILogger<KeyInput> logger)
     {
         _commands = commands;
         _events = events;
+        _settings = settings;
         _logger = logger;
         _resolver = new KeySequenceResolver(keymap, binding => binding.When.Evaluate(context) && commands.IsEnabled(binding.Binding.CommandId));
     }
@@ -65,22 +65,17 @@ public sealed partial class KeyInput : IKeyInput
 
     /**
     * <summary>
-    * How long a sequence in progress waits for its next key: one second unless set, or null
-    * to wait until the next key.
+    * How long a sequence in progress waits for its next key: the setting
+    * keys.sequence-timeout (one second unless configured), or null when it is 0, to wait
+    * until the next key.
     * </summary>
-    * <exception cref="ArgumentOutOfRangeException">The value is zero or negative.</exception>
     */
     public TimeSpan? SequenceTimeout
     {
-        get => _sequenceTimeout;
-        set
+        get
         {
-            if (value is { } timeout)
-            {
-                ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(timeout, TimeSpan.Zero);
-            }
-
-            _sequenceTimeout = value;
+            long milliseconds = _settings.GetValue(KeymapSettings.SequenceTimeout);
+            return milliseconds > 0 ? TimeSpan.FromMilliseconds(milliseconds) : null;
         }
     }
 
