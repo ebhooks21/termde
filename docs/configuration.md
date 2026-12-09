@@ -62,7 +62,7 @@ termde never refuses to start because of its configuration. What it cannot use, 
 - **Value of the wrong type or out of range**: an error. The setting keeps the value it would have without the line (from the user's file, or the default).
 - **Key binding** with a missing or mistyped field: an error, and the binding is skipped; an unknown field is a warning. Problems the keymap finds (an unknown command, arguments the command does not accept, chords terminals cannot send) are reported as in [keymaps.md](keymaps.md).
 
-Each problem is posted as a notification (at most ten per file at a time, then a count) and written to the log. Notifications appear on screen from `frontend-boundary` (Phase 1); until then the log has them.
+Each problem is posted as a notification (at most ten per file at a time, then a count) and written to the log. Notifications appear at the bottom right of the screen ([workbench.md](workbench.md#notifications)).
 
 `termde --check-config` loads the files, prints them and every problem, and exits with 1 when there is an error, so a configuration can be checked from a script or an editor:
 

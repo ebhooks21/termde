@@ -21,8 +21,9 @@ Purpose: Central package management. This is the only place NuGet package versio
     <PackageVersion Include="Tomlyn" Version="2.11.1" />
   </ItemGroup>
 
-  <!-- Terminal user interface (pre-1.0; evaluated by spikes/SpectreTuiSpike) -->
+  <!-- Terminal user interface (pre-1.0; evaluated by spikes/SpectreTuiSpike, which also uses Spectre.Tui.App) -->
   <ItemGroup>
+    <PackageVersion Include="Spectre.Tui" Version="0.14.0" />
     <PackageVersion Include="Spectre.Tui.App" Version="0.14.0" />
   </ItemGroup>
 

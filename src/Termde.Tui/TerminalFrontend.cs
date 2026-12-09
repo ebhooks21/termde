@@ -1,14 +1,14 @@
 /**
 * TerminalFrontend.cs
 * Author: Eric Hooks, 2026
-* Purpose: The terminal frontend's event loop. It takes over the terminal, draws only when
-* something happened (input, a resize, a resume, or a stop request), runs the continuations
-* of commands started on it, and always gives the terminal back when the loop ends. Input is
-* parsed into keys, which go to the key bindings, and pasted text, mouse and focus reports,
-* and the terminal's replies; a lone Escape waits for the escape timeout and a key sequence
-* in progress for its own timeout. It turns on the kitty keyboard protocol when the terminal
-* supports it. For now it draws the placeholder screen; the Spectre.Tui renderer arrives with
-* frontend-boundary.
+* Purpose: The terminal frontend's event loop. It takes over the terminal, handles what
+* happened (input, a resize, a resume, a stop request, or work posted by the core), runs the
+* continuations of commands started on it, and always gives the terminal back when the loop
+* ends. Input is parsed into keys, which go to the key bindings, and pasted text, mouse and
+* focus reports, and the terminal's replies; a lone Escape waits for the escape timeout and a
+* key sequence in progress for its own timeout. It turns on the kitty keyboard protocol when
+* the terminal supports it. When the events waiting are handled, it draws the workbench with
+* Spectre.Tui, if the workbench or the terminal size changed.
 */
 
 using System.Collections.Concurrent;
@@ -21,8 +21,12 @@ using Termde.Sdk.Events;
 using Termde.Sdk.Input;
 using Termde.Sdk.Keymaps;
 using Termde.Sdk.Keys;
+using Termde.Sdk.Views;
 using Termde.Tui.Input;
+using Termde.Tui.Rendering;
 using Termde.Tui.Terminal;
+using SpectreRenderer = Spectre.Tui.Renderer;
+using SpectreSize = Spectre.Tui.Size;
 
 namespace Termde.Tui;
 
@@ -58,6 +62,12 @@ public sealed partial class TerminalFrontend : ITerminalDeviceListener, IDisposa
     /** <summary>Holds the input settings.</summary> */
     private readonly ISettings _settings;
 
+    /** <summary>What to draw.</summary> */
+    private readonly IWorkbench _workbench;
+
+    /** <summary>The colors the terminal supports.</summary> */
+    private readonly TerminalColors _colors;
+
     /** <summary>Creates the key sequence and escape timers.</summary> */
     private readonly TimeProvider _time;
 
@@ -73,7 +83,7 @@ public sealed partial class TerminalFrontend : ITerminalDeviceListener, IDisposa
     /** <summary>Events waiting for the loop; the loop blocks here while nothing happens.</summary> */
     private readonly BlockingCollection<FrontendEvent> _events = new(new ConcurrentQueue<FrontendEvent>());
 
-    /** <summary>The size of the last frame drawn, so a size change is logged once.</summary> */
+    /** <summary>The size of the last frame drawn: a different size means a new frame, and is logged once.</summary> */
     private TerminalSize _drawnSize;
 
     /** <summary>Ends the key sequence in progress after its timeout; null when none is waiting.</summary> */
@@ -94,6 +104,18 @@ public sealed partial class TerminalFrontend : ITerminalDeviceListener, IDisposa
     /** <summary>True once the terminal answered the device attributes query, which ends the protocol detection.</summary> */
     private bool _terminalAnswered;
 
+    /** <summary>Spectre.Tui's terminal over the session; null until the loop runs.</summary> */
+    private SessionTerminal? _terminal;
+
+    /** <summary>Draws frames, writing only what changed since the last; null until the first frame and when the next must repaint everything.</summary> */
+    private SpectreRenderer? _renderer;
+
+    /** <summary>The version of the workbench snapshot the last frame showed.</summary> */
+    private long _drawnVersion = -1;
+
+    /** <summary>True after a resume: write the enter sequence again before the next frame.</summary> */
+    private bool _takeScreenBack;
+
     /**
     * <summary>
     * Creates the frontend.
@@ -104,10 +126,12 @@ public sealed partial class TerminalFrontend : ITerminalDeviceListener, IDisposa
     * <param name="coreEvents">Delivers the core's events.</param>
     * <param name="loop">Hands the work posted from other threads to this loop while it runs.</param>
     * <param name="settings">Holds the input settings (<see cref="InputSettings"/>).</param>
+    * <param name="workbench">What to draw.</param>
+    * <param name="colors">The colors the terminal supports.</param>
     * <param name="time">Creates the key sequence and escape timers.</param>
     * <param name="logger">The log.</param>
     */
-    public TerminalFrontend(ITerminalDevice device, TerminalSession session, IKeyInput keys, IEventBus coreEvents, EditorLoop loop, ISettings settings, TimeProvider time, ILogger<TerminalFrontend> logger)
+    public TerminalFrontend(ITerminalDevice device, TerminalSession session, IKeyInput keys, IEventBus coreEvents, EditorLoop loop, ISettings settings, IWorkbench workbench, TerminalColors colors, TimeProvider time, ILogger<TerminalFrontend> logger)
     {
         _device = device;
         _session = session;
@@ -115,6 +139,8 @@ public sealed partial class TerminalFrontend : ITerminalDeviceListener, IDisposa
         _coreEvents = coreEvents;
         _loop = loop;
         _settings = settings;
+        _workbench = workbench;
+        _colors = colors;
         _time = time;
         _logger = logger;
     }
@@ -144,11 +170,12 @@ public sealed partial class TerminalFrontend : ITerminalDeviceListener, IDisposa
             SynchronizationContext.SetSynchronizationContext(context);
             _loop.Attach(context);
             _session.Enter();
+            _terminal = new SessionTerminal(_session, _device, _colors.System);
             using CancellationTokenRegistration stopRegistration = stop.Register(() => Post(new FrontendEvent.StopRequested()));
             LogStarted();
 
             // The first frame comes first, so termde appears at once; the terminal answers the query meanwhile
-            FrontendExitReason reason = Redraw(takeScreenBack: false) && StartInputReports() ? HandleEventsUntilExit() : FrontendExitReason.TerminalClosed;
+            FrontendExitReason reason = Draw() && StartInputReports() ? HandleEventsUntilExit() : FrontendExitReason.TerminalClosed;
             LogStopped(reason);
             return reason;
         }
@@ -156,6 +183,9 @@ public sealed partial class TerminalFrontend : ITerminalDeviceListener, IDisposa
         {
             // Give the terminal back first; stopping the input thread can take a moment
             _session.Restore();
+            _terminal?.Dispose();
+            _terminal = null;
+            _renderer = null;
             _loop.Detach();
             _device.StopListening();
             StopSequenceTimer();
@@ -222,9 +252,10 @@ public sealed partial class TerminalFrontend : ITerminalDeviceListener, IDisposa
 
     /**
     * <summary>
-    * Waits for events and handles them one at a time, drawing only after an event that
-    * changes the screen. A frame that cannot be written means the terminal is gone, which
-    * ends the loop like the end of input does.
+    * Waits for events and handles them in order. When none is left waiting, it draws a frame
+    * if the workbench or the size changed, so a burst of events costs one frame. A frame that
+    * cannot be written means the terminal is gone, which ends the loop like the end of input
+    * does.
     * </summary>
     * <returns>Why the loop ended.</returns>
     */
@@ -232,60 +263,76 @@ public sealed partial class TerminalFrontend : ITerminalDeviceListener, IDisposa
     {
         while (true)
         {
-            switch (_events.Take())
+            if (HandleEvent(_events.Take()) is { } reason)
             {
-                case FrontendEvent.Input input:
-                    HandleInput(input.Bytes);
-                    break;
+                return reason;
+            }
 
-                // A timer replaced by a later key may still fire; only the latest one counts
-                case FrontendEvent.SequenceTimedOut timedOut when timedOut.Generation == _sequenceGeneration:
-                    _keys.EndPending();
-                    ScheduleSequenceTimeout();
-                    break;
-
-                case FrontendEvent.EscapeTimedOut timedOut when timedOut.Generation == _escapeGeneration:
-                    _escapeTimer?.Dispose();
-                    _escapeTimer = null;
-                    _parser.Flush(_parsed);
-                    HandleParsed();
-                    ScheduleSequenceTimeout();
-                    break;
-
-                case FrontendEvent.Callback callback:
-                    RunCallback(callback);
-                    break;
-
-                case FrontendEvent.Resized:
-                    if (!Redraw(takeScreenBack: false))
-                    {
-                        return FrontendExitReason.TerminalClosed;
-                    }
-
-                    break;
-
-                // A hang-up sends SIGCONT along with SIGHUP, so this can arrive after the terminal is gone
-                case FrontendEvent.Resumed:
-                    if (!Redraw(takeScreenBack: true))
-                    {
-                        return FrontendExitReason.TerminalClosed;
-                    }
-
-                    break;
-
-                case FrontendEvent.QuitRequested:
-                    return FrontendExitReason.UserQuit;
-
-                case FrontendEvent.InputClosed:
-                    return FrontendExitReason.TerminalClosed;
-
-                case FrontendEvent.StopRequested:
-                    return FrontendExitReason.StopRequested;
-
-                default:
-                    break;
+            if (_events.Count == 0 && !Draw())
+            {
+                return FrontendExitReason.TerminalClosed;
             }
         }
+    }
+
+    /**
+    * <summary>
+    * Handles one event.
+    * </summary>
+    * <param name="frontendEvent">The event.</param>
+    * <returns>Why the loop ends, or null when it goes on.</returns>
+    */
+    private FrontendExitReason? HandleEvent(FrontendEvent frontendEvent)
+    {
+        switch (frontendEvent)
+        {
+            case FrontendEvent.Input input:
+                HandleInput(input.Bytes);
+                break;
+
+            // A timer replaced by a later key may still fire; only the latest one counts
+            case FrontendEvent.SequenceTimedOut timedOut when timedOut.Generation == _sequenceGeneration:
+                _keys.EndPending();
+                ScheduleSequenceTimeout();
+                break;
+
+            case FrontendEvent.EscapeTimedOut timedOut when timedOut.Generation == _escapeGeneration:
+                _escapeTimer?.Dispose();
+                _escapeTimer = null;
+                _parser.Flush(_parsed);
+                HandleParsed();
+                ScheduleSequenceTimeout();
+                break;
+
+            case FrontendEvent.Callback callback:
+                RunCallback(callback);
+                break;
+
+            // The terminal may have cut or moved what was on screen: the next frame repaints everything
+            case FrontendEvent.Resized:
+                _renderer = null;
+                break;
+
+            // A hang-up sends SIGCONT along with SIGHUP, so this can arrive after the terminal is gone
+            case FrontendEvent.Resumed:
+                _takeScreenBack = true;
+                _renderer = null;
+                break;
+
+            case FrontendEvent.QuitRequested:
+                return FrontendExitReason.UserQuit;
+
+            case FrontendEvent.InputClosed:
+                return FrontendExitReason.TerminalClosed;
+
+            case FrontendEvent.StopRequested:
+                return FrontendExitReason.StopRequested;
+
+            default:
+                break;
+        }
+
+        return null;
     }
 
     /**
@@ -541,28 +588,48 @@ public sealed partial class TerminalFrontend : ITerminalDeviceListener, IDisposa
 
     /**
     * <summary>
-    * Draws the whole screen at the current terminal size.
+    * Draws a frame when the workbench or the terminal size changed since the last one, or
+    * when the screen must be repainted (the first frame, and after a resize or a resume,
+    * which first takes the screen back). The frontend tells the workbench how much of the
+    * editor area is visible before taking its snapshot.
     * </summary>
-    * <param name="takeScreenBack">True after a resume: write the enter sequence again first.</param>
-    * <returns>True when the frame was written; false when the terminal is gone.</returns>
+    * <returns>True when the frame was written or nothing needed drawing; false when the terminal is gone.</returns>
     */
-    private bool Redraw(bool takeScreenBack)
+    private bool Draw()
     {
         try
         {
-            if (takeScreenBack)
+            if (_takeScreenBack)
             {
+                _takeScreenBack = false;
                 _session.Resume();
             }
 
             TerminalSize size = _device.Size;
+            WorkbenchLayout layout = WorkbenchLayout.For(new SpectreSize(size.Width, size.Height));
+            _workbench.SetViewportSize(WorkbenchRegion.Editor, layout.ViewText.Width, layout.ViewText.Height);
+            WorkbenchView view = _workbench.Current;
+            if (_renderer is not null && view.Version == _drawnVersion && size == _drawnSize)
+            {
+                return true;
+            }
+
             if (size != _drawnSize)
             {
                 LogDrawingSize(size.Width, size.Height);
-                _drawnSize = size;
             }
 
-            _session.Write(PlaceholderScreen.Render(size));
+            if (_renderer is null)
+            {
+                // A new renderer compares the first frame with a blank screen, so the screen must be blank
+                _session.Write(TerminalSequences.ClearScreen);
+                _renderer = new SpectreRenderer(_terminal!);
+                _renderer.NoTargetFps();
+            }
+
+            _renderer.Draw((context, _) => WorkbenchRenderer.Render(context, view));
+            _drawnVersion = view.Version;
+            _drawnSize = size;
             return true;
         }
         catch (IOException exception)

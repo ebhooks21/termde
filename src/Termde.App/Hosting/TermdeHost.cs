@@ -22,6 +22,7 @@ using Termde.Core.Platform.Clipboard;
 using Termde.Core.Platform.Processes;
 using Termde.Core.Platform.Trash;
 using Termde.Core.Threading;
+using Termde.Core.Views;
 using Termde.Sdk.Commands;
 using Termde.Sdk.Configuration;
 using Termde.Sdk.Context;
@@ -29,8 +30,10 @@ using Termde.Sdk.Events;
 using Termde.Sdk.Keymaps;
 using Termde.Sdk.Notifications;
 using Termde.Sdk.Threading;
+using Termde.Sdk.Views;
 using Termde.Tui;
 using Termde.Tui.Input;
+using Termde.Tui.Rendering;
 using Termde.Tui.Terminal;
 using Termde.Tui.Terminal.Unix;
 
@@ -93,10 +96,12 @@ internal static class TermdeHost
         AddCommandSystem(builder.Services);
         AddKeymaps(builder.Services);
         AddConfiguration(builder.Services);
+        AddWorkbench(builder.Services);
 
         // The terminal frontend
         builder.Services.AddSingleton<ITerminalDevice>(CreateTerminalDevice);
         builder.Services.AddSingleton<TerminalSession>();
+        builder.Services.AddSingleton(_ => TerminalColors.Detect());
         builder.Services.AddSingleton<TerminalFrontend>();
 
         // The host lifetime, also resolvable by its own type so Program can ask which signal ended termde
@@ -146,6 +151,10 @@ internal static class TermdeHost
         // Each feature adds its command source here, and its default key bindings in AddKeymaps
         services.AddSingleton<ApplicationCommands>();
         services.AddSingleton<ICommandContributor>(services => services.GetRequiredService<ApplicationCommands>());
+        services.AddSingleton<WorkbenchCommands>();
+        services.AddSingleton<ICommandContributor>(services => services.GetRequiredService<WorkbenchCommands>());
+        services.AddSingleton<KeyBindingsView>();
+        services.AddSingleton<ICommandContributor>(services => services.GetRequiredService<KeyBindingsView>());
 
         // Registers the contributed commands when the host starts, before the frontend runs
         services.AddHostedService<CommandRegistration>();
@@ -165,6 +174,8 @@ internal static class TermdeHost
 
         // Each feature adds its default key bindings here
         services.AddSingleton<IKeyBindingContributor>(services => services.GetRequiredService<ApplicationCommands>());
+        services.AddSingleton<IKeyBindingContributor>(services => services.GetRequiredService<WorkbenchCommands>());
+        services.AddSingleton<IKeyBindingContributor>(services => services.GetRequiredService<KeyBindingsView>());
 
         // Sets the default layer when the host starts, after CommandRegistration has registered the commands
         services.AddHostedService<KeyBindingRegistration>();
@@ -197,6 +208,18 @@ internal static class TermdeHost
 
         // Loads the files when the host starts, after KeyBindingRegistration has set the default bindings
         services.AddHostedService<ConfigurationLoading>();
+    }
+
+    /**
+    * <summary>
+    * Registers the workbench: the core's model of the window, which the frontend draws.
+    * </summary>
+    * <param name="services">The services.</param>
+    */
+    private static void AddWorkbench(IServiceCollection services)
+    {
+        services.AddSingleton<Workbench>();
+        services.AddSingleton<IWorkbench>(services => services.GetRequiredService<Workbench>());
     }
 
     /**

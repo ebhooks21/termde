@@ -2,8 +2,9 @@
 Termde.Tui.csproj
 Author: Eric Hooks, 2026
 Purpose: The terminal user interface frontend. It owns the terminal (raw mode, the full-screen
-         lifecycle, input, and signals), renders the core's view models, and forwards user input
-         to the core. The Spectre.Tui package is added with the renderer (Phase 1, frontend-boundary).
+         lifecycle, input, and signals), renders the core's view models with Spectre.Tui, and
+         forwards user input to the core. Only Spectre.Tui is referenced, not Spectre.Tui.App,
+         whose input and frame loop termde replaces (findings/0004, findings/0005).
 -->
 <Project Sdk="Microsoft.NET.Sdk">
 
@@ -18,6 +19,7 @@ Purpose: The terminal user interface frontend. It owns the terminal (raw mode, t
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <PackageReference Include="Spectre.Tui" />
   </ItemGroup>
 
   <ItemGroup>

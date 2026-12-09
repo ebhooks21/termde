@@ -39,7 +39,7 @@ A key that begins a longer bound sequence waits for the next key (the status bar
 
 A sequence that waits longer than the **sequence timeout** (the setting `keys.sequence-timeout`: one second by default, like Vim's `timeoutlen`, or no timeout at `0`) ends as if the next key could not continue it: with `g` and `g g` bound, `g` and a pause runs `g`. Keys that are bound alone and also begin a longer sequence are noted by `--list-keys`, because they wait.
 
-Keys that are not bound are published as `KeysNotBound`; the editor will type the ones that are text. The sequence in progress is published as `PendingKeysChanged`.
+Keys that are not bound are published as `KeysNotBound`; the editor will type the ones that are text. The sequence in progress is published as `PendingKeysChanged` and shown at the right of the status bar, and a dropped sequence is reported there (`ctrl+k x is not bound to a command`).
 
 ## Checking bindings
 `termde --list-keys` prints every binding in effect, sorted by keys, with its command, the command's title, its condition, and its layer (a binding replaced by a higher one with the same keys and condition is marked `overridden`), followed by the problems found:
@@ -55,7 +55,7 @@ Keys that are not bound are published as `KeysNotBound`; the editor will type th
 | info | A chord most terminals send as another one unless they use the kitty keyboard protocol, such as `ctrl+shift+s` (sent as `ctrl+s`), `ctrl+i` (tab), `ctrl+enter`, `ctrl+backspace`, or any `super` chord |
 | info | Keys that are bound alone and also begin a longer sequence, so they wait for the next key |
 
-The exit code is 1 when there is an error, so a configuration can be checked from a script; `--check-config` checks the rest of the configuration files ([configuration.md](configuration.md#problems)). Problems in the default bindings are also written to the log when termde starts, and problems in the configuration files' bindings are posted as notifications.
+Inside termde, **Show Key Bindings** (`keys.showBindings`, Ctrl+K Ctrl+S) shows the same list in a view, refreshed when the bindings change, which Escape closes ([workbench.md](workbench.md#text-views)). The exit code of `--list-keys` is 1 when there is an error, so a configuration can be checked from a script; `--check-config` checks the rest of the configuration files ([configuration.md](configuration.md#problems)). Problems in the default bindings are also written to the log when termde starts, and problems in the configuration files' bindings are posted as notifications.
 
 ## What the terminal sends
 termde reads the terminal's input itself (`TerminalInputParser` in `Termde.Tui/Input`) and hands each key to the bindings as a chord:

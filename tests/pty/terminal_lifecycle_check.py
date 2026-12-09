@@ -4,9 +4,12 @@ Author: Eric Hooks, 2026
 Purpose: Runs the built termde inside a pseudo-terminal and checks the terminal lifecycle
 from the outside: raw mode, the alternate screen, Ctrl+Q, resize, suspend and resume, the
 termination signals (SIGTERM, SIGHUP, SIGINT, SIGQUIT), a real hang-up, the log file, a
-key bound in the configuration file, loaded at startup and reloaded live, and the input
-pipeline: escape sequences, a lone Escape, bracketed paste, the input and mouse reports, and
-the kitty keyboard protocol when the terminal (this script) says it supports it. These are the paths
+key bound in the configuration file, loaded at startup and reloaded live, the input
+pipeline (escape sequences, a lone Escape, bracketed paste, the input and mouse reports, and
+the kitty keyboard protocol when the terminal, this script, says it supports it), and the
+workbench as drawn on screen (the hints, the key bindings view, the status bar, a
+notification, and no output while idle). A small screen emulator reads what is on screen,
+because frames rewrite only the cells that changed. These are the paths
 unit tests cannot reach, because they need a real terminal. Each run gets its own empty
 configuration folder (XDG_CONFIG_HOME), so the user's own configuration is never read.
 
@@ -18,6 +21,7 @@ Linux only; Python 3.11 or later; no third-party packages. Run from the reposito
 import fcntl
 import glob
 import os
+import re
 import select
 import shutil
 import signal
@@ -46,6 +50,55 @@ results = []
 state_dirs = []
 
 
+class Screen:
+    """The characters on screen after some output: text, cursor positions, and clears; colors are skipped."""
+
+    CSI = re.compile(r"\x1b\[([0-9;?<>=]*)[ -/]*([@-~])")
+
+    def __init__(self, cols, rows, output=b""):
+        self.cols, self.rows = cols, rows
+        self.row = self.col = 0
+        self.clear()
+        self.feed(output)
+
+    def clear(self):
+        self.cells = [[" "] * self.cols for _ in range(self.rows)]
+
+    def feed(self, data):
+        text = bytes(data).decode("utf-8", "replace")
+        i = 0
+        while i < len(text):
+            ch = text[i]
+            if ch == "\x1b":
+                m = self.CSI.match(text, i)
+                if m is None:
+                    i += 2
+                    continue
+                params, final = m.group(1), m.group(2)
+                if final == "H" and not params.startswith("?"):
+                    position = [int(p) for p in params.split(";") if p] + [1, 1]
+                    self.row, self.col = position[0] - 1, position[1] - 1
+                elif (final == "J" and params == "2") or (final == "h" and params == "?1049"):
+                    self.clear()
+                i = m.end()
+                continue
+            if ch == "\r":
+                self.col = 0
+            elif ch == "\n":
+                self.row += 1
+            elif ch >= " ":
+                if 0 <= self.row < self.rows and 0 <= self.col < self.cols:
+                    self.cells[self.row][self.col] = ch
+                self.col += 1
+            i += 1
+
+    def line(self, row):
+        return "".join(self.cells[row]).rstrip()
+
+    def text(self):
+        return "\n".join(self.line(row) for row in range(self.rows))
+
+
 def report(name, ok, detail=""):
     results.append(ok)
     print(f"[{'PASS' if ok else 'FAIL'}] {name}{(': ' + detail) if detail else ''}")
@@ -55,6 +108,7 @@ class Termde:
     """termde running in a new pseudo-terminal, as the session leader (like a terminal's shell)."""
 
     def __init__(self, cols=100, rows=30, args=(), config=None):
+        self.cols, self.rows = cols, rows
         self.master, slave = os.openpty()
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
         self.original = termios.tcgetattr(slave)
@@ -106,6 +160,22 @@ class Termde:
         os.write(self.master, data)
         self.pump(0.2)
 
+    def resize(self, cols, rows):
+        self.cols, self.rows = cols, rows
+        fcntl.ioctl(self.master, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
+
+    def screen(self, start=0):
+        """What the output from a position on shows on a blank screen of the current size."""
+        return Screen(self.cols, self.rows, self.output[start:])
+
+    def wait_for_screen(self, condition, start=0, timeout=5.0):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if condition(self.screen(start)):
+                return True
+            self.pump(0.05)
+        return False
+
     def attrs(self):
         return termios.tcgetattr(self.master)
 
@@ -152,8 +222,8 @@ class Termde:
 
 
 def started(t, label):
-    ok = t.wait_for(b"Press Ctrl+Q to quit.")
-    report(f"{label}: starts and draws the placeholder", ok and ENTER in t.output)
+    ok = t.wait_for_screen(lambda screen: TITLE in screen.text(), timeout=10)
+    report(f"{label}: starts and draws the workbench", ok and ENTER in t.output)
     return ok
 
 
@@ -166,10 +236,10 @@ if started(t, "normal"):
     report("Ctrl+C, Ctrl+S, Ctrl+Z arrive as keys (still running)", os.waitpid(t.pid, os.WNOHANG)[0] == 0)
 
     mark = len(t.output)
-    fcntl.ioctl(t.master, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 80, 0, 0))
-    # The 3 placeholder lines centered in 24 rows start at row 11 (1-based), the title at column (80 - width) / 2 + 1
-    title_at = f"\x1b[11;{(80 - len(TITLE)) // 2 + 1}H{TITLE}".encode()
-    report("redraws centered after resize to 80x24", t.wait_for(title_at, start=mark, timeout=3))
+    t.resize(80, 24)
+    # 23 rows of editor area above the status bar; the 4 lines of hints start at row 9 (0-based)
+    centered = " " * ((80 - len(TITLE)) // 2) + TITLE
+    report("repaints centered after resize to 80x24", t.wait_for_screen(lambda screen: screen.line(9) == centered, start=mark, timeout=3))
 
     os.kill(t.pid, signal.SIGSTOP)
     time.sleep(0.3)
@@ -178,7 +248,7 @@ if started(t, "normal"):
     os.kill(t.pid, signal.SIGCONT)
     t.pump(0.5)
     report("raw mode back after SIGSTOP/SIGCONT", t.raw())
-    report("screen taken back and redrawn after resume", ENTER in t.output[mark:] and b"Press Ctrl+Q" in t.output[mark:])
+    report("screen taken back and repainted after resume", ENTER in t.output[mark:] and t.screen(mark).line(9) == centered)
 
     t.send(b"\x11")
     code = t.wait_exit()
@@ -228,6 +298,35 @@ if started(t, "live reload"):
     t.send(b"\x14")
     code = t.wait_exit()
     report("Ctrl+T still quits: the last good version stays in effect", code == 0, f"exit {code}")
+
+print("=== the workbench on screen ===")
+t = Termde(cols=80, rows=24)
+if started(t, "workbench"):
+    report("hints show the keys of Show Key Bindings and Quit",
+           t.wait_for_screen(lambda s: s.line(11).strip() == "Show Key Bindings  ctrl+k ctrl+s" and s.line(12).strip() == "Quit  ctrl+q"))
+    t.pump(0.3)
+    idle = len(t.output)
+    t.pump(1.0)
+    report("nothing written while idle", len(t.output) == idle, f"{len(t.output) - idle} bytes")
+    t.send(b"\x0b")  # ctrl+k
+    report("the sequence in progress shows at the right of the status bar", t.wait_for_screen(lambda s: s.line(23).endswith(" ctrl+k")))
+    t.send(b"\x13")  # ctrl+s
+    report("ctrl+k ctrl+s opens the key bindings view",
+           t.wait_for_screen(lambda s: s.line(0).startswith(" Key Bindings ") and any(s.line(r).startswith("ctrl+k ctrl+s  keys.showBindings") for r in range(24))))
+    t.send(b"\x1b")
+    report("Escape closes it", t.wait_for_screen(lambda s: s.line(0) == "" and TITLE in s.line(9)))
+    t.send(b"\x0bx")
+    report("a dropped sequence is reported in the status bar", t.wait_for_screen(lambda s: s.line(23).startswith(" ctrl+k x is not bound to a command")))
+    t.send(b"\x11")
+    report("Ctrl+Q exits with 0", t.wait_exit() == 0)
+
+print("=== a notification on screen ===")
+t = Termde(cols=80, rows=24, config="[[keys.bindings]\n")
+if started(t, "notification"):
+    report("a broken config.toml is shown as an error notification",
+           t.wait_for_screen(lambda s: any("╭─ Error" in s.line(r) for r in range(23)) and "config.toml" in s.text().replace("\n", "").replace("│", "")))
+    t.send(b"\x11")
+    t.wait_exit()
 
 print("=== input: escape sequences, a lone Escape, paste ===")
 SEQUENCE_TO_QUIT = """

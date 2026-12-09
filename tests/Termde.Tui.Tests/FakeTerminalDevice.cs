@@ -191,6 +191,51 @@ internal sealed class FakeTerminalDevice : ITerminalDevice
 
     /**
     * <summary>
+    * What the output shows on a screen of the current size.
+    * </summary>
+    */
+    public TerminalScreen Screen
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return TerminalScreen.Of(_output.ToString(), _size.Width, _size.Height);
+            }
+        }
+    }
+
+    /**
+    * <summary>
+    * Waits until the screen, at the current size, satisfies a condition.
+    * </summary>
+    * <param name="condition">The condition.</param>
+    * <returns>The screen that satisfied it, or the last one seen when none did within a few seconds.</returns>
+    */
+    public (bool Satisfied, TerminalScreen Screen) WaitForScreen(Func<TerminalScreen, bool> condition)
+    {
+        DateTime deadline = DateTime.UtcNow + WaitTimeout;
+        lock (_lock)
+        {
+            while (true)
+            {
+                TerminalScreen screen = TerminalScreen.Of(_output.ToString(), _size.Width, _size.Height);
+                if (condition(screen))
+                {
+                    return (true, screen);
+                }
+
+                TimeSpan left = deadline - DateTime.UtcNow;
+                if (left <= TimeSpan.Zero || !Monitor.Wait(_lock, left))
+                {
+                    return (false, screen);
+                }
+            }
+        }
+    }
+
+    /**
+    * <summary>
     * Waits until the output, from a position on, contains the text.
     * </summary>
     * <param name="text">The text to wait for.</param>
