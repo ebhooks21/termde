@@ -3,7 +3,8 @@
 * Author: Eric Hooks, 2026
 * Purpose: Editable text: a piece table whose pieces are kept in a persistent balanced tree.
 * Each edit makes a new snapshot and reports what it changed, for undo, highlighting,
-* language servers, and later the client/server protocol.
+* language servers, and later the client/server protocol; undo and redo put back the trees
+* of earlier snapshots.
 */
 
 using Termde.Sdk.Text;
@@ -42,6 +43,9 @@ public sealed class TextBuffer
     /** <summary>The size of the next chunk for typed text: small for a buffer that is hardly edited, larger as typing goes on.</summary> */
     private int _nextAppendCapacity = TextChunk.FirstAppendCapacity;
 
+    /** <summary>Whether <see cref="Changed"/> is being raised, when the buffer cannot be edited.</summary> */
+    private bool _reporting;
+
     /**
     * <summary>
     * Creates an empty buffer.
@@ -70,7 +74,8 @@ public sealed class TextBuffer
 
     /**
     * <summary>
-    * Raised after each edit that changed the text, on the thread that made it.
+    * Raised after each edit that changed the text, on the thread that made it. Handlers
+    * cannot edit the buffer, so every handler sees every edit, in order.
     * </summary>
     */
     public event EventHandler<TextChangeSet>? Changed;
@@ -209,6 +214,7 @@ public sealed class TextBuffer
     public TextChangeSet Edit(IReadOnlyList<TextEdit> edits)
     {
         ArgumentNullException.ThrowIfNull(edits);
+        CheckNotReporting();
         TextSnapshot before = _current;
         TextEdit[] ordered = Order(edits, before.Length);
 
@@ -236,11 +242,47 @@ public sealed class TextBuffer
             return new TextChangeSet(before, before, []);
         }
 
-        TextSnapshot after = new(root, before.Version + 1);
-        _current = after;
-        TextChangeSet changeSet = new(before, after, changes);
-        Changed?.Invoke(this, changeSet);
-        return changeSet;
+        return Report(before, new TextSnapshot(root, before.Version + 1), changes);
+    }
+
+    /**
+    * <summary>
+    * Puts back text the buffer had, as undo and redo do: the new version shares the earlier
+    * snapshot's tree, so nothing is copied and the tree is exactly as it was, and the changes
+    * reported say what differs, as an edit's would.
+    * </summary>
+    * <param name="target">A snapshot of this buffer whose text to put back.</param>
+    * <param name="ranges">Where the texts differ, from the start of the text to its end: each range in the current text, and what replaces it in the target's.</param>
+    * <returns>The change set, reported through <see cref="Changed"/> unless it changed nothing.</returns>
+    * <exception cref="InvalidOperationException">The ranges do not turn the current text's length into the target's, or the buffer is reporting a change.</exception>
+    */
+    internal TextChangeSet Restore(TextSnapshot target, IReadOnlyList<RestoreRange> ranges)
+    {
+        CheckNotReporting();
+        TextSnapshot before = _current;
+        long length = before.Length;
+        List<TextChange> changes = new(ranges.Count);
+        for (int index = ranges.Count - 1; index >= 0; index--)
+        {
+            // From the end of the text back, as an edit lists its changes; later changes do not move earlier positions
+            RestoreRange range = ranges[index];
+            TextPosition start = before.GetPosition(range.Start);
+            string inserted = target.GetText(range.TargetStart, range.TargetEnd - range.TargetStart);
+            changes.Add(new TextChange(range.Start, before.GetText(range.Start, range.End - range.Start), inserted, start, before.GetPosition(range.End), EndOf(start, inserted)));
+            length += inserted.Length - (range.End - range.Start);
+        }
+
+        if (length != target.Length)
+        {
+            throw new InvalidOperationException("The ranges to restore do not lead to the target text.");
+        }
+
+        if (changes.Count == 0)
+        {
+            return new TextChangeSet(before, before, []);
+        }
+
+        return Report(before, new TextSnapshot(target.Root, before.Version + 1), changes);
     }
 
     /**
@@ -316,6 +358,46 @@ public sealed class TextBuffer
 
     /**
     * <summary>
+    * Makes a new version current and reports its changes.
+    * </summary>
+    * <param name="before">The text before.</param>
+    * <param name="after">The text after, the new version.</param>
+    * <param name="changes">The changes, from the end of the text to its start.</param>
+    * <returns>The change set.</returns>
+    */
+    private TextChangeSet Report(TextSnapshot before, TextSnapshot after, List<TextChange> changes)
+    {
+        _current = after;
+        TextChangeSet changeSet = new(before, after, changes);
+        _reporting = true;
+        try
+        {
+            Changed?.Invoke(this, changeSet);
+        }
+        finally
+        {
+            _reporting = false;
+        }
+
+        return changeSet;
+    }
+
+    /**
+    * <summary>
+    * Refuses an edit made while the buffer reports one, which handlers would see out of order.
+    * </summary>
+    * <exception cref="InvalidOperationException">The buffer is reporting a change.</exception>
+    */
+    private void CheckNotReporting()
+    {
+        if (_reporting)
+        {
+            throw new InvalidOperationException("A text buffer cannot be edited while it reports a change.");
+        }
+    }
+
+    /**
+    * <summary>
     * Replaces text in a tree.
     * </summary>
     * <param name="root">The tree.</param>
@@ -377,3 +459,16 @@ public sealed class TextBuffer
         return PieceTree.Join(left, added, null);
     }
 }
+
+/**
+* <summary>
+* A range where the current text and the text to put back differ: <paramref name="Start"/>
+* to <paramref name="End"/> in the current text becomes <paramref name="TargetStart"/> to
+* <paramref name="TargetEnd"/> of the target's.
+* </summary>
+* <param name="Start">Where the range starts in the current text.</param>
+* <param name="End">Where it ends there.</param>
+* <param name="TargetStart">Where its replacement starts in the target text.</param>
+* <param name="TargetEnd">Where its replacement ends there.</param>
+*/
+internal readonly record struct RestoreRange(int Start, int End, int TargetStart, int TargetEnd);

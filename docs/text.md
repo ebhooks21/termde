@@ -1,5 +1,5 @@
 # Text buffers
-How termde stores and edits text: `TextBuffer` and `TextSnapshot` in `Termde.Core/Text`, and the contracts plugins and frontends see (`ITextSnapshot`, positions, edits, and changes) in `Termde.Sdk/Text`; and the cursors and selections of editors. Files are read and written by Phase 2 `file-io-encoding`, which builds on this.
+How termde stores and edits text: `TextBuffer` and `TextSnapshot` in `Termde.Core/Text`, and the contracts plugins and frontends see (`ITextSnapshot`, positions, edits, and changes) in `Termde.Sdk/Text`; the cursors and selections of editors; and undo. Files are read and written by Phase 2 `file-io-encoding`, which builds on this.
 
 ## Offsets, lines, and columns
 - An **offset** counts UTF-16 code units (.NET `char`s) from the start of the text.
@@ -32,7 +32,7 @@ An offset, line, or column outside the text throws `ArgumentOutOfRangeException`
 
 - `TextBuffer.FromText(text)` and `TextBuffer.Load(reader)` create a buffer; `Load` reads in parts, so a `"\r\n"` split between two reads is still one line ending. `TextBuffer.FromSnapshot(snapshot, lineEnding)` starts a new buffer with a snapshot's text, sharing its storage.
 - `Insert`, `Delete`, and `Replace` make one change. `Edit(edits)` makes several as one version, such as typing at several cursors or applying a language server's formatting. Every `TextEdit`'s offsets refer to the text before any of them. Edits may touch but not overlap; inserts at the same offset keep their order, and an insert at the start of replaced text goes before the replacement. Edits that change nothing are skipped.
-- Each edit returns a `TextChangeSet` and raises `Changed` with it: the snapshots before and after, and the `TextChange`s between them. A change has the offset, the removed and inserted text (with `"\n"` line breaks), where it starts (`Start`), where the removed text ended (`OldEnd`), and where the inserted text ends (`NewEnd`).
+- Each edit returns a `TextChangeSet` and raises `Changed` with it: the snapshots before and after, and the `TextChange`s between them. Handlers of `Changed` cannot edit the buffer (it throws `InvalidOperationException`), so every handler, such as the undo history and the selection trackers, sees every edit in order. A change has the offset, the removed and inserted text (with `"\n"` line breaks), where it starts (`Start`), where the removed text ended (`OldEnd`), and where the inserted text ends (`NewEnd`).
 - Several changes are listed from the end of the text to its start. Each change's offsets and positions therefore hold both in the text before the edit and after the changes listed before it. A language server gets them one after another as incremental changes (`range` from `Start` to `OldEnd`, `text` from `InsertedText`), and a tree-sitter style parser gets the offsets and the three positions.
 
 ## How text is stored
@@ -110,6 +110,24 @@ The desired cell is kept while the cursor stays where it was (and always when it
 
 `GetSpans` gives one span for a character or line selection, and one per line for a block. A block's spans are found only as they are read.
 
+## Undo and redo
+`UndoHistory` (in `Termde.Core/Text`) is a buffer's undo history, shared by every editor of the buffer. It records every edit as the buffer reports it, so edits from commands, extensions and language servers can all be undone.
+
+- **Steps.** An edit made outside a transaction is a step of its own. `Begin` opens a transaction, and the edits made until it is completed or disposed of are one step. That step can be a command, or a whole Vim insert session: Vim opens a transaction on entering Insert mode and completes it on Escape. A transaction opened inside another joins it. Undo and redo wait until no transaction is open.
+- **Selections.** `Begin` takes the editor's selections before the edits, and `Complete` takes those after. Undo returns the ones from before and redo the ones after (`UndoResult.Selections`), and the editor that asked sets them on its `SelectionTracker`. Other editors of the buffer keep theirs, which follow the changes. A step recorded without selections returns null, and the editor keeps its own. Vim places the cursor at the start of the changed text instead, which it finds in `UndoResult.Changes`.
+- **Merging.** A transaction with a merge key (such as `"type"`) merges into the last step when that step has the same key and nothing came between them. Nothing means no other step, undo, redo, save or `Break`, and no cursor move: the transaction's selections before are the last step's after. So a run of typed characters is one step, and moving the cursor starts a new one. The standard key map decides where else a run breaks (VS Code breaks at the first space after a word, for instance) by calling `Break`.
+- **Steps that change nothing** are dropped: typing a character and deleting it, or replacing text with the same text. So is a merge that cancels the last step.
+- **Linear.** An edit after an undo drops the steps that could have been redone; Vim's undo branches (`g-`, `:earlier`) are not kept.
+- **Limit.** The oldest steps beyond `Limit` (1,000 by default, as in Vim) are dropped, and undo stops at the text they led to.
+
+Each step keeps the snapshots from before and after it, and the ranges where those differ (`ChangeRanges`). The ranges are composed as the step's edits come, so typing a word at one place is one range however many keystrokes it took. Undo puts back the tree of the snapshot from before, as a new version (`TextBuffer.Restore`). Nothing is copied, and the tree is exactly as it was, so repeated undo and redo do not fragment it. Only the ranges are reported as changes, so highlighting, language servers and selections update as they do for any edit. Snapshots share their trees, so keeping two per step costs only the nodes the step changed, plus the text it removed.
+
+**The modified flag.** `IsModified` is true when the text is not at the step that was saved, or an open transaction changed it.
+- `MarkSaved(snapshot)` records the saved step, and undoing or redoing back to it clears the flag.
+- The snapshot may be older than the current text, for a save that finishes while editing goes on: its step is found by its version. A snapshot made inside a transaction, or older than the last 128 versions, leaves the text modified until the next save.
+- No step merges into the saved one, so undo can always return to the saved text.
+- `Changed` is raised when `CanUndo`, `CanRedo` or `IsModified` changes, for the tab's modified marker and the Edit menu.
+
 ## Performance
 `benchmarks/Termde.Benchmarks` measures a text of 100 million characters (100 MB of source-like text, about 2 million lines), freshly loaded and after 100,000 scattered edits (about 200,000 pieces). Each edit starts from the same text in a new buffer, so it includes the buffer's first typing chunk. On a 2014 laptop (Intel Core i7-4810MQ, .NET 10, BenchmarkDotNet's short run):
 
@@ -117,14 +135,17 @@ The desired cell is kept while the cursor stays where it was (and always when it
 |---|---|---|
 | Insert a character | 3.6 µs | 5.1 µs |
 | Type a word (4 inserts) | 9.5 µs | 13.4 µs |
+| Type a word, recorded for undo as one step | 13.6 µs | 19.0 µs |
 | Delete a line | 3.2 µs | 5.1 µs |
 | Paste 100 lines | 8.0 µs | 10.1 µs |
 | Get a line's text | 0.27 µs | 0.61 µs |
 | Offset to position | 0.28 µs | 0.45 µs |
 | Position to offset | 0.13 µs | 0.36 µs |
 | Load the text (LF, or CRLF) | 116 ms, 122 ms | |
+| Undo and redo a word typed in one place | 0.7 µs | |
+| Undo and redo a replacement in 1,000 places | 1.0 ms | |
 
-Edits and lookups are thousands of times faster than a frame (16 ms), and loading allocates the text's 200 MB once. To run them (in Release; about three minutes for all of them):
+Edits and lookups are thousands of times faster than a frame (16 ms), and loading allocates the text's 200 MB once. Undo costs about a microsecond for each place a step changed, whatever the text's size, because it puts back an earlier tree rather than copying text. To run them (in Release; about four minutes for all of them):
 
 ```sh
 dotnet run -c Release --project benchmarks/Termde.Benchmarks -- --filter '*'

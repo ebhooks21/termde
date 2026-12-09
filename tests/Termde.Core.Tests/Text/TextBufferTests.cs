@@ -3,7 +3,8 @@
 * Author: Eric Hooks, 2026
 * Purpose: Tests for the text buffer: lines and positions, line endings (detected,
 * normalized, and written back byte for byte), edits and the changes they report, several
-* edits at once, snapshots that never change, and the checks on arguments.
+* edits at once, snapshots that never change, handlers that cannot edit, and the checks on
+* arguments.
 */
 
 using Termde.Core.Text;
@@ -419,5 +420,26 @@ public sealed class TextBufferTests
             _position += read;
             return read;
         }
+    }
+
+    /**
+    * <summary>
+    * A handler of a change cannot edit the buffer, so every handler sees every edit in order;
+    * the edit it reports stands.
+    * </summary>
+    */
+    [Fact]
+    public void HandlersCannotEditTheBuffer()
+    {
+        TextBuffer buffer = TextBuffer.FromText("hello");
+        Exception? refused = null;
+        buffer.Changed += (_, _) => refused = Record.Exception(() => buffer.Insert(0, "x"));
+
+        buffer.Insert(5, "!");
+
+        Assert.IsType<InvalidOperationException>(refused);
+        Assert.Equal("hello!", buffer.Current.GetText());
+        buffer.Insert(0, ">");
+        Assert.Equal(">hello!", buffer.Current.GetText());
     }
 }
