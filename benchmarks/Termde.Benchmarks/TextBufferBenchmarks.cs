@@ -108,6 +108,28 @@ public class TextBufferBenchmarks
 
     /**
     * <summary>
+    * Types a word as <see cref="TypeWord"/> does, with an undo history recording each
+    * character as a step that merges with the last, as typing does.
+    * </summary>
+    * <returns>The history, with the word as one step.</returns>
+    */
+    [Benchmark]
+    public UndoHistory TypeWordWithUndo()
+    {
+        UndoHistory history = new(TextBuffer.FromSnapshot(_text, LineEnding.Lf));
+        int offset = _offsets[NextPlace()];
+        foreach (char character in "word")
+        {
+            using UndoTransaction transaction = history.Begin(SelectionSet.Caret(offset), "type");
+            history.Buffer.Insert(offset, character.ToString());
+            transaction.Complete(SelectionSet.Caret(++offset));
+        }
+
+        return history;
+    }
+
+    /**
+    * <summary>
     * Deletes a whole line with its line break.
     * </summary>
     * <returns>The changes.</returns>
