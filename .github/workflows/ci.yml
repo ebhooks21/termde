@@ -2,6 +2,7 @@
 # Author: Eric Hooks, 2026
 # Purpose: Builds and tests termde on Linux and Windows for every pull request and every push
 #          to main, so the code stays portable before Windows support is finished (Phase 15).
+#          On Linux it also runs termde in a pseudo-terminal to check the terminal lifecycle.
 
 name: CI
 
@@ -37,3 +38,8 @@ jobs:
 
       - name: Test
         run: dotnet test --no-build --configuration Release
+
+      # Runs termde in a pseudo-terminal: raw mode, signals, and restoring the terminal (Linux only until Phase 15)
+      - name: Terminal lifecycle check
+        if: runner.os == 'Linux'
+        run: python3 tests/pty/terminal_lifecycle_check.py src/Termde.App/bin/Release/net10.0/termde

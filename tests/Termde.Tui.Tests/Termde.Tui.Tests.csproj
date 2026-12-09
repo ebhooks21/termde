@@ -1,0 +1,13 @@
+<!--
+Termde.Tui.Tests.csproj
+Author: Eric Hooks, 2026
+Purpose: Unit tests for Termde.Tui, the terminal frontend. The tests drive it through a fake
+         terminal device, so they never touch the real terminal and run on every platform.
+-->
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Termde.Tui\Termde.Tui.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -21,3 +21,5 @@ Errors and issues found during development, one file per finding, so they can be
 | [0010](0010-libraryimport-char-field-not-blittable.md) | `LibraryImport` rejects a struct with a `char` field (SYSLIB1051) | Resolved |
 | [0011](0011-chords-taken-before-termde.md) | Some key chords never reach termde: the window manager and the terminal take them first | Resolved |
 | [0012](0012-nerd-font-icons-depend-on-terminal-font.md) | Nerd Font icons drawn small and unevenly: they depend on the terminal's fonts | Resolved |
+| [0013](0013-hang-up-write-crashes-termde.md) | Closing the terminal crashed termde: writes to a hung-up terminal fail | Resolved |
+| [0014](0014-generic-host-startup-cost.md) | The .NET Generic Host adds about 90 ms to startup | Open |
