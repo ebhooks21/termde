@@ -2,8 +2,8 @@
 * TermdeHost.cs
 * Author: Eric Hooks, 2026
 * Purpose: Builds the .NET Generic Host that wires termde together: the service container
-* with the platform services, logging to the log file, and the host lifetime that handles
-* termination signals.
+* with the platform services and the command system, logging to the log file, and the host
+* lifetime that handles termination signals.
 */
 
 using Microsoft.Extensions.DependencyInjection;
@@ -11,10 +11,18 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Termde.App.CommandLine;
 using Termde.Core;
+using Termde.Core.Commands;
+using Termde.Core.Context;
+using Termde.Core.Events;
+using Termde.Core.Notifications;
 using Termde.Core.Platform;
 using Termde.Core.Platform.Clipboard;
 using Termde.Core.Platform.Processes;
 using Termde.Core.Platform.Trash;
+using Termde.Sdk.Commands;
+using Termde.Sdk.Context;
+using Termde.Sdk.Events;
+using Termde.Sdk.Notifications;
 using Termde.Tui;
 using Termde.Tui.Terminal;
 using Termde.Tui.Terminal.Unix;
@@ -75,6 +83,7 @@ internal static class TermdeHost
         builder.Services.AddSingleton(directories);
         builder.Services.AddSingleton(TimeProvider.System);
         AddPlatformServices(builder.Services);
+        AddCommandSystem(builder.Services);
 
         // The terminal frontend
         builder.Services.AddSingleton<ITerminalDevice>(CreateTerminalDevice);
@@ -107,6 +116,29 @@ internal static class TermdeHost
             services.GetRequiredService<IProcessRunner>(),
             services.GetRequiredService<ILoggerFactory>()));
         services.AddSingleton<ITrash>(CreateTrash);
+    }
+
+    /**
+    * <summary>
+    * Registers the command system: the event bus, context keys, notifications, the command
+    * registry and dispatcher, the built-in commands, and their registration at startup.
+    * </summary>
+    * <param name="services">The service collection.</param>
+    */
+    private static void AddCommandSystem(IServiceCollection services)
+    {
+        services.AddSingleton<IEventBus, EventBus>();
+        services.AddSingleton<IContextKeys, ContextKeys>();
+        services.AddSingleton<INotificationService, NotificationService>();
+        services.AddSingleton<CommandRegistry>();
+        services.AddSingleton<ICommandRegistry>(services => services.GetRequiredService<CommandRegistry>());
+        services.AddSingleton<ICommandDispatcher, CommandDispatcher>();
+
+        // Each feature adds its command source here
+        services.AddSingleton<ICommandContributor, ApplicationCommands>();
+
+        // Registers the contributed commands when the host starts, before the frontend runs
+        services.AddHostedService<CommandRegistration>();
     }
 
     /**
