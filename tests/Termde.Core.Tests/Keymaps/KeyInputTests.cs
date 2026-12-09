@@ -7,6 +7,7 @@
 
 using Termde.Core.Keymaps;
 using Termde.Sdk.Commands;
+using Termde.Sdk.Configuration;
 using Termde.Sdk.Keymaps;
 using Termde.Sdk.Keys;
 
@@ -304,19 +305,20 @@ public sealed class KeyInputTests : IDisposable
 
     /**
     * <summary>
-    * The sequence timeout is a second unless set, can be turned off, and must be positive.
+    * The sequence timeout comes from the setting keys.sequence-timeout: a second unless a
+    * configuration layer sets it, and none (wait for the next key) at 0.
     * </summary>
     */
     [Fact]
-    public void TheSequenceTimeoutCanBeSet()
+    public void TheSequenceTimeoutComesFromTheSettings()
     {
         Assert.Equal(TimeSpan.FromSeconds(1), _kit.Input.SequenceTimeout);
 
-        _kit.Input.SequenceTimeout = null;
-        Assert.Null(_kit.Input.SequenceTimeout);
-        _kit.Input.SequenceTimeout = TimeSpan.FromMilliseconds(300);
+        _kit.Settings.SetLayer(ConfigurationLayer.User, new Dictionary<string, object> { ["keys.sequence-timeout"] = 300L });
         Assert.Equal(TimeSpan.FromMilliseconds(300), _kit.Input.SequenceTimeout);
-        Assert.Throws<ArgumentOutOfRangeException>(() => _kit.Input.SequenceTimeout = TimeSpan.Zero);
+
+        _kit.Settings.SetLayer(ConfigurationLayer.Workspace, new Dictionary<string, object> { ["keys.sequence-timeout"] = 0L });
+        Assert.Null(_kit.Input.SequenceTimeout);
     }
 
     /**

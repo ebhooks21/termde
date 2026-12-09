@@ -1,0 +1,190 @@
+/**
+* Settings.cs
+* Author: Eric Hooks, 2026
+* Purpose: Holds the registered settings and the values each configuration layer sets, and
+* gives every setting's value in effect: the workspace's, else the user's, else the default.
+*/
+
+using System.Collections.Frozen;
+using System.Diagnostics.CodeAnalysis;
+using Termde.Sdk.Configuration;
+
+namespace Termde.Core.Configuration;
+
+/**
+* <summary>
+* The settings. Thread-safe: readers see an immutable snapshot of the layers, replaced
+* whenever a layer changes.
+* </summary>
+*/
+public sealed class Settings : ISettings
+{
+    /** <summary>Serializes registrations and layer changes.</summary> */
+    private readonly Lock _gate = new();
+
+    /** <summary>The registered settings by key, guarded by the gate.</summary> */
+    private readonly Dictionary<string, SettingDefinition> _definitions = new(StringComparer.Ordinal);
+
+    /** <summary>The registered settings, sorted, rebuilt on registration.</summary> */
+    private volatile SettingDefinition[] _sorted = [];
+
+    /** <summary>The values of the user and workspace layers.</summary> */
+    private volatile Layers _layers = new(FrozenDictionary<string, object>.Empty, FrozenDictionary<string, object>.Empty);
+
+    /** <inheritdoc/> */
+    public IReadOnlyList<SettingDefinition> Definitions => _sorted;
+
+    /**
+    * <summary>
+    * Registers a setting, so configuration files can set it.
+    * </summary>
+    * <param name="setting">The setting.</param>
+    * <returns>Removes the setting when disposed.</returns>
+    * <exception cref="InvalidOperationException">A setting with the same key is registered.</exception>
+    */
+    public IDisposable Register(SettingDefinition setting)
+    {
+        ArgumentNullException.ThrowIfNull(setting);
+        lock (_gate)
+        {
+            if (!_definitions.TryAdd(setting.Key, setting))
+            {
+                throw new InvalidOperationException($"A setting with the key '{setting.Key}' is already registered.");
+            }
+
+            _sorted = [.. _definitions.Values.OrderBy(definition => definition.Key, StringComparer.Ordinal)];
+        }
+
+        return new Registration(this, setting);
+    }
+
+    /** <inheritdoc/> */
+    public T GetValue<T>(Setting<T> setting)
+        where T : notnull
+    {
+        ArgumentNullException.ThrowIfNull(setting);
+        Layers layers = _layers;
+        if (layers.Workspace.TryGetValue(setting.Key, out object? workspace) && workspace is T fromWorkspace)
+        {
+            return fromWorkspace;
+        }
+
+        return layers.User.TryGetValue(setting.Key, out object? user) && user is T fromUser ? fromUser : setting.Default;
+    }
+
+    /** <inheritdoc/> */
+    public ConfigurationLayer GetLayer(SettingDefinition setting)
+    {
+        ArgumentNullException.ThrowIfNull(setting);
+        Layers layers = _layers;
+        if (layers.Workspace.ContainsKey(setting.Key))
+        {
+            return ConfigurationLayer.Workspace;
+        }
+
+        return layers.User.ContainsKey(setting.Key) ? ConfigurationLayer.User : ConfigurationLayer.Default;
+    }
+
+    /** <inheritdoc/> */
+    public bool TryGetDefinition(string key, [NotNullWhen(true)] out SettingDefinition? setting)
+    {
+        lock (_gate)
+        {
+            return _definitions.TryGetValue(key, out setting);
+        }
+    }
+
+    /**
+    * <summary>
+    * Replaces the values a configuration layer sets. The values must already be converted to
+    * their settings' types (<see cref="SettingDefinition.TryConvert"/>).
+    * </summary>
+    * <param name="layer">The user or workspace layer.</param>
+    * <param name="values">The values by setting key.</param>
+    * <returns>The keys whose value in effect changed, sorted.</returns>
+    * <exception cref="ArgumentException">The layer is the default layer, which the definitions set.</exception>
+    */
+    public IReadOnlyList<string> SetLayer(ConfigurationLayer layer, IReadOnlyDictionary<string, object> values)
+    {
+        ArgumentNullException.ThrowIfNull(values);
+        if (layer is not (ConfigurationLayer.User or ConfigurationLayer.Workspace))
+        {
+            throw new ArgumentException("Only the user and workspace layers can be set.", nameof(layer));
+        }
+
+        FrozenDictionary<string, object> frozen = values.ToFrozenDictionary(StringComparer.Ordinal);
+        lock (_gate)
+        {
+            Layers before = _layers;
+            Layers after = layer == ConfigurationLayer.User ? before with { User = frozen } : before with { Workspace = frozen };
+            _layers = after;
+
+            FrozenDictionary<string, object> replaced = layer == ConfigurationLayer.User ? before.User : before.Workspace;
+            return [.. replaced.Keys.Union(frozen.Keys)
+                .Where(key => !Equals(before.Find(key), after.Find(key)))
+                .Order(StringComparer.Ordinal)];
+        }
+    }
+
+    /**
+    * <summary>
+    * Removes a registered setting, if it is still the one registered under its key.
+    * </summary>
+    * <param name="setting">The setting.</param>
+    */
+    private void Unregister(SettingDefinition setting)
+    {
+        lock (_gate)
+        {
+            if (_definitions.TryGetValue(setting.Key, out SettingDefinition? registered) && ReferenceEquals(registered, setting))
+            {
+                _definitions.Remove(setting.Key);
+                _sorted = [.. _definitions.Values.OrderBy(definition => definition.Key, StringComparer.Ordinal)];
+            }
+        }
+    }
+
+    /**
+    * <summary>
+    * The values set by the user and workspace layers.
+    * </summary>
+    * <param name="User">The user layer's values.</param>
+    * <param name="Workspace">The workspace layer's values.</param>
+    */
+    private sealed record Layers(FrozenDictionary<string, object> User, FrozenDictionary<string, object> Workspace)
+    {
+        /**
+        * <summary>
+        * The value a key has in the highest layer that sets it.
+        * </summary>
+        * <param name="key">The key.</param>
+        * <returns>The value, or null when neither layer sets it.</returns>
+        */
+        public object? Find(string key)
+        {
+            return Workspace.TryGetValue(key, out object? workspace) ? workspace : User.GetValueOrDefault(key);
+        }
+    }
+
+    /**
+    * <summary>
+    * Removes a setting when disposed.
+    * </summary>
+    * <param name="owner">The settings.</param>
+    * <param name="setting">The setting.</param>
+    */
+    private sealed class Registration(Settings owner, SettingDefinition setting) : IDisposable
+    {
+        /** <summary>Set once disposed.</summary> */
+        private int _disposed;
+
+        /** <inheritdoc/> */
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _disposed, 1) == 0)
+            {
+                owner.Unregister(setting);
+            }
+        }
+    }
+}

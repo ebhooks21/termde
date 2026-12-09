@@ -16,6 +16,11 @@ Purpose: Central package management. This is the only place NuGet package versio
     <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.16" />
   </ItemGroup>
 
+  <!-- Configuration files: TOML parsing with source positions, for line-numbered messages -->
+  <ItemGroup>
+    <PackageVersion Include="Tomlyn" Version="2.11.1" />
+  </ItemGroup>
+
   <!-- Terminal user interface (pre-1.0; evaluated by spikes/SpectreTuiSpike) -->
   <ItemGroup>
     <PackageVersion Include="Spectre.Tui.App" Version="0.14.0" />
