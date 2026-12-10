@@ -266,7 +266,7 @@ public sealed partial class Workbench
             return IconBarView.Empty;
         }
 
-        IconStyle style = WorkbenchSettings.ParseIconStyle(_settings.GetValue(WorkbenchSettings.IconStyleSetting));
+        IconStyle style = CurrentIconStyle();
         string? active = ActiveIconBarEntryId();
         IconBarItem[] items = [.. _shownEntries.Select(entry => new IconBarItem(entry.Entry.Id, entry.Entry.Title, entry.Entry.Icon.Get(style), entry.Entry.Id == active))];
         return new IconBarView(items, _focus == WorkbenchRegion.IconBar ? SelectedEntryIndex() : -1);
@@ -274,21 +274,31 @@ public sealed partial class Workbench
 
     /**
     * <summary>
-    * The status bar's segments, with the selected entry's title at the left while the icon
-    * bar has the focus.
+    * The icon style the settings ask for, for the icon bar and the tabs.
+    * </summary>
+    * <returns>The style.</returns>
+    */
+    private IconStyle CurrentIconStyle()
+    {
+        return WorkbenchSettings.ParseIconStyle(_settings.GetValue(WorkbenchSettings.IconStyleSetting));
+    }
+
+    /**
+    * <summary>
+    * The status segment that shows the selected entry's title while the icon bar has the
+    * focus.
     * </summary>
     * <param name="iconBar">What the icon bar shows.</param>
-    * <returns>The segments.</returns>
+    * <returns>The segment; null when no entry is selected.</returns>
     */
-    private StatusSegment[] BuildStatus(IconBarView iconBar)
+    private static StatusSegment? BuildIconBarSelection(IconBarView iconBar)
     {
         if (iconBar.Selected < 0)
         {
-            return [.. _status];
+            return null;
         }
 
-        StatusSegment selection = new(IconBarSelectionSegmentId, iconBar.Items[iconBar.Selected].Title, StyleTokens.StatusBarMessage, StatusAlignment.Left);
-        return [selection, .. _status];
+        return new StatusSegment(IconBarSelectionSegmentId, iconBar.Items[iconBar.Selected].Title, StyleTokens.StatusBarMessage, StatusAlignment.Left);
     }
 
     /**

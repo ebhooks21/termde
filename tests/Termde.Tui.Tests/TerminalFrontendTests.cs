@@ -625,7 +625,7 @@ public sealed class TerminalFrontendTests : IDisposable
     * <summary>
     * The first frame shows the empty editor area's hints in the middle; the key bindings
     * view opens and closes with its default keys, and the status bar shows the sequence in
-    * progress meanwhile.
+    * progress meanwhile, then the lines the view shows.
     * </summary>
     * <returns>A task that completes when the test is done.</returns>
     */
@@ -652,8 +652,8 @@ public sealed class TerminalFrontendTests : IDisposable
         _device.Listener!.OnInput([0x0b]);
         AssertScreen(screen => screen.Row(23).EndsWith(" ctrl+k", StringComparison.Ordinal));
         _device.Listener!.OnInput([0x13]);
-        AssertScreen(screen => From(screen.Row(1), EditorColumn).StartsWith(" Key Bindings ", StringComparison.Ordinal) && From(screen.Row(2), EditorColumn).StartsWith("Keys ", StringComparison.Ordinal) && screen.Row(23).Length == 0);
-        Assert.EndsWith("of 14", _device.Screen.Row(1), StringComparison.Ordinal);
+        AssertScreen(screen => From(screen.Row(1), EditorColumn) == " Key Bindings" && From(screen.Row(2), EditorColumn).StartsWith("Keys ", StringComparison.Ordinal) && !screen.Row(23).Contains("ctrl+k", StringComparison.Ordinal));
+        Assert.EndsWith(" 1-14 of 14", _device.Screen.Row(23), StringComparison.Ordinal);
 
         _device.Listener!.OnInput("\e"u8);
         WaitUntilTheLoopHasHandledEverything();

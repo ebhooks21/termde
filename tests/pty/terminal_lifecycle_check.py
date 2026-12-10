@@ -414,7 +414,7 @@ if started(t, "workbench"):
     report("the sequence in progress shows at the right of the status bar", t.wait_for_screen(lambda s: s.line(23).endswith(" ctrl+k")))
     t.send(b"\x13")  # ctrl+s
     report("ctrl+k ctrl+s opens the key bindings view",
-           t.wait_for_screen(lambda s: s.part(1, EDITOR).startswith(" Key Bindings ") and any(s.part(r, EDITOR).startswith("ctrl+k ctrl+s  keys.showBindings") for r in range(24))))
+           t.wait_for_screen(lambda s: s.part(1, EDITOR).startswith(" Key Bindings") and any(s.part(r, EDITOR).startswith("ctrl+k ctrl+s  keys.showBindings") for r in range(24))))
     t.send(b"\x1b")
     report("Escape closes it", t.wait_for_screen(lambda s: s.part(1, EDITOR) == "" and TITLE in s.line(10)))
     t.send(b"\x0bx")
@@ -452,14 +452,14 @@ if started(t, "layout"):
                              and s.part(5, narrow) == centered_in(80 - narrow)))
     t.send(b"\x0b\x13")  # ctrl+k ctrl+s
     report("the key bindings view opens in the editor area, above the bottom panel",
-           t.wait_for_screen(lambda s: s.part(1, narrow).startswith(" Key Bindings ") and " 1-11 of " in s.part(1, narrow)))
+           t.wait_for_screen(lambda s: s.part(1, narrow).startswith(" Key Bindings") and " 1-11 of " in s.line(23)))
     t.send(mouse(65, 60, 6))
-    report("the wheel scrolls the view under the pointer by 3 lines", t.wait_for_screen(lambda s: " 4-14 of " in s.part(1, narrow)))
+    report("the wheel scrolls the view under the pointer by 3 lines", t.wait_for_screen(lambda s: " 4-14 of " in s.line(23)))
     t.send(b"\x1b[17~")
     report("F6 moves the focus to the bottom panel", t.wait_for_screen(lambda s: s.color(60, 13) == CYAN))
     t.send(b"\x1b")
     t.pump(0.3)
-    report("Escape leaves the editor area's view open while the bottom panel has the focus", t.screen().part(1, narrow).startswith(" Key Bindings "))
+    report("Escape leaves the editor area's view open while the bottom panel has the focus", t.screen().part(1, narrow).startswith(" Key Bindings"))
     t.send(mouse(0, 60, 8) + mouse(0, 60, 8, release=True))
     report("a click in the editor area gives it the focus", t.wait_for_screen(lambda s: s.color(60, 13) == BRIGHT_BLACK))
     t.send(b"\x1b")
@@ -500,10 +500,11 @@ print("=== an editor ===")
 NOTES = "first line\n\tsecond\nthird\n" + "".join(f"line {n}\n" for n in range(4, 60))
 t = Termde(cols=80, rows=24, files={"notes.txt": NOTES})
 if started(t, "editor"):
-    # The editor's title on row 1, its text from row 2, after a gutter of 6 columns: 2 for signs, 3 digits, a space
+    # The editor's title on row 1, its text from row 2, after a gutter of 6 columns: 2 for signs, 3 digits, a space;
+    # the cursor's place at the right of the status bar
     TEXT = EDITOR + 6
-    report("a file named on the command line opens in an editor, with line numbers and the cursor's place in its title",
-           t.wait_for_screen(lambda s: s.part(1, EDITOR).startswith(" notes.txt ") and s.part(1, EDITOR).endswith("Ln 1, Col 1")
+    report("a file named on the command line opens in an editor, with line numbers and the cursor's place in the status bar",
+           t.wait_for_screen(lambda s: s.part(1, EDITOR) == " notes.txt" and s.line(23).endswith("Ln 1, Col 1")
                              and s.part(2, EDITOR) == "    1 first line" and s.part(3, EDITOR) == "    2     second"
                              and s.color(EDITOR + 4, 2) is None and s.color(EDITOR + 4, 3) == BRIGHT_BLACK))
     report("the cursor shows as a blinking bar before the first character, moved there before it was shown",
@@ -511,20 +512,20 @@ if started(t, "editor"):
            and b"\x1b[3;%dH\x1b[?25h" % (TEXT + 1) in t.output and b"\x1b[?25h\x1b[3;" not in t.output)
     t.send(b"\x1b[B\x1b[F")  # down, end
     report("Down and End move it to the end of the line, its column counted in cells past the tab",
-           t.wait_for_screen(lambda s: s.part(1, EDITOR).endswith("Ln 2, Col 11") and s.cursor() == (TEXT + 10, 3)))
+           t.wait_for_screen(lambda s: s.line(23).endswith("Ln 2, Col 11") and s.cursor() == (TEXT + 10, 3)))
     t.send(b"\x1b[1;5F")  # ctrl+end
     report("Ctrl+End scrolls to the last line, at the bottom",
-           t.wait_for_screen(lambda s: s.part(1, EDITOR).endswith("Ln 60, Col 1") and s.part(2, EDITOR) == "   40 line 40"
+           t.wait_for_screen(lambda s: s.line(23).endswith("Ln 60, Col 1") and s.part(2, EDITOR) == "   40 line 40"
                              and s.part(21, EDITOR) == "   59 line 59" and s.cursor() == (TEXT, 22)))
     t.send(b"\x1b[1;5H")  # ctrl+home
     t.send(mouse(0, TEXT + 2, 4) + mouse(32, TEXT + 4, 5) + mouse(0, TEXT + 4, 5, release=True))
     report("a click places the cursor and a drag selects, in reverse video",
-           t.wait_for_screen(lambda s: s.part(1, EDITOR).endswith("Ln 4, Col 5") and s.cursor() == (TEXT + 4, 5)
+           t.wait_for_screen(lambda s: s.line(23).endswith("Ln 4, Col 5") and s.cursor() == (TEXT + 4, 5)
                              and s.is_reversed(TEXT + 2, 4) and s.is_reversed(TEXT + 3, 5) and not s.is_reversed(TEXT + 4, 5)
                              and not s.is_reversed(TEXT + 1, 4)))
     t.send(mouse(65, TEXT, 10))
     report("the wheel scrolls the editor without moving the cursor",
-           t.wait_for_screen(lambda s: s.part(2, EDITOR) == "    4 line 4" and s.part(1, EDITOR).endswith("Ln 4, Col 5") and s.cursor() == (TEXT + 4, 2)))
+           t.wait_for_screen(lambda s: s.part(2, EDITOR) == "    4 line 4" and s.line(23).endswith("Ln 4, Col 5") and s.cursor() == (TEXT + 4, 2)))
     t.send(b"\x1b[17~")  # f6
     report("the cursor hides while another region has the focus", t.wait_for_screen(lambda s: s.cursor() is None and s.color(ICON_BAR_BORDER, 5) == CYAN))
     t.write_config('[editor]\ncursor-style = "block"\ncursor-blink = false\nline-numbers = "relative"\n')

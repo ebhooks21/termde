@@ -227,9 +227,8 @@ internal static class WorkbenchRenderer
 
     /**
     * <summary>
-    * Draws the editor area: the view on top, with its title on the first row and at its
-    * right where a text view is scrolled to or an editor's cursor's line and column (in
-    * cells, as editors count it), or the hints in the middle when no view is open.
+    * Draws the editor area: the view on top, with its title on the first row, or the hints
+    * in the middle when no view is open.
     * </summary>
     * <param name="context">The frame.</param>
     * <param name="theme">The theme.</param>
@@ -250,19 +249,7 @@ internal static class WorkbenchRenderer
         }
 
         CellRectangle title = region.Title;
-        Position end = context.SetString(title.X, title.Y, $" {view.Title} ", theme.Get(StyleTokens.EditorViewTitle), title.Width);
-        string position = view switch
-        {
-            EditorView editor => string.Create(CultureInfo.InvariantCulture, $"Ln {editor.Cursor.Line + 1}, Col {editor.CursorCell + 1}"),
-            TextView { LineCount: 0 } => "empty",
-            TextView text => string.Create(CultureInfo.InvariantCulture, $"{text.TopLine + 1}-{text.TopLine + text.Lines.Count} of {text.LineCount}"),
-            _ => string.Empty,
-        };
-        int positionX = title.Right - position.Length - 1;
-        if (position.Length > 0 && positionX > end.X)
-        {
-            context.SetString(positionX, title.Y, position, theme.Get(StyleTokens.EditorViewPosition));
-        }
+        context.SetString(title.X, title.Y, $" {view.Title} ", theme.Get(StyleTokens.EditorViewTitle), title.Width);
 
         switch (view)
         {

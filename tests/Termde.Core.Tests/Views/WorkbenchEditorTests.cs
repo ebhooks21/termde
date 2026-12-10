@@ -4,7 +4,8 @@
 * Purpose: Tests for the workbench's editors: opening files in editors through the editor
 * service (again, several, and files that cannot be opened), the most recently used buffer,
 * the editor's keys and context keys, a text view over an editor, the mouse in an editor, the
-* text cursor in the snapshot, resizing, settings changes, and closing buffers.
+* text cursor in the snapshot, where the view is in the status bar, resizing, settings changes,
+* and closing buffers.
 */
 
 using Microsoft.Extensions.Logging.Abstractions;
@@ -323,6 +324,26 @@ public sealed class WorkbenchEditorTests : IDisposable
         Assert.Same(first, _workbench.ActiveEditor);
         Assert.Same(first.Buffer, _buffers.RecentlyUsed[0]);
         Assert.Throws<ObjectDisposedException>(() => second.MoveCursor(CursorMove.Down));
+    }
+
+    /**
+    * <summary>
+    * The status bar shows where the editor area's view is, at its right: an editor's
+    * cursor line and column, or the lines a text view shows; nothing with no view open.
+    * </summary>
+    */
+    [Fact]
+    public void StatusBarShowsWhereTheViewIs()
+    {
+        Assert.DoesNotContain(_workbench.Current.Status, segment => segment.Id == Workbench.PositionSegmentId);
+        _service.Open(Write("a.txt", "a.txt"));
+        Press("right", "right");
+        Assert.Equal(new StatusSegment(Workbench.PositionSegmentId, "Ln 1, Col 3", StyleTokens.Default, StatusAlignment.Right), _workbench.Current.Status[^1]);
+
+        _workbench.OpenTextView("view", "View", [.. Enumerable.Range(0, 50).Select(index => StyledLine.Plain($"line {index}"))]);
+        Assert.Equal("1-21 of 50", _workbench.Current.Status[^1].Text);
+        _workbench.OpenTextView("empty", "Empty", []);
+        Assert.Equal("empty", _workbench.Current.Status[^1].Text);
     }
 
     /**

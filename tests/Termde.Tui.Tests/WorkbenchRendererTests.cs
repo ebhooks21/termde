@@ -162,19 +162,19 @@ public sealed class WorkbenchRendererTests
 
     /**
     * <summary>
-    * A text view shows its title and where it is scrolled to on the first row, then its
-    * visible lines, cut at the right edge, in their tokens' styles.
+    * A text view shows its title on the first row, then its visible lines, cut at the right
+    * edge, in their tokens' styles.
     * </summary>
     */
     [Fact]
-    public void ATextViewShowsItsTitlePositionAndLines()
+    public void ATextViewShowsItsTitleAndLines()
     {
         TextView text = new("test", "Test", 10, 2, [StyledLine.Plain("line 2 is longer than the screen is wide", StyleTokens.Error), StyledLine.Plain("line 3")]);
         WorkbenchView view = View(active: text);
 
         CellTerminal screen = Draw(30, 6, view);
 
-        Assert.Equal(" Test" + new string(' ', 15) + "3-4 of 10", screen.Row(0));
+        Assert.Equal(" Test", screen.Row(0));
         Assert.Equal("line 2 is longer than the scre", screen.Row(1));
         Assert.Equal("line 3", screen.Row(2));
         Assert.Equal(string.Empty, screen.Row(3));
@@ -184,8 +184,7 @@ public sealed class WorkbenchRendererTests
 
     /**
     * <summary>
-    * An editor shows its title and the cursor's line and column on the first row; then its
-    * rows, each with its gutter in the gutter's token down the whole left side and its text
+    * An editor shows its title on the first row; then its rows, each with its gutter in the gutter's token down the whole left side and its text
     * over its highlight, which reaches the right edge, with selected text over the
     * highlight; and the text cursor where the snapshot puts it.
     * </summary>
@@ -212,7 +211,7 @@ public sealed class WorkbenchRendererTests
 
         CellTerminal screen = Draw(30, 6, view);
 
-        Assert.Equal(" a.txt" + new string(' ', 12) + "Ln 2, Col 7", screen.Row(0));
+        Assert.Equal(" a.txt", screen.Row(0));
         Assert.Equal(["    1 first", "    2 second", string.Empty], Enumerable.Range(1, 3).Select(screen.Row));
         Assert.Equal(new Style(Color.Grey, Color.FromInt32(235), Decoration.None), screen.StyleAt(4, 1));
         Assert.Equal(new Style(Color.Default, Color.FromInt32(235), Decoration.None), screen.StyleAt(4, 2));

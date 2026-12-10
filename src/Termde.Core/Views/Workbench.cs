@@ -3,12 +3,14 @@
 * Author: Eric Hooks, 2026
 * Purpose: The core's model of the whole window: the views open in the editor area and the
 * panels (text views, and in the editor area editors of buffers), the hints shown when none
-* is, the status bar (with the key sequence in progress and short messages), and the
-* notifications on screen until they expire. Every change makes a new immutable snapshot for
-* the frontend to draw. Workbench.Layout.cs has the regions' layout, the focus, and the mouse,
-* Workbench.IconBar.cs the icon bar, and Workbench.Editors.cs the editors and the cursor.
+* is, the status bar (with the key sequence in progress, short messages, and where the editor
+* area's view is), and the notifications on screen until they expire. Every change makes a
+* new immutable snapshot for the frontend to draw. Workbench.Layout.cs has the regions'
+* layout, the focus, and the mouse, Workbench.IconBar.cs the icon bar, and
+* Workbench.Editors.cs the editors and the cursor.
 */
 
+using System.Globalization;
 using Termde.Core.Commands;
 using Termde.Core.Editors;
 using Termde.Core.Keymaps;
@@ -59,6 +61,9 @@ public sealed partial class Workbench : IWorkbench, IDisposable
 
     /** <summary>The status segment that shows <see cref="ShowStatusMessage"/>'s message.</summary> */
     public const string MessageSegmentId = "workbench.message";
+
+    /** <summary>The status segment that shows where the editor area's view is: the cursor's line and column, or the lines shown.</summary> */
+    public const string PositionSegmentId = "workbench.position";
 
     /** <summary>How many notifications are on screen at most; a newer one pushes out the oldest.</summary> */
     public const int MaxNotifications = 3;
@@ -517,18 +522,42 @@ public sealed partial class Workbench : IWorkbench, IDisposable
     private WorkbenchView Build(long version)
     {
         IconBarView iconBar = BuildIconBar();
+        AreaView editor = BuildArea(WorkbenchRegion.Editor);
         return new WorkbenchView(
             version,
             _focus,
             _layout,
             iconBar,
-            BuildArea(WorkbenchRegion.Editor),
+            editor,
             BuildArea(WorkbenchRegion.SidePanel),
             BuildArea(WorkbenchRegion.BottomPanel),
-            BuildStatus(iconBar),
+            BuildStatus(iconBar, editor.ActiveView),
             [.. _notifications.Select(shown => shown.Notification)],
             _themes.Current,
             BuildCursor());
+    }
+
+    /**
+    * <summary>
+    * Makes the status bar's segments: the selected icon bar entry's title while the icon
+    * bar has the focus, the segments set, and last where the editor area's view is.
+    * </summary>
+    * <param name="iconBar">What the icon bar shows.</param>
+    * <param name="editorView">The view the editor area shows; null for none.</param>
+    * <returns>The segments.</returns>
+    */
+    private StatusSegment[] BuildStatus(IconBarView iconBar, ContentView? editorView)
+    {
+        StatusSegment[] selection = BuildIconBarSelection(iconBar) is { } segment ? [segment] : [];
+        string position = editorView switch
+        {
+            EditorView editor => string.Create(CultureInfo.InvariantCulture, $"Ln {editor.Cursor.Line + 1}, Col {editor.CursorCell + 1}"),
+            TextView { LineCount: 0 } => "empty",
+            TextView text => string.Create(CultureInfo.InvariantCulture, $"{text.TopLine + 1}-{text.TopLine + text.Lines.Count} of {text.LineCount}"),
+            _ => string.Empty,
+        };
+        StatusSegment[] where = position.Length > 0 ? [new StatusSegment(PositionSegmentId, position, StyleTokens.Default, StatusAlignment.Right)] : [];
+        return [.. selection, .. _status, .. where];
     }
 
     /**
