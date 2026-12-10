@@ -42,7 +42,7 @@ A sequence that waits longer than the **sequence timeout** (the setting `keys.se
 Keys that are not bound are published as `KeysNotBound`; the editor will type the ones that are text. The sequence in progress is published as `PendingKeysChanged` and shown at the right of the status bar, and a dropped sequence is reported there (`ctrl+k x is not bound to a command`).
 
 ## Checking bindings
-`termde --list-keys` prints every binding in effect, sorted by keys, with its command, the command's title, its condition, and its layer (a binding replaced by a higher one with the same keys and condition is marked `overridden`), followed by the problems found:
+`termde --list-keys` prints every binding in effect, sorted by keys, with its command, the command's title and the binding's arguments (written as in the configuration file: `Menu: Open Menu { menu = "file" }`), its condition, and its layer (a binding replaced by a higher one with the same keys and condition is marked `overridden`), followed by the problems found:
 
 | Severity | Problem |
 |---|---|

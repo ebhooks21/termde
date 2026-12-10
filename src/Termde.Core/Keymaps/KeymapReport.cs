@@ -1,8 +1,9 @@
 /**
 * KeymapReport.cs
 * Author: Eric Hooks, 2026
-* Purpose: Writes the key bindings in effect and the problems found in them as a table: as
-* styled lines for the key bindings view, and as plain text for termde --list-keys.
+* Purpose: Writes the key bindings in effect, with their arguments, and the problems found in
+* them as a table: as styled lines for the key bindings view, and as plain text for termde
+* --list-keys.
 */
 
 using System.Globalization;
@@ -42,8 +43,9 @@ public static class KeymapReport
 
     /**
     * <summary>
-    * Writes every binding in effect, sorted by keys, with its command, the command's title,
-    * its condition, and its layer; a binding that a higher one with the same keys and
+    * Writes every binding in effect, sorted by keys, with its command, the command's title
+    * and the binding's arguments, written as the configuration file's <c>args</c> are, its
+    * condition, and its layer; a binding that a higher one with the same keys and
     * condition replaces is marked "overridden" and muted. The problems follow the table,
     * styled by severity.
     * </summary>
@@ -65,6 +67,11 @@ public static class KeymapReport
             KeyBinding binding = bindings[index];
             bool overridden = bindings.Take(index).Any(higher => higher.Keys == binding.Keys && higher.When == binding.When);
             string title = commands.TryGetCommand(binding.CommandId, out CommandDefinition? command) ? command.DisplayName : "(not a command)";
+            if (binding.Arguments.Count > 0)
+            {
+                title += " " + FormatArguments(binding.Arguments);
+            }
+
             string layer = binding.Layer.ToString().ToLowerInvariant() + (overridden ? ", overridden" : string.Empty);
             rows.Add(([binding.Keys.ToString(), binding.CommandId, title, binding.When, layer], overridden ? StyleTokens.Muted : StyleTokens.Default));
         }
@@ -117,6 +124,39 @@ public static class KeymapReport
     private static string Count(int count, string noun)
     {
         return string.Create(CultureInfo.InvariantCulture, $"{count} {noun}{(count == 1 ? string.Empty : "s")}");
+    }
+
+    /**
+    * <summary>
+    * Writes a binding's arguments as an inline table of the configuration file, such as
+    * <c>{ menu = "file" }</c>, so bindings of one command with different arguments can be
+    * told apart.
+    * </summary>
+    * <param name="arguments">The arguments.</param>
+    * <returns>The table.</returns>
+    */
+    private static string FormatArguments(CommandArguments arguments)
+    {
+        IEnumerable<string> values = arguments.Names.Select(name => $"{name} = {(arguments.TryGetValue(name, out object? value) ? FormatValue(value) : string.Empty)}");
+        return $"{{ {string.Join(", ", values)} }}";
+    }
+
+    /**
+    * <summary>
+    * Writes an argument's value as the configuration file does: text in quotes, true or
+    * false, or a number.
+    * </summary>
+    * <param name="value">The value.</param>
+    * <returns>The value as written.</returns>
+    */
+    private static string FormatValue(object value)
+    {
+        return value switch
+        {
+            string text => "\"" + text.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal) + "\"",
+            bool flag => flag ? "true" : "false",
+            _ => Convert.ToString(value, CultureInfo.InvariantCulture) ?? string.Empty,
+        };
     }
 
     /**
