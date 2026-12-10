@@ -79,7 +79,7 @@ public sealed class WorkbenchTests : IDisposable
         _keymap = new Keymap(_registry, _events, NullLogger<Keymap>.Instance);
         _themes = new ThemeService([new WorkbenchThemeTokens()], _events);
         _recording = _events.Subscribe<WorkbenchChanged>(changed => _changes.Add(changed.Version));
-        _workbench = new Workbench(_loop, _events, _context, _notifications, _keymap, _registry, _themes, _time);
+        _workbench = new Workbench(_loop, _events, _context, _notifications, _keymap, _registry, _themes, new Settings(), _time);
     }
 
     /** <inheritdoc/> */
@@ -234,7 +234,7 @@ public sealed class WorkbenchTests : IDisposable
         _time.Advance(TimeSpan.FromSeconds(6));
         _notifications.Post(NotificationSeverity.Error, "posted early");
         _time.Advance(TimeSpan.FromSeconds(1));
-        using Workbench workbench = new(_loop, _events, _context, _notifications, _keymap, _registry, _themes, _time);
+        using Workbench workbench = new(_loop, _events, _context, _notifications, _keymap, _registry, _themes, new Settings(), _time);
         _loop.RunAll();
         Assert.Equal(["posted early"], Shown(workbench));
 

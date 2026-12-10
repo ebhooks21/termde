@@ -67,7 +67,7 @@ public sealed class WorkbenchLayoutTests : IDisposable
         _keymap = new Keymap(_registry, _events, NullLogger<Keymap>.Instance);
         _dispatcher = new CommandDispatcher(_registry, _context, notifications, _events, NullLogger<CommandDispatcher>.Instance);
         _keys = new KeyInput(_keymap, _dispatcher, _context, _events, new Settings(), NullLogger<KeyInput>.Instance);
-        _workbench = new Workbench(new ImmediateLoop(), _events, _context, notifications, _keymap, _registry, new ThemeService([new WorkbenchThemeTokens()], _events), time);
+        _workbench = new Workbench(new ImmediateLoop(), _events, _context, notifications, _keymap, _registry, new ThemeService([new WorkbenchThemeTokens()], _events), new Settings(), time);
         LayoutCommands commands = new(_workbench);
         foreach (CommandDefinition command in commands.GetCommands())
         {
@@ -107,7 +107,8 @@ public sealed class WorkbenchLayoutTests : IDisposable
     /**
     * <summary>
     * Text views open in any region that shows views, and the view commands act on the region
-    * with the focus.
+    * with the focus; the side panel's views are switched with the icon bar rather than
+    * closed.
     * </summary>
     */
     [Fact]
@@ -123,8 +124,13 @@ public sealed class WorkbenchLayoutTests : IDisposable
         Assert.True(_workbench.Focus(WorkbenchRegion.SidePanel));
         Assert.True(_workbench.Scroll(ScrollUnit.Line, 5));
         Assert.Equal((5, 0), (_workbench.Current.SidePanel.ActiveView!.TopLine, _workbench.Current.Editor.ActiveView!.TopLine));
+        Assert.False(_workbench.CloseActiveView());
+        Assert.Equal("files", _workbench.Current.SidePanel.ActiveView!.Id);
+
+        _workbench.OpenTextView(WorkbenchRegion.BottomPanel, "output", "Output", Lines(3));
+        Assert.True(_workbench.Focus(WorkbenchRegion.BottomPanel));
         Assert.True(_workbench.CloseActiveView());
-        Assert.Null(_workbench.Current.SidePanel.ActiveView);
+        Assert.Null(_workbench.Current.BottomPanel.ActiveView);
         Assert.NotNull(_workbench.Current.Editor.ActiveView);
         Assert.Equal(false, _context.GetValue(Workbench.TextViewFocusKey));
         Assert.False(_workbench.Scroll(ScrollUnit.Line, 1));

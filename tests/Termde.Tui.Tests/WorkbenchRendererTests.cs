@@ -336,6 +336,7 @@ public sealed class WorkbenchRendererTests
     * <param name="sidePanel">What the side panel shows; nothing when null.</param>
     * <param name="bottomPanel">What the bottom panel shows; nothing when null.</param>
     * <param name="focus">The region with the focus.</param>
+    * <param name="iconBar">What the icon bar shows; nothing when null.</param>
     * <returns>The snapshot.</returns>
     */
     private static WorkbenchView View(
@@ -346,12 +347,14 @@ public sealed class WorkbenchRendererTests
         Theme? theme = null,
         AreaView? sidePanel = null,
         AreaView? bottomPanel = null,
-        WorkbenchRegion focus = WorkbenchRegion.Editor)
+        WorkbenchRegion focus = WorkbenchRegion.Editor,
+        IconBarView? iconBar = null)
     {
         return new WorkbenchView(
             1,
             focus,
             WorkbenchLayoutCalculator.Calculate(0, 0, EditorOnly),
+            iconBar ?? IconBarView.Empty,
             new AreaView(active, hints ?? []),
             sidePanel ?? AreaView.Empty,
             bottomPanel ?? AreaView.Empty,

@@ -2,8 +2,9 @@
 * Workbench.Layout.cs
 * Author: Eric Hooks, 2026
 * Purpose: The workbench's regions: the window's size and its layout, the regions shown and
-* the panels' sizes, which region has the focus, and the mouse (a click focuses the region
-* under it, dragging a panel's border resizes the panel, and the wheel scrolls).
+* the panels' sizes, which region has the focus, and the mouse (a click activates the icon
+* bar entry or focuses the region under it, dragging a panel's border resizes the panel, and
+* the wheel scrolls).
 */
 
 using Termde.Sdk.Input;
@@ -22,7 +23,7 @@ public sealed partial class Workbench
     public const int WheelLines = 3;
 
     /** <summary>The regions that can have the focus, in the order the focus moves through them.</summary> */
-    private static readonly WorkbenchRegion[] FocusOrder = [WorkbenchRegion.SidePanel, WorkbenchRegion.Editor, WorkbenchRegion.BottomPanel];
+    private static readonly WorkbenchRegion[] FocusOrder = [WorkbenchRegion.IconBar, WorkbenchRegion.SidePanel, WorkbenchRegion.Editor, WorkbenchRegion.BottomPanel];
 
     /** <summary>The panels, whose borders the mouse can drag.</summary> */
     private static readonly WorkbenchRegion[] Panels = [WorkbenchRegion.SidePanel, WorkbenchRegion.BottomPanel];
@@ -39,7 +40,7 @@ public sealed partial class Workbench
     /** <summary>The window's rows, as the frontend reported them.</summary> */
     private int _windowRows;
 
-    /** <summary>The region with the focus: the editor area or a panel on screen.</summary> */
+    /** <summary>The region with the focus: the editor area, or a panel or the icon bar on screen.</summary> */
     private WorkbenchRegion _focus = WorkbenchRegion.Editor;
 
     /** <summary>The panel whose border the mouse is dragging; null when none is.</summary> */
@@ -64,7 +65,7 @@ public sealed partial class Workbench
     /** <inheritdoc/> */
     public bool Focus(WorkbenchRegion region)
     {
-        if (Array.IndexOf(FocusOrder, region) < 0)
+        if (Array.IndexOf(FocusOrder, region) < 0 || (region == WorkbenchRegion.IconBar && _shownEntries.Length == 0))
         {
             return false;
         }
@@ -72,32 +73,22 @@ public sealed partial class Workbench
         if (region != WorkbenchRegion.Editor)
         {
             SetRegionVisible(region, true);
-            if (!_layout.Get(region).IsShown)
+            if (!CanFocus(region))
             {
                 return false;
             }
         }
 
-        if (_focus != region)
-        {
-            _focus = region;
-            Publish();
-        }
-
+        MoveFocus(region);
         return true;
     }
 
     /** <inheritdoc/> */
     public void FocusNextRegion(bool backward)
     {
-        WorkbenchRegion[] shown = [.. FocusOrder.Where(region => region == WorkbenchRegion.Editor || _layout.Get(region).IsShown)];
+        WorkbenchRegion[] shown = [.. FocusOrder.Where(CanFocus)];
         int index = Array.IndexOf(shown, _focus);
-        WorkbenchRegion next = shown[(index + (backward ? shown.Length - 1 : 1)) % shown.Length];
-        if (next != _focus)
-        {
-            _focus = next;
-            Publish();
-        }
+        MoveFocus(shown[(index + (backward ? shown.Length - 1 : 1)) % shown.Length]);
     }
 
     /** <inheritdoc/> */
@@ -177,8 +168,9 @@ public sealed partial class Workbench
 
     /**
     * <summary>
-    * Handles a click: on a panel's border it starts resizing the panel; elsewhere it gives
-    * the region under it the focus, when that region can have it.
+    * Handles a click: on a panel's border it starts resizing the panel, on an icon bar entry
+    * it activates the entry, and elsewhere it gives the region under it the focus, when that
+    * region can have it.
     * </summary>
     * <param name="column">The column clicked.</param>
     * <param name="row">The row clicked.</param>
@@ -193,6 +185,19 @@ public sealed partial class Workbench
                 _resizing = panel;
                 return;
             }
+        }
+
+        // An entry takes its icon's row and the space below it; the rest of the icon bar does nothing
+        CellRectangle icons = _layout.IconBar.Content;
+        if (icons.Contains(column, row) || _layout.IconBar.Border.Contains(column, row))
+        {
+            int index = (row - icons.Y) / IconBarView.RowsPerItem;
+            if (icons.Contains(column, row) && index < _shownEntries.Length)
+            {
+                ActivateIconBarEntry(_shownEntries[index].Entry.Id);
+            }
+
+            return;
         }
 
         if (_layout.RegionAt(column, row) is { } under && Array.IndexOf(FocusOrder, under.Region) >= 0)
@@ -263,10 +268,52 @@ public sealed partial class Workbench
             }
         }
 
-        if (_focus != WorkbenchRegion.Editor && !_layout.Get(_focus).IsShown)
+        if (!CanFocus(_focus))
         {
             _focus = WorkbenchRegion.Editor;
         }
+    }
+
+    /**
+    * <summary>
+    * Whether a region can have the focus now: the editor area always, a panel while it is on
+    * screen, and the icon bar while it is on screen with entries.
+    * </summary>
+    * <param name="region">The region.</param>
+    * <returns>True when it can.</returns>
+    */
+    private bool CanFocus(WorkbenchRegion region)
+    {
+        return region switch
+        {
+            WorkbenchRegion.Editor => true,
+            WorkbenchRegion.SidePanel or WorkbenchRegion.BottomPanel => _layout.Get(region).IsShown,
+            WorkbenchRegion.IconBar => _layout.IconBar.IsShown && _shownEntries.Length > 0,
+            _ => false,
+        };
+    }
+
+    /**
+    * <summary>
+    * Gives a region the focus and publishes a snapshot, unless it has it already. The icon
+    * bar's selection starts on the active entry.
+    * </summary>
+    * <param name="region">A region that can have the focus.</param>
+    */
+    private void MoveFocus(WorkbenchRegion region)
+    {
+        if (region == _focus)
+        {
+            return;
+        }
+
+        if (region == WorkbenchRegion.IconBar)
+        {
+            SelectActiveEntry();
+        }
+
+        _focus = region;
+        Publish();
     }
 
     /**
