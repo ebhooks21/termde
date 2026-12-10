@@ -7,6 +7,7 @@
 */
 
 using System.Globalization;
+using Termde.Sdk.Views;
 
 namespace Termde.Tui.Terminal;
 
@@ -29,6 +30,9 @@ public static class TerminalSequences
 
     /** <summary>Shows the cursor.</summary> */
     public const string ShowCursor = "\e[?25h";
+
+    /** <summary>Gives the cursor the shape and blinking the terminal's settings give it (DECSCUSR 0).</summary> */
+    public const string ResetCursorStyle = "\e[0 q";
 
     /** <summary>Resets colors and text attributes to the terminal's defaults.</summary> */
     public const string ResetAttributes = "\e[0m";
@@ -85,11 +89,11 @@ public static class TerminalSequences
     * <summary>
     * Written when termde gives the terminal back: mouse and input reports off (mouse off
     * even if it was never on, so a restore after a crash cannot miss it), default
-    * attributes (in case a frame was cut off mid-color), the cursor shown, and the shell's
-    * screen restored.
+    * attributes (in case a frame was cut off mid-color), the cursor shown in the terminal's
+    * own shape, and the shell's screen restored.
     * </summary>
     */
-    public const string Leave = DisableMouse + DisableInputReports + ResetAttributes + ShowCursor + LeaveAlternateScreen;
+    public const string Leave = DisableMouse + DisableInputReports + ResetAttributes + ResetCursorStyle + ShowCursor + LeaveAlternateScreen;
 
     /**
     * <summary>
@@ -102,5 +106,25 @@ public static class TerminalSequences
     public static string MoveTo(int row, int column)
     {
         return string.Create(CultureInfo.InvariantCulture, $"\e[{row + 1};{column + 1}H");
+    }
+
+    /**
+    * <summary>
+    * Gives the cursor a shape (DECSCUSR): 1 and 2 a blinking and a steady block, 3 and 4 an
+    * underline, 5 and 6 a bar, which xterm, WezTerm, kitty, and most terminals since support.
+    * </summary>
+    * <param name="shape">The shape.</param>
+    * <param name="blinking">Whether it blinks.</param>
+    * <returns>The sequence.</returns>
+    */
+    public static string CursorStyle(CursorShape shape, bool blinking)
+    {
+        int style = shape switch
+        {
+            CursorShape.Block => 1,
+            CursorShape.Underline => 3,
+            _ => 5,
+        };
+        return string.Create(CultureInfo.InvariantCulture, $"\e[{(blinking ? style : style + 1)} q");
     }
 }

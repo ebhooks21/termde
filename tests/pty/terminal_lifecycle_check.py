@@ -42,7 +42,7 @@ TITLE = f"termde {VERSION}"
 
 # What termde writes to take over the terminal and to give it back (TerminalSequences.cs)
 ENTER = b"\x1b[?1049h\x1b[?25l"
-LEAVE = b"\x1b[0m\x1b[?25h\x1b[?1049l"
+LEAVE = b"\x1b[0m\x1b[0 q\x1b[?25h\x1b[?1049l"
 INPUT_REPORTS_ON = b"\x1b[?2004h\x1b[?1004h"
 INPUT_REPORTS_OFF = b"\x1b[?1004l\x1b[?2004l"
 MOUSE_ON = b"\x1b[?1000h\x1b[?1002h\x1b[?1006h"
