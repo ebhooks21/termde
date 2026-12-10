@@ -1,9 +1,10 @@
 /**
 * WorkbenchThemeTokens.cs
 * Author: Eric Hooks, 2026
-* Purpose: The theme tokens of the workbench (the editor area and its views, styled text,
-* the status bar, and notifications) and how the default theme draws them: in the terminal's
-* own colors, so termde matches the user's terminal theme until they choose a colorscheme.
+* Purpose: The theme tokens of the workbench (its regions and the borders between them, the
+* editor area and its views, styled text, the status bar, and notifications) and how the
+* default theme draws them: in the terminal's own colors, so termde matches the user's
+* terminal theme until they choose a colorscheme.
 */
 
 using Termde.Sdk.Themes;
@@ -35,6 +36,60 @@ public sealed class WorkbenchThemeTokens : IThemeTokenContributor
         StyleTokens.EditorViewPosition,
         "Where a view in the editor area is scrolled to, at the right of its title row (\"1-20 of 85\").",
         new ThemeStyle { Foreground = ThemeColor.BrightBlack });
+
+    /** <summary>The menu bar.</summary> */
+    public static readonly ThemeToken MenuBar = new(
+        StyleTokens.MenuBar,
+        "The menu bar, across the top of the window.",
+        new ThemeStyle { Reverse = true });
+
+    /** <summary>The icon bar.</summary> */
+    public static readonly ThemeToken IconBar = new(
+        StyleTokens.IconBar,
+        "The icon bar, at the far left: its icons and background.",
+        ThemeStyle.Empty);
+
+    /** <summary>The side panel.</summary> */
+    public static readonly ThemeToken SidePanel = new(
+        StyleTokens.SidePanel,
+        "The side panel: its text and background, under the views and text drawn in it.",
+        ThemeStyle.Empty);
+
+    /** <summary>The side panel's title.</summary> */
+    public static readonly ThemeToken SidePanelTitle = new(
+        StyleTokens.SidePanelTitle,
+        "The title of the side panel's view, on the panel's first row.",
+        new ThemeStyle { Bold = true });
+
+    /** <summary>The bottom panel.</summary> */
+    public static readonly ThemeToken BottomPanel = new(
+        StyleTokens.BottomPanel,
+        "The bottom panel: its text and background, under the views and text drawn in it.",
+        ThemeStyle.Empty);
+
+    /** <summary>The bottom panel's title.</summary> */
+    public static readonly ThemeToken BottomPanelTitle = new(
+        StyleTokens.BottomPanelTitle,
+        "The title of the bottom panel's view, in the panel's top border.",
+        new ThemeStyle { Bold = true });
+
+    /** <summary>The command line.</summary> */
+    public static readonly ThemeToken CommandLine = new(
+        StyleTokens.CommandLine,
+        "The command line, below the status bar in Vim mode.",
+        ThemeStyle.Empty);
+
+    /** <summary>Borders.</summary> */
+    public static readonly ThemeToken Border = new(
+        StyleTokens.Border,
+        "The lines between regions, drawn over the region that owns them, so they keep its background.",
+        new ThemeStyle { Foreground = ThemeColor.BrightBlack });
+
+    /** <summary>The focused region's border.</summary> */
+    public static readonly ThemeToken BorderFocused = new(
+        StyleTokens.BorderFocused,
+        "The border of the region with the focus.",
+        new ThemeStyle { Foreground = ThemeColor.Cyan });
 
     /** <summary>The base of the text tokens.</summary> */
     public static readonly ThemeToken Text = new(
@@ -119,6 +174,7 @@ public sealed class WorkbenchThemeTokens : IThemeTokenContributor
     {
         return
         [
+            MenuBar, IconBar, SidePanel, SidePanelTitle, BottomPanel, BottomPanelTitle, CommandLine, Border, BorderFocused,
             Editor, EditorViewTitle, EditorViewPosition,
             Text, TextHeading, TextMuted, TextKeys, TextError, TextWarning,
             StatusBar, StatusBarPendingKeys, StatusBarMessage,
