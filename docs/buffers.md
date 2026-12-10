@@ -1,12 +1,12 @@
 # Buffers
-The buffers termde has open: `BufferManager` and `EditorBuffer` in `Termde.Core/Buffers`. A buffer is a file open for editing (its `TextFile`: the text, its undo history, and how it is stored, see [files.md](files.md)) with a number and a place in the order of use. Editors (Phase 3) show buffers; several editors can show one buffer.
+The buffers termde has open: `BufferManager` and `EditorBuffer` in `Termde.Core/Buffers`. A buffer is a file open for editing (its `TextFile`: the text, its undo history, and how it is stored, see [files.md](files.md)) with a number and a place in the order of use. Editors show buffers ([editor.md](editor.md)), one editor for each buffer for now; the model lets several editors show one buffer, for split panes later.
 
 Use the manager and its buffers on the editor loop. Changes it finds on disk, the terminal regaining focus, and setting changes are posted there.
 
 ## Numbers, names, and order
 - **Numbers** start at 1, in the order buffers open, and are never reused while termde runs, so a number always means the same buffer, as in Vim (`:ls`, `:b 3`). `Buffers` lists the open buffers by number; `TryGet(id, out buffer)` finds one.
 - **Names**: a buffer with a file is named by its file name; an untitled buffer is `Untitled-1`, `Untitled-2`, and so on, taking the lowest number no open untitled buffer has, as VS Code does.
-- **Order of use**: `RecentlyUsed` lists the buffers the most recently used first. Opening, creating, and `Activate` (as showing a buffer in an editor does) put a buffer first. Editors will use it to choose what to show after a buffer closes (Phase 3).
+- **Order of use**: `RecentlyUsed` lists the buffers the most recently used first. Opening, creating, and `Activate` (as showing a buffer in an editor does) put a buffer first. The tab strip will use it to choose what to show after a buffer closes (Phase 3 `buffer-tabs`).
 
 ## Opening and closing
 | Method | What it does |
