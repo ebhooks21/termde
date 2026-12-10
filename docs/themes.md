@@ -12,6 +12,9 @@ The workbench's tokens, with how the default theme draws them:
 |---|---|---|
 | `menubar` | The menu bar, across the top of the window | reverse |
 | `iconbar` | The icon bar at the far left: its icons and background | the terminal's colors |
+| `iconbar.item` | An entry's icon, and the cells either side of it | `bright-black` |
+| `iconbar.item.active` | The icon of the entry whose view the side panel shows | the terminal's foreground, bold |
+| `iconbar.selected` | The entry the keyboard selection is on while the icon bar has the focus, over its icon's style | reverse |
 | `sidepanel` | The side panel: its text and background, under the hints, views, and text drawn in it | the terminal's colors |
 | `sidepanel.title` | The title of the side panel's view, on its first row | bold |
 | `editor` | The editor area: its text and background, under the hints, views, and text drawn in it | the terminal's colors |

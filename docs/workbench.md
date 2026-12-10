@@ -1,5 +1,5 @@
 # The workbench
-The workbench is what termde shows: the regions of the window (the menu bar, icon bar, side panel, editor area, bottom panel, status bar, and command line), the views in them, and notifications. The core keeps it as a model (`IWorkbench`, implemented by `Workbench` in `Termde.Core/Views`), lays the window out, and hands the frontend immutable snapshots of it; the terminal frontend (`Termde.Tui`) only draws them, and reports back the window's size and what the mouse does. Nothing in the model knows about terminals or Spectre.Tui, and it names no colors, only theme tokens ([themes.md](themes.md)), so in Phase 18 the same snapshots can cross a connection to a frontend in another process.
+The workbench is what termde shows: the regions of the window (the menu bar, icon bar, side panel, editor area, bottom panel, status bar, and command line), the views in them, the icon bar's entries, and notifications. The core keeps it as a model (`IWorkbench`, implemented by `Workbench` in `Termde.Core/Views`), lays the window out, and hands the frontend immutable snapshots of it; the terminal frontend (`Termde.Tui`) only draws them, and reports back the window's size and what the mouse does. Nothing in the model knows about terminals or Spectre.Tui, and it names no colors, only theme tokens ([themes.md](themes.md)), so in Phase 18 the same snapshots can cross a connection to a frontend in another process.
 
 ## Snapshots
 `IWorkbench.Current` is a `WorkbenchView`, a record that never changes once made:
@@ -7,8 +7,9 @@ The workbench is what termde shows: the regions of the window (the menu bar, ico
 | Part | What it holds |
 |---|---|
 | `Version` | Goes up by one with every change; `WorkbenchChanged` is published with it |
-| `Focus` | The region with the keyboard focus: the editor area, the side panel, or the bottom panel |
+| `Focus` | The region with the keyboard focus: the icon bar, the side panel, the editor area, or the bottom panel |
 | `Layout` | Where every region is, in cells, with its title, content, and border (see [Layout](#layout)) |
+| `IconBar` | The icon bar's entries whose conditions hold, each with its title, its icon in the style set, and whether it is active, and the entry selected while the icon bar has the focus (see [Icon bar](#icon-bar)) |
 | `Editor` | The editor area: the text view on top (`ActiveView`), or, when no view is open, the hints: termde's name and version and the keys of a few commands (Show Key Bindings, Quit), taken from the bindings in effect |
 | `SidePanel`, `BottomPanel` | The panels, likewise: the view on top, or hints with the keys that hide the panel and move the focus; empty while the panel is hidden |
 | `Status` | The status bar's segments, each left or right aligned |
@@ -39,17 +40,17 @@ The core lays the window out in terminal cells (`WorkbenchLayoutCalculator`), so
 | Region | Where it is | Shown when termde starts |
 |---|---|---|
 | Menu bar | The top row | Yes; its menus come with `menu-bar` |
-| Icon bar | 4 columns at the far left, its last column a border | Yes; its buttons come with `icon-bar` |
+| Icon bar | 6 columns at the far left, its last column a border; an entry every two rows from the top, its icon centered | Yes |
 | Side panel | Right of the icon bar, 30 columns, its last column a border; a view's title on its first row | Yes |
 | Editor area | The rest of the middle; a view's title on its first row (the tab strip comes with `buffer-tabs`) | Always |
 | Bottom panel | Under the editor area, 10 rows, its first row a border that carries a view's title | No |
 | Status bar | The row under them | Always |
 | Command line | The bottom row, under the status bar | No; Vim mode shows it (Phase 8 `ex-command-line`) |
 
-Regions give way to the editor area. A panel keeps its size while the editor area keeps at least 20 columns and 4 rows, then narrows or shortens down to its own least (12 columns, or 4 rows), and then is not shown; it is still turned on, and comes back when the window grows. The icon bar needs 24 columns, its own 4 and the editor area's 20; the menu bar needs 2 rows above the status bar and the command line, its own and one for the editor area; the status bar is the last to go. `WorkbenchLayout.RegionAt(column, row)` says which region a cell belongs to.
+Regions give way to the editor area. A panel keeps its size while the editor area keeps at least 20 columns and 4 rows, then narrows or shortens down to its own least (12 columns, or 4 rows), and then is not shown; it is still turned on, and comes back when the window grows. The icon bar needs 26 columns, its own 6 and the editor area's 20; the menu bar needs 2 rows above the status bar and the command line, its own and one for the editor area; the status bar is the last to go. `WorkbenchLayout.RegionAt(column, row)` says which region a cell belongs to.
 
 ## Focus
-One of the editor area, the side panel, and the bottom panel has the keyboard focus, and the commands that act on views (scrolling, closing) act on the one with it. F6 and Shift+F6 move the focus through the regions shown, in the order side panel, editor area, bottom panel, and around; a click gives it to the region clicked. Focusing a hidden panel shows it. When the region with the focus is hidden, or the window is too small to show it, the editor area takes the focus. A panel with the focus has its border drawn in `border.focused`, and in `border` otherwise.
+One of the icon bar, the side panel, the editor area, and the bottom panel has the keyboard focus, and the commands that act on views (scrolling, closing) act on the one with it. F6 and Shift+F6 move the focus through the regions shown, in the order icon bar (while it has entries), side panel, editor area, bottom panel, and around; a click gives it to the region clicked. Focusing a hidden panel or icon bar shows it. When the region with the focus is hidden, or the window is too small to show it, the editor area takes the focus. The icon bar or a panel with the focus has its border drawn in `border.focused`, and in `border` otherwise.
 
 ## Panels
 | Command | Default keys | What it does |
@@ -64,16 +65,69 @@ One of the editor area, the side panel, and the bottom panel has the keyboard fo
 
 Ctrl+B, Ctrl+J, and F6 do what they do in VS Code. Inside tmux with its default prefix, Ctrl+B goes to tmux: press it twice to send it on to termde, or bind the command to other keys. Resizing starts from the size shown, so a panel a small window has narrowed shrinks at the first press. The sizes last while termde runs; `session-persistence` (Phase 5) keeps the side panel's width between runs. In code, `IWorkbench` has the same: `Focus`, `FocusNextRegion`, `IsRegionVisible`, `SetRegionVisible`, `GetPanelSize`, and `SetPanelSize`.
 
+## Icon bar
+The icon bar's entries switch the side panel between views: Explorer and Source Control for now, whose views say when their features come (the file tree in Phase 5, git in Phase 10), and later Project Layout, NuGet, and NPM, which show only for their kinds of project. Activating an entry, with a click or from the keyboard, shows its view in the side panel, showing the side panel first, and gives the side panel the focus; activating the entry whose view the side panel shows hides the side panel, as in VS Code. The active entry's icon is drawn in `iconbar.item.active`, the others in `iconbar.item`. When termde starts, the side panel shows the first entry's view.
+
+From the keyboard, F6 reaches the icon bar (or the command `iconBar.focus`), where the selection starts on the active entry and the status bar shows the selected entry's title:
+
+| Command | Default keys | What it does |
+|---|---|---|
+| `iconBar.focus` | | Gives the icon bar the focus |
+| `iconBar.selectNext`, `iconBar.selectPrevious` | `down`, `up` | Moves the selection, while the icon bar has the focus |
+| `iconBar.activate` | `enter`, `space` | Activates the selected entry, while the icon bar has the focus; with the argument `entry` it activates that one from anywhere |
+
+So `ctrl+k e` could show Explorer:
+
+```toml
+[[keys.bindings]]
+keys = "ctrl+k e"
+command = "iconBar.activate"
+args = { entry = "explorer" }
+```
+
+The side panel's views are switched, not closed: Escape (`view.close`) does nothing there.
+
+**Icons** are drawn in the style the setting `workbench.icon-style` sets: `unicode` (the default) for plain Unicode symbols, which every font has; `nerd-font` for Nerd Font glyphs, which look right only when the terminal's font, or its fallback, is a monospaced Nerd Font (`findings/0012`); or `ascii` for letters. Every icon has a two-cell slot, the icon and then a space, so a terminal that lets wide glyphs overflow (WezTerm's `allow_square_glyphs_to_overflow_width`, on by default) has room for them.
+
+How big icons look is up to the terminal: termde puts characters in cells, and the terminal's font and font size draw them (in WezTerm, Ctrl+= and Ctrl+- change the size). A symbol the terminal's font does not have is drawn from a fallback font, often smaller or off center, so the built-in Unicode icons are symbols most monospaced fonts have (`findings/0028`). In WezTerm, `use_cap_height_to_scale_fallback_fonts = true` sizes fallback glyphs to match the font.
+
+| Entry | `unicode` | `nerd-font` | `ascii` |
+|---|---|---|---|
+| Explorer (`explorer`) | `≡` | U+F07B, a folder | `F` |
+| Source Control (`sourceControl`) | `±` | U+E0A0, a branch | `G` |
+
+**In code**, a feature adds entries through an `IIconBarContributor` (in `Termde.Sdk/Views`), registered in `TermdeHost`; the host adds every contributor's entries when it starts (`IconBarRegistration`). An entry has an id, which is also the id of the view it shows, a title, an `Icon` with a glyph for each style (each one character one cell wide; for `unicode`, a symbol most monospaced fonts have), an order, a `When` condition over context keys, and `Open`, which opens its view in the side panel:
+
+```csharp
+public sealed class NuGetViews(IWorkbench workbench) : IIconBarContributor
+{
+    public IEnumerable<IconBarEntry> GetIconBarEntries()
+    {
+        yield return new IconBarEntry
+        {
+            Id = "nuget",
+            Title = "NuGet",
+            Icon = new Icon("\uF1B2", "◆", "N"),
+            Order = 400,
+            When = "projectType == dotnet",
+            Open = () => workbench.OpenTextView(WorkbenchRegion.SidePanel, "nuget", "NuGet", Packages()),
+        };
+    }
+}
+```
+
+An entry shows only while its condition holds, so the icon bar follows the context keys as they change. `IWorkbench` has `AddIconBarEntry` (which refuses a bad id, title, icon, or condition, and an id added twice), `ActivateIconBarEntry`, `OpenIconBarEntry` (the view without moving the focus), and `MoveIconBarSelection`.
+
 ## The mouse
-While the setting `input.mouse` is on (the default), the frontend hands every click, drag, and wheel turn to the workbench (`HandleMouse`, with a `MouseEvent` from `Termde.Sdk/Input` whose cells count from 0). A click gives the focus to the region under it. Pressing on a panel's border (the side panel's right column, the bottom panel's top row) and dragging resizes the panel, as far as the editor area keeps its least size, until the button is released. The wheel scrolls the view under the pointer by three lines, without moving the focus. While mouse reports are on, most terminals select text with Shift held.
+While the setting `input.mouse` is on (the default), the frontend hands every click, drag, and wheel turn to the workbench (`HandleMouse`, with a `MouseEvent` from `Termde.Sdk/Input` whose cells count from 0). A click on an icon bar entry, its icon or the row below it, activates the entry; a click elsewhere gives the focus to the region under it. Pressing on a panel's border (the side panel's right column, the bottom panel's top row) and dragging resizes the panel, as far as the editor area keeps its least size, until the button is released. The wheel scrolls the view under the pointer by three lines, without moving the focus. While mouse reports are on, most terminals select text with Shift held.
 
 ## Drawing
 The terminal frontend draws a frame after each batch of events (keys, the mouse, a resize, posted work, a timer), and only when the snapshot's version or the terminal's size changed, so an idle termde writes nothing. Spectre.Tui's renderer then writes only the cells that differ from the last frame. After a resize or a resume the screen is cleared and painted in full, because the renderer assumes the screen still shows its last frame (`findings/0021`).
 
-Each region shown is filled with its token (`menubar`, `iconbar`, `sidepanel`, `editor`, `bottompanel`, `statusbar`, `commandline`) and its border drawn over it. A text view's title goes on its region's first row: in the editor area in `editor.view-title`, with the lines shown at the right (`3-24 of 140`); in the side panel in `sidepanel.title`; in the bottom panel in its top border, in `bottompanel.title`. Hints are centered in their region. Notifications are boxes at the bottom right of the editor area, at most 60 columns wide and six lines of wrapped text, the newest lowest; in an editor area narrower than 18 columns they are not drawn.
+Each region shown is filled with its token (`menubar`, `iconbar`, `sidepanel`, `editor`, `bottompanel`, `statusbar`, `commandline`) and its border drawn over it. The icon bar's entries go one every two rows from its top while they fit, each icon centered, its row in the entry's token and the selected entry's in `iconbar.selected` over it. A text view's title goes on its region's first row: in the editor area in `editor.view-title`, with the lines shown at the right (`3-24 of 140`); in the side panel in `sidepanel.title`; in the bottom panel in its top border, in `bottompanel.title`. Hints are centered in their region. Notifications are boxes at the bottom right of the editor area, at most 60 columns wide and six lines of wrapped text, the newest lowest; in an editor area narrower than 18 columns they are not drawn.
 
 ## Text views
-A feature shows read-only text with `OpenTextView(id, title, lines)` in the editor area, or `OpenTextView(region, id, title, lines)` in the side or bottom panel. Each region keeps its own stack of views: opening one puts it on top, and opening an id that is already open there moves it to the top where it was scrolled to. The key bindings view (`keys.showBindings`, Ctrl+K Ctrl+S) is the first: it opens in the editor area, shows what `termde --list-keys` prints, with headings and problems styled, and refreshes when the bindings change while it is on top. The editor's own views replace the hints in Phase 3 (`editor-view`), and the icon bar's views fill the side panel (`icon-bar`).
+A feature shows read-only text with `OpenTextView(id, title, lines)` in the editor area, or `OpenTextView(region, id, title, lines)` in the side or bottom panel. Each region keeps its own stack of views: opening one puts it on top, and opening an id that is already open there moves it to the top where it was scrolled to. The key bindings view (`keys.showBindings`, Ctrl+K Ctrl+S) is the first: it opens in the editor area, shows what `termde --list-keys` prints, with headings and problems styled, and refreshes when the bindings change while it is on top. The editor's own views replace the hints in Phase 3 (`editor-view`), and the icon bar's entries open their views in the side panel ([Icon bar](#icon-bar)).
 
 | Command | Default keys |
 |---|---|
@@ -83,11 +137,12 @@ A feature shows read-only text with `OpenTextView(id, title, lines)` in the edit
 | `view.scrollToBottom` | `end`, `ctrl+end` |
 | `view.close` | `escape` |
 
-All of them act on the region with the focus, and apply only while it shows a text view (the condition `textViewFocus`).
+All of them act on the region with the focus, and apply only while it shows a text view (the condition `textViewFocus`); `view.close` leaves the side panel's views open, since the icon bar switches them.
 
 ## Context keys
 | Key | True when |
 |---|---|
+| `iconBarFocus` | the icon bar has the focus |
 | `editorFocus` | the editor area has the focus |
 | `sidePanelFocus` | the side panel has the focus |
 | `bottomPanelFocus` | the bottom panel has the focus |
@@ -108,4 +163,4 @@ Every notification (`NotificationPosted`, and those posted before the frontend s
 `Current` can be read from any thread. Everything else, like the rest of the editor's state, belongs to the loop thread, including `SetWindowSize` and `HandleMouse`, which the frontend calls from its loop: code on another thread hands its change to the loop with `IEditorLoop.Post` ([commands.md](commands.md#threads)). The workbench does so itself for the events it follows, so they may be published from any thread.
 
 ## What comes later
-The menu bar's menus (`menu-bar`), the icon bar's buttons and the side panel's views (`icon-bar`), the editor's views, cursor, and tab strip (`editor-view`, `buffer-tabs`), the status bar's segments (`status-bar`), and dialogs (`dialog-framework`) join the model with the Phase 3 features that produce them, and the command line with Vim mode (Phase 8).
+The menu bar's menus (`menu-bar`), the editor's views, cursor, and tab strip (`editor-view`, `buffer-tabs`), the status bar's segments (`status-bar`), and dialogs (`dialog-framework`) join the model with the Phase 3 features that produce them, and the command line with Vim mode (Phase 8). The file tree replaces Explorer's view in Phase 5 (`file-tree`), and version control Source Control's in Phase 10.

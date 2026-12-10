@@ -2,8 +2,8 @@
 * IWorkbench.cs
 * Author: Eric Hooks, 2026
 * Purpose: Declares the workbench: the core's model of the whole window (where each region
-* is and what it shows, the status bar, the notifications on screen, and which region has
-* the focus). A frontend reports its window's size and its mouse events, and draws the
+* is and what it shows, the icon bar's entries, the status bar, the notifications on screen,
+* and which region has the focus). A frontend reports its window's size and its mouse events, and draws the
 * snapshots; Phase 18 carries both across a transport.
 */
 
@@ -16,8 +16,8 @@ namespace Termde.Sdk.Views;
 /**
 * <summary>
 * A region of the workbench (<see cref="WorkbenchLayout"/>). The editor area and the side and
-* bottom panels show views and can have the focus; the menu bar, icon bar, and command line
-* will have it once their features use them.
+* bottom panels show views and can have the focus, and so can the icon bar while it has
+* entries; the menu bar and command line will have it once their features use them.
 * </summary>
 */
 public enum WorkbenchRegion
@@ -120,6 +120,7 @@ public sealed record AreaView(TextView? ActiveView, IReadOnlyList<StyledLine> Hi
 * <param name="Version">Counts the snapshots: a frontend redraws when it differs from the one it drew.</param>
 * <param name="Focus">The region that has the focus.</param>
 * <param name="Layout">Where each region is in the window, for the size the frontend last reported.</param>
+* <param name="IconBar">The icon bar's entries whose conditions hold, drawn while the icon bar is on screen.</param>
 * <param name="Editor">What the editor area shows.</param>
 * <param name="SidePanel">What the side panel shows.</param>
 * <param name="BottomPanel">What the bottom panel shows.</param>
@@ -131,6 +132,7 @@ public sealed record WorkbenchView(
     long Version,
     WorkbenchRegion Focus,
     WorkbenchLayout Layout,
+    IconBarView IconBar,
     AreaView Editor,
     AreaView SidePanel,
     AreaView BottomPanel,
@@ -216,9 +218,10 @@ public interface IWorkbench
 
     /**
     * <summary>
-    * Closes the view on top of the region with the focus, showing the one below it.
+    * Closes the view on top of the region with the focus, showing the one below it. The side
+    * panel's views are not closed but switched, with the icon bar.
     * </summary>
-    * <returns>False when no view was open there.</returns>
+    * <returns>False when no view was open there, or the side panel has the focus.</returns>
     */
     bool CloseActiveView();
 
@@ -245,17 +248,17 @@ public interface IWorkbench
 
     /**
     * <summary>
-    * Gives a region the focus, showing it first when it is a hidden panel.
+    * Gives a region the focus, showing it first when it is a hidden panel or icon bar.
     * </summary>
-    * <param name="region">The editor area, the side panel, or the bottom panel.</param>
+    * <param name="region">The icon bar (while it has entries), the side panel, the editor area, or the bottom panel.</param>
     * <returns>False when the region cannot have the focus, or the window has no room for it.</returns>
     */
     bool Focus(WorkbenchRegion region);
 
     /**
     * <summary>
-    * Moves the focus to the next region on screen that can have it, in the order side
-    * panel, editor area, bottom panel, and around.
+    * Moves the focus to the next region on screen that can have it, in the order icon bar
+    * (while it has entries), side panel, editor area, bottom panel, and around.
     * </summary>
     * <param name="backward">True to move to the previous one instead.</param>
     */
@@ -305,13 +308,56 @@ public interface IWorkbench
 
     /**
     * <summary>
-    * Handles a mouse event in the window: a click gives the region under it the focus,
-    * dragging a panel's border resizes the panel, and the wheel scrolls the view under the
-    * pointer.
+    * Handles a mouse event in the window: a click on an icon bar entry activates it
+    * (<see cref="ActivateIconBarEntry"/>), a click elsewhere gives the region under it the
+    * focus, dragging a panel's border resizes the panel, and the wheel scrolls the view under
+    * the pointer.
     * </summary>
     * <param name="mouse">The event.</param>
     */
     void HandleMouse(MouseEvent mouse);
+
+    /**
+    * <summary>
+    * Adds an entry to the icon bar, where it shows while its condition holds.
+    * </summary>
+    * <param name="entry">The entry.</param>
+    * <exception cref="ArgumentException">The entry's id, title, condition, or icon is not valid: each glyph must be one character one cell wide, and the ASCII one a printable ASCII character.</exception>
+    * <exception cref="InvalidOperationException">An entry with the same id was added before.</exception>
+    */
+    void AddIconBarEntry(IconBarEntry entry);
+
+    /**
+    * <summary>
+    * Does what a click on an icon bar entry does. When the side panel shows the entry's view,
+    * it hides the side panel; otherwise it shows the entry's view in the side panel
+    * (<see cref="OpenIconBarEntry"/>) and gives the side panel the focus.
+    * </summary>
+    * <param name="id">The entry's id.</param>
+    * <returns>False when no entry with the id is in the icon bar.</returns>
+    */
+    bool ActivateIconBarEntry(string id);
+
+    /**
+    * <summary>
+    * Shows an icon bar entry's view in the side panel, showing the side panel first: the
+    * view comes to the top when it is open there, and is opened by the entry otherwise. The
+    * focus stays where it is.
+    * </summary>
+    * <param name="id">The entry's id.</param>
+    * <returns>False when no entry with the id is in the icon bar.</returns>
+    */
+    bool OpenIconBarEntry(string id);
+
+    /**
+    * <summary>
+    * Moves the icon bar's keyboard selection up or down, stopping at the first and last
+    * entries.
+    * </summary>
+    * <param name="delta">How many entries down; negative to move up.</param>
+    * <returns>False when the icon bar has no entries.</returns>
+    */
+    bool MoveIconBarSelection(int delta);
 
     /**
     * <summary>

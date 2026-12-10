@@ -5,12 +5,13 @@
 * panels, the hints shown when none is, the status bar (with the key sequence in progress and
 * short messages), and the notifications on screen until they expire. Every change makes a
 * new immutable snapshot for the frontend to draw. Workbench.Layout.cs has the regions'
-* layout, the focus, and the mouse.
+* layout, the focus, and the mouse, and Workbench.IconBar.cs the icon bar.
 */
 
 using Termde.Core.Commands;
 using Termde.Core.Keymaps;
 using Termde.Sdk.Commands;
+using Termde.Sdk.Configuration;
 using Termde.Sdk.Context;
 using Termde.Sdk.Events;
 using Termde.Sdk.Keymaps;
@@ -87,6 +88,9 @@ public sealed partial class Workbench : IWorkbench, IDisposable
     /** <summary>The theme the snapshots are drawn in.</summary> */
     private readonly IThemeService _themes;
 
+    /** <summary>The settings, for the icon style.</summary> */
+    private readonly ISettings _settings;
+
     /** <summary>Times the notifications and the status message.</summary> */
     private readonly TimeProvider _time;
 
@@ -129,9 +133,10 @@ public sealed partial class Workbench : IWorkbench, IDisposable
     * <param name="keymap">The key bindings, for the hints.</param>
     * <param name="commands">The commands, for the hints' titles.</param>
     * <param name="themes">The theme the snapshots are drawn in.</param>
+    * <param name="settings">The settings, for the icon style.</param>
     * <param name="time">Times the notifications and the status message.</param>
     */
-    public Workbench(IEditorLoop loop, IEventBus events, IContextKeys context, INotificationService notifications, IKeymap keymap, ICommandRegistry commands, IThemeService themes, TimeProvider time)
+    public Workbench(IEditorLoop loop, IEventBus events, IContextKeys context, INotificationService notifications, IKeymap keymap, ICommandRegistry commands, IThemeService themes, ISettings settings, TimeProvider time)
     {
         ArgumentNullException.ThrowIfNull(notifications);
         _loop = loop;
@@ -140,6 +145,7 @@ public sealed partial class Workbench : IWorkbench, IDisposable
         _keymap = keymap;
         _commands = commands;
         _themes = themes;
+        _settings = settings;
         _time = time;
         _current = Build(0);
         UpdateContextKeys();
@@ -159,6 +165,16 @@ public sealed partial class Workbench : IWorkbench, IDisposable
             _events.Subscribe<KeysNotBound>(notBound => _loop.Post(() => ReportNotBound(notBound))),
             _events.Subscribe<KeymapChanged>(_ => _loop.Post(Publish)),
             _events.Subscribe<ThemeChanged>(_ => _loop.Post(Publish)),
+            _events.Subscribe<ConfigurationChanged>(changed =>
+            {
+                if (changed.Keys.Contains(WorkbenchSettings.IconStyleSetting.Key))
+                {
+                    _loop.Post(Publish);
+                }
+            }),
+
+            // Icon bar entries show while their conditions hold
+            _events.Subscribe<ContextKeyChanged>(_ => _loop.Post(RefreshIconBar)),
         ];
     }
 
@@ -216,7 +232,8 @@ public sealed partial class Workbench : IWorkbench, IDisposable
     /** <inheritdoc/> */
     public bool CloseActiveView()
     {
-        if (!_views.TryGetValue(_focus, out List<OpenView>? views) || views.Count == 0)
+        // The side panel's views are switched with the icon bar, not closed
+        if (_focus == WorkbenchRegion.SidePanel || !_views.TryGetValue(_focus, out List<OpenView>? views) || views.Count == 0)
         {
             return false;
         }
@@ -460,6 +477,7 @@ public sealed partial class Workbench : IWorkbench, IDisposable
     */
     private void UpdateContextKeys()
     {
+        _context.SetValue(IconBarFocusKey, _focus == WorkbenchRegion.IconBar);
         _context.SetValue(EditorFocusKey, _focus == WorkbenchRegion.Editor);
         _context.SetValue(SidePanelFocusKey, _focus == WorkbenchRegion.SidePanel);
         _context.SetValue(BottomPanelFocusKey, _focus == WorkbenchRegion.BottomPanel);
@@ -477,14 +495,16 @@ public sealed partial class Workbench : IWorkbench, IDisposable
     */
     private WorkbenchView Build(long version)
     {
+        IconBarView iconBar = BuildIconBar();
         return new WorkbenchView(
             version,
             _focus,
             _layout,
+            iconBar,
             BuildArea(WorkbenchRegion.Editor),
             BuildArea(WorkbenchRegion.SidePanel),
             BuildArea(WorkbenchRegion.BottomPanel),
-            [.. _status],
+            BuildStatus(iconBar),
             [.. _notifications.Select(shown => shown.Notification)],
             _themes.Current);
     }

@@ -56,21 +56,21 @@ public sealed class WorkbenchRendererTests
 
         CellTerminal screen = Draw(60, 20, view, LayoutPreferences.Default with { BottomPanel = true, CommandLine = true });
 
-        // Menu bar row 0; icon bar columns 0-3 and side panel 4-33 on rows 1-17; editor area 34-59 on rows 1-7,
+        // Menu bar row 0; icon bar columns 0-5 and side panel 6-35 on rows 1-17; editor area 36-59 on rows 1-7,
         // the bottom panel on rows 8-17; status bar row 18; command line row 19
         Assert.Equal(Decoration.Invert, screen.StyleAt(0, 0).Decoration);
         Assert.Equal(Decoration.Invert, screen.StyleAt(59, 0).Decoration);
-        Assert.All(Enumerable.Range(1, 17), row => Assert.Equal("   │", screen.Row(row)[..4]));
-        Assert.All(Enumerable.Range(1, 17), row => Assert.Equal('│', screen.Row(row)[33]));
-        Assert.Equal(new Style(Color.Grey, Color.FromInt32(236), Decoration.None), screen.StyleAt(33, 5));
+        Assert.All(Enumerable.Range(1, 17), row => Assert.Equal("     │", screen.Row(row)[..6]));
+        Assert.All(Enumerable.Range(1, 17), row => Assert.Equal('│', screen.Row(row)[35]));
+        Assert.Equal(new Style(Color.Grey, Color.FromInt32(236), Decoration.None), screen.StyleAt(35, 5));
         Assert.Equal(Color.FromInt32(236), screen.StyleAt(10, 1).Background);
-        Assert.Equal("side hint", screen.Row(9).Substring(14, 9));
-        Assert.Equal("editor", screen.Row(4).Substring(44, 6));
-        Assert.Equal("─ Output " + new string('─', 17), screen.Row(8)[34..]);
-        Assert.Equal(Color.Teal, screen.StyleAt(34, 8).Foreground);
-        Assert.Equal(Decoration.Bold, screen.StyleAt(36, 8).Decoration);
-        Assert.Equal("first", screen.Row(9)[34..]);
-        Assert.Equal("second", screen.Row(10)[34..]);
+        Assert.Equal("side hint", screen.Row(9).Substring(16, 9));
+        Assert.Equal("editor", screen.Row(4).Substring(45, 6));
+        Assert.Equal("─ Output " + new string('─', 15), screen.Row(8)[36..]);
+        Assert.Equal(Color.Teal, screen.StyleAt(36, 8).Foreground);
+        Assert.Equal(Decoration.Bold, screen.StyleAt(38, 8).Decoration);
+        Assert.Equal("first", screen.Row(9)[36..]);
+        Assert.Equal("second", screen.Row(10)[36..]);
         Assert.Equal(" status", screen.Row(18));
         Assert.Equal(Decoration.Invert, screen.StyleAt(59, 18).Decoration);
         Assert.Equal(Style.Plain, screen.StyleAt(0, 19));
@@ -91,12 +91,46 @@ public sealed class WorkbenchRendererTests
 
         CellTerminal screen = Draw(60, 10, view, LayoutPreferences.Default);
 
-        Assert.Equal(" Files", screen.Row(1)[4..33].TrimEnd());
-        Assert.Equal(Decoration.Bold, screen.StyleAt(5, 1).Decoration);
-        Assert.Equal("a name longer than the side p", screen.Row(2)[4..33]);
-        Assert.Equal('│', screen.Row(2)[33]);
-        Assert.Equal(Color.Teal, screen.StyleAt(33, 2).Foreground);
-        Assert.Equal(Color.Grey, screen.StyleAt(3, 2).Foreground);
+        Assert.Equal(" Files", screen.Row(1)[6..35].TrimEnd());
+        Assert.Equal(Decoration.Bold, screen.StyleAt(7, 1).Decoration);
+        Assert.Equal("a name longer than the side p", screen.Row(2)[6..35]);
+        Assert.Equal('│', screen.Row(2)[35]);
+        Assert.Equal(Color.Teal, screen.StyleAt(35, 2).Foreground);
+        Assert.Equal(Color.Grey, screen.StyleAt(5, 2).Foreground);
+    }
+
+    /**
+    * <summary>
+    * The icon bar draws its entries from its top, one every two rows while they fit, each
+    * icon centered with its row in the entry's token: the active entry's in its token, and
+    * the selected entry's in the selection's token over its own; the icon bar's border
+    * lights up while it has the focus.
+    * </summary>
+    */
+    [Fact]
+    public void TheIconBarDrawsItsEntries()
+    {
+        IconBarView iconBar = new(
+        [
+            new IconBarItem("explorer", "Explorer", "≡", IsActive: true),
+            new IconBarItem("sourceControl", "Source Control", "±", IsActive: false),
+            new IconBarItem("third", "Third", "T", IsActive: false),
+        ],
+        Selected: 1);
+        WorkbenchView view = View(iconBar: iconBar, focus: WorkbenchRegion.IconBar);
+
+        CellTerminal screen = Draw(60, 6, view, LayoutPreferences.Default);
+
+        // The icon bar's content is columns 0 to 4 of rows 1 to 4, each icon in column 2: room for two entries
+        Assert.Equal(["  ≡  │", "     │", "  ±  │", "     │"], Enumerable.Range(1, 4).Select(row => screen.Row(row)[..6]));
+        Assert.All(Enumerable.Range(0, 5), column => Assert.Equal(new Style(Color.Default, Color.Default, Decoration.Bold), screen.StyleAt(column, 1)));
+        Assert.All(Enumerable.Range(0, 5), column => Assert.Equal(new Style(Color.Grey, Color.Default, Decoration.Invert), screen.StyleAt(column, 3)));
+        Assert.Equal(Style.Plain, screen.StyleAt(2, 2));
+        Assert.Equal(Color.Teal, screen.StyleAt(5, 3).Foreground);
+
+        CellTerminal unfocused = Draw(60, 6, View(iconBar: iconBar with { Selected = -1 }), LayoutPreferences.Default);
+        Assert.Equal(new Style(Color.Grey, Color.Default, Decoration.None), unfocused.StyleAt(2, 3));
+        Assert.Equal(Color.Grey, unfocused.StyleAt(5, 3).Foreground);
     }
 
     /**
@@ -225,7 +259,8 @@ public sealed class WorkbenchRendererTests
     {
         Notification notification = new(NotificationSeverity.Information, "A notification.", null, Posted);
         StatusSegment segment = new("s", "status", StyleTokens.StatusBar, StatusAlignment.Right);
-        WorkbenchView hints = View(hints: [StyledLine.Plain("hint")], status: [segment], notifications: [notification]);
+        IconBarView iconBar = new([new IconBarItem("explorer", "Explorer", "≡", IsActive: true)], Selected: 0);
+        WorkbenchView hints = View(hints: [StyledLine.Plain("hint")], status: [segment], notifications: [notification], iconBar: iconBar);
         WorkbenchView text = View(active: new TextView("t", "Title", 3, 0, [StyledLine.Plain("a"), StyledLine.Plain("b")]), status: [segment], notifications: [notification]);
 
         LayoutPreferences everything = LayoutPreferences.Default with { BottomPanel = true, CommandLine = true };
@@ -336,6 +371,7 @@ public sealed class WorkbenchRendererTests
     * <param name="sidePanel">What the side panel shows; nothing when null.</param>
     * <param name="bottomPanel">What the bottom panel shows; nothing when null.</param>
     * <param name="focus">The region with the focus.</param>
+    * <param name="iconBar">What the icon bar shows; nothing when null.</param>
     * <returns>The snapshot.</returns>
     */
     private static WorkbenchView View(
@@ -346,12 +382,14 @@ public sealed class WorkbenchRendererTests
         Theme? theme = null,
         AreaView? sidePanel = null,
         AreaView? bottomPanel = null,
-        WorkbenchRegion focus = WorkbenchRegion.Editor)
+        WorkbenchRegion focus = WorkbenchRegion.Editor,
+        IconBarView? iconBar = null)
     {
         return new WorkbenchView(
             1,
             focus,
             WorkbenchLayoutCalculator.Calculate(0, 0, EditorOnly),
+            iconBar ?? IconBarView.Empty,
             new AreaView(active, hints ?? []),
             sidePanel ?? AreaView.Empty,
             bottomPanel ?? AreaView.Empty,

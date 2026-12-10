@@ -67,7 +67,7 @@ public sealed class WorkbenchLayoutTests : IDisposable
         _keymap = new Keymap(_registry, _events, NullLogger<Keymap>.Instance);
         _dispatcher = new CommandDispatcher(_registry, _context, notifications, _events, NullLogger<CommandDispatcher>.Instance);
         _keys = new KeyInput(_keymap, _dispatcher, _context, _events, new Settings(), NullLogger<KeyInput>.Instance);
-        _workbench = new Workbench(new ImmediateLoop(), _events, _context, notifications, _keymap, _registry, new ThemeService([new WorkbenchThemeTokens()], _events), time);
+        _workbench = new Workbench(new ImmediateLoop(), _events, _context, notifications, _keymap, _registry, new ThemeService([new WorkbenchThemeTokens()], _events), new Settings(), time);
         LayoutCommands commands = new(_workbench);
         foreach (CommandDefinition command in commands.GetCommands())
         {
@@ -107,7 +107,8 @@ public sealed class WorkbenchLayoutTests : IDisposable
     /**
     * <summary>
     * Text views open in any region that shows views, and the view commands act on the region
-    * with the focus.
+    * with the focus; the side panel's views are switched with the icon bar rather than
+    * closed.
     * </summary>
     */
     [Fact]
@@ -123,8 +124,13 @@ public sealed class WorkbenchLayoutTests : IDisposable
         Assert.True(_workbench.Focus(WorkbenchRegion.SidePanel));
         Assert.True(_workbench.Scroll(ScrollUnit.Line, 5));
         Assert.Equal((5, 0), (_workbench.Current.SidePanel.ActiveView!.TopLine, _workbench.Current.Editor.ActiveView!.TopLine));
+        Assert.False(_workbench.CloseActiveView());
+        Assert.Equal("files", _workbench.Current.SidePanel.ActiveView!.Id);
+
+        _workbench.OpenTextView(WorkbenchRegion.BottomPanel, "output", "Output", Lines(3));
+        Assert.True(_workbench.Focus(WorkbenchRegion.BottomPanel));
         Assert.True(_workbench.CloseActiveView());
-        Assert.Null(_workbench.Current.SidePanel.ActiveView);
+        Assert.Null(_workbench.Current.BottomPanel.ActiveView);
         Assert.NotNull(_workbench.Current.Editor.ActiveView);
         Assert.Equal(false, _context.GetValue(Workbench.TextViewFocusKey));
         Assert.False(_workbench.Scroll(ScrollUnit.Line, 1));
@@ -244,12 +250,12 @@ public sealed class WorkbenchLayoutTests : IDisposable
         _workbench.SetPanelSize(WorkbenchRegion.SidePanel, 1);
         Assert.Equal(WorkbenchLayoutCalculator.MinSidePanelWidth, _workbench.GetPanelSize(WorkbenchRegion.SidePanel));
 
-        // A window with room for 36 columns: growing past them keeps the size wanted, and shrinking starts from what shows
+        // A window with room for 34 columns: growing past them keeps the size wanted, and shrinking starts from what shows
         _workbench.SetWindowSize(60, 24);
         _workbench.SetPanelSize(WorkbenchRegion.SidePanel, 50);
-        Assert.Equal(36, _workbench.Current.Layout.SidePanel.Bounds.Width);
+        Assert.Equal(34, _workbench.Current.Layout.SidePanel.Bounds.Width);
         Press("ctrl+k", "left");
-        Assert.Equal(32, _workbench.Current.Layout.SidePanel.Bounds.Width);
+        Assert.Equal(30, _workbench.Current.Layout.SidePanel.Bounds.Width);
 
         Press("ctrl+k", "up");
         Assert.False(_workbench.IsRegionVisible(WorkbenchRegion.BottomPanel));
@@ -279,20 +285,20 @@ public sealed class WorkbenchLayoutTests : IDisposable
         Mouse(MouseAction.Press, MouseButton.Left, 50, 5);
         Assert.Equal(WorkbenchRegion.Editor, _workbench.Current.Focus);
 
-        // The side panel's border is its last column, 33
-        Mouse(MouseAction.Press, MouseButton.Left, 33, 5);
+        // The side panel's border is its last column, 35
+        Mouse(MouseAction.Press, MouseButton.Left, 35, 5);
         Assert.Equal(WorkbenchRegion.Editor, _workbench.Current.Focus);
         Mouse(MouseAction.Drag, MouseButton.Left, 40, 7);
-        Assert.Equal(37, _workbench.Current.Layout.SidePanel.Bounds.Width);
+        Assert.Equal(35, _workbench.Current.Layout.SidePanel.Bounds.Width);
         Mouse(MouseAction.Drag, MouseButton.Left, 79, 7);
-        Assert.Equal(56, _workbench.GetPanelSize(WorkbenchRegion.SidePanel));
+        Assert.Equal(54, _workbench.GetPanelSize(WorkbenchRegion.SidePanel));
         Mouse(MouseAction.Drag, MouseButton.Left, 0, 7);
         Assert.Equal(WorkbenchLayoutCalculator.MinSidePanelWidth, _workbench.GetPanelSize(WorkbenchRegion.SidePanel));
         Mouse(MouseAction.Release, MouseButton.None, 0, 7);
         Mouse(MouseAction.Drag, MouseButton.Left, 40, 7);
         Assert.Equal(WorkbenchLayoutCalculator.MinSidePanelWidth, _workbench.GetPanelSize(WorkbenchRegion.SidePanel));
 
-        // With the side panel 12 wide, the bottom panel spans columns 16 to 79 of rows 13 to 22, its border row 13
+        // With the side panel 12 wide, the bottom panel spans columns 18 to 79 of rows 13 to 22, its border row 13
         Press("ctrl+j");
         Mouse(MouseAction.Press, MouseButton.Left, 50, 13);
         Mouse(MouseAction.Drag, MouseButton.Left, 50, 8);

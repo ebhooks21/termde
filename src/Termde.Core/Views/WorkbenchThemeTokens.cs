@@ -2,8 +2,8 @@
 * WorkbenchThemeTokens.cs
 * Author: Eric Hooks, 2026
 * Purpose: The theme tokens of the workbench (its regions and the borders between them, the
-* editor area and its views, styled text, the status bar, and notifications) and how the
-* default theme draws them: in the terminal's own colors, so termde matches the user's
+* icon bar's entries, the editor area and its views, styled text, the status bar, and
+* notifications) and how the default theme draws them: in the terminal's own colors, so termde matches the user's
 * terminal theme until they choose a colorscheme.
 */
 
@@ -48,6 +48,24 @@ public sealed class WorkbenchThemeTokens : IThemeTokenContributor
         StyleTokens.IconBar,
         "The icon bar, at the far left: its icons and background.",
         ThemeStyle.Empty);
+
+    /** <summary>An icon bar entry's icon.</summary> */
+    public static readonly ThemeToken IconBarItem = new(
+        StyleTokens.IconBarItem,
+        "An icon bar entry's icon, and the cells either side of it.",
+        new ThemeStyle { Foreground = ThemeColor.BrightBlack });
+
+    /** <summary>The active entry's icon.</summary> */
+    public static readonly ThemeToken IconBarItemActive = new(
+        StyleTokens.IconBarItemActive,
+        "The icon of the entry whose view the side panel shows.",
+        new ThemeStyle { Foreground = ThemeColor.Default, Bold = true });
+
+    /** <summary>The selected entry.</summary> */
+    public static readonly ThemeToken IconBarSelected = new(
+        StyleTokens.IconBarSelected,
+        "The entry the keyboard selection is on while the icon bar has the focus, drawn over its icon's style.",
+        new ThemeStyle { Reverse = true });
 
     /** <summary>The side panel.</summary> */
     public static readonly ThemeToken SidePanel = new(
@@ -174,7 +192,7 @@ public sealed class WorkbenchThemeTokens : IThemeTokenContributor
     {
         return
         [
-            MenuBar, IconBar, SidePanel, SidePanelTitle, BottomPanel, BottomPanelTitle, CommandLine, Border, BorderFocused,
+            MenuBar, IconBar, IconBarItem, IconBarItemActive, IconBarSelected, SidePanel, SidePanelTitle, BottomPanel, BottomPanelTitle, CommandLine, Border, BorderFocused,
             Editor, EditorViewTitle, EditorViewPosition,
             Text, TextHeading, TextMuted, TextKeys, TextError, TextWarning,
             StatusBar, StatusBarPendingKeys, StatusBarMessage,

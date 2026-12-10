@@ -36,3 +36,4 @@ Errors and issues found during development, one file per finding, so they can be
 | [0025](0025-atomic-save-bypasses-read-only.md) | Saving by renaming a temporary file gets around a read-only file's permissions | Resolved |
 | [0026](0026-platform-analyzer-ignores-xunit-skips.md) | The platform compatibility analyzer does not count xUnit skips as guards | Resolved |
 | [0027](0027-filesystemwatcher-inotify-instance-each.md) | Each FileSystemWatcher takes an inotify instance of its own on Linux | Resolved |
+| [0028](0028-unicode-icons-from-fallback-fonts.md) | The first Unicode icons were drawn from fallback fonts and looked small | Resolved |

@@ -2,9 +2,10 @@
 * WorkbenchRenderer.cs
 * Author: Eric Hooks, 2026
 * Purpose: Draws a workbench snapshot with Spectre.Tui, in its theme, where its layout puts
-* each region: the menu bar, the icon bar, the side panel, the editor area (the hints, or the
-* view on top with its title and visible lines), the bottom panel, the status bar, and the
-* command line, then the notifications as boxes at the bottom right of the editor area.
+* each region: the menu bar, the icon bar and its entries, the side panel, the editor area
+* (the hints, or the view on top with its title and visible lines), the bottom panel, the
+* status bar, and the command line, then the notifications as boxes at the bottom right of
+* the editor area.
 */
 
 using System.Globalization;
@@ -51,11 +52,51 @@ internal static class WorkbenchRenderer
             RenderBorder(context, theme, region, view.Focus == region.Region);
         }
 
+        RenderIconBar(context, theme, layout.IconBar, view.IconBar);
         RenderPanel(context, theme, layout.SidePanel, view.SidePanel, StyleTokens.SidePanelTitle, " {0}");
         RenderEditor(context, theme, layout.Editor, view.Editor);
         RenderPanel(context, theme, layout.BottomPanel, view.BottomPanel, StyleTokens.BottomPanelTitle, " {0} ");
         RenderStatus(context, theme, ToRectangle(layout.StatusBar.Bounds), view.Status);
         RenderNotifications(context, theme, ToRectangle(layout.Editor.Bounds), view.Notifications);
+    }
+
+    /**
+    * <summary>
+    * Draws the icon bar's entries from its top, one every
+    * <see cref="IconBarView.RowsPerItem"/> rows while they fit: each icon centered, in a
+    * two-cell slot (the icon, then a space), with its row in its token, and the selected
+    * entry's in the selection's token over it.
+    * </summary>
+    * <param name="context">The frame.</param>
+    * <param name="theme">The theme.</param>
+    * <param name="region">The icon bar's layout.</param>
+    * <param name="iconBar">What it shows.</param>
+    */
+    private static void RenderIconBar(RenderContext context, TuiTheme theme, RegionLayout region, IconBarView iconBar)
+    {
+        CellRectangle content = region.Content;
+        if (!region.IsShown || content.Width < 2)
+        {
+            return;
+        }
+
+        // The slot's first cell is the middle one, so a one-cell icon is centered
+        int iconColumn = content.X + ((content.Width - 1) / 2);
+
+        for (int index = 0; index < iconBar.Items.Count; index++)
+        {
+            int row = content.Y + (index * IconBarView.RowsPerItem);
+            if (row >= content.Bottom)
+            {
+                break;
+            }
+
+            IconBarItem item = iconBar.Items[index];
+            string token = item.IsActive ? StyleTokens.IconBarItemActive : StyleTokens.IconBarItem;
+            Style style = index == iconBar.Selected ? theme.Get(StyleTokens.IconBarSelected, token) : theme.Get(token, StyleTokens.IconBar);
+            Fill(context, new CellRectangle(content.X, row, content.Width, 1), style);
+            context.SetString(iconColumn, row, item.Icon, style, 1);
+        }
     }
 
     /**
