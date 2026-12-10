@@ -11,6 +11,7 @@ using System.Buffers;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
+using Termde.Sdk.Input;
 using Termde.Sdk.Keys;
 
 namespace Termde.Tui.Input;
