@@ -18,8 +18,10 @@ The workbench's tokens, with how the default theme draws them:
 | `sidepanel` | The side panel: its text and background, under the hints, views, and text drawn in it | the terminal's colors |
 | `sidepanel.title` | The title of the side panel's view, on its first row | bold |
 | `editor` | The editor area: its text and background, under the hints, views, and text drawn in it | the terminal's colors |
-| `editor.view-title` | The title of a view in the editor area, such as the key bindings | bold, reverse |
-| `editor.view-position` | Where a view is scrolled to, at the right of its title row (`1-20 of 85`) | `bright-black` |
+| `tabs` | The tab strip across the top of the editor area, and the tabs not shown, under them | the terminal's colors |
+| `tabs.active` | The tab of the view the editor area shows, over the strip | the terminal's foreground, bold, reverse |
+| `tabs.modified` | The modified marker (`●`) of a buffer with unsaved changes, in place of its tab's close button, over the tab | nothing of its own: the tab's style |
+| `tabs.disk-changed` | A tab's mark for a file that changed or was deleted on disk (`(deleted)`), over the tab | `yellow` |
 | `editor.gutter` | An editor's gutter, left of its text: the sign column and the line numbers, under them | the terminal's colors |
 | `editor.line-number` | The line numbers, over the gutter | `bright-black` |
 | `editor.line-number.current` | The number of the line the cursor is on | the terminal's foreground |
@@ -45,7 +47,9 @@ The workbench's tokens, with how the default theme draws them:
 | `notification.warning` | The border and title of a warning | `yellow` |
 | `notification.error` | The border and title of an error | `red` |
 
-The tokens are named in `StyleTokens` (`Termde.Sdk/Views`) and defined in `WorkbenchThemeTokens` (`Termde.Core/Views`). The features of Phase 3 add their own: the tabs (`buffer-tabs`), the modes in the status bar (`status-bar`), menus (`menu-bar`), and dialogs (`dialog-framework`).
+The tokens are named in `StyleTokens` (`Termde.Sdk/Views`) and defined in `WorkbenchThemeTokens` (`Termde.Core/Views`). The features of Phase 3 add their own: the modes in the status bar (`status-bar`), menus (`menu-bar`), and dialogs (`dialog-framework`).
+
+A token drawn over another, as a tab's marks are over the tab, also brings what its parents set: `tabs.modified` inherits `tabs`, so a color set on `tabs` would win over `tabs.active` under the marker. The default theme sets nothing on `tabs` for that reason. The same goes for `editor.line-number` over `editor.gutter`, which inherits `editor`. Phase 6 (`colorscheme-system`) settles it before colorschemes can set these tokens (`findings/0030`).
 
 ## Styles
 A style (`ThemeStyle`) has a foreground and a background color and six attributes: bold, dim, italic, underline, strikethrough, and reverse (foreground and background swapped). Each is either set or left to what lies below, so `bold = false` turns off bold that a parent set, where leaving it out keeps it. Whether a terminal shows dim, italic, and strikethrough depends on the terminal.
@@ -67,11 +71,12 @@ The default theme uses only the terminal's default colors and its 16 palette col
 `IThemeService` (in `Termde.Sdk/Themes`) has the theme in use (`Current`) and every token defined (`Tokens`). Features define tokens as they define settings, and register an `IThemeTokenContributor`:
 
 ```csharp
-public sealed class TabThemeTokens : IThemeTokenContributor
+public sealed class MenuThemeTokens : IThemeTokenContributor
 {
-    public static readonly ThemeToken Active = new("tabs.active", "The tab of the buffer shown.", new ThemeStyle { Bold = true });
+    public static readonly ThemeToken Menu = new("menu", "An open menu: its items and background.", ThemeStyle.Empty);
+    public static readonly ThemeToken Selected = new("menu.selected", "The item the selection is on.", new ThemeStyle { Reverse = true });
 
-    public IEnumerable<ThemeToken> GetTokens() => [Active];
+    public IEnumerable<ThemeToken> GetTokens() => [Menu, Selected];
 }
 ```
 

@@ -330,7 +330,7 @@ public sealed class WorkbenchTests : IDisposable
     /**
     * <summary>
     * "Show Key Bindings" opens the report in a view, which follows changes to the keymap
-    * while it is on top.
+    * while it is open, shown or not.
     * </summary>
     */
     [Fact]
@@ -356,13 +356,13 @@ public sealed class WorkbenchTests : IDisposable
         _loop.RunAll();
         Assert.Contains(Assert.IsType<TextView>(_workbench.Current.Editor.ActiveView).Lines, line => line.Text.StartsWith("f1 ", StringComparison.Ordinal));
 
-        // Under another view it is left alone
+        // Under another view it is refreshed where it is, and stays behind
         _workbench.OpenTextView("other", "Other", Lines(1));
-        long version = _workbench.Current.Version;
         _keymap.SetLayer(KeymapLayer.User, []);
         _loop.RunAll();
         Assert.Equal("other", _workbench.Current.Editor.ActiveView!.Id);
-        Assert.Equal(version + 1, _workbench.Current.Version);
+        Assert.True(_workbench.ShowTab(KeyBindingsView.ViewId));
+        Assert.DoesNotContain(Assert.IsType<TextView>(_workbench.Current.Editor.ActiveView).Lines, line => line.Text.StartsWith("f1 ", StringComparison.Ordinal));
     }
 
     /**

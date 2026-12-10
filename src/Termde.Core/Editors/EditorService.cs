@@ -2,9 +2,10 @@
 * EditorService.cs
 * Author: Eric Hooks, 2026
 * Purpose: Connects the buffers to the workbench's editors: opening a file opens its buffer
-* and shows it in an editor, the buffer an editor shows becomes the most recently used, a
-* buffer's editor closes with it, and its title follows its name. A file that cannot be opened
-* is reported as a notification.
+* and shows it in an editor, the buffer an editor shows becomes the most recently used,
+* closing an editor's tab closes its buffer, a buffer's editor closes with it, and its tab
+* follows its name, its unsaved changes, and its file on disk. A file that cannot be opened,
+* and a tab that cannot be closed, are reported as notifications.
 */
 
 using Termde.Core.Buffers;
@@ -28,7 +29,7 @@ public sealed class EditorService : IDisposable
     /** <summary>The workbench that shows the editors.</summary> */
     private readonly Workbench _workbench;
 
-    /** <summary>Reports files that cannot be opened.</summary> */
+    /** <summary>Reports files that cannot be opened, and tabs that cannot be closed.</summary> */
     private readonly INotificationService _notifications;
 
     /**
@@ -37,7 +38,7 @@ public sealed class EditorService : IDisposable
     * </summary>
     * <param name="buffers">The buffers.</param>
     * <param name="workbench">The workbench that shows the editors.</param>
-    * <param name="notifications">Reports files that cannot be opened.</param>
+    * <param name="notifications">Reports files that cannot be opened, and tabs that cannot be closed.</param>
     */
     public EditorService(BufferManager buffers, Workbench workbench, INotificationService notifications)
     {
@@ -49,6 +50,7 @@ public sealed class EditorService : IDisposable
         _notifications = notifications;
         _buffers.Changed += OnBufferChanged;
         _workbench.ActiveEditorChanged += OnActiveEditorChanged;
+        _workbench.EditorCloseRequested += OnEditorCloseRequested;
     }
 
     /**
@@ -98,11 +100,14 @@ public sealed class EditorService : IDisposable
     {
         _buffers.Changed -= OnBufferChanged;
         _workbench.ActiveEditorChanged -= OnActiveEditorChanged;
+        _workbench.EditorCloseRequested -= OnEditorCloseRequested;
     }
 
     /**
     * <summary>
-    * Closes a closed buffer's editor, and shows a renamed buffer's new name.
+    * Closes a closed buffer's editor, and refreshes the tab of a buffer whose name, unsaved
+    * changes, or file on disk changed (and a renamed buffer's editor, whose settings can
+    * follow its new path).
     * </summary>
     * <param name="sender">The buffer manager.</param>
     * <param name="change">The change.</param>
@@ -116,7 +121,39 @@ public sealed class EditorService : IDisposable
                 break;
             case BufferChangeKind.PathChanged:
                 _workbench.Editors.FirstOrDefault(editor => editor.Buffer == change.Buffer)?.Refresh();
+                _workbench.RefreshTab(change.Buffer);
                 break;
+            case BufferChangeKind.ModifiedChanged or BufferChangeKind.DiskStateChanged:
+                _workbench.RefreshTab(change.Buffer);
+                break;
+        }
+    }
+
+    /**
+    * <summary>
+    * Closes the buffer of an editor whose tab was closed, which closes the editor. A buffer
+    * with unsaved changes stays open, with a warning, until Phase 4 asks whether to save
+    * them.
+    * </summary>
+    * <param name="sender">The workbench.</param>
+    * <param name="editor">The editor.</param>
+    */
+    private void OnEditorCloseRequested(object? sender, Editor editor)
+    {
+        EditorBuffer buffer = editor.Buffer;
+        if (buffer.IsClosed)
+        {
+            _workbench.CloseEditor(buffer);
+            return;
+        }
+
+        try
+        {
+            _buffers.Close(buffer);
+        }
+        catch (InvalidOperationException exception)
+        {
+            _notifications.Post(NotificationSeverity.Warning, $"Cannot close the tab: {exception.Message}", buffer.Path);
         }
     }
 

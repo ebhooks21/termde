@@ -2,10 +2,10 @@
 * IWorkbench.cs
 * Author: Eric Hooks, 2026
 * Purpose: Declares the workbench: the core's model of the whole window (where each region
-* is and what it shows, the icon bar's entries, the status bar, the notifications on screen,
-* which region has the focus, and where the text cursor is). A frontend reports its window's
-* size and its mouse events, and draws the snapshots; Phase 18 carries both across a
-* transport.
+* is and what it shows, the editor area's tabs, the icon bar's entries, the status bar, the
+* notifications on screen, which region has the focus, and where the text cursor is). A
+* frontend reports its window's size and its mouse events, and draws the snapshots; Phase 18
+* carries both across a transport.
 */
 
 using Termde.Sdk.Input;
@@ -93,7 +93,7 @@ public sealed record StatusSegment(string Id, string Text, string Style, StatusA
 * <see cref="EditorView"/>, each giving only what fits in its region.
 * </summary>
 * <param name="Id">Identifies the view, such as "keys.bindings".</param>
-* <param name="Title">The title shown above it.</param>
+* <param name="Title">Its title: on its tab in the editor area, above it in a panel.</param>
 * <param name="LineCount">The number of lines in its whole text.</param>
 * <param name="TopLine">The zero-based line shown at the top.</param>
 */
@@ -104,7 +104,7 @@ public abstract record ContentView(string Id, string Title, int LineCount, int T
 * A read-only text view as the frontend sees it: only the lines that fit in its region.
 * </summary>
 * <param name="Id">Identifies the view, such as "keys.bindings".</param>
-* <param name="Title">The title shown above it.</param>
+* <param name="Title">Its title: on its tab in the editor area, above it in a panel.</param>
 * <param name="LineCount">The number of lines in the whole text.</param>
 * <param name="TopLine">The zero-based line shown at the top.</param>
 * <param name="Lines">The visible lines, from <paramref name="TopLine"/> on.</param>
@@ -119,8 +119,9 @@ public sealed record TextView(string Id, string Title, int LineCount, int TopLin
 * </summary>
 * <param name="ActiveView">The view on top, or null when no view is open.</param>
 * <param name="Hints">Shown when no view is open, such as the keys of a few useful commands; each line is meant to be centered.</param>
+* <param name="Tabs">The editor area's tab strip, on its first row, while a view is open there; null for the panels.</param>
 */
-public sealed record AreaView(ContentView? ActiveView, IReadOnlyList<StyledLine> Hints)
+public sealed record AreaView(ContentView? ActiveView, IReadOnlyList<StyledLine> Hints, TabStripView? Tabs = null)
 {
     /** <summary>A region with no view and no hints.</summary> */
     public static AreaView Empty { get; } = new(null, []);
@@ -208,12 +209,12 @@ public interface IWorkbench
 
     /**
     * <summary>
-    * Shows read-only text in the editor area, on top of the views already open. When a view
-    * with the same id is open there, its text is replaced and it comes to the top, keeping
-    * its scroll position.
+    * Shows read-only text in the editor area, in a new tab after the others. When a view
+    * with the same id is open there, its text is replaced and its tab is shown, keeping its
+    * place and its scroll position.
     * </summary>
     * <param name="id">Identifies the view, such as "keys.bindings".</param>
-    * <param name="title">The title shown above it.</param>
+    * <param name="title">The title on its tab.</param>
     * <param name="lines">The text.</param>
     */
     void OpenTextView(string id, string title, IReadOnlyList<StyledLine> lines);
@@ -221,12 +222,13 @@ public interface IWorkbench
     /**
     * <summary>
     * Shows read-only text in a region that shows views, on top of the views already open
-    * there. When a view with the same id is open there, its text is replaced and it comes
-    * to the top, keeping its scroll position.
+    * there (in the editor area, in a new tab after the others). When a view with the same id
+    * is open there, its text is replaced and it comes to the top, keeping its scroll position
+    * and its tab's place.
     * </summary>
     * <param name="region">The editor area, the side panel, or the bottom panel.</param>
     * <param name="id">Identifies the view.</param>
-    * <param name="title">The title shown above it.</param>
+    * <param name="title">The title on its tab in the editor area, above it in a panel.</param>
     * <param name="lines">The text.</param>
     * <exception cref="ArgumentException">The region does not show views.</exception>
     */
@@ -234,8 +236,20 @@ public interface IWorkbench
 
     /**
     * <summary>
-    * Closes the view on top of the region with the focus, showing the one below it. The side
-    * panel's views are not closed but switched, with the icon bar.
+    * Replaces the text of a view open in a region, whether it is shown or not, without
+    * showing it: it keeps its place and its scroll position, as far as the new text allows.
+    * </summary>
+    * <param name="region">The editor area, the side panel, or the bottom panel.</param>
+    * <param name="id">Identifies the view.</param>
+    * <param name="lines">The text.</param>
+    * <returns>False when no view with that id is open there.</returns>
+    */
+    bool UpdateTextView(WorkbenchRegion region, string id, IReadOnlyList<StyledLine> lines);
+
+    /**
+    * <summary>
+    * Closes the view on top of the region with the focus, showing the one shown before it.
+    * The side panel's views are not closed but switched, with the icon bar.
     * </summary>
     * <returns>False when no view was open there, or the side panel has the focus.</returns>
     */

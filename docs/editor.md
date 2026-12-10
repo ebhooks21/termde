@@ -1,24 +1,27 @@
 # Editors
-An editor shows a buffer ([buffers.md](buffers.md)) in the editor area: its title and where the cursor is on the first row, then the text, with a gutter of line numbers at its left. The core lays the text out (`Editor` in `Termde.Core/Editors`) and puts only the rows that fit in the workbench's snapshot, so a frontend only draws them ([workbench.md](workbench.md)). Editing the text arrives with Phase 4; this guide covers opening files, what an editor shows, the cursor, moving it, scrolling, the mouse, and the settings.
+An editor shows a buffer ([buffers.md](buffers.md)) in the editor area, in a tab: the text, with a gutter of line numbers at its left, and where the cursor is at the right of the status bar. The core lays the text out (`Editor` in `Termde.Core/Editors`) and puts only the rows that fit in the workbench's snapshot, so a frontend only draws them ([workbench.md](workbench.md)). Editing the text arrives with Phase 4; this guide covers opening files, what an editor shows, the cursor, moving it, scrolling, the mouse, and the settings.
 
 ## Opening files
 ```
 termde [options] [path...]
 ```
 
-Each file named on the command line opens in an editor, in order, so the last one is on screen with the focus. The first path names the workspace, as before: a folder, or the folder a file is in ([configuration.md](configuration.md#the-files)). A file that does not exist yet opens empty, and saving creates it. A path that cannot be opened (a folder after the first path, a binary file, a file that cannot be read) is reported as an error notification, and termde starts anyway.
+Each file named on the command line opens in an editor, in a tab of its own, in order, so the last one is on screen with the focus. The first path names the workspace, as before: a folder, or the folder a file is in ([configuration.md](configuration.md#the-files)). A file that does not exist yet opens empty, and saving creates it. A path that cannot be opened (a folder after the first path, a binary file, a file that cannot be read) is reported as an error notification, and termde starts anyway.
 
-Opening a file opens its buffer (`BufferManager.Open`) and shows it in its editor (`EditorService.Open`, `Workbench.ShowBuffer`). A buffer has one editor, so opening a file that is already open brings its editor back where it was scrolled to, with its cursor where it was. The buffer the editor area shows becomes the most recently used (`BufferManager.Activate`), and closing a buffer closes its editor. Until the tab strip (`buffer-tabs`), editors stack in the editor area like text views; Ctrl+O and the file tree arrive in Phases 4 and 5.
+Opening a file opens its buffer (`BufferManager.Open`) and shows it in its editor (`EditorService.Open`, `Workbench.ShowBuffer`). A buffer has one editor, so opening a file that is already open brings its editor back where it was scrolled to, with its cursor where it was. The buffer the editor area shows becomes the most recently used (`BufferManager.Activate`). Closing an editor's tab closes its buffer, and closing a buffer closes its editor ([workbench.md](workbench.md#tabs)). Ctrl+O and the file tree arrive in Phases 4 and 5.
 
 ## What an editor shows
 ```
- Program.cs                          Ln 9, Col 13
+ Program.cs ×  Startup.cs ×
     1 using System;
     2
     3 public static class Program
+⋮
+                                                    Ln 9, Col 13
 ```
 
-- **The title row:** the buffer's name, and at the right the cursor's line and column. The column counts cells, as VS Code's does: a tab counts to the next tab stop, and a wide character, such as `漢`, two.
+- **The tab:** the buffer's name on the tab strip, with `●` while it has unsaved changes ([workbench.md](workbench.md#tabs)).
+- **Where the cursor is:** its line and column, at the right of the status bar. The column counts cells, as VS Code's does: a tab counts to the next tab stop, and a wide character, such as `漢`, two.
 - **The gutter:** a sign column two cells wide, empty until diagnostics (Phase 9) and git changes (Phase 10) put icons in it, then the line numbers, right-aligned in at least three digits, then a space. `editor.line-numbers` chooses `absolute` numbers, `relative` ones (each line's distance from the cursor's line, which shows its own number, as Vim's `number` with `relativenumber`), or `off` (the sign column stays).
 - **The text:** tabs are spaces to the next tab stop, every `editor.tab-size` cells (a file's `.editorconfig` `tab_width`, or `indent_size`, wins; [files.md](files.md)). Control characters are shown in caret notation (`^A`, `^?`) in the `editor.control-character` token. A wide character cut by the left or right edge is shown as spaces. Combining marks join the character before them.
 - **The current line:** the cursor's line is highlighted across the editor in `editor.current-line`, and its number is in `editor.line-number.current`. The default theme leaves the line's background alone, because a terminal's palette has no color that is surely a shade of its background, and shows the current line by its number instead ([themes.md](themes.md)).
@@ -71,9 +74,9 @@ A click in the text places a single cursor before the character clicked (on a ta
 A change in the configuration file applies at once to every editor.
 
 ## For features
-`Workbench` (in `Termde.Core/Views`) shows buffers: `ShowBuffer` puts a buffer's editor on top, making it the first time, and gives the editor area the focus; `CloseEditor`, `ActiveEditor` (the editor the editor area shows, or null), `Editors`, and the event `ActiveEditorChanged`. `EditorService` (in `Termde.Core/Editors`) opens files in editors and keeps them in step with the buffers.
+`Workbench` (in `Termde.Core/Views`) shows buffers: `ShowBuffer` puts a buffer's editor on top, making it the first time, in a new tab, and gives the editor area the focus; `CloseEditor`, `ActiveEditor` (the editor the editor area shows, or null), `Editors`, and the event `ActiveEditorChanged`. `EditorService` (in `Termde.Core/Editors`) opens files in editors and keeps them in step with the buffers: it closes a buffer whose tab is closed (`Workbench.EditorCloseRequested`), and refreshes a buffer's tab when its name, unsaved changes, or file on disk change (`Workbench.RefreshTab`).
 
 An `Editor` keeps its selections in a `SelectionTracker`, so they follow every edit of its buffer, and its own scroll position: `MoveCursor(move, select)`, `SetSelections`, `Click` and `DragTo` (in cells from the editor's top left, gutter included), `ScrollRows`, and `Changed`. `Build` makes its snapshot: an `EditorView` (in `Termde.Sdk/Views`, a `ContentView` like `TextView`) with the gutter's width, the cursor's position and cell, and the rows that fit, each an `EditorRow` of the gutter's cells, the text's cells, and the token laid under the row (`Highlight`). The workbench sizes each editor to the editor area and puts the cursor in its snapshot as a `CursorView`.
 
 ## What comes later
-Typing, editing, the clipboard, undo keys, and Shift selection arrive with Phase 4, the tab strip with `buffer-tabs`, and the status bar's line, column, and file fields with `status-bar`. Syntax colors arrive in Phase 6, signs in the gutter in Phases 9 and 10, and Vim's cursor shapes in Phase 7. Each visible line is laid out whole, so a line of megabytes, as in a minified file, is slow to draw.
+Typing, editing, the clipboard, undo keys, and Shift selection arrive with Phase 4, and the status bar's other fields (the file, its type and encoding, the total lines) with `status-bar`. Syntax colors arrive in Phase 6, signs in the gutter in Phases 9 and 10, and Vim's cursor shapes in Phase 7. Each visible line is laid out whole, so a line of megabytes, as in a minified file, is slow to draw.

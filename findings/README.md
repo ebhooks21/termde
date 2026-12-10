@@ -38,3 +38,4 @@ Errors and issues found during development, one file per finding, so they can be
 | [0027](0027-filesystemwatcher-inotify-instance-each.md) | Each FileSystemWatcher takes an inotify instance of its own on Linux | Resolved |
 | [0028](0028-unicode-icons-from-fallback-fonts.md) | The first Unicode icons were drawn from fallback fonts and looked small | Resolved |
 | [0029](0029-spectre-tui-shows-cursor-before-moving-it.md) | Spectre.Tui shows the cursor before moving it, and leaves it on while drawing | Resolved |
+| [0030](0030-layered-tokens-bring-their-parents-styles.md) | A token drawn over another brings its parents' styles, which win over the layer | Open |

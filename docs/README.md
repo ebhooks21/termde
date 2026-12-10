@@ -6,11 +6,11 @@ User and developer documentation for termde. Each guide is written in the phase 
 | [commands.md](commands.md): defining and running commands, the condition language, events, and threads | Phase 1 |
 | [keymaps.md](keymaps.md): writing keys, binding layers and removals, key sequences, checking bindings with `--list-keys`, and what the terminal sends (escape timeout, kitty keyboard protocol) | Phase 1 |
 | [configuration.md](configuration.md): the configuration files and their layers, settings, key bindings in TOML, problems and `--check-config`, live reload, and defining settings | Phase 1 |
-| [workbench.md](workbench.md): what termde shows: snapshots, styled text, the layout and its regions, focus, panels and their keys, the icon bar and icon styles, the mouse, drawing, text views and their keys, context keys, the status bar, and notifications | Phase 1; the layout and the icon bar in Phase 3 |
+| [workbench.md](workbench.md): what termde shows: snapshots, styled text, the layout and its regions, focus, panels and their keys, the icon bar and icon styles, the mouse, drawing, text views and their keys, the editor area's tabs (cycling, closing, scrolling the strip), context keys, the status bar, and notifications | Phase 1; the layout and the icon bar in Phase 3 |
 | [text.md](text.md): text buffers: offsets, lines, and columns, line endings, snapshots, edits and the changes they report, how text is stored, screen cells, cursors and selections (moves, following edits, and the text they cover), undo and redo, and performance | Phase 2 |
 | [files.md](files.md): opening and saving files: encodings and their detection, binary and large files, safe saves, changes on disk and reloading, `.editorconfig`, and the file settings | Phase 2 |
 | [buffers.md](buffers.md): the open buffers: numbers, names, and order of use, opening and closing, unsaved changes, and files changed or deleted on disk | Phase 2 |
-| [themes.md](themes.md): theme tokens and how they inherit, styles and colors, the default theme, and defining tokens | Phase 3 |
+| [themes.md](themes.md): theme tokens and how they inherit (and what that means for tokens drawn over others), styles and colors, the default theme, and defining tokens | Phase 3 |
 | [editor.md](editor.md): editors: opening files from the command line, the gutter and line numbers, the current line and selections, the cursor and its shape, moving it, scrolling, soft wrap, the mouse, and the editor settings | Phase 3 |
 | `colorschemes.md`: writing colorschemes | Phase 6 |
 | `platform-checklist.md`: manual checks on each platform | Phase 15 |

@@ -55,7 +55,7 @@ Keys that are not bound are published as `KeysNotBound`; the editor will type th
 | info | A chord most terminals send as another one unless they use the kitty keyboard protocol, such as `ctrl+shift+s` (sent as `ctrl+s`), `ctrl+i` (tab), `ctrl+enter`, `ctrl+backspace`, or any `super` chord |
 | info | Keys that are bound alone and also begin a longer sequence, so they wait for the next key |
 
-Inside termde, **Show Key Bindings** (`keys.showBindings`, Ctrl+K Ctrl+S) shows the same list in a view, refreshed when the bindings change, which Escape closes ([workbench.md](workbench.md#text-views)). The exit code of `--list-keys` is 1 when there is an error, so a configuration can be checked from a script; `--check-config` checks the rest of the configuration files ([configuration.md](configuration.md#problems)). Problems in the default bindings are also written to the log when termde starts, and problems in the configuration files' bindings are posted as notifications.
+Inside termde, **Show Key Bindings** (`keys.showBindings`, Ctrl+K Ctrl+S) shows the same list in a view, on its own tab, refreshed when the bindings change, which Escape closes ([workbench.md](workbench.md#text-views)). The exit code of `--list-keys` is 1 when there is an error, so a configuration can be checked from a script; `--check-config` checks the rest of the configuration files ([configuration.md](configuration.md#problems)). Problems in the default bindings are also written to the log when termde starts, and problems in the configuration files' bindings are posted as notifications.
 
 ## What the terminal sends
 termde reads the terminal's input itself (`TerminalInputParser` in `Termde.Tui/Input`) and hands each key to the bindings as a chord:

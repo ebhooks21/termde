@@ -162,32 +162,85 @@ public sealed class WorkbenchRendererTests
 
     /**
     * <summary>
-    * A text view shows its title and where it is scrolled to on the first row, then its
-    * visible lines, cut at the right edge, in their tokens' styles.
+    * A text view shows its visible lines below the tab strip's row, cut at the right edge,
+    * in their tokens' styles.
     * </summary>
     */
     [Fact]
-    public void ATextViewShowsItsTitlePositionAndLines()
+    public void ATextViewShowsItsLines()
     {
         TextView text = new("test", "Test", 10, 2, [StyledLine.Plain("line 2 is longer than the screen is wide", StyleTokens.Error), StyledLine.Plain("line 3")]);
         WorkbenchView view = View(active: text);
 
         CellTerminal screen = Draw(30, 6, view);
 
-        Assert.Equal(" Test" + new string(' ', 15) + "3-4 of 10", screen.Row(0));
+        Assert.Equal(string.Empty, screen.Row(0));
         Assert.Equal("line 2 is longer than the scre", screen.Row(1));
         Assert.Equal("line 3", screen.Row(2));
         Assert.Equal(string.Empty, screen.Row(3));
-        Assert.Equal(Decoration.Invert | Decoration.Bold, screen.StyleAt(1, 0).Decoration);
         Assert.Equal(Color.Maroon, screen.StyleAt(0, 1).Foreground);
     }
 
     /**
     * <summary>
-    * An editor shows its title and the cursor's line and column on the first row; then its
-    * rows, each with its gutter in the gutter's token down the whole left side and its text
-    * over its highlight, which reaches the right edge, with selected text over the
-    * highlight; and the text cursor where the snapshot puts it.
+    * The tab strip shows each tab where the core put it: a space, the title, the disk mark
+    * in its token, and the button between spaces, the modified marker in its token; the
+    * active tab in its token, over the strip's.
+    * </summary>
+    */
+    [Fact]
+    public void TheTabStripShowsEachTabWithItsMarkAndButton()
+    {
+        Theme theme = Themes.CreateTheme("test", new Dictionary<string, ThemeStyle>
+        {
+            [StyleTokens.Tabs] = new() { Background = ThemeColor.Indexed(235) },
+            [StyleTokens.TabsModified] = new() { Foreground = ThemeColor.Red },
+        });
+        TabStripView tabs = new(
+        [
+            new TabView("editor.1", "a.cs", string.Empty, "●", IsModified: true, IsActive: true, 0, 8),
+            new TabView("editor.2", "b.cs", "(deleted)", "×", IsModified: false, IsActive: false, 8, 18),
+        ],
+        0,
+        0,
+        "‹",
+        "›");
+        WorkbenchView view = View(active: new TextView("editor.1", "a.cs", 0, 0, []), theme: theme, tabs: tabs);
+
+        CellTerminal screen = Draw(40, 6, view);
+
+        Assert.Equal(" a.cs ●  b.cs (deleted) ×", screen.Row(0));
+        Assert.Equal(Decoration.Invert | Decoration.Bold, screen.StyleAt(1, 0).Decoration);
+        Assert.Equal(new Style(Color.Maroon, Color.FromInt32(235), Decoration.Invert | Decoration.Bold), screen.StyleAt(6, 0));
+        Assert.Equal(new Style(Color.Default, Color.FromInt32(235), Decoration.None), screen.StyleAt(9, 0));
+        Assert.Equal(new Style(Color.Olive, Color.FromInt32(235), Decoration.None), screen.StyleAt(14, 0));
+        Assert.Equal(new Style(Color.Default, Color.FromInt32(235), Decoration.None), screen.StyleAt(24, 0));
+        Assert.Equal(Color.FromInt32(235), screen.StyleAt(39, 0).Background);
+    }
+
+    /**
+    * <summary>
+    * While tabs are hidden, the strip's first and last cells are the scroll buttons, each
+    * shown while tabs are hidden on its side, and a tab wider than the room left is cut
+    * before the last cell.
+    * </summary>
+    */
+    [Fact]
+    public void AnOverflowingStripShowsItsScrollButtons()
+    {
+        TabStripView before = new([new TabView("b", "b.cs", string.Empty, "×", false, true, 1, 8), new TabView("c", "c.cs", string.Empty, "×", false, false, 9, 8)], 1, 0, "‹", "›");
+        TabStripView cut = new([new TabView("a", "a-very-long-file-name.cs", string.Empty, "×", false, true, 1, 29)], 1, 1, "‹", "›");
+
+        Assert.Equal("‹ b.cs ×  c.cs ×", Draw(20, 4, View(active: new TextView("b", "b.cs", 0, 0, []), tabs: before)).Row(0));
+        Assert.Equal("‹ a-very-long-file-›", Draw(20, 4, View(active: new TextView("a", "a", 0, 0, []), tabs: cut)).Row(0));
+    }
+
+    /**
+    * <summary>
+    * An editor shows its rows below the tab strip's row, each with its gutter in the
+    * gutter's token down the whole left side and its text over its highlight, which reaches
+    * the right edge, with selected text over the highlight; and the text cursor where the
+    * snapshot puts it.
     * </summary>
     */
     [Fact]
@@ -212,7 +265,7 @@ public sealed class WorkbenchRendererTests
 
         CellTerminal screen = Draw(30, 6, view);
 
-        Assert.Equal(" a.txt" + new string(' ', 12) + "Ln 2, Col 7", screen.Row(0));
+        Assert.Equal(string.Empty, screen.Row(0));
         Assert.Equal(["    1 first", "    2 second", string.Empty], Enumerable.Range(1, 3).Select(screen.Row));
         Assert.Equal(new Style(Color.Grey, Color.FromInt32(235), Decoration.None), screen.StyleAt(4, 1));
         Assert.Equal(new Style(Color.Default, Color.FromInt32(235), Decoration.None), screen.StyleAt(4, 2));
@@ -435,6 +488,7 @@ public sealed class WorkbenchRendererTests
     * <param name="focus">The region with the focus.</param>
     * <param name="iconBar">What the icon bar shows; nothing when null.</param>
     * <param name="cursor">Where the text cursor shows; hidden when null.</param>
+    * <param name="tabs">The editor area's tab strip; none when null.</param>
     * <returns>The snapshot.</returns>
     */
     private static WorkbenchView View(
@@ -447,14 +501,15 @@ public sealed class WorkbenchRendererTests
         AreaView? bottomPanel = null,
         WorkbenchRegion focus = WorkbenchRegion.Editor,
         IconBarView? iconBar = null,
-        CursorView? cursor = null)
+        CursorView? cursor = null,
+        TabStripView? tabs = null)
     {
         return new WorkbenchView(
             1,
             focus,
             WorkbenchLayoutCalculator.Calculate(0, 0, EditorOnly),
             iconBar ?? IconBarView.Empty,
-            new AreaView(active, hints ?? []),
+            new AreaView(active, hints ?? [], tabs),
             sidePanel ?? AreaView.Empty,
             bottomPanel ?? AreaView.Empty,
             status ?? [],
