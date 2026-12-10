@@ -2,7 +2,8 @@
 * LayoutCommands.cs
 * Author: Eric Hooks, 2026
 * Purpose: The commands that arrange the workbench (showing and hiding regions, moving the
-* focus between them, and resizing the panels) and their default key bindings.
+* focus between them, and resizing the panels), their default key bindings, and their items
+* in the View menu.
 */
 
 using Termde.Sdk.Commands;
@@ -17,7 +18,7 @@ namespace Termde.Core.Views;
 * </summary>
 * <param name="workbench">The workbench they arrange.</param>
 */
-public sealed class LayoutCommands(IWorkbench workbench) : ICommandContributor, IKeyBindingContributor
+public sealed class LayoutCommands(IWorkbench workbench) : ICommandContributor, IKeyBindingContributor, IMenuContributor
 {
     /** <summary>Shows or hides the side panel.</summary> */
     public const string ToggleSidePanelId = "layout.toggleSidePanel";
@@ -96,6 +97,19 @@ public sealed class LayoutCommands(IWorkbench workbench) : ICommandContributor, 
         yield return new KeyBindingDefinition { Keys = "ctrl+k left", Command = ShrinkSidePanelId, When = Workbench.SidePanelVisibleKey };
         yield return new KeyBindingDefinition { Keys = "ctrl+k up", Command = GrowBottomPanelId, When = Workbench.BottomPanelVisibleKey };
         yield return new KeyBindingDefinition { Keys = "ctrl+k down", Command = ShrinkBottomPanelId, When = Workbench.BottomPanelVisibleKey };
+    }
+
+    /** <inheritdoc/> */
+    public IEnumerable<MenuItemDefinition> GetMenuItems()
+    {
+        string[] toggles = [ToggleMenuBarId, ToggleIconBarId, ToggleSidePanelId, ToggleBottomPanelId];
+        for (int index = 0; index < toggles.Length; index++)
+        {
+            yield return new MenuItemDefinition { Menu = Menus.View, Command = toggles[index], Group = 20, Order = (index + 1) * 100 };
+        }
+
+        yield return new MenuItemDefinition { Menu = Menus.View, Command = FocusNextRegionId, Group = 30, Order = 100 };
+        yield return new MenuItemDefinition { Menu = Menus.View, Command = FocusPreviousRegionId, Group = 30, Order = 200 };
     }
 
     /**

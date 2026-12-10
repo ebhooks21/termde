@@ -239,8 +239,8 @@ internal static class TermdeHost
     /**
     * <summary>
     * Registers the workbench: the core's model of the window, which the frontend draws, the
-    * theme it is drawn in, made of the tokens each feature defines, and the icon bar's
-    * entries.
+    * theme it is drawn in, made of the tokens each feature defines, the icon bar's entries,
+    * and the menus' items.
     * </summary>
     * <param name="services">The services.</param>
     */
@@ -253,10 +253,21 @@ internal static class TermdeHost
         services.AddSingleton<IWorkbench>(services => services.GetRequiredService<Workbench>());
 
         // Each feature adds its icon bar entries here
-        services.AddSingleton<IIconBarContributor, SidePanelViews>();
+        services.AddSingleton<SidePanelViews>();
+        services.AddSingleton<IIconBarContributor>(services => services.GetRequiredService<SidePanelViews>());
 
         // Adds the entries when the host starts, after ConfigurationLoading, so the icons are drawn in the style set
         services.AddHostedService<IconBarRegistration>();
+
+        // Each feature adds its menu items here
+        services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<ApplicationCommands>());
+        services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<TabCommands>());
+        services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<LayoutCommands>());
+        services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<SidePanelViews>());
+        services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<KeyBindingsView>());
+
+        // Adds the items when the host starts; they show while their commands are registered
+        services.AddHostedService<MenuRegistration>();
     }
 
     /**

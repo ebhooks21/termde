@@ -1,22 +1,24 @@
 /**
 * SidePanelViews.cs
 * Author: Eric Hooks, 2026
-* Purpose: The icon bar's built-in entries: Explorer and Source Control. Until the file tree
-* (Phase 5) and version control (Phase 10) arrive, their views say when they come; those
-* features replace these views with their own.
+* Purpose: The icon bar's built-in entries: Explorer and Source Control, which the View menu
+* also opens. Until the file tree (Phase 5) and version control (Phase 10) arrive, their
+* views say when they come; those features replace these views with their own.
 */
 
+using Termde.Sdk.Commands;
 using Termde.Sdk.Views;
 
 namespace Termde.Core.Views;
 
 /**
 * <summary>
-* Contributes the built-in icon bar entries and opens their views in the side panel.
+* Contributes the built-in icon bar entries and their items in the View menu, and opens their
+* views in the side panel.
 * </summary>
 * <param name="workbench">The workbench whose side panel shows the views.</param>
 */
-public sealed class SidePanelViews(IWorkbench workbench) : IIconBarContributor
+public sealed class SidePanelViews(IWorkbench workbench) : IIconBarContributor, IMenuContributor
 {
     /** <summary>The Explorer entry and its view.</summary> */
     public const string ExplorerId = "explorer";
@@ -58,6 +60,36 @@ public sealed class SidePanelViews(IWorkbench workbench) : IIconBarContributor
             Icon = SourceControlIcon,
             Order = 200,
             Open = () => Show(SourceControlId, "Source Control", "Git comes in Phase 10"),
+        };
+    }
+
+    /** <inheritdoc/> */
+    public IEnumerable<MenuItemDefinition> GetMenuItems()
+    {
+        // As a click on the entry: shows the view, or hides the side panel when it shows it
+        yield return Item(ExplorerId, "Explorer", 100);
+        yield return Item(SourceControlId, "Source Control", 200);
+    }
+
+    /**
+    * <summary>
+    * Makes the View menu's item for an entry.
+    * </summary>
+    * <param name="id">The entry's id.</param>
+    * <param name="title">The entry's title.</param>
+    * <param name="order">Where it goes among the views.</param>
+    * <returns>The item.</returns>
+    */
+    private static MenuItemDefinition Item(string id, string title, int order)
+    {
+        return new MenuItemDefinition
+        {
+            Menu = Menus.View,
+            Command = IconBarCommands.ActivateId,
+            Arguments = CommandArguments.Empty.With(IconBarCommands.EntryParameter, id),
+            Title = title,
+            Group = 10,
+            Order = order,
         };
     }
 

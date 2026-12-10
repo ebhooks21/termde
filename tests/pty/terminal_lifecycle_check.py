@@ -19,7 +19,9 @@ the focus), tabs (several files in tabs, scrolling in a narrow window, Ctrl+Left
 Ctrl+Right, clicks that show and close tabs, and a middle click), and the status bar (the
 file from the workspace folder, the cursor's line and column, the encoding and line ending,
 a path shortened in a narrow window, and the read-only and modified markers after the
-terminal regains the focus). A small screen emulator reads what is on screen, the color
+terminal regains the focus), and the menu bar (its titles, F10, Alt with a letter, the
+arrows, Enter, and Escape, clicks on titles and items, and a click outside a menu). A small
+screen emulator reads what is on screen, the color
 each cell's text is drawn in, which cells are in reverse video, and the cursor, because
 frames rewrite only the cells that changed. These are the paths unit tests cannot reach,
 because they need a real terminal. Each run gets its own empty configuration folder
@@ -588,6 +590,43 @@ if started(t, "status bar"):
     t.send(b"\x1b[O\x1b[I")
     report("a file deleted on disk is marked modified, as saving would write it again",
            t.wait_for_screen(lambda s: s.line(23).startswith(" src/notes/plan.txt ● ")))
+    t.send(b"\x11")
+    report("Ctrl+Q exits with 0", t.wait_exit() == 0)
+
+print("=== the menu bar ===")
+t = Termde(cols=80, rows=24, files={"a.txt": "aaa\n"})
+if started(t, "menu bar"):
+    report("the menu bar shows every menu's title in reverse video, and the cursor is in the editor",
+           t.wait_for_screen(lambda s: s.line(0) == MENU_TITLES and s.is_reversed(2, 0) and s.is_reversed(70, 0) and s.cursor() is not None))
+    t.send(b"\x1b[21~")  # f10
+    # The File menu is 22 columns wide from column 0: Close Tab is selected, as a tab is open
+    report("F10 opens the File menu below its title, its title in the menu's style, the first item selected, and the cursor hidden",
+           t.wait_for_screen(lambda s: [s.part(r, 0, 22) for r in range(1, 6)] == ["┌────────────────────┐", "│ Close Tab          │", "├────────────────────┤",
+                                                                                     "│ Quit        ctrl+q │", "└────────────────────┘"]
+                             and not s.is_reversed(2, 0) and s.is_reversed(8, 0) and s.is_reversed(2, 2) and not s.is_reversed(2, 4) and s.cursor() is None))
+    t.send(b"\x1b[C")  # right
+    report("Right opens the next menu, which says it has no items yet",
+           t.wait_for_screen(lambda s: s.part(2, 6, 18) == "│ No items │" and s.color(8, 2) == BRIGHT_BLACK and "Close Tab" not in s.text()))
+    t.send(b"\x1bh")  # alt+h
+    report("Alt+H opens the Help menu, moved left to fit in the window",
+           t.wait_for_screen(lambda s: s.part(2, 48) == "│ Key Bindings   ctrl+k ctrl+s │"))
+    t.send(b"\r")
+    report("Enter runs the selected item, with the menu closed: the key bindings open in a tab",
+           t.wait_for_screen(lambda s: s.part(1, EDITOR) == " a.txt ×  Key Bindings ×" and "ctrl+k ctrl+s" not in s.line(2)))
+    t.send(mouse(0, 14, 0) + mouse(0, 14, 0, release=True))
+    report("a click on a title opens its menu", t.wait_for_screen(lambda s: "│ Toggle Side Panel       ctrl+b     │" in s.line(7)))
+    t.send(mouse(0, 16, 7) + mouse(0, 16, 7, release=True))
+    # The key bindings view lists the commands too, so the menu's border tells whether it is open
+    report("a click on an item runs it, with the menu closed: Toggle Side Panel hides the side panel",
+           t.wait_for_screen(lambda s: s.line(1) == "  ≡  │ a.txt ×  Key Bindings ×" and "│ Toggle Side Panel" not in s.text()))
+    t.send(b"\x1b[21~")
+    t.wait_for_screen(lambda s: "│ Close Tab" in s.text())
+    t.send(b"\x1b")
+    report("Escape closes the menu", t.wait_for_screen(lambda s: "│ Close Tab" not in s.text()))
+    t.send(b"\x1b[21~")
+    t.wait_for_screen(lambda s: "│ Close Tab" in s.text())
+    t.send(mouse(0, 50, 12) + mouse(0, 50, 12, release=True))
+    report("a click outside the open menu closes it", t.wait_for_screen(lambda s: "│ Close Tab" not in s.text()))
     t.send(b"\x11")
     report("Ctrl+Q exits with 0", t.wait_exit() == 0)
 

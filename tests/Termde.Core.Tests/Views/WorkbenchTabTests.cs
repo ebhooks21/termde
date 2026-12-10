@@ -45,6 +45,9 @@ public sealed class WorkbenchTabTests : IDisposable
     /** <summary>The event bus.</summary> */
     private readonly EventBus _events = new(NullLogger<EventBus>.Instance);
 
+    /** <summary>The context keys.</summary> */
+    private readonly ContextKeys _context;
+
     /** <summary>The settings, with the file, buffer, editor, and workbench settings registered.</summary> */
     private readonly Settings _settings = new();
 
@@ -76,7 +79,7 @@ public sealed class WorkbenchTabTests : IDisposable
     {
         File.WriteAllText(Path.Combine(_folder, ".editorconfig"), "root = true\n");
         FakeTimeProvider time = new();
-        ContextKeys context = new(_events);
+        _context = new ContextKeys(_events);
         foreach (SettingDefinition setting in new FileSettings().GetSettings().Concat(new BufferSettings().GetSettings()).Concat(new EditorSettings().GetSettings()).Concat(new WorkbenchSettings().GetSettings()))
         {
             _settings.Register(setting);
@@ -84,10 +87,10 @@ public sealed class WorkbenchTabTests : IDisposable
 
         _notifications = new NotificationService(_events, time, NullLogger<NotificationService>.Instance);
         Keymap keymap = new(_registry, _events, NullLogger<Keymap>.Instance);
-        CommandDispatcher dispatcher = new(_registry, context, _notifications, _events, NullLogger<CommandDispatcher>.Instance);
-        _keys = new KeyInput(keymap, dispatcher, context, _events, _settings, NullLogger<KeyInput>.Instance);
+        CommandDispatcher dispatcher = new(_registry, _context, _notifications, _events, NullLogger<CommandDispatcher>.Instance);
+        _keys = new KeyInput(keymap, dispatcher, _context, _events, _settings, NullLogger<KeyInput>.Instance);
         ImmediateLoop loop = new();
-        _workbench = new Workbench(loop, _events, context, _notifications, keymap, _registry, dispatcher, new ThemeService([new WorkbenchThemeTokens()], _events), _settings, new ConfigurationFiles(Path.Combine(_folder, "config.toml"), _folder, "/home"), time);
+        _workbench = new Workbench(loop, _events, _context, _notifications, keymap, _registry, dispatcher, new ThemeService([new WorkbenchThemeTokens()], _events), _settings, new ConfigurationFiles(Path.Combine(_folder, "config.toml"), _folder, "/home"), time);
         _buffers = new BufferManager(_settings, _notifications, _events, loop, time, NullLogger<BufferManager>.Instance);
         _service = new EditorService(_buffers, _workbench, _notifications);
 
@@ -175,13 +178,15 @@ public sealed class WorkbenchTabTests : IDisposable
     /**
     * <summary>
     * Closing a tab closes its buffer and shows the view shown before it; the tabs keep
-    * their order.
+    * their order. The tab commands apply while a tab is open.
     * </summary>
     */
     [Fact]
     public void ClosingTabClosesBufferAndShowsTheOneBefore()
     {
+        Assert.Equal(false, _context.GetValue(Workbench.EditorHasTabsKey));
         Editor a = Open("a.txt");
+        Assert.Equal(true, _context.GetValue(Workbench.EditorHasTabsKey));
         Editor b = Open("b.txt");
         Editor c = Open("c.txt");
         Assert.True(_workbench.ShowTab(a.Id));
@@ -198,6 +203,7 @@ public sealed class WorkbenchTabTests : IDisposable
         Assert.False(_workbench.CloseActiveTab());
         Assert.Empty(_buffers.Buffers);
         Assert.Null(_workbench.Current.Editor.Tabs);
+        Assert.Equal(false, _context.GetValue(Workbench.EditorHasTabsKey));
     }
 
     /**

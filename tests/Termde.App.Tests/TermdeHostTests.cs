@@ -235,6 +235,50 @@ public sealed class TermdeHostTests : IDisposable
 
     /**
     * <summary>
+    * Starting the host adds the built-in menu items: Close Tab and Quit in File, the views,
+    * the regions, the focus, and the tabs in View, and Key Bindings in Help, each with its
+    * keys, and disabled where it does not apply; the other menus have no items yet.
+    * </summary>
+    * <returns>A task that completes when the test is done.</returns>
+    */
+    [Fact]
+    public async Task StartingTheHostAddsTheMenuItems()
+    {
+        using IHost host = BuildHost(new CommandLineOptions(), logProvider: null);
+        IServiceProvider services = host.Services;
+        IWorkbench workbench = services.GetRequiredService<IWorkbench>();
+        await StartHostedServicesAsync(services);
+        workbench.SetWindowSize(100, 30);
+
+        // No tab is open, so the tab commands do not apply
+        MenuRowView[] file = MenuRows(workbench, Menus.File);
+        Assert.Equal(["Close Tab", "", "Quit"], file.Select(row => row.Title));
+        Assert.Equal(["", "", "ctrl+q"], file.Select(row => row.Keys));
+        Assert.Equal([false, false, true], file.Select(row => row.IsEnabled));
+
+        MenuRowView[] view = MenuRows(workbench, Menus.View);
+        Assert.Equal(
+            ["Explorer", "Source Control", "", "Toggle Menu Bar", "Toggle Icon Bar", "Toggle Side Panel", "Toggle Bottom Panel", "", "Focus Next Region", "Focus Previous Region", "", "Next Tab", "Previous Tab"],
+            view.Select(row => row.Title));
+        Assert.Equal(["", "", "", "", "", "ctrl+b", "ctrl+j", "", "f6", "shift+f6", "", "ctrl+right", "ctrl+left"], view.Select(row => row.Keys));
+
+        MenuRowView[] help = MenuRows(workbench, Menus.Help);
+        Assert.Equal(["Key Bindings"], help.Select(row => row.Title));
+        Assert.Equal(["ctrl+k ctrl+s"], help.Select(row => row.Keys));
+
+        foreach (string empty in new[] { Menus.Edit, Menus.Workspace, Menus.Build, Menus.Run, Menus.Vcs, Menus.Tools })
+        {
+            Assert.Equal([Workbench.EmptyMenuText], MenuRows(workbench, empty).Select(row => row.Title));
+        }
+
+        // Running an item runs its command: Explorer hides the side panel, which shows it
+        Assert.True(workbench.OpenMenu(Menus.View));
+        Assert.True(workbench.ActivateMenuItem());
+        Assert.False(workbench.IsRegionVisible(WorkbenchRegion.SidePanel));
+    }
+
+    /**
+    * <summary>
     * --list-keys exits with 1 when a binding has an error.
     * </summary>
     * <returns>A task that completes when the test is done.</returns>
@@ -470,6 +514,22 @@ public sealed class TermdeHostTests : IDisposable
         Assert.Equal(1, Program.ChooseExitCode(FrontendExitReason.TerminalClosed, null));
         Assert.Equal(143, Program.ChooseExitCode(FrontendExitReason.StopRequested, TerminationSignal.Terminate));
         Assert.Equal(129, Program.ChooseExitCode(FrontendExitReason.TerminalClosed, TerminationSignal.Hangup));
+    }
+
+    /**
+    * <summary>
+    * Opens a menu, reads its rows, and closes it.
+    * </summary>
+    * <param name="workbench">The workbench.</param>
+    * <param name="id">The menu's id.</param>
+    * <returns>The rows.</returns>
+    */
+    private static MenuRowView[] MenuRows(IWorkbench workbench, string id)
+    {
+        Assert.True(workbench.OpenMenu(id));
+        MenuRowView[] rows = [.. Assert.IsType<MenuView>(workbench.Current.MenuBar.Menu).Rows];
+        workbench.CloseMenu();
+        return rows;
     }
 
     /**

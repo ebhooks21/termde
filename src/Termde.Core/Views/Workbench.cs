@@ -55,6 +55,9 @@ public sealed partial class Workbench : IWorkbench, IDisposable
     /** <summary>Context key: true while the bottom panel is wanted on screen.</summary> */
     public const string BottomPanelVisibleKey = "bottomPanelVisible";
 
+    /** <summary>Context key: true while the editor area has a tab open.</summary> */
+    public const string EditorHasTabsKey = "editorHasTabs";
+
     /** <summary>How many notifications are on screen at most; a newer one pushes out the oldest.</summary> */
     public const int MaxNotifications = 3;
 
@@ -469,6 +472,7 @@ public sealed partial class Workbench : IWorkbench, IDisposable
         _context.SetValue(BottomPanelFocusKey, focus == WorkbenchRegion.BottomPanel);
         _context.SetValue(TextViewFocusKey, focus is { } region && _views.TryGetValue(region, out List<OpenView>? views) && views.Count > 0 && views[^1] is TextOpenView);
         _context.SetValue(EditorTextFocusKey, focus == WorkbenchRegion.Editor && ActiveEditor is not null);
+        _context.SetValue(EditorHasTabsKey, _views[WorkbenchRegion.Editor].Count > 0);
         _context.SetValue(SidePanelVisibleKey, _preferences.SidePanel);
         _context.SetValue(BottomPanelVisibleKey, _preferences.BottomPanel);
     }
