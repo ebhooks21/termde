@@ -5,7 +5,7 @@ termde reads its settings and key bindings from TOML files that people edit by h
 | File | Layer | Where |
 |---|---|---|
 | User | `User` | `$XDG_CONFIG_HOME/termde/config.toml` (default `~/.config/termde/config.toml`), or the file given with `--config <file>` |
-| Workspace | `Workspace` | `.termde/settings.toml` in the folder termde opens: the first path given on the command line when it is a folder, the folder of the file when it is a file, or the current folder |
+| Workspace | `Workspace` | `.termde/settings.toml` in the folder termde opens, the workspace folder: the first path given on the command line when it is a folder, the folder of the file when it is a file, or the current folder. The status bar names files from it |
 
 Neither file has to exist. For each setting, the workspace's value wins over the user's, which wins over the built-in default. Key bindings from the files go to the keymap's `User` and `Workspace` layers, above termde's default bindings (see [keymaps.md](keymaps.md)).
 

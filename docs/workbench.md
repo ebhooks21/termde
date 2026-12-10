@@ -12,7 +12,7 @@ The workbench is what termde shows: the regions of the window (the menu bar, ico
 | `IconBar` | The icon bar's entries whose conditions hold, each with its title, its icon in the style set, and whether it is active, and the entry selected while the icon bar has the focus (see [Icon bar](#icon-bar)) |
 | `Editor` | The editor area: the view on top (`ActiveView`), a text view or an editor ([editor.md](editor.md)), and the tab strip (`Tabs`, see [Tabs](#tabs)), or, when no view is open, the hints: termde's name and version and the keys of a few commands (Show Key Bindings, Quit), taken from the bindings in effect |
 | `SidePanel`, `BottomPanel` | The panels, likewise: the view on top, or hints with the keys that hide the panel and move the focus; empty while the panel is hidden |
-| `Status` | The status bar's segments, each left or right aligned |
+| `StatusBar` | The status bar, laid out: the segments that fit, each with its text, token, column, and width, and the separators between them (see [Status bar](#status-bar)) |
 | `Notifications` | The notifications on screen, newest last |
 | `Theme` | The theme to draw it in; a new theme makes a new snapshot |
 | `Cursor` | Where the text cursor shows, in the window's cells, its shape, and whether it blinks; null while it is hidden, as it is unless the editor area has the focus and shows an editor's cursor ([editor.md](editor.md#the-cursor)) |
@@ -183,11 +183,47 @@ The glyphs follow `workbench.icon-style`:
 | `bottomPanelVisible` | the bottom panel is turned on |
 
 ## Status bar
-`SetStatus` adds or replaces a segment by id, and `RemoveStatus` takes it away. Segments are drawn in the order they were added: left ones from the left edge, right ones ending at the right edge. The workbench keeps three itself:
+The status bar is a row of **segments**: the file the editor area shows at the left, and where its cursor is and how the file is written at the right, with a separator between neighbors.
 
-- the key sequence in progress (`keys.pending`, at the right), from `PendingKeysChanged`;
-- a message (`workbench.message`, at the left) set with `ShowStatusMessage(text, duration)`. A sequence that was dropped, such as Ctrl+K followed by an unbound key, shows `ctrl+k x is not bound to a command` for five seconds;
-- where the editor area's view is (`workbench.position`, last at the right): an editor's cursor line and column (`Ln 9, Col 13`, the column counted in cells), or the lines a text view shows (`3-24 of 140`, or `empty`). `status-bar` adds the other fields.
+```
+ src/Termde.Core/Buffers/PieceTable.cs ●        Ln 42/311 13% │ 42:8 │ UTF-8 LF
+```
+
+For the view the editor area shows, the workbench makes these segments each time it publishes:
+
+| Segment | Shows | End and order | Priority |
+|---|---|---|---|
+| `workbench.file` | The file's path from the workspace folder; a file elsewhere by its whole path, with `~` for the home folder; an untitled buffer by its name (`Untitled-1`). Then `[RO]` (a lock with Nerd Font icons) while the file is read-only, and `●` while it has unsaved changes | left, -100 | 100, shortened from its start |
+| `workbench.lines` | The cursor's line out of the lines and how far through them it is (`Ln 42/311 13%`); for a text view, the lines it shows (`3-24 of 140`, or `empty`) | right, 100 | 50 |
+| `workbench.cursor` | The cursor's line and column (`42:8`), the column counted in cells, as VS Code counts it ([editor.md](editor.md#what-an-editor-shows)) | right, 200 | 200 |
+| `workbench.encoding` | The encoding the next save writes and the line ending (`UTF-8 LF`, `UTF-8 with BOM CRLF`, `UTF-16 LE LF`; [files.md](files.md)) | right, 300 | 25 |
+
+And on events:
+
+| Segment | Shows | End and order | Priority |
+|---|---|---|---|
+| `keys.pending` | The key sequence in progress, from `PendingKeysChanged` | right, 0 | 300 |
+| `workbench.message` | A message set with `ShowStatusMessage(text, duration)`. A sequence that was dropped, such as Ctrl+K followed by an unbound key, shows `ctrl+k x is not bound to a command` for five seconds | left, 0 | 300, shortened from its end |
+| `iconBar.selection` | The selected icon bar entry's title, while the icon bar has the focus | left, 0 | 300, shortened from its end |
+
+The fields follow the buffer. Its name, its unsaved changes, its file on disk, and its file's properties (read-only, encoding, line ending: `BufferChangeKind.PropertiesChanged`) each publish a new snapshot when they change; a file made read-only or writable is found when the file watcher sees it, or when the terminal regains the focus ([buffers.md](buffers.md)).
+
+### Adding segments
+`SetStatus` adds or replaces a segment by id, and `RemoveStatus` takes it away. A `StatusSegment` has an id, its text, its token (drawn over `statusbar`), and its end, and three optional properties:
+
+- `Order`: its place within its end, lowest first reading left to right. Segments with the same order keep the order they were set in, after the icon bar's selection and before the workbench's own.
+- `Priority`: which segments stay when the row is too narrow; the lowest goes first. A feature's segment has 0 unless it says otherwise, so it goes before the workbench's.
+- `Truncation`: `Start` or `End` lets it be shortened from that side, with `…` (`...` with ASCII icons) where the text was cut; `None`, the default, shows it whole or not at all.
+
+The workbench lays the segments out in cells (`StatusBarLayout`), as it does the tab strip, and the frontend only draws them. When they do not fit, the segments that may be shortened are cut to 10 cells, then segments are left out, lowest priority first (of two with the same priority, the one further right), and the cells left go back to the shortened ones, the highest priority first. So a narrow window cuts the path from its start, keeping the file's name, then leaves out the encoding and then the lines:
+
+```
+ …s/PieceTable.cs  Ln 42/311 13% │ 42:8
+```
+
+Control characters in a segment's text are shown as `^X`. The separator is `│` (`|` with ASCII icons), in the status bar's style. In Vim mode the status bar sits above the command line (Phase 8).
+
+The mode (Vim mode, Phase 7) and the branch (version control, Phase 10) will be segments at the left before the file, and the file type (`filetype-detection`, Phase 6) one at the right between the cursor and the encoding, each set by its feature.
 
 ## Notifications
 Every notification (`NotificationPosted`, and those posted before the frontend started) is shown, at most three at a time, for 5 seconds (information), 10 seconds (warnings), or 15 seconds (errors). All of them stay in the log and in `INotificationService.Recent`.
@@ -196,4 +232,4 @@ Every notification (`NotificationPosted`, and those posted before the frontend s
 `Current` can be read from any thread. Everything else, like the rest of the editor's state, belongs to the loop thread, including `SetWindowSize` and `HandleMouse`, which the frontend calls from its loop: code on another thread hands its change to the loop with `IEditorLoop.Post` ([commands.md](commands.md#threads)). The workbench does so itself for the events it follows, so they may be published from any thread.
 
 ## What comes later
-The menu bar's menus (`menu-bar`), the status bar's segments (`status-bar`), and dialogs (`dialog-framework`) join the model with the Phase 3 features that produce them, and the command line with Vim mode (Phase 8). The file tree replaces Explorer's view in Phase 5 (`file-tree`), and version control Source Control's in Phase 10.
+The menu bar's menus (`menu-bar`) and dialogs (`dialog-framework`) join the model with the Phase 3 features that produce them, and the command line with Vim mode (Phase 8). The file tree replaces Explorer's view in Phase 5 (`file-tree`), and version control Source Control's in Phase 10.
