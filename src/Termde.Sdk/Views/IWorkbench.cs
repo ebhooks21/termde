@@ -3,8 +3,9 @@
 * Author: Eric Hooks, 2026
 * Purpose: Declares the workbench: the core's model of the whole window (where each region
 * is and what it shows, the icon bar's entries, the status bar, the notifications on screen,
-* and which region has the focus). A frontend reports its window's size and its mouse events, and draws the
-* snapshots; Phase 18 carries both across a transport.
+* which region has the focus, and where the text cursor is). A frontend reports its window's
+* size and its mouse events, and draws the snapshots; Phase 18 carries both across a
+* transport.
 */
 
 using Termde.Sdk.Input;
@@ -88,6 +89,18 @@ public sealed record StatusSegment(string Id, string Text, string Style, StatusA
 
 /**
 * <summary>
+* A view open in a region, as the frontend sees it: a <see cref="TextView"/> or an
+* <see cref="EditorView"/>, each giving only what fits in its region.
+* </summary>
+* <param name="Id">Identifies the view, such as "keys.bindings".</param>
+* <param name="Title">The title shown above it.</param>
+* <param name="LineCount">The number of lines in its whole text.</param>
+* <param name="TopLine">The zero-based line shown at the top.</param>
+*/
+public abstract record ContentView(string Id, string Title, int LineCount, int TopLine);
+
+/**
+* <summary>
 * A read-only text view as the frontend sees it: only the lines that fit in its region.
 * </summary>
 * <param name="Id">Identifies the view, such as "keys.bindings".</param>
@@ -96,7 +109,8 @@ public sealed record StatusSegment(string Id, string Text, string Style, StatusA
 * <param name="TopLine">The zero-based line shown at the top.</param>
 * <param name="Lines">The visible lines, from <paramref name="TopLine"/> on.</param>
 */
-public sealed record TextView(string Id, string Title, int LineCount, int TopLine, IReadOnlyList<StyledLine> Lines);
+public sealed record TextView(string Id, string Title, int LineCount, int TopLine, IReadOnlyList<StyledLine> Lines)
+    : ContentView(Id, Title, LineCount, TopLine);
 
 /**
 * <summary>
@@ -106,7 +120,7 @@ public sealed record TextView(string Id, string Title, int LineCount, int TopLin
 * <param name="ActiveView">The view on top, or null when no view is open.</param>
 * <param name="Hints">Shown when no view is open, such as the keys of a few useful commands; each line is meant to be centered.</param>
 */
-public sealed record AreaView(TextView? ActiveView, IReadOnlyList<StyledLine> Hints)
+public sealed record AreaView(ContentView? ActiveView, IReadOnlyList<StyledLine> Hints)
 {
     /** <summary>A region with no view and no hints.</summary> */
     public static AreaView Empty { get; } = new(null, []);
@@ -127,6 +141,7 @@ public sealed record AreaView(TextView? ActiveView, IReadOnlyList<StyledLine> Hi
 * <param name="Status">The status bar segments, in order within each end.</param>
 * <param name="Notifications">The notifications on screen, oldest first.</param>
 * <param name="Theme">The theme to draw it in: a new theme makes a new snapshot.</param>
+* <param name="Cursor">Where the text cursor shows, and how; null to hide it.</param>
 */
 public sealed record WorkbenchView(
     long Version,
@@ -138,7 +153,8 @@ public sealed record WorkbenchView(
     AreaView BottomPanel,
     IReadOnlyList<StatusSegment> Status,
     IReadOnlyList<Notification> Notifications,
-    Theme Theme)
+    Theme Theme,
+    CursorView? Cursor = null)
 {
     /**
     * <summary>

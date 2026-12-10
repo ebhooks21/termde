@@ -11,9 +11,13 @@ workbench as drawn on screen (the hints, the key bindings view, the status bar, 
 notification, and no output while idle), and the layout (the regions and their borders,
 panels shown, hidden, and resized by dragging their borders, the focus moved by F6 and by
 clicks and shown by the color of the focused region's border, and the wheel scrolling the
-view under the pointer), and the icon bar (its entries, clicks and keys that switch the side
-panel's view, and the icon style changed in the configuration file). A small screen emulator reads what is on screen, and the color
-each cell's text is drawn in, because frames rewrite only the cells that changed. These are the paths
+view under the pointer), the icon bar (its entries, clicks and keys that switch the side
+panel's view, and the icon style changed in the configuration file), and an editor (a file
+named on the command line, its gutter, the text cursor's place and shape, keys and clicks
+that move it, a drag that selects, the wheel, and the cursor hidden while another region has
+the focus). A small screen emulator reads what is on screen, the color each cell's text is
+drawn in, which cells are in reverse video, and the cursor, because frames rewrite only the
+cells that changed. These are the paths
 unit tests cannot reach, because they need a real terminal. Each run gets its own empty
 configuration folder (XDG_CONFIG_HOME), so the user's own configuration is never read.
 
@@ -42,7 +46,7 @@ TITLE = f"termde {VERSION}"
 
 # What termde writes to take over the terminal and to give it back (TerminalSequences.cs)
 ENTER = b"\x1b[?1049h\x1b[?25l"
-LEAVE = b"\x1b[0m\x1b[?25h\x1b[?1049l"
+LEAVE = b"\x1b[0m\x1b[0 q\x1b[?25h\x1b[?1049l"
 INPUT_REPORTS_ON = b"\x1b[?2004h\x1b[?1004h"
 INPUT_REPORTS_OFF = b"\x1b[?1004l\x1b[?2004l"
 MOUSE_ON = b"\x1b[?1000h\x1b[?1002h\x1b[?1006h"
@@ -55,20 +59,25 @@ state_dirs = []
 
 
 class Screen:
-    """The characters on screen after some output, and their foreground colors: text, cursor positions, clears, and colors set by SGR."""
+    """The characters on screen after some output, their foreground colors and reverse video, and the cursor: text,
+    cursor positions, clears, colors and reverse video set by SGR, the cursor shown and hidden, and its shape (DECSCUSR)."""
 
-    CSI = re.compile(r"\x1b\[([0-9;?<>=]*)[ -/]*([@-~])")
+    CSI = re.compile(r"\x1b\[([0-9;?<>=]*)([ -/]*)([@-~])")
 
     def __init__(self, cols, rows, output=b""):
         self.cols, self.rows = cols, rows
         self.row = self.col = 0
         self.foreground = None
+        self.reverse = False
+        self.cursor_visible = True
+        self.cursor_style = 0
         self.clear()
         self.feed(output)
 
     def clear(self):
         self.cells = [[" "] * self.cols for _ in range(self.rows)]
         self.colors = [[None] * self.cols for _ in range(self.rows)]
+        self.reversed = [[False] * self.cols for _ in range(self.rows)]
 
     def select_graphic_rendition(self, params):
         """Follows the foreground color: a palette number, an (r, g, b) tuple, or None for the default."""
@@ -76,8 +85,15 @@ class Screen:
         i = 0
         while i < len(codes):
             code = codes[i]
-            if code in (0, 39):
+            if code == 0:
                 self.foreground = None
+                self.reverse = False
+            elif code == 39:
+                self.foreground = None
+            elif code == 7:
+                self.reverse = True
+            elif code == 27:
+                self.reverse = False
             elif 30 <= code <= 37:
                 self.foreground = code - 30
             elif 90 <= code <= 97:
@@ -102,8 +118,12 @@ class Screen:
                 if m is None:
                     i += 2
                     continue
-                params, final = m.group(1), m.group(2)
-                if final == "H" and not params.startswith("?"):
+                params, intermediate, final = m.group(1), m.group(2), m.group(3)
+                if final == "q" and intermediate == " ":
+                    self.cursor_style = int(params or 0)
+                elif final in "hl" and params == "?25":
+                    self.cursor_visible = final == "h"
+                elif final == "H" and not params.startswith("?"):
                     position = [int(p) for p in params.split(";") if p] + [1, 1]
                     self.row, self.col = position[0] - 1, position[1] - 1
                 elif (final == "J" and params == "2") or (final == "h" and params == "?1049"):
@@ -120,6 +140,7 @@ class Screen:
                 if 0 <= self.row < self.rows and 0 <= self.col < self.cols:
                     self.cells[self.row][self.col] = ch
                     self.colors[self.row][self.col] = self.foreground
+                    self.reversed[self.row][self.col] = self.reverse
                 self.col += 1
             i += 1
 
@@ -138,6 +159,14 @@ class Screen:
         """The foreground color of a cell's text: a palette number, an (r, g, b) tuple, or None for the default."""
         return self.colors[row][column]
 
+    def is_reversed(self, column, row):
+        """Whether a cell is drawn in reverse video."""
+        return self.reversed[row][column]
+
+    def cursor(self):
+        """Where the cursor is shown, as (column, row), or None while it is hidden."""
+        return (self.col, self.row) if self.cursor_visible else None
+
     def text(self):
         return "\n".join(self.line(row) for row in range(self.rows))
 
@@ -150,7 +179,7 @@ def report(name, ok, detail=""):
 class Termde:
     """termde running in a new pseudo-terminal, as the session leader (like a terminal's shell)."""
 
-    def __init__(self, cols=100, rows=30, args=(), config=None):
+    def __init__(self, cols=100, rows=30, args=(), config=None, files=None):
         self.cols, self.rows = cols, rows
         self.master, slave = os.openpty()
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
@@ -162,7 +191,14 @@ class Termde:
         if config is not None:
             self.write_config(config)
         env = dict(os.environ, TERM="xterm-256color", XDG_STATE_HOME=self.state, XDG_CONFIG_HOME=self.config_home)
-        args = (*args, self.workspace)
+
+        # The workspace comes first, and the files to open, written in it, after it
+        paths = []
+        for name, text in (files or {}).items():
+            paths.append(os.path.join(self.workspace, name))
+            with open(paths[-1], "w") as file:
+                file.write(text)
+        args = (*args, self.workspace, *paths)
         self.started = time.monotonic()
         self.pid = os.fork()
         if self.pid == 0:
@@ -459,6 +495,45 @@ if started(t, "icon bar"):
     report("and \"nerd-font\" Nerd Font glyphs", t.wait_for_screen(lambda s: s.at(ICON, 1) == "\uf07b" and s.at(ICON, 3) == "\ue0a0"))
     t.send(b"\x11")
     report("Ctrl+Q exits with 0", t.wait_exit() == 0)
+
+print("=== an editor ===")
+NOTES = "first line\n\tsecond\nthird\n" + "".join(f"line {n}\n" for n in range(4, 60))
+t = Termde(cols=80, rows=24, files={"notes.txt": NOTES})
+if started(t, "editor"):
+    # The editor's title on row 1, its text from row 2, after a gutter of 6 columns: 2 for signs, 3 digits, a space
+    TEXT = EDITOR + 6
+    report("a file named on the command line opens in an editor, with line numbers and the cursor's place in its title",
+           t.wait_for_screen(lambda s: s.part(1, EDITOR).startswith(" notes.txt ") and s.part(1, EDITOR).endswith("Ln 1, Col 1")
+                             and s.part(2, EDITOR) == "    1 first line" and s.part(3, EDITOR) == "    2     second"
+                             and s.color(EDITOR + 4, 2) is None and s.color(EDITOR + 4, 3) == BRIGHT_BLACK))
+    report("the cursor shows as a blinking bar before the first character, moved there before it was shown",
+           t.wait_for_screen(lambda s: s.cursor() == (TEXT, 2) and s.cursor_style == 5)
+           and b"\x1b[3;%dH\x1b[?25h" % (TEXT + 1) in t.output and b"\x1b[?25h\x1b[3;" not in t.output)
+    t.send(b"\x1b[B\x1b[F")  # down, end
+    report("Down and End move it to the end of the line, its column counted in cells past the tab",
+           t.wait_for_screen(lambda s: s.part(1, EDITOR).endswith("Ln 2, Col 11") and s.cursor() == (TEXT + 10, 3)))
+    t.send(b"\x1b[1;5F")  # ctrl+end
+    report("Ctrl+End scrolls to the last line, at the bottom",
+           t.wait_for_screen(lambda s: s.part(1, EDITOR).endswith("Ln 60, Col 1") and s.part(2, EDITOR) == "   40 line 40"
+                             and s.part(21, EDITOR) == "   59 line 59" and s.cursor() == (TEXT, 22)))
+    t.send(b"\x1b[1;5H")  # ctrl+home
+    t.send(mouse(0, TEXT + 2, 4) + mouse(32, TEXT + 4, 5) + mouse(0, TEXT + 4, 5, release=True))
+    report("a click places the cursor and a drag selects, in reverse video",
+           t.wait_for_screen(lambda s: s.part(1, EDITOR).endswith("Ln 4, Col 5") and s.cursor() == (TEXT + 4, 5)
+                             and s.is_reversed(TEXT + 2, 4) and s.is_reversed(TEXT + 3, 5) and not s.is_reversed(TEXT + 4, 5)
+                             and not s.is_reversed(TEXT + 1, 4)))
+    t.send(mouse(65, TEXT, 10))
+    report("the wheel scrolls the editor without moving the cursor",
+           t.wait_for_screen(lambda s: s.part(2, EDITOR) == "    4 line 4" and s.part(1, EDITOR).endswith("Ln 4, Col 5") and s.cursor() == (TEXT + 4, 2)))
+    t.send(b"\x1b[17~")  # f6
+    report("the cursor hides while another region has the focus", t.wait_for_screen(lambda s: s.cursor() is None and s.color(ICON_BAR_BORDER, 5) == CYAN))
+    t.write_config('[editor]\ncursor-style = "block"\ncursor-blink = false\nline-numbers = "relative"\n')
+    t.send(mouse(0, TEXT, 3) + mouse(0, TEXT, 3, release=True))
+    report("editor settings apply at once: a steady block and relative numbers",
+           t.wait_for_screen(lambda s: s.cursor() == (TEXT, 3) and s.cursor_style == 2 and s.part(3, EDITOR) == "    5 line 5"
+                             and s.part(4, EDITOR) == "    1 line 6"))
+    t.send(b"\x11")
+    report("Ctrl+Q exits with 0, giving the terminal its own cursor shape back", t.wait_exit() == 0 and LEAVE in t.output[-64:])
 
 print("=== a notification on screen ===")
 t = Termde(cols=80, rows=24, config="[[keys.bindings]\n")

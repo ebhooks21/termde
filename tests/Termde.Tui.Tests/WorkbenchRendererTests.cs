@@ -2,8 +2,9 @@
 * WorkbenchRendererTests.cs
 * Author: Eric Hooks, 2026
 * Purpose: Tests for drawing workbench snapshots: the regions where the layout puts them,
-* their borders and the focus, the panels, the hints, a text view, the status bar,
-* notification boxes, the theme's styles on every part, and screens too small for some parts.
+* their borders and the focus, the panels, the hints, a text view, an editor (its gutter,
+* current line, and selections) and the text cursor, the status bar, notification boxes, the
+* theme's styles on every part, and screens too small for some parts.
 */
 
 using Microsoft.Extensions.Logging.Abstractions;
@@ -12,6 +13,7 @@ using Termde.Core.Events;
 using Termde.Core.Themes;
 using Termde.Core.Views;
 using Termde.Sdk.Notifications;
+using Termde.Sdk.Text;
 using Termde.Sdk.Themes;
 using Termde.Sdk.Views;
 using Termde.Tui.Rendering;
@@ -178,6 +180,66 @@ public sealed class WorkbenchRendererTests
         Assert.Equal(string.Empty, screen.Row(3));
         Assert.Equal(Decoration.Invert | Decoration.Bold, screen.StyleAt(1, 0).Decoration);
         Assert.Equal(Color.Maroon, screen.StyleAt(0, 1).Foreground);
+    }
+
+    /**
+    * <summary>
+    * An editor shows its title and the cursor's line and column on the first row; then its
+    * rows, each with its gutter in the gutter's token down the whole left side and its text
+    * over its highlight, which reaches the right edge, with selected text over the
+    * highlight; and the text cursor where the snapshot puts it.
+    * </summary>
+    */
+    [Fact]
+    public void AnEditorShowsGutterTextAndCursor()
+    {
+        Theme theme = Themes.CreateTheme("test", new Dictionary<string, ThemeStyle>
+        {
+            [StyleTokens.EditorGutter] = new() { Background = ThemeColor.Indexed(235) },
+            [StyleTokens.EditorCurrentLine] = new() { Background = ThemeColor.Indexed(236) },
+        });
+        EditorView editor = new("editor.1", "a.txt", 2, 0, 6,
+        [
+            new EditorRow(new StyledLine([new StyledSpan("  "), new StyledSpan("  1", StyleTokens.EditorLineNumber), new StyledSpan(" ")]), StyledLine.Plain("first"), StyleTokens.Default),
+            new EditorRow(
+                new StyledLine([new StyledSpan("  "), new StyledSpan("  2", StyleTokens.EditorLineNumberCurrent), new StyledSpan(" ")]),
+                new StyledLine([new StyledSpan("se"), new StyledSpan("cond", StyleTokens.EditorSelection)]),
+                StyleTokens.EditorCurrentLine),
+        ],
+        new TextPosition(1, 5),
+        6);
+        WorkbenchView view = View(active: editor, theme: theme, cursor: new CursorView(12, 2, CursorShape.Bar, Blinking: true));
+
+        CellTerminal screen = Draw(30, 6, view);
+
+        Assert.Equal(" a.txt" + new string(' ', 12) + "Ln 2, Col 7", screen.Row(0));
+        Assert.Equal(["    1 first", "    2 second", string.Empty], Enumerable.Range(1, 3).Select(screen.Row));
+        Assert.Equal(new Style(Color.Grey, Color.FromInt32(235), Decoration.None), screen.StyleAt(4, 1));
+        Assert.Equal(new Style(Color.Default, Color.FromInt32(235), Decoration.None), screen.StyleAt(4, 2));
+        Assert.Equal(Color.FromInt32(235), screen.StyleAt(0, 4).Background);
+        Assert.Equal(Style.Plain, screen.StyleAt(8, 1));
+        Assert.Equal(new Style(Color.Default, Color.FromInt32(236), Decoration.None), screen.StyleAt(6, 2));
+        Assert.Equal(new Style(Color.Default, Color.FromInt32(236), Decoration.Invert), screen.StyleAt(8, 2));
+        Assert.Equal(new Style(Color.Default, Color.FromInt32(236), Decoration.None), screen.StyleAt(29, 2));
+        Assert.Equal(Style.Plain, screen.StyleAt(29, 1));
+        Assert.Equal(new Spectre.Tui.Position(12, 2), screen.Cursor);
+    }
+
+    /**
+    * <summary>
+    * The text cursor stays hidden where a notification covers it.
+    * </summary>
+    */
+    [Fact]
+    public void NotificationsHideTheCursorUnderThem()
+    {
+        Notification[] notifications = [new Notification(NotificationSeverity.Information, "covering the cursor", null, Posted)];
+
+        CellTerminal covered = Draw(40, 8, View(notifications: notifications, cursor: new CursorView(30, 5, CursorShape.Block, Blinking: false)));
+        CellTerminal clear = Draw(40, 8, View(notifications: notifications, cursor: new CursorView(2, 1, CursorShape.Block, Blinking: false)));
+
+        Assert.Null(covered.Cursor);
+        Assert.Equal(new Spectre.Tui.Position(2, 1), clear.Cursor);
     }
 
     /**
@@ -372,10 +434,11 @@ public sealed class WorkbenchRendererTests
     * <param name="bottomPanel">What the bottom panel shows; nothing when null.</param>
     * <param name="focus">The region with the focus.</param>
     * <param name="iconBar">What the icon bar shows; nothing when null.</param>
+    * <param name="cursor">Where the text cursor shows; hidden when null.</param>
     * <returns>The snapshot.</returns>
     */
     private static WorkbenchView View(
-        TextView? active = null,
+        ContentView? active = null,
         StyledLine[]? hints = null,
         StatusSegment[]? status = null,
         Notification[]? notifications = null,
@@ -383,7 +446,8 @@ public sealed class WorkbenchRendererTests
         AreaView? sidePanel = null,
         AreaView? bottomPanel = null,
         WorkbenchRegion focus = WorkbenchRegion.Editor,
-        IconBarView? iconBar = null)
+        IconBarView? iconBar = null,
+        CursorView? cursor = null)
     {
         return new WorkbenchView(
             1,
@@ -395,7 +459,8 @@ public sealed class WorkbenchRendererTests
             bottomPanel ?? AreaView.Empty,
             status ?? [],
             notifications ?? [],
-            theme ?? Themes.Default);
+            theme ?? Themes.Default,
+            cursor);
     }
 
     /**

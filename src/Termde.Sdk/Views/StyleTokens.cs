@@ -30,6 +30,24 @@ public static class StyleTokens
     /** <summary>Where a view in the editor area is scrolled to, on its title row.</summary> */
     public const string EditorViewPosition = "editor.view-position";
 
+    /** <summary>An editor's gutter, left of its text: the sign column and the line numbers, under them.</summary> */
+    public const string EditorGutter = "editor.gutter";
+
+    /** <summary>The line numbers in an editor's gutter.</summary> */
+    public const string EditorLineNumber = "editor.line-number";
+
+    /** <summary>The number of the line the cursor is on.</summary> */
+    public const string EditorLineNumberCurrent = "editor.line-number.current";
+
+    /** <summary>The line the cursor is on, under its text, across the editor's width.</summary> */
+    public const string EditorCurrentLine = "editor.current-line";
+
+    /** <summary>Selected text in an editor, over the line it is on.</summary> */
+    public const string EditorSelection = "editor.selection";
+
+    /** <summary>A control character in an editor, shown in caret or hexadecimal notation, such as ^A.</summary> */
+    public const string EditorControlCharacter = "editor.control-character";
+
     /** <summary>The menu bar.</summary> */
     public const string MenuBar = "menubar";
 

@@ -5,7 +5,7 @@ termde reads its settings and key bindings from TOML files that people edit by h
 | File | Layer | Where |
 |---|---|---|
 | User | `User` | `$XDG_CONFIG_HOME/termde/config.toml` (default `~/.config/termde/config.toml`), or the file given with `--config <file>` |
-| Workspace | `Workspace` | `.termde/settings.toml` in the folder termde opens: the folder given on the command line, the folder of a file given on the command line, or the current folder |
+| Workspace | `Workspace` | `.termde/settings.toml` in the folder termde opens: the first path given on the command line when it is a folder, the folder of the file when it is a file, or the current folder |
 
 Neither file has to exist. For each setting, the workspace's value wins over the user's, which wins over the built-in default. Key bindings from the files go to the keymap's `User` and `Workspace` layers, above termde's default bindings (see [keymaps.md](keymaps.md)).
 
@@ -34,6 +34,12 @@ keys.sequence-timeout = 500
 | `files.line-ending` | text: `auto`, `lf`, `crlf`, or `cr` | `"auto"` | The line ending of new files and of files without line breaks; `auto` is CRLF on Windows and LF elsewhere. Files with line breaks keep theirs |
 | `files.large-file-size` | whole number, 1 to 1024 | `20` | The size from which a file opens in large-file mode, in megabytes: features that read the whole text, such as syntax highlighting and language servers, leave it alone |
 | `files.editorconfig` | `true` or `false` | `true` | Whether `.editorconfig` files apply; their charset, line ending, indentation, trailing whitespace, and final line break win over these settings |
+| `editor.line-numbers` | text: `absolute`, `relative`, or `off` | `"absolute"` | How the gutter numbers lines: each line's number, each line's distance from the cursor's line (which shows its own), or none ([editor.md](editor.md#settings)) |
+| `editor.soft-wrap` | `true` or `false` | `false` | Whether lines too long for the editor wrap onto more rows instead of the editor scrolling sideways |
+| `editor.scroll-off` | whole number, 0 to 100 | `5` | How many rows the editor keeps above and below the cursor when the keyboard moves it; at most half the editor's height counts (Vim's `scrolloff`) |
+| `editor.tab-size` | whole number, 1 to 32 | `4` | How many cells apart tab stops are; a file's `.editorconfig` `tab_width`, or `indent_size`, wins |
+| `editor.cursor-style` | text: `bar`, `block`, or `underline` | `"bar"` | The text cursor's shape |
+| `editor.cursor-blink` | `true` or `false` | `true` | Whether the text cursor blinks |
 | `workbench.icon-style` | text: `unicode`, `nerd-font`, or `ascii` | `"unicode"` | How icons are drawn: plain Unicode symbols, which every font has; Nerd Font glyphs, which need a Nerd Font as the terminal's font or its fallback (`findings/0012`); or ASCII letters ([workbench.md](workbench.md#icon-bar)) |
 
 Each feature adds its settings to this table as it is built.
@@ -46,7 +52,7 @@ Key bindings are the list `keys.bindings`. Each binding has `keys` (written as i
 keys = "ctrl+t"
 command = "app.quit"
 
-# editor.goToLine and editorFocus arrive with the editor (Phases 3 and 4)
+# editor.goToLine arrives with standard editing (Phase 4)
 [[keys.bindings]]
 keys = "ctrl+g"
 command = "editor.goToLine"

@@ -20,6 +20,12 @@ The workbench's tokens, with how the default theme draws them:
 | `editor` | The editor area: its text and background, under the hints, views, and text drawn in it | the terminal's colors |
 | `editor.view-title` | The title of a view in the editor area, such as the key bindings | bold, reverse |
 | `editor.view-position` | Where a view is scrolled to, at the right of its title row (`1-20 of 85`) | `bright-black` |
+| `editor.gutter` | An editor's gutter, left of its text: the sign column and the line numbers, under them | the terminal's colors |
+| `editor.line-number` | The line numbers, over the gutter | `bright-black` |
+| `editor.line-number.current` | The number of the line the cursor is on | the terminal's foreground |
+| `editor.current-line` | The line the cursor is on, under its text, across the editor's width | the terminal's colors: the line number marks the line instead, since the terminal's palette has no color sure to be only a little lighter or darker than its background |
+| `editor.selection` | Selected text, over the current line | reverse |
+| `editor.control-character` | A control character, shown as `^A` or `<85>` | `cyan` |
 | `bottompanel` | The bottom panel: its text and background, under the hints, views, and text drawn in it | the terminal's colors |
 | `bottompanel.title` | The title of the bottom panel's view, in its top border | bold |
 | `text` | Styled text, the base of the text tokens | nothing of its own |
@@ -39,7 +45,7 @@ The workbench's tokens, with how the default theme draws them:
 | `notification.warning` | The border and title of a warning | `yellow` |
 | `notification.error` | The border and title of an error | `red` |
 
-The tokens are named in `StyleTokens` (`Termde.Sdk/Views`) and defined in `WorkbenchThemeTokens` (`Termde.Core/Views`). The features of Phase 3 add their own: the editor's line numbers, current line, and selections (`editor-view`), the tabs (`buffer-tabs`), the modes in the status bar (`status-bar`), menus (`menu-bar`), and dialogs (`dialog-framework`).
+The tokens are named in `StyleTokens` (`Termde.Sdk/Views`) and defined in `WorkbenchThemeTokens` (`Termde.Core/Views`). The features of Phase 3 add their own: the tabs (`buffer-tabs`), the modes in the status bar (`status-bar`), menus (`menu-bar`), and dialogs (`dialog-framework`).
 
 ## Styles
 A style (`ThemeStyle`) has a foreground and a background color and six attributes: bold, dim, italic, underline, strikethrough, and reverse (foreground and background swapped). Each is either set or left to what lies below, so `bold = false` turns off bold that a parent set, where leaving it out keeps it. Whether a terminal shows dim, italic, and strikethrough depends on the terminal.

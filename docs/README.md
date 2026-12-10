@@ -11,6 +11,7 @@ User and developer documentation for termde. Each guide is written in the phase 
 | [files.md](files.md): opening and saving files: encodings and their detection, binary and large files, safe saves, changes on disk and reloading, `.editorconfig`, and the file settings | Phase 2 |
 | [buffers.md](buffers.md): the open buffers: numbers, names, and order of use, opening and closing, unsaved changes, and files changed or deleted on disk | Phase 2 |
 | [themes.md](themes.md): theme tokens and how they inherit, styles and colors, the default theme, and defining tokens | Phase 3 |
+| [editor.md](editor.md): editors: opening files from the command line, the gutter and line numbers, the current line and selections, the cursor and its shape, moving it, scrolling, soft wrap, the mouse, and the editor settings | Phase 3 |
 | `colorschemes.md`: writing colorschemes | Phase 6 |
 | `platform-checklist.md`: manual checks on each platform | Phase 15 |
 | `plugins.md`: writing plugins | Phase 17 |

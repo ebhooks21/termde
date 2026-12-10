@@ -3,12 +3,15 @@
 * Author: Eric Hooks, 2026
 * Purpose: The Spectre.Tui terminal termde draws on: Spectre.Tui's ANSI output, written
 * through the TerminalSession (so nothing is drawn after the terminal is given back), at the
-* terminal device's size, in the colors the terminal supports.
+* terminal device's size, in the colors the terminal supports. It shows the text cursor
+* only after moving it, hides it while a frame is drawn, and sets its shape
+* (findings/0029).
 */
 
 using Spectre.Console;
 using Spectre.Tui;
 using Spectre.Tui.Ansi;
+using Termde.Sdk.Views;
 using Termde.Tui.Terminal;
 
 namespace Termde.Tui.Rendering;
@@ -27,6 +30,18 @@ internal sealed class SessionTerminal : AnsiTerminal
 
     /** <summary>Gives the size.</summary> */
     private readonly ITerminalDevice _device;
+
+    /** <summary>Whether the frame being drawn ends with the cursor shown.</summary> */
+    private bool _cursorShown;
+
+    /** <summary>Whether the cursor may be on screen: the last frame written showed it.</summary> */
+    private bool _cursorVisible;
+
+    /** <summary>The cursor's shape and blinking that frames ask for; null for the terminal's own.</summary> */
+    private (CursorShape Shape, bool Blinking)? _cursorStyle;
+
+    /** <summary>The shape and blinking last written to the terminal; null when the terminal has its own.</summary> */
+    private (CursorShape Shape, bool Blinking)? _writtenCursorStyle;
 
     /**
     * <summary>
@@ -59,7 +74,61 @@ internal sealed class SessionTerminal : AnsiTerminal
 
     /**
     * <summary>
-    * Writes a frame's output through the session.
+    * Sets the shape and blinking the cursor has from the next frame on.
+    * </summary>
+    * <param name="shape">The shape.</param>
+    * <param name="blinking">Whether it blinks.</param>
+    */
+    public void SetCursorStyle(CursorShape shape, bool blinking)
+    {
+        _cursorStyle = (shape, blinking);
+    }
+
+    /**
+    * <summary>
+    * Forgets the cursor shape written, after the terminal was given back and taken again,
+    * which resets it, so the next frame writes it again.
+    * </summary>
+    */
+    public void ForgetCursorStyle()
+    {
+        _writtenCursorStyle = null;
+    }
+
+    /**
+    * <summary>
+    * Shows the cursor at a cell. Spectre.Tui shows it before moving it, so it would flash
+    * where the frame's last cell was drawn: this moves it first.
+    * </summary>
+    * <param name="position">The cell; null to show it where it is.</param>
+    */
+    public override void ShowCursor(Position? position)
+    {
+        if (position is { } cell)
+        {
+            MoveTo(cell.X, cell.Y);
+        }
+
+        base.ShowCursor(null);
+        _cursorShown = true;
+    }
+
+    /**
+    * <summary>
+    * Hides the cursor.
+    * </summary>
+    */
+    public override void HideCursor()
+    {
+        base.HideCursor();
+        _cursorShown = false;
+    }
+
+    /**
+    * <summary>
+    * Writes a frame's output through the session in one write: first the cursor's shape when
+    * it changed, and when the last frame showed the cursor, a sequence that hides it, so it
+    * does not jump from cell to cell as the frame is drawn.
     * </summary>
     * <param name="buffer">Text and escape sequences.</param>
     * <exception cref="IOException">The terminal is gone.</exception>
@@ -67,10 +136,20 @@ internal sealed class SessionTerminal : AnsiTerminal
     protected override void Flush(string buffer)
     {
         // The base constructor flushes before this class's fields are set, with nothing to write
-        if (buffer.Length > 0)
+        if (buffer.Length == 0)
         {
-            _session.Write(buffer);
+            return;
         }
+
+        string prefix = _cursorVisible ? TerminalSequences.HideCursor : string.Empty;
+        if (_cursorStyle is { } style && style != _writtenCursorStyle)
+        {
+            prefix += TerminalSequences.CursorStyle(style.Shape, style.Blinking);
+            _writtenCursorStyle = style;
+        }
+
+        _session.Write(prefix + buffer);
+        _cursorVisible = _cursorShown;
     }
 
     /**

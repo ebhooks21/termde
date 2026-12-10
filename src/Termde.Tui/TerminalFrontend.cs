@@ -625,6 +625,12 @@ public sealed partial class TerminalFrontend : ITerminalDeviceListener, IDisposa
                 _session.Write(TerminalSequences.ClearScreen);
                 _renderer = new SpectreRenderer(_terminal!);
                 _renderer.NoTargetFps();
+                _terminal!.ForgetCursorStyle();
+            }
+
+            if (view.Cursor is { } cursor)
+            {
+                _terminal!.SetCursorStyle(cursor.Shape, cursor.Blinking);
             }
 
             _renderer.Draw((context, _) => WorkbenchRenderer.Render(context, view));

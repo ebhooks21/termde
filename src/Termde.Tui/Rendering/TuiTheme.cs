@@ -26,8 +26,8 @@ internal sealed class TuiTheme
     /** <summary>The converted themes, kept while their themes live.</summary> */
     private static readonly ConditionalWeakTable<Theme, TuiTheme> Converted = [];
 
-    /** <summary>The converted styles, by text token and area token.</summary> */
-    private readonly ConcurrentDictionary<(string Token, string Area), Style> _styles = new();
+    /** <summary>The converted styles, by text token, layer token (empty for none), and area token.</summary> */
+    private readonly ConcurrentDictionary<(string Token, string Layer, string Area), Style> _styles = new();
 
     /** <summary>The theme.</summary> */
     private readonly Theme _theme;
@@ -78,9 +78,25 @@ internal sealed class TuiTheme
     */
     public Style Get(string token, string area)
     {
+        return Get(token, StyleTokens.Default, area);
+    }
+
+    /**
+    * <summary>
+    * The style of text drawn over a layer over an area, such as selected text on the current
+    * line of an editor: the text's token over the layer's over the area's.
+    * </summary>
+    * <param name="token">The text's token; empty for the layer's own style.</param>
+    * <param name="layer">The layer's token; empty for none.</param>
+    * <param name="area">The area's token.</param>
+    * <returns>The style.</returns>
+    */
+    public Style Get(string token, string layer, string area)
+    {
         ArgumentNullException.ThrowIfNull(token);
+        ArgumentNullException.ThrowIfNull(layer);
         ArgumentNullException.ThrowIfNull(area);
-        return _styles.GetOrAdd((token, area), key => ToStyle(_theme.Resolve(key.Token, key.Area)));
+        return _styles.GetOrAdd((token, layer, area), key => ToStyle(_theme.Resolve(key.Token, key.Layer, key.Area)));
     }
 
     /**
@@ -93,8 +109,22 @@ internal sealed class TuiTheme
     */
     public TextLine ToTextLine(StyledLine line, string area)
     {
+        return ToTextLine(line, StyleTokens.Default, area);
+    }
+
+    /**
+    * <summary>
+    * Converts styled text drawn over a layer over an area.
+    * </summary>
+    * <param name="line">The line.</param>
+    * <param name="layer">The layer's token; empty for none.</param>
+    * <param name="area">The area's token.</param>
+    * <returns>The Spectre.Tui line.</returns>
+    */
+    public TextLine ToTextLine(StyledLine line, string layer, string area)
+    {
         ArgumentNullException.ThrowIfNull(line);
-        return new TextLine(line.Spans.Select(span => new TextSpan(span.Text, Get(span.Style, area))));
+        return new TextLine(line.Spans.Select(span => new TextSpan(span.Text, Get(span.Style, layer, area))));
     }
 
     /**
