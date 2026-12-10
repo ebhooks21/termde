@@ -1,14 +1,13 @@
 /**
 * WorkbenchRendererTests.cs
 * Author: Eric Hooks, 2026
-* Purpose: Tests for drawing workbench snapshots: the layout, the hints, a text view, the
-* status bar, notification boxes, the theme's styles on every part, and screens too small
-* for some parts.
+* Purpose: Tests for drawing workbench snapshots: the regions where the layout puts them,
+* their borders and the focus, the panels, the hints, a text view, the status bar,
+* notification boxes, the theme's styles on every part, and screens too small for some parts.
 */
 
 using Microsoft.Extensions.Logging.Abstractions;
 using Spectre.Console;
-using Spectre.Tui;
 using Termde.Core.Events;
 using Termde.Core.Themes;
 using Termde.Core.Views;
@@ -21,8 +20,7 @@ namespace Termde.Tui.Tests;
 
 /**
 * <summary>
-* Tests for <see cref="WorkbenchRenderer"/>, <see cref="WorkbenchLayout"/>, and
-* <see cref="TuiTheme"/>.
+* Tests for <see cref="WorkbenchRenderer"/> and <see cref="TuiTheme"/>.
 * </summary>
 */
 public sealed class WorkbenchRendererTests
@@ -30,33 +28,75 @@ public sealed class WorkbenchRendererTests
     /** <summary>When the test notifications were posted.</summary> */
     private static readonly DateTimeOffset Posted = new(2026, 12, 9, 12, 0, 0, TimeSpan.Zero);
 
+    /** <summary>A layout of only the editor area and the status bar, as the window was before Phase 3.</summary> */
+    private static readonly LayoutPreferences EditorOnly = new() { MenuBar = false, IconBar = false, SidePanel = false };
+
     /** <summary>The theme service with the workbench's tokens, whose default theme the snapshots are drawn in.</summary> */
     private static readonly ThemeService Themes = new([new WorkbenchThemeTokens()], new EventBus(NullLogger<EventBus>.Instance));
 
     /**
     * <summary>
-    * The status bar takes the last row, the editor area the rest, and a view's title the
-    * editor area's first row; parts that do not fit are empty.
+    * Every region is drawn where the layout puts it: the menu bar across the top, the icon
+    * bar and the side panel with their borders, the editor area, the bottom panel with its
+    * title in its top border, the status bar, and the command line. Borders are drawn over
+    * their region's style, and the focused region's border in its own token.
     * </summary>
-    * <param name="width">The screen's columns.</param>
-    * <param name="height">The screen's rows.</param>
-    * <param name="editorRows">The editor area's rows expected.</param>
-    * <param name="statusRows">The status bar's rows expected.</param>
-    * <param name="textRows">The view text's rows expected.</param>
     */
-    [Theory]
-    [InlineData(80, 24, 23, 1, 22)]
-    [InlineData(80, 2, 1, 1, 0)]
-    [InlineData(80, 1, 0, 1, 0)]
-    [InlineData(0, 0, 0, 0, 0)]
-    public void TheLayoutStacksTheEditorAreaOverTheStatusBar(int width, int height, int editorRows, int statusRows, int textRows)
+    [Fact]
+    public void TheFrameDrawsEveryRegion()
     {
-        WorkbenchLayout layout = WorkbenchLayout.For(new Size(width, height));
+        Theme theme = Themes.CreateTheme("test", new Dictionary<string, ThemeStyle> { [StyleTokens.SidePanel] = new() { Background = ThemeColor.Indexed(236) } });
+        WorkbenchView view = View(
+            hints: [StyledLine.Plain("editor")],
+            status: [new StatusSegment("s", "status", StyleTokens.StatusBar, StatusAlignment.Left)],
+            theme: theme,
+            sidePanel: new AreaView(null, [StyledLine.Plain("side hint")]),
+            bottomPanel: new AreaView(new TextView("output", "Output", 2, 0, [StyledLine.Plain("first"), StyledLine.Plain("second")]), []),
+            focus: WorkbenchRegion.BottomPanel);
 
-        Assert.Equal(new Rectangle(0, 0, width, editorRows), layout.Editor);
-        Assert.Equal(new Rectangle(0, editorRows, width, statusRows), layout.Status);
-        Assert.Equal(new Rectangle(0, 0, width, Math.Min(1, editorRows)), layout.ViewTitle);
-        Assert.Equal(new Rectangle(0, Math.Min(1, editorRows), width, textRows), layout.ViewText);
+        CellTerminal screen = Draw(60, 20, view, LayoutPreferences.Default with { BottomPanel = true, CommandLine = true });
+
+        // Menu bar row 0; icon bar columns 0-3 and side panel 4-33 on rows 1-17; editor area 34-59 on rows 1-7,
+        // the bottom panel on rows 8-17; status bar row 18; command line row 19
+        Assert.Equal(Decoration.Invert, screen.StyleAt(0, 0).Decoration);
+        Assert.Equal(Decoration.Invert, screen.StyleAt(59, 0).Decoration);
+        Assert.All(Enumerable.Range(1, 17), row => Assert.Equal("   │", screen.Row(row)[..4]));
+        Assert.All(Enumerable.Range(1, 17), row => Assert.Equal('│', screen.Row(row)[33]));
+        Assert.Equal(new Style(Color.Grey, Color.FromInt32(236), Decoration.None), screen.StyleAt(33, 5));
+        Assert.Equal(Color.FromInt32(236), screen.StyleAt(10, 1).Background);
+        Assert.Equal("side hint", screen.Row(9).Substring(14, 9));
+        Assert.Equal("editor", screen.Row(4).Substring(44, 6));
+        Assert.Equal("─ Output " + new string('─', 17), screen.Row(8)[34..]);
+        Assert.Equal(Color.Teal, screen.StyleAt(34, 8).Foreground);
+        Assert.Equal(Decoration.Bold, screen.StyleAt(36, 8).Decoration);
+        Assert.Equal("first", screen.Row(9)[34..]);
+        Assert.Equal("second", screen.Row(10)[34..]);
+        Assert.Equal(" status", screen.Row(18));
+        Assert.Equal(Decoration.Invert, screen.StyleAt(59, 18).Decoration);
+        Assert.Equal(Style.Plain, screen.StyleAt(0, 19));
+    }
+
+    /**
+    * <summary>
+    * The side panel's view shows its title on the panel's first row and its lines below,
+    * cut at the panel's border; the side panel's border lights up when it has the focus.
+    * </summary>
+    */
+    [Fact]
+    public void TheSidePanelShowsItsViewAndFocus()
+    {
+        WorkbenchView view = View(
+            sidePanel: new AreaView(new TextView("files", "Files", 1, 0, [StyledLine.Plain("a name longer than the side panel is wide")]), []),
+            focus: WorkbenchRegion.SidePanel);
+
+        CellTerminal screen = Draw(60, 10, view, LayoutPreferences.Default);
+
+        Assert.Equal(" Files", screen.Row(1)[4..33].TrimEnd());
+        Assert.Equal(Decoration.Bold, screen.StyleAt(5, 1).Decoration);
+        Assert.Equal("a name longer than the side p", screen.Row(2)[4..33]);
+        Assert.Equal('│', screen.Row(2)[33]);
+        Assert.Equal(Color.Teal, screen.StyleAt(33, 2).Foreground);
+        Assert.Equal(Color.Grey, screen.StyleAt(3, 2).Foreground);
     }
 
     /**
@@ -74,7 +114,7 @@ public sealed class WorkbenchRendererTests
             new StyledLine([new StyledSpan("Quit", StyleTokens.Muted), new StyledSpan("  "), new StyledSpan("ctrl+q", StyleTokens.Keys)]),
         ]);
 
-        CellTerminal screen = CellTerminal.Draw(40, 10, context => WorkbenchRenderer.Render(context, view));
+        CellTerminal screen = Draw(40, 10, view);
 
         // 9 rows of editor area, 3 lines from row 3
         Assert.Equal(new string(' ', 15) + "termde 1.0", screen.Row(3));
@@ -96,7 +136,7 @@ public sealed class WorkbenchRendererTests
         TextView text = new("test", "Test", 10, 2, [StyledLine.Plain("line 2 is longer than the screen is wide", StyleTokens.Error), StyledLine.Plain("line 3")]);
         WorkbenchView view = View(active: text);
 
-        CellTerminal screen = CellTerminal.Draw(30, 6, context => WorkbenchRenderer.Render(context, view));
+        CellTerminal screen = Draw(30, 6, view);
 
         Assert.Equal(" Test" + new string(' ', 15) + "3-4 of 10", screen.Row(0));
         Assert.Equal("line 2 is longer than the scre", screen.Row(1));
@@ -122,7 +162,7 @@ public sealed class WorkbenchRendererTests
             new StatusSegment("right.b", "x", StyleTokens.StatusBar, StatusAlignment.Right),
         ]);
 
-        CellTerminal screen = CellTerminal.Draw(30, 4, context => WorkbenchRenderer.Render(context, view));
+        CellTerminal screen = Draw(30, 4, view);
 
         Assert.Equal(" message" + new string(' ', 11) + " ctrl+k  x", screen.Row(3));
         Assert.All(Enumerable.Range(0, 30), x => Assert.True(screen.StyleAt(x, 3).Decoration.HasFlag(Decoration.Invert)));
@@ -148,7 +188,7 @@ public sealed class WorkbenchRendererTests
                 new Notification(NotificationSeverity.Error, "The newest message is long enough to wrap onto a second line.", "Config", Posted),
             ]);
 
-        CellTerminal screen = CellTerminal.Draw(40, 12, context => WorkbenchRenderer.Render(context, view));
+        CellTerminal screen = Draw(40, 12, view);
 
         // 11 rows of editor area; boxes 38 wide at column 1 with 34 columns of text; the newest 4 rows tall at rows 7 to 10
         Assert.Equal(new string('#', 40), screen.Row(3));
@@ -188,8 +228,12 @@ public sealed class WorkbenchRendererTests
         WorkbenchView hints = View(hints: [StyledLine.Plain("hint")], status: [segment], notifications: [notification]);
         WorkbenchView text = View(active: new TextView("t", "Title", 3, 0, [StyledLine.Plain("a"), StyledLine.Plain("b")]), status: [segment], notifications: [notification]);
 
-        CellTerminal.Draw(width, height, context => WorkbenchRenderer.Render(context, hints));
-        CellTerminal.Draw(width, height, context => WorkbenchRenderer.Render(context, text));
+        LayoutPreferences everything = LayoutPreferences.Default with { BottomPanel = true, CommandLine = true };
+        foreach (WorkbenchView view in (WorkbenchView[])[hints, text, hints with { Focus = WorkbenchRegion.SidePanel }])
+        {
+            Draw(width, height, view);
+            Draw(width, height, view, everything);
+        }
     }
 
     /**
@@ -217,7 +261,7 @@ public sealed class WorkbenchRendererTests
             notifications: [new Notification(NotificationSeverity.Error, "Bad.", null, Posted)],
             theme: theme);
 
-        CellTerminal screen = CellTerminal.Draw(40, 12, context => WorkbenchRenderer.Render(context, view));
+        CellTerminal screen = Draw(40, 12, view);
 
         // The hint is centered on row 5; the notification box takes rows 8 to 10 at columns 1 to 38
         Assert.Equal(new Style(new Color(0xdd, 0xdd, 0xdd), editor, Decoration.None), screen.StyleAt(0, 0));
@@ -282,17 +326,53 @@ public sealed class WorkbenchRendererTests
 
     /**
     * <summary>
-    * Makes a snapshot.
+    * Makes a snapshot, laid out by <see cref="Draw"/> for the screen it is drawn on.
     * </summary>
-    * <param name="active">The view on top, or null.</param>
-    * <param name="hints">The hints.</param>
+    * <param name="active">The view on top of the editor area, or null.</param>
+    * <param name="hints">The editor area's hints.</param>
     * <param name="status">The status segments.</param>
     * <param name="notifications">The notifications.</param>
     * <param name="theme">The theme; the default theme when null.</param>
+    * <param name="sidePanel">What the side panel shows; nothing when null.</param>
+    * <param name="bottomPanel">What the bottom panel shows; nothing when null.</param>
+    * <param name="focus">The region with the focus.</param>
     * <returns>The snapshot.</returns>
     */
-    private static WorkbenchView View(TextView? active = null, StyledLine[]? hints = null, StatusSegment[]? status = null, Notification[]? notifications = null, Theme? theme = null)
+    private static WorkbenchView View(
+        TextView? active = null,
+        StyledLine[]? hints = null,
+        StatusSegment[]? status = null,
+        Notification[]? notifications = null,
+        Theme? theme = null,
+        AreaView? sidePanel = null,
+        AreaView? bottomPanel = null,
+        WorkbenchRegion focus = WorkbenchRegion.Editor)
     {
-        return new WorkbenchView(1, WorkbenchRegion.Editor, new EditorAreaView(active, hints ?? []), status ?? [], notifications ?? [], theme ?? Themes.Default);
+        return new WorkbenchView(
+            1,
+            focus,
+            WorkbenchLayoutCalculator.Calculate(0, 0, EditorOnly),
+            new AreaView(active, hints ?? []),
+            sidePanel ?? AreaView.Empty,
+            bottomPanel ?? AreaView.Empty,
+            status ?? [],
+            notifications ?? [],
+            theme ?? Themes.Default);
+    }
+
+    /**
+    * <summary>
+    * Draws a snapshot on a screen, laid out for the screen's size.
+    * </summary>
+    * <param name="width">The screen's columns.</param>
+    * <param name="height">The screen's rows.</param>
+    * <param name="view">The snapshot.</param>
+    * <param name="preferences">The regions to show; only the editor area and the status bar when null.</param>
+    * <returns>The screen.</returns>
+    */
+    private static CellTerminal Draw(int width, int height, WorkbenchView view, LayoutPreferences? preferences = null)
+    {
+        WorkbenchView laidOut = view with { Layout = WorkbenchLayoutCalculator.Calculate(width, height, preferences ?? EditorOnly) };
+        return CellTerminal.Draw(width, height, context => WorkbenchRenderer.Render(context, laidOut));
     }
 }

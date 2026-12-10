@@ -1,12 +1,13 @@
 /**
 * IWorkbench.cs
 * Author: Eric Hooks, 2026
-* Purpose: Declares the workbench: the core's model of the whole window (what each region
-* shows, the status bar, the notifications on screen, and which region has the focus). A
-* frontend draws its snapshot and reports the size of each region back; Phase 18 carries
-* both across a transport.
+* Purpose: Declares the workbench: the core's model of the whole window (where each region
+* is and what it shows, the status bar, the notifications on screen, and which region has
+* the focus). A frontend reports its window's size and its mouse events, and draws the
+* snapshots; Phase 18 carries both across a transport.
 */
 
+using Termde.Sdk.Input;
 using Termde.Sdk.Notifications;
 using Termde.Sdk.Themes;
 
@@ -14,15 +15,33 @@ namespace Termde.Sdk.Views;
 
 /**
 * <summary>
-* A region of the workbench that shows views and can have the focus. Phase 3's
-* application-layout adds the side panel, the bottom panel, the menu bar, and the command
-* line.
+* A region of the workbench (<see cref="WorkbenchLayout"/>). The editor area and the side and
+* bottom panels show views and can have the focus; the menu bar, icon bar, and command line
+* will have it once their features use them.
 * </summary>
 */
 public enum WorkbenchRegion
 {
     /** <summary>The editor area, in the middle of the window.</summary> */
     Editor,
+
+    /** <summary>The side panel, left of the editor area, for the views the icon bar switches between.</summary> */
+    SidePanel,
+
+    /** <summary>The bottom panel, below the editor area, for views such as Output and Problems; hidden at first.</summary> */
+    BottomPanel,
+
+    /** <summary>The menu bar, across the top of the window.</summary> */
+    MenuBar,
+
+    /** <summary>The icon bar, at the far left, whose buttons switch the side panel's view.</summary> */
+    IconBar,
+
+    /** <summary>The status bar, at the bottom, or above the command line when it is shown.</summary> */
+    StatusBar,
+
+    /** <summary>The command line, below the status bar, shown only in Vim mode.</summary> */
+    CommandLine,
 }
 
 /**
@@ -41,7 +60,7 @@ public enum StatusAlignment
 
 /**
 * <summary>
-* How far <see cref="IWorkbench.Scroll"/> moves the view.
+* How far <see cref="IWorkbench.Scroll(ScrollUnit, int)"/> moves the view.
 * </summary>
 */
 public enum ScrollUnit
@@ -81,12 +100,17 @@ public sealed record TextView(string Id, string Title, int LineCount, int TopLin
 
 /**
 * <summary>
-* What the editor area shows.
+* What a region that shows views (the editor area, the side panel, or the bottom panel)
+* shows.
 * </summary>
 * <param name="ActiveView">The view on top, or null when no view is open.</param>
-* <param name="Hints">Shown when no view is open: the product name and the keys of a few useful commands, each line meant to be centered.</param>
+* <param name="Hints">Shown when no view is open, such as the keys of a few useful commands; each line is meant to be centered.</param>
 */
-public sealed record EditorAreaView(TextView? ActiveView, IReadOnlyList<StyledLine> Hints);
+public sealed record AreaView(TextView? ActiveView, IReadOnlyList<StyledLine> Hints)
+{
+    /** <summary>A region with no view and no hints.</summary> */
+    public static AreaView Empty { get; } = new(null, []);
+}
 
 /**
 * <summary>
@@ -95,12 +119,43 @@ public sealed record EditorAreaView(TextView? ActiveView, IReadOnlyList<StyledLi
 * </summary>
 * <param name="Version">Counts the snapshots: a frontend redraws when it differs from the one it drew.</param>
 * <param name="Focus">The region that has the focus.</param>
+* <param name="Layout">Where each region is in the window, for the size the frontend last reported.</param>
 * <param name="Editor">What the editor area shows.</param>
+* <param name="SidePanel">What the side panel shows.</param>
+* <param name="BottomPanel">What the bottom panel shows.</param>
 * <param name="Status">The status bar segments, in order within each end.</param>
 * <param name="Notifications">The notifications on screen, oldest first.</param>
 * <param name="Theme">The theme to draw it in: a new theme makes a new snapshot.</param>
 */
-public sealed record WorkbenchView(long Version, WorkbenchRegion Focus, EditorAreaView Editor, IReadOnlyList<StatusSegment> Status, IReadOnlyList<Notification> Notifications, Theme Theme);
+public sealed record WorkbenchView(
+    long Version,
+    WorkbenchRegion Focus,
+    WorkbenchLayout Layout,
+    AreaView Editor,
+    AreaView SidePanel,
+    AreaView BottomPanel,
+    IReadOnlyList<StatusSegment> Status,
+    IReadOnlyList<Notification> Notifications,
+    Theme Theme)
+{
+    /**
+    * <summary>
+    * What a region that shows views shows.
+    * </summary>
+    * <param name="region">The editor area, the side panel, or the bottom panel.</param>
+    * <returns>What it shows; nothing for the other regions.</returns>
+    */
+    public AreaView GetArea(WorkbenchRegion region)
+    {
+        return region switch
+        {
+            WorkbenchRegion.Editor => Editor,
+            WorkbenchRegion.SidePanel => SidePanel,
+            WorkbenchRegion.BottomPanel => BottomPanel,
+            _ => AreaView.Empty,
+        };
+    }
+}
 
 /**
 * <summary>
@@ -124,20 +179,20 @@ public interface IWorkbench
 
     /**
     * <summary>
-    * Tells the workbench how much of a region the frontend shows: the views in it give the
-    * frontend only the lines that fit, and page by that many lines.
+    * Tells the workbench the size of the frontend's window, which it lays out
+    * (<see cref="WorkbenchView.Layout"/>): the view in each region gives the frontend only
+    * the lines that fit, and pages by that many lines.
     * </summary>
-    * <param name="region">The region.</param>
-    * <param name="columns">Its width, in the frontend's columns (cells in a terminal).</param>
-    * <param name="rows">How many lines of its view are visible.</param>
+    * <param name="columns">The window's width, in cells.</param>
+    * <param name="rows">The window's height, in cells.</param>
     */
-    void SetViewportSize(WorkbenchRegion region, int columns, int rows);
+    void SetWindowSize(int columns, int rows);
 
     /**
     * <summary>
     * Shows read-only text in the editor area, on top of the views already open. When a view
-    * with the same id is open, its text is replaced and it comes to the top, keeping its
-    * scroll position.
+    * with the same id is open there, its text is replaced and it comes to the top, keeping
+    * its scroll position.
     * </summary>
     * <param name="id">Identifies the view, such as "keys.bindings".</param>
     * <param name="title">The title shown above it.</param>
@@ -147,21 +202,116 @@ public interface IWorkbench
 
     /**
     * <summary>
-    * Closes the view on top of the editor area, showing the one below it.
+    * Shows read-only text in a region that shows views, on top of the views already open
+    * there. When a view with the same id is open there, its text is replaced and it comes
+    * to the top, keeping its scroll position.
     * </summary>
-    * <returns>False when no view was open.</returns>
+    * <param name="region">The editor area, the side panel, or the bottom panel.</param>
+    * <param name="id">Identifies the view.</param>
+    * <param name="title">The title shown above it.</param>
+    * <param name="lines">The text.</param>
+    * <exception cref="ArgumentException">The region does not show views.</exception>
+    */
+    void OpenTextView(WorkbenchRegion region, string id, string title, IReadOnlyList<StyledLine> lines);
+
+    /**
+    * <summary>
+    * Closes the view on top of the region with the focus, showing the one below it.
+    * </summary>
+    * <returns>False when no view was open there.</returns>
     */
     bool CloseActiveView();
 
     /**
     * <summary>
-    * Scrolls the view on top of the editor area, stopping at either end.
+    * Scrolls the view on top of the region with the focus, stopping at either end.
     * </summary>
     * <param name="unit">How far each count moves.</param>
     * <param name="count">How many units; negative scrolls toward the start.</param>
-    * <returns>False when no view was open.</returns>
+    * <returns>False when no view was open there.</returns>
     */
     bool Scroll(ScrollUnit unit, int count);
+
+    /**
+    * <summary>
+    * Scrolls the view on top of a region, stopping at either end.
+    * </summary>
+    * <param name="region">The region.</param>
+    * <param name="unit">How far each count moves.</param>
+    * <param name="count">How many units; negative scrolls toward the start.</param>
+    * <returns>False when no view was open there.</returns>
+    */
+    bool Scroll(WorkbenchRegion region, ScrollUnit unit, int count);
+
+    /**
+    * <summary>
+    * Gives a region the focus, showing it first when it is a hidden panel.
+    * </summary>
+    * <param name="region">The editor area, the side panel, or the bottom panel.</param>
+    * <returns>False when the region cannot have the focus, or the window has no room for it.</returns>
+    */
+    bool Focus(WorkbenchRegion region);
+
+    /**
+    * <summary>
+    * Moves the focus to the next region on screen that can have it, in the order side
+    * panel, editor area, bottom panel, and around.
+    * </summary>
+    * <param name="backward">True to move to the previous one instead.</param>
+    */
+    void FocusNextRegion(bool backward);
+
+    /**
+    * <summary>
+    * Whether a region is shown when the window has room for it. The editor area and the
+    * status bar always are.
+    * </summary>
+    * <param name="region">The region.</param>
+    * <returns>True when it is.</returns>
+    */
+    bool IsRegionVisible(WorkbenchRegion region);
+
+    /**
+    * <summary>
+    * Shows or hides the menu bar, the icon bar, a panel, or the command line. Hiding the
+    * region with the focus gives the editor area the focus.
+    * </summary>
+    * <param name="region">The region.</param>
+    * <param name="visible">Whether to show it.</param>
+    * <exception cref="ArgumentException">The region is the editor area or the status bar, which are always shown.</exception>
+    */
+    void SetRegionVisible(WorkbenchRegion region, bool visible);
+
+    /**
+    * <summary>
+    * The size wanted for a panel: the side panel's width or the bottom panel's height, in
+    * cells, with its border. A window without room for it shows it smaller.
+    * </summary>
+    * <param name="region">The side panel or the bottom panel.</param>
+    * <returns>The size.</returns>
+    * <exception cref="ArgumentException">The region is not a panel.</exception>
+    */
+    int GetPanelSize(WorkbenchRegion region);
+
+    /**
+    * <summary>
+    * Sets the size wanted for a panel; it is never less than the panel's least size.
+    * </summary>
+    * <param name="region">The side panel or the bottom panel.</param>
+    * <param name="size">The side panel's width or the bottom panel's height, in cells, with its border.</param>
+    * <exception cref="ArgumentException">The region is not a panel.</exception>
+    */
+    void SetPanelSize(WorkbenchRegion region, int size);
+
+    /**
+    * <summary>
+    * Handles a mouse event in the window: a click gives the region under it the focus,
+    * dragging a panel's border resizes the panel, and the wheel scrolls the view under the
+    * pointer.
+    * </summary>
+    * <param name="mouse">The event.</param>
+    */
+    void HandleMouse(MouseEvent mouse);
 
     /**
     * <summary>

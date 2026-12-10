@@ -4,11 +4,12 @@
 * Purpose: The terminal frontend's event loop. It takes over the terminal, handles what
 * happened (input, a resize, a resume, a stop request, or work posted by the core), runs the
 * continuations of commands started on it, and always gives the terminal back when the loop
-* ends. Input is parsed into keys, which go to the key bindings, and pasted text, mouse and
-* focus reports, and the terminal's replies; a lone Escape waits for the escape timeout and a
-* key sequence in progress for its own timeout. It turns on the kitty keyboard protocol when
-* the terminal supports it. When the events waiting are handled, it draws the workbench with
-* Spectre.Tui, if the workbench or the terminal size changed.
+* ends. Input is parsed into keys, which go to the key bindings, mouse reports, which go to
+* the workbench, and pasted text, focus reports, and the terminal's replies; a lone Escape
+* waits for the escape timeout and a key sequence in progress for its own timeout. It turns
+* on the kitty keyboard protocol when the terminal supports it. When the events waiting are
+* handled, it tells the workbench the window's size and draws it with Spectre.Tui, if the
+* workbench or the terminal size changed.
 */
 
 using System.Collections.Concurrent;
@@ -26,7 +27,6 @@ using Termde.Tui.Input;
 using Termde.Tui.Rendering;
 using Termde.Tui.Terminal;
 using SpectreRenderer = Spectre.Tui.Renderer;
-using SpectreSize = Spectre.Tui.Size;
 
 namespace Termde.Tui;
 
@@ -418,6 +418,7 @@ public sealed partial class TerminalFrontend : ITerminalDeviceListener, IDisposa
 
                 case TerminalInput.Mouse mouse:
                     LogMouse(mouse.Action, mouse.Button, mouse.Column, mouse.Row, mouse.Modifiers);
+                    _workbench.HandleMouse(new MouseEvent(mouse.Action, mouse.Button, mouse.Column, mouse.Row, mouse.Modifiers));
                     break;
 
                 case TerminalInput.KeyboardProtocolReply reply when !_terminalAnswered:
@@ -590,8 +591,8 @@ public sealed partial class TerminalFrontend : ITerminalDeviceListener, IDisposa
     * <summary>
     * Draws a frame when the workbench or the terminal size changed since the last one, or
     * when the screen must be repainted (the first frame, and after a resize or a resume,
-    * which first takes the screen back). The frontend tells the workbench how much of the
-    * editor area is visible before taking its snapshot.
+    * which first takes the screen back). The frontend tells the workbench the window's size,
+    * which the workbench lays out, before taking its snapshot.
     * </summary>
     * <returns>True when the frame was written or nothing needed drawing; false when the terminal is gone.</returns>
     */
@@ -606,8 +607,7 @@ public sealed partial class TerminalFrontend : ITerminalDeviceListener, IDisposa
             }
 
             TerminalSize size = _device.Size;
-            WorkbenchLayout layout = WorkbenchLayout.For(new SpectreSize(size.Width, size.Height));
-            _workbench.SetViewportSize(WorkbenchRegion.Editor, layout.ViewText.Width, layout.ViewText.Height);
+            _workbench.SetWindowSize(size.Width, size.Height);
             WorkbenchView view = _workbench.Current;
             if (_renderer is not null && view.Version == _drawnVersion && size == _drawnSize)
             {

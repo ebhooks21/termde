@@ -158,6 +158,8 @@ internal static class TermdeHost
         services.AddSingleton<ICommandContributor>(services => services.GetRequiredService<ApplicationCommands>());
         services.AddSingleton<WorkbenchCommands>();
         services.AddSingleton<ICommandContributor>(services => services.GetRequiredService<WorkbenchCommands>());
+        services.AddSingleton<LayoutCommands>();
+        services.AddSingleton<ICommandContributor>(services => services.GetRequiredService<LayoutCommands>());
         services.AddSingleton<KeyBindingsView>();
         services.AddSingleton<ICommandContributor>(services => services.GetRequiredService<KeyBindingsView>());
 
@@ -180,6 +182,7 @@ internal static class TermdeHost
         // Each feature adds its default key bindings here
         services.AddSingleton<IKeyBindingContributor>(services => services.GetRequiredService<ApplicationCommands>());
         services.AddSingleton<IKeyBindingContributor>(services => services.GetRequiredService<WorkbenchCommands>());
+        services.AddSingleton<IKeyBindingContributor>(services => services.GetRequiredService<LayoutCommands>());
         services.AddSingleton<IKeyBindingContributor>(services => services.GetRequiredService<KeyBindingsView>());
 
         // Sets the default layer when the host starts, after CommandRegistration has registered the commands

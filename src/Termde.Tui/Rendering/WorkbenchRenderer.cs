@@ -1,9 +1,10 @@
 /**
 * WorkbenchRenderer.cs
 * Author: Eric Hooks, 2026
-* Purpose: Draws a workbench snapshot with Spectre.Tui, in its theme: the editor area (the hints, or the
-* view on top with its title and visible lines), the status bar, and the notifications as
-* boxes stacked above the status bar's right end.
+* Purpose: Draws a workbench snapshot with Spectre.Tui, in its theme, where its layout puts
+* each region: the menu bar, the icon bar, the side panel, the editor area (the hints, or the
+* view on top with its title and visible lines), the bottom panel, the status bar, and the
+* command line, then the notifications as boxes at the bottom right of the editor area.
 */
 
 using System.Globalization;
@@ -17,7 +18,7 @@ namespace Termde.Tui.Rendering;
 /**
 * <summary>
 * Draws <see cref="WorkbenchView"/> snapshots. It keeps no state, so every frame shows
-* exactly the snapshot it is given.
+* exactly the snapshot it is given, laid out as the snapshot says.
 * </summary>
 */
 internal static class WorkbenchRenderer
@@ -43,38 +44,219 @@ internal static class WorkbenchRenderer
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(view);
         TuiTheme theme = TuiTheme.For(view.Theme);
-        WorkbenchLayout layout = WorkbenchLayout.For(new Size(context.Viewport.Width, context.Viewport.Height));
-        context.Render(new ClearWidget(' ', theme.Get(StyleTokens.Editor)), layout.Editor);
-        if (view.Editor.ActiveView is { } active)
+        WorkbenchLayout layout = view.Layout;
+        foreach (RegionLayout region in layout.Regions.Where(region => region.IsShown))
         {
-            RenderTextView(context, theme, layout, active);
-        }
-        else
-        {
-            RenderHints(context, theme, layout.Editor, view.Editor.Hints);
+            Fill(context, region.Bounds, theme.Get(AreaToken(region.Region)));
+            RenderBorder(context, theme, region, view.Focus == region.Region);
         }
 
-        RenderStatus(context, theme, layout.Status, view.Status);
-        RenderNotifications(context, theme, layout.Editor, view.Notifications);
+        RenderPanel(context, theme, layout.SidePanel, view.SidePanel, StyleTokens.SidePanelTitle, " {0}");
+        RenderEditor(context, theme, layout.Editor, view.Editor);
+        RenderPanel(context, theme, layout.BottomPanel, view.BottomPanel, StyleTokens.BottomPanelTitle, " {0} ");
+        RenderStatus(context, theme, ToRectangle(layout.StatusBar.Bounds), view.Status);
+        RenderNotifications(context, theme, ToRectangle(layout.Editor.Bounds), view.Notifications);
     }
 
     /**
     * <summary>
-    * Draws the hints in the middle of the empty editor area, each line centered. Lines that
-    * do not fit are left out at the bottom.
+    * The token of a region: its text and background, under what is drawn in it.
+    * </summary>
+    * <param name="region">The region.</param>
+    * <returns>The token.</returns>
+    */
+    private static string AreaToken(WorkbenchRegion region)
+    {
+        return region switch
+        {
+            WorkbenchRegion.MenuBar => StyleTokens.MenuBar,
+            WorkbenchRegion.IconBar => StyleTokens.IconBar,
+            WorkbenchRegion.SidePanel => StyleTokens.SidePanel,
+            WorkbenchRegion.BottomPanel => StyleTokens.BottomPanel,
+            WorkbenchRegion.StatusBar => StyleTokens.StatusBar,
+            WorkbenchRegion.CommandLine => StyleTokens.CommandLine,
+            _ => StyleTokens.Editor,
+        };
+    }
+
+    /**
+    * <summary>
+    * Converts a rectangle of cells to Spectre.Tui's.
+    * </summary>
+    * <param name="area">The rectangle.</param>
+    * <returns>Spectre.Tui's rectangle.</returns>
+    */
+    private static Rectangle ToRectangle(CellRectangle area)
+    {
+        return new Rectangle(area.X, area.Y, Math.Max(0, area.Width), Math.Max(0, area.Height));
+    }
+
+    /**
+    * <summary>
+    * Fills an area with spaces in a style.
+    * </summary>
+    * <param name="context">The frame.</param>
+    * <param name="area">The area.</param>
+    * <param name="style">The style.</param>
+    */
+    private static void Fill(RenderContext context, CellRectangle area, Style style)
+    {
+        if (!area.IsEmpty)
+        {
+            context.Render(new ClearWidget(' ', style), ToRectangle(area));
+        }
+    }
+
+    /**
+    * <summary>
+    * Draws a region's border over the region's style: a vertical line along its right edge
+    * or a horizontal one along its top, in the focused border's token when it has the focus.
     * </summary>
     * <param name="context">The frame.</param>
     * <param name="theme">The theme.</param>
-    * <param name="area">The editor area.</param>
-    * <param name="hints">The lines.</param>
+    * <param name="region">The region.</param>
+    * <param name="focused">Whether it has the focus.</param>
     */
-    private static void RenderHints(RenderContext context, TuiTheme theme, Rectangle area, IReadOnlyList<StyledLine> hints)
+    private static void RenderBorder(RenderContext context, TuiTheme theme, RegionLayout region, bool focused)
     {
+        CellRectangle border = region.Border;
+        if (border.IsEmpty)
+        {
+            return;
+        }
+
+        Style style = theme.Get(focused ? StyleTokens.BorderFocused : StyleTokens.Border, AreaToken(region.Region));
+        if (region.Edge == BorderEdge.Top)
+        {
+            context.SetString(border.X, border.Y, new string('─', border.Width), style, border.Width);
+            return;
+        }
+
+        for (int row = border.Y; row < border.Bottom; row++)
+        {
+            context.SetString(border.X, row, "│", style, 1);
+        }
+    }
+
+    /**
+    * <summary>
+    * Draws a panel: the title of its view, then the view's visible lines, or its hints when
+    * no view is open.
+    * </summary>
+    * <param name="context">The frame.</param>
+    * <param name="theme">The theme.</param>
+    * <param name="region">The panel's layout.</param>
+    * <param name="area">What it shows.</param>
+    * <param name="titleToken">The token of its title.</param>
+    * <param name="titleFormat">How its title is written, with "{0}" for the title.</param>
+    */
+    private static void RenderPanel(RenderContext context, TuiTheme theme, RegionLayout region, AreaView area, string titleToken, string titleFormat)
+    {
+        if (!region.IsShown)
+        {
+            return;
+        }
+
+        string areaToken = AreaToken(region.Region);
+        if (area.ActiveView is { } active)
+        {
+            if (!region.Title.IsEmpty)
+            {
+                string title = string.Format(CultureInfo.InvariantCulture, titleFormat, active.Title);
+                context.SetString(region.Title.X, region.Title.Y, title, theme.Get(titleToken, areaToken), region.Title.Width);
+            }
+
+            RenderLines(context, theme, region.Content, active.Lines, areaToken);
+        }
+        else
+        {
+            RenderHints(context, theme, region.Content, area.Hints, areaToken);
+        }
+    }
+
+    /**
+    * <summary>
+    * Draws the editor area: the view on top, with its title and where it is scrolled to on
+    * the first row, or the hints in the middle when no view is open.
+    * </summary>
+    * <param name="context">The frame.</param>
+    * <param name="theme">The theme.</param>
+    * <param name="region">The editor area's layout.</param>
+    * <param name="area">What it shows.</param>
+    */
+    private static void RenderEditor(RenderContext context, TuiTheme theme, RegionLayout region, AreaView area)
+    {
+        if (!region.IsShown)
+        {
+            return;
+        }
+
+        if (area.ActiveView is not { } view)
+        {
+            RenderHints(context, theme, region.Bounds, area.Hints, StyleTokens.Editor);
+            return;
+        }
+
+        CellRectangle title = region.Title;
+        Position end = context.SetString(title.X, title.Y, $" {view.Title} ", theme.Get(StyleTokens.EditorViewTitle), title.Width);
+        string position = view.LineCount == 0
+            ? "empty"
+            : string.Create(CultureInfo.InvariantCulture, $"{view.TopLine + 1}-{view.TopLine + view.Lines.Count} of {view.LineCount}");
+        int positionX = title.Right - position.Length - 1;
+        if (positionX > end.X)
+        {
+            context.SetString(positionX, title.Y, position, theme.Get(StyleTokens.EditorViewPosition));
+        }
+
+        RenderLines(context, theme, region.Content, view.Lines, StyleTokens.Editor);
+    }
+
+    /**
+    * <summary>
+    * Draws lines from the top of an area, each cut at its right edge.
+    * </summary>
+    * <param name="context">The frame.</param>
+    * <param name="theme">The theme.</param>
+    * <param name="area">The area.</param>
+    * <param name="lines">The lines.</param>
+    * <param name="areaToken">The token of the region the lines are in.</param>
+    */
+    private static void RenderLines(RenderContext context, TuiTheme theme, CellRectangle area, IReadOnlyList<StyledLine> lines, string areaToken)
+    {
+        if (area.IsEmpty)
+        {
+            return;
+        }
+
+        for (int index = 0; index < Math.Min(lines.Count, area.Height); index++)
+        {
+            context.SetLine(area.X, area.Y + index, theme.ToTextLine(lines[index], areaToken), area.Width);
+        }
+    }
+
+    /**
+    * <summary>
+    * Draws hints in the middle of an area, each line centered. Lines that do not fit are
+    * left out at the bottom.
+    * </summary>
+    * <param name="context">The frame.</param>
+    * <param name="theme">The theme.</param>
+    * <param name="area">The area.</param>
+    * <param name="hints">The lines.</param>
+    * <param name="areaToken">The token of the region the hints are in.</param>
+    */
+    private static void RenderHints(RenderContext context, TuiTheme theme, CellRectangle area, IReadOnlyList<StyledLine> hints, string areaToken)
+    {
+        if (area.IsEmpty)
+        {
+            return;
+        }
+
         int count = Math.Min(hints.Count, area.Height);
         int top = area.Y + ((area.Height - count) / 2);
         for (int index = 0; index < count; index++)
         {
-            TextLine line = theme.ToTextLine(hints[index], StyleTokens.Editor);
+            TextLine line = theme.ToTextLine(hints[index], areaToken);
             int left = area.X + Math.Max(0, (area.Width - line.GetWidth()) / 2);
             context.SetLine(left, top + index, line, area.Right - left);
         }
@@ -82,41 +264,9 @@ internal static class WorkbenchRenderer
 
     /**
     * <summary>
-    * Draws a text view: its title and where it is scrolled to on the first row, then its
-    * visible lines, cut at the right edge.
-    * </summary>
-    * <param name="context">The frame.</param>
-    * <param name="theme">The theme.</param>
-    * <param name="layout">The areas.</param>
-    * <param name="view">The view.</param>
-    */
-    private static void RenderTextView(RenderContext context, TuiTheme theme, WorkbenchLayout layout, TextView view)
-    {
-        Rectangle title = layout.ViewTitle;
-        if (title.Height > 0)
-        {
-            Position end = context.SetString(title.X, title.Y, $" {view.Title} ", theme.Get(StyleTokens.EditorViewTitle), title.Width);
-            string position = view.LineCount == 0
-                ? "empty"
-                : string.Create(CultureInfo.InvariantCulture, $"{view.TopLine + 1}-{view.TopLine + view.Lines.Count} of {view.LineCount}");
-            int positionX = title.Right - position.Length - 1;
-            if (positionX > end.X)
-            {
-                context.SetString(positionX, title.Y, position, theme.Get(StyleTokens.EditorViewPosition));
-            }
-        }
-
-        Rectangle text = layout.ViewText;
-        for (int index = 0; index < Math.Min(view.Lines.Count, text.Height); index++)
-        {
-            context.SetLine(text.X, text.Y + index, theme.ToTextLine(view.Lines[index], StyleTokens.Editor), text.Width);
-        }
-    }
-
-    /**
-    * <summary>
-    * Draws the status bar: left segments from the left edge, right segments toward the
-    * right edge, each with a space on either side and in its token over the bar's.
+    * Draws the status bar's segments: left segments from the left edge, right segments
+    * toward the right edge, each with a space on either side and in its token over the
+    * bar's.
     * </summary>
     * <param name="context">The frame.</param>
     * <param name="theme">The theme.</param>
@@ -130,7 +280,6 @@ internal static class WorkbenchRenderer
             return;
         }
 
-        context.SetStyle(area, theme.Get(StyleTokens.StatusBar));
         int left = area.X;
         foreach (StatusSegment segment in segments.Where(segment => segment.Alignment == StatusAlignment.Left))
         {

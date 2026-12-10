@@ -10,9 +10,15 @@ The workbench's tokens, with how the default theme draws them:
 
 | Token | What it colors | Default theme |
 |---|---|---|
+| `menubar` | The menu bar, across the top of the window | reverse |
+| `iconbar` | The icon bar at the far left: its icons and background | the terminal's colors |
+| `sidepanel` | The side panel: its text and background, under the hints, views, and text drawn in it | the terminal's colors |
+| `sidepanel.title` | The title of the side panel's view, on its first row | bold |
 | `editor` | The editor area: its text and background, under the hints, views, and text drawn in it | the terminal's colors |
 | `editor.view-title` | The title of a view in the editor area, such as the key bindings | bold, reverse |
 | `editor.view-position` | Where a view is scrolled to, at the right of its title row (`1-20 of 85`) | `bright-black` |
+| `bottompanel` | The bottom panel: its text and background, under the hints, views, and text drawn in it | the terminal's colors |
+| `bottompanel.title` | The title of the bottom panel's view, in its top border | bold |
 | `text` | Styled text, the base of the text tokens | nothing of its own |
 | `text.heading` | A heading, such as the product name in the hints | bold |
 | `text.muted` | Text of less importance, such as the command titles next to key hints | `bright-black` |
@@ -22,12 +28,15 @@ The workbench's tokens, with how the default theme draws them:
 | `statusbar` | The status bar: its whole row and the segments in it | reverse |
 | `statusbar.pending-keys` | The keys of a sequence in progress | bold (and reverse, from `statusbar`) |
 | `statusbar.message` | A message, such as a key sequence that is not bound | bold (and reverse) |
+| `commandline` | The command line, under the status bar in Vim mode | the terminal's colors |
+| `border` | The lines between regions (the icon bar's and side panel's right column, the bottom panel's top row), drawn over the region they belong to, so they keep its background | `bright-black` |
+| `border.focused` | The border of the region with the focus | `cyan` |
 | `notification` | A notification box: its text and background | the terminal's colors |
 | `notification.info` | The border and title of an information notification | `cyan` |
 | `notification.warning` | The border and title of a warning | `yellow` |
 | `notification.error` | The border and title of an error | `red` |
 
-The tokens are named in `StyleTokens` (`Termde.Sdk/Views`) and defined in `WorkbenchThemeTokens` (`Termde.Core/Views`). The features of Phase 3 add their own: the regions (`application-layout`), the editor's line numbers, current line, and selections (`editor-view`), the tabs (`buffer-tabs`), the modes in the status bar (`status-bar`), menus (`menu-bar`), and dialogs (`dialog-framework`).
+The tokens are named in `StyleTokens` (`Termde.Sdk/Views`) and defined in `WorkbenchThemeTokens` (`Termde.Core/Views`). The features of Phase 3 add their own: the editor's line numbers, current line, and selections (`editor-view`), the tabs (`buffer-tabs`), the modes in the status bar (`status-bar`), menus (`menu-bar`), and dialogs (`dialog-framework`).
 
 ## Styles
 A style (`ThemeStyle`) has a foreground and a background color and six attributes: bold, dim, italic, underline, strikethrough, and reverse (foreground and background swapped). Each is either set or left to what lies below, so `bold = false` turns off bold that a parent set, where leaving it out keeps it. Whether a terminal shows dim, italic, and strikethrough depends on the terminal.

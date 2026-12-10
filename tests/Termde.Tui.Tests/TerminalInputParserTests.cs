@@ -7,6 +7,7 @@
 */
 
 using System.Text;
+using Termde.Sdk.Input;
 using Termde.Sdk.Keys;
 using Termde.Tui.Input;
 

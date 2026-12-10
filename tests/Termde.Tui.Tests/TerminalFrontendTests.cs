@@ -49,6 +49,9 @@ public sealed class TerminalFrontendTests : IDisposable
     /** <summary>The first line of the hints in the empty editor area.</summary> */
     private static readonly string ProductLine = $"{Termde.Core.ProductInfo.Name} {Termde.Core.ProductInfo.Version}";
 
+    /** <summary>The editor area's first column in the default layout of an 80-column screen, right of the icon bar and side panel.</summary> */
+    private static readonly int EditorColumn = WorkbenchLayoutCalculator.IconBarWidth + WorkbenchLayoutCalculator.DefaultSidePanelWidth;
+
     /** <summary>The fake terminal under the frontend.</summary> */
     private readonly FakeTerminalDevice _device = new();
 
@@ -640,22 +643,22 @@ public sealed class TerminalFrontendTests : IDisposable
         _keymap.SetLayer(KeymapLayer.Default, [.. new ApplicationCommands(_events).GetKeyBindings(), .. bindingsView.GetKeyBindings(), .. viewCommands.GetKeyBindings()]);
         Task<FrontendExitReason> run = StartAndWaitForFirstFrame(TestContext.Current.CancellationToken);
 
-        // 80x24: 23 rows of editor area, 4 lines of hints from row 9
+        // 80x24: the editor area takes columns 34 to 79 of rows 1 to 22, with 4 lines of hints from row 10
         TerminalScreen screen = _device.Screen;
-        Assert.Equal(new string(' ', (80 - ProductLine.Length) / 2) + ProductLine, screen.Row(9));
-        Assert.Equal("Show Key Bindings  ctrl+k ctrl+s", screen.Row(11).Trim());
-        Assert.Equal("Quit  ctrl+q", screen.Row(12).Trim());
+        Assert.Equal(new string(' ', (46 - ProductLine.Length) / 2) + ProductLine, From(screen.Row(10), EditorColumn));
+        Assert.Equal("Show Key Bindings  ctrl+k ctrl+s", From(screen.Row(12), EditorColumn).Trim());
+        Assert.Equal("Quit  ctrl+q", From(screen.Row(13), EditorColumn).Trim());
 
         _device.Listener!.OnInput([0x0b]);
         AssertScreen(screen => screen.Row(23).EndsWith(" ctrl+k", StringComparison.Ordinal));
         _device.Listener!.OnInput([0x13]);
-        AssertScreen(screen => screen.Row(0).StartsWith(" Key Bindings ", StringComparison.Ordinal) && screen.Row(1).StartsWith("Keys ", StringComparison.Ordinal) && screen.Row(23).Length == 0);
-        Assert.EndsWith("of 14", _device.Screen.Row(0), StringComparison.Ordinal);
+        AssertScreen(screen => From(screen.Row(1), EditorColumn).StartsWith(" Key Bindings ", StringComparison.Ordinal) && From(screen.Row(2), EditorColumn).StartsWith("Keys ", StringComparison.Ordinal) && screen.Row(23).Length == 0);
+        Assert.EndsWith("of 14", _device.Screen.Row(1), StringComparison.Ordinal);
 
         _device.Listener!.OnInput("\e"u8);
         WaitUntilTheLoopHasHandledEverything();
         _time.Advance(TimeSpan.FromMilliseconds(50));
-        AssertScreen(screen => screen.Row(9).Contains(ProductLine, StringComparison.Ordinal) && screen.Row(0).Length == 0);
+        AssertScreen(screen => screen.Row(10).Contains(ProductLine, StringComparison.Ordinal) && From(screen.Row(1), EditorColumn).Length == 0);
 
         _device.Listener!.OnInput([CtrlQ]);
         Assert.Equal(FrontendExitReason.UserQuit, await run.WaitAsync(RunTimeout, TestContext.Current.CancellationToken));
@@ -724,9 +727,10 @@ public sealed class TerminalFrontendTests : IDisposable
         _device.Size = new TerminalSize(40, 10);
         _device.Listener!.OnResized();
 
-        // 9 rows of editor area; with no commands registered, the hints are the product line alone, in row 4
+        // The side panel narrows to 16 columns, leaving the editor area columns 20 to 39 of rows 1 to 8; with no
+        // commands registered, the hints are the product line alone, in row 4
         Assert.True(_device.WaitForOutput(TerminalSequences.ClearScreen, mark));
-        AssertScreenSince(mark, 40, 10, screen => screen.Row(4) == new string(' ', (40 - ProductLine.Length) / 2) + ProductLine);
+        AssertScreenSince(mark, 40, 10, screen => From(screen.Row(4), 20) == new string(' ', (20 - ProductLine.Length) / 2) + ProductLine);
         _device.Listener!.OnInput([CtrlQ]);
         await run.WaitAsync(RunTimeout, TestContext.Current.CancellationToken);
     }
@@ -896,6 +900,19 @@ public sealed class TerminalFrontendTests : IDisposable
     {
         (bool satisfied, TerminalScreen screen) = _device.WaitForScreen(condition);
         Assert.True(satisfied, $"The screen did not show what was expected:\n{screen}");
+    }
+
+    /**
+    * <summary>
+    * The text of a screen row from a column on.
+    * </summary>
+    * <param name="row">The row's text, without the spaces at its end.</param>
+    * <param name="column">The first column.</param>
+    * <returns>The text from that column; empty when the row ends before it.</returns>
+    */
+    private static string From(string row, int column)
+    {
+        return row.Length > column ? row[column..] : string.Empty;
     }
 
     /**

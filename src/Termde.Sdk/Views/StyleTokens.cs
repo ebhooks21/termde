@@ -30,6 +30,33 @@ public static class StyleTokens
     /** <summary>Where a view in the editor area is scrolled to, on its title row.</summary> */
     public const string EditorViewPosition = "editor.view-position";
 
+    /** <summary>The menu bar.</summary> */
+    public const string MenuBar = "menubar";
+
+    /** <summary>The icon bar.</summary> */
+    public const string IconBar = "iconbar";
+
+    /** <summary>The side panel: its text and background.</summary> */
+    public const string SidePanel = "sidepanel";
+
+    /** <summary>The title of the side panel's view, on the panel's first row.</summary> */
+    public const string SidePanelTitle = "sidepanel.title";
+
+    /** <summary>The bottom panel: its text and background.</summary> */
+    public const string BottomPanel = "bottompanel";
+
+    /** <summary>The title of the bottom panel's view, in the panel's top border.</summary> */
+    public const string BottomPanelTitle = "bottompanel.title";
+
+    /** <summary>The command line, below the status bar in Vim mode.</summary> */
+    public const string CommandLine = "commandline";
+
+    /** <summary>The lines between regions, drawn over the region that owns them.</summary> */
+    public const string Border = "border";
+
+    /** <summary>The border of the region with the focus.</summary> */
+    public const string BorderFocused = "border.focused";
+
     /** <summary>Styled text, the base of the text tokens, drawn over the area it is in.</summary> */
     public const string Text = "text";
 

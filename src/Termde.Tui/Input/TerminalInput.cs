@@ -5,61 +5,10 @@
 * focus reports, the terminal's replies to queries, and input that was not recognized.
 */
 
+using Termde.Sdk.Input;
 using Termde.Sdk.Keys;
 
 namespace Termde.Tui.Input;
-
-/**
-* <summary>
-* What a mouse report says happened.
-* </summary>
-*/
-public enum MouseAction
-{
-    /** <summary>A button was pressed, or the wheel turned.</summary> */
-    Press,
-
-    /** <summary>A button was released.</summary> */
-    Release,
-
-    /** <summary>The mouse moved with a button held.</summary> */
-    Drag,
-
-    /** <summary>The mouse moved with no button held (reported only with any-motion tracking).</summary> */
-    Move,
-}
-
-/**
-* <summary>
-* The mouse button or wheel direction of a mouse report.
-* </summary>
-*/
-public enum MouseButton
-{
-    /** <summary>No button (a move without a button held, or a legacy release).</summary> */
-    None,
-
-    /** <summary>The left button.</summary> */
-    Left,
-
-    /** <summary>The middle button.</summary> */
-    Middle,
-
-    /** <summary>The right button.</summary> */
-    Right,
-
-    /** <summary>The wheel turned up.</summary> */
-    WheelUp,
-
-    /** <summary>The wheel turned down.</summary> */
-    WheelDown,
-
-    /** <summary>The wheel turned left.</summary> */
-    WheelLeft,
-
-    /** <summary>The wheel turned right.</summary> */
-    WheelRight,
-}
 
 /**
 * <summary>

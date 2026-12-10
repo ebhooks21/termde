@@ -136,7 +136,7 @@ public sealed class WorkbenchTests : IDisposable
     [Fact]
     public void ATextViewShowsTheLinesThatFitAndScrolls()
     {
-        _workbench.SetViewportSize(WorkbenchRegion.Editor, 80, 4);
+        ShowEditorRows(4);
         _workbench.OpenTextView("test.view", "Test", Lines(10));
         Assert.Equal(true, _context.GetValue(Workbench.TextViewFocusKey));
         Assert.Empty(_workbench.Current.Editor.Hints);
@@ -159,7 +159,7 @@ public sealed class WorkbenchTests : IDisposable
         AssertView(top: 6, "line 6", "line 7", "line 8", "line 9");
 
         // A taller region shows everything from the start
-        _workbench.SetViewportSize(WorkbenchRegion.Editor, 80, 20);
+        ShowEditorRows(20);
         Assert.Equal(0, _workbench.Current.Editor.ActiveView!.TopLine);
         Assert.Equal(10, _workbench.Current.Editor.ActiveView!.Lines.Count);
     }
@@ -173,7 +173,7 @@ public sealed class WorkbenchTests : IDisposable
     [Fact]
     public void ViewsStackAndKeepTheirPlace()
     {
-        _workbench.SetViewportSize(WorkbenchRegion.Editor, 80, 3);
+        ShowEditorRows(3);
         _workbench.OpenTextView("a", "A", Lines(10));
         _workbench.Scroll(ScrollUnit.Line, 6);
         _workbench.OpenTextView("b", "B", Lines(2));
@@ -208,7 +208,7 @@ public sealed class WorkbenchTests : IDisposable
         _workbench.SetStatus(new StatusSegment("a", "A2", StyleTokens.StatusBar, StatusAlignment.Left));
         _workbench.SetStatus(new StatusSegment("a", "A2", StyleTokens.StatusBar, StatusAlignment.Left));
         _workbench.RemoveStatus("missing");
-        _workbench.SetViewportSize(WorkbenchRegion.Editor, 0, 0);
+        _workbench.SetWindowSize(0, 0);
 
         Assert.Equal(["A2", "B"], _workbench.Current.Status.Select(segment => segment.Text));
         Assert.Equal([first.Version + 1, first.Version + 2, first.Version + 3], _changes);
@@ -314,7 +314,7 @@ public sealed class WorkbenchTests : IDisposable
         Assert.Empty(_keymap.GetDiagnostics());
         Assert.False(dispatcher.IsEnabled("view.scrollDown"));
 
-        _workbench.SetViewportSize(WorkbenchRegion.Editor, 80, 3);
+        ShowEditorRows(3);
         _workbench.OpenTextView("test.view", "Test", Lines(10));
         foreach (string key in new[] { "down", "down", "pagedown", "up", "pageup", "end", "home", "ctrl+end" })
         {
@@ -343,7 +343,7 @@ public sealed class WorkbenchTests : IDisposable
         }
 
         _keymap.SetLayer(KeymapLayer.Default, view.GetKeyBindings());
-        _workbench.SetViewportSize(WorkbenchRegion.Editor, 80, 40);
+        ShowEditorRows(40);
         _registry.TryGetCommand(KeyBindingsView.ShowCommandId, out CommandDefinition? show);
         RunCommand(show!);
 
@@ -418,6 +418,19 @@ public sealed class WorkbenchTests : IDisposable
 
         Assert.Same(theme, _workbench.Current.Theme);
         Assert.Equal(_workbench.Current.Version, Assert.Single(_changes));
+    }
+
+    /**
+    * <summary>
+    * Sets a window size, 80 columns wide, whose editor area shows a number of a view's lines
+    * below its title row, between the menu bar and the status bar.
+    * </summary>
+    * <param name="rows">The lines to show.</param>
+    */
+    private void ShowEditorRows(int rows)
+    {
+        _workbench.SetWindowSize(80, rows + 3);
+        Assert.Equal(rows, _workbench.Current.Layout.Editor.Content.Height);
     }
 
     /**
