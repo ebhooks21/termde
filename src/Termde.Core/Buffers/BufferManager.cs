@@ -4,7 +4,8 @@
 * Purpose: The buffers the editor has open: numbered for good, in most-recently-used order,
 * opened from files or untitled, saved, and closed; the queries the close and quit logic
 * asks about unsaved changes; and the files watched, so a change made on disk reloads an
-* unmodified buffer and asks the user about a modified one.
+* unmodified buffer and asks the user about a modified one. Each change to a buffer, down to
+* its file becoming read-only or its encoding or line ending changing, is reported.
 */
 
 using System.Diagnostics.CodeAnalysis;
@@ -15,6 +16,7 @@ using Termde.Sdk.Configuration;
 using Termde.Sdk.Events;
 using Termde.Sdk.Input;
 using Termde.Sdk.Notifications;
+using Termde.Sdk.Text;
 using Termde.Sdk.Threading;
 
 namespace Termde.Core.Buffers;
@@ -43,6 +45,9 @@ public enum BufferChangeKind
 
     /** <summary>Its file on disk changed, was deleted, or is in sync again.</summary> */
     DiskStateChanged,
+
+    /** <summary>Its file became read-only or writable, or its encoding or line ending changed.</summary> */
+    PropertiesChanged,
 }
 
 /**
@@ -275,9 +280,11 @@ public sealed partial class BufferManager : IDisposable
     public async Task SaveAsync(EditorBuffer buffer, bool overwrite = false, CancellationToken cancellationToken = default)
     {
         CheckOpen(buffer);
+        FileProperties before = FileProperties.Of(buffer);
         await buffer.File.SaveAsync(overwrite, cancellationToken);
         LogSaved(buffer.Id, buffer.Path!);
         SetDiskState(buffer, DiskState.InSync);
+        RaiseIfChanged(buffer, before);
     }
 
     /**
@@ -308,6 +315,7 @@ public sealed partial class BufferManager : IDisposable
         // The new path is taken before the save, so opening it meanwhile finds this buffer
         string? oldKey = buffer.Key;
         string? oldPath = buffer.Path;
+        FileProperties before = FileProperties.Of(buffer);
         _byPath[key] = buffer;
         try
         {
@@ -341,6 +349,8 @@ public sealed partial class BufferManager : IDisposable
         {
             Raise(buffer, BufferChangeKind.PathChanged);
         }
+
+        RaiseIfChanged(buffer, before);
     }
 
     /**
@@ -356,10 +366,12 @@ public sealed partial class BufferManager : IDisposable
     public void Reload(EditorBuffer buffer)
     {
         CheckOpen(buffer);
+        FileProperties before = FileProperties.Of(buffer);
         buffer.File.Reload();
         LogReloaded(buffer.Id, buffer.Path!);
         PostWarnings(buffer);
         SetDiskState(buffer, DiskState.InSync);
+        RaiseIfChanged(buffer, before);
     }
 
     /**
@@ -546,6 +558,7 @@ public sealed partial class BufferManager : IDisposable
         }
 
         DiskChange change;
+        FileProperties before = FileProperties.Of(buffer);
         try
         {
             change = buffer.File.CheckDisk();
@@ -555,6 +568,9 @@ public sealed partial class BufferManager : IDisposable
             LogCannotCheck(buffer.Path, exception);
             return;
         }
+
+        // Checking reads whether the file is read-only; a reload reports its own changes
+        RaiseIfChanged(buffer, before);
 
         switch (change)
         {
@@ -670,6 +686,22 @@ public sealed partial class BufferManager : IDisposable
 
     /**
     * <summary>
+    * Reports a buffer whose file became read-only or writable, or whose encoding or line
+    * ending changed.
+    * </summary>
+    * <param name="buffer">The buffer.</param>
+    * <param name="before">Its file's properties before.</param>
+    */
+    private void RaiseIfChanged(EditorBuffer buffer, FileProperties before)
+    {
+        if (!buffer.IsClosed && FileProperties.Of(buffer) != before)
+        {
+            Raise(buffer, BufferChangeKind.PropertiesChanged);
+        }
+    }
+
+    /**
+    * <summary>
     * Raises <see cref="Changed"/>.
     * </summary>
     * <param name="buffer">The buffer.</param>
@@ -760,4 +792,28 @@ public sealed partial class BufferManager : IDisposable
     */
     [LoggerMessage(Level = LogLevel.Warning, Message = "Cannot reload {Path}")]
     private partial void LogCannotReload(string path, Exception exception);
+}
+
+/**
+* <summary>
+* The properties of a buffer's file that the status bar shows, compared before and after
+* something that can change them.
+* </summary>
+* <param name="IsReadOnly">Whether the user may not write the file.</param>
+* <param name="Encoding">The encoding the next save writes.</param>
+* <param name="LineEnding">The line ending the next save writes.</param>
+*/
+internal readonly record struct FileProperties(bool IsReadOnly, FileEncoding Encoding, LineEnding LineEnding)
+{
+    /**
+    * <summary>
+    * Reads a buffer's file's properties.
+    * </summary>
+    * <param name="buffer">The buffer.</param>
+    * <returns>The properties.</returns>
+    */
+    public static FileProperties Of(EditorBuffer buffer)
+    {
+        return new FileProperties(buffer.File.IsReadOnly, buffer.File.Encoding, buffer.Text.LineEnding);
+    }
 }

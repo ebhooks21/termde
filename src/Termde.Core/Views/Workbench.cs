@@ -3,15 +3,14 @@
 * Author: Eric Hooks, 2026
 * Purpose: The core's model of the whole window: the views open in the editor area and the
 * panels (text views, and in the editor area editors of buffers), the hints shown when none
-* is, the status bar (with the key sequence in progress, short messages, and where the editor
-* area's view is), and the notifications on screen until they expire. Every change makes a
-* new immutable snapshot for the frontend to draw. Workbench.Layout.cs has the regions'
-* layout, the focus, and the mouse, Workbench.IconBar.cs the icon bar, Workbench.Editors.cs
-* the editors and the cursor, and Workbench.Tabs.cs the editor area's tabs.
+* is, and the notifications on screen until they expire. Every change makes a new immutable
+* snapshot for the frontend to draw. Workbench.Layout.cs has the regions' layout, the focus,
+* and the mouse, Workbench.IconBar.cs the icon bar, Workbench.Editors.cs the editors and the
+* cursor, Workbench.Tabs.cs the editor area's tabs, and Workbench.Status.cs the status bar.
 */
 
-using System.Globalization;
 using Termde.Core.Commands;
+using Termde.Core.Configuration;
 using Termde.Core.Editors;
 using Termde.Core.Keymaps;
 using Termde.Sdk.Commands;
@@ -19,7 +18,6 @@ using Termde.Sdk.Configuration;
 using Termde.Sdk.Context;
 using Termde.Sdk.Events;
 using Termde.Sdk.Keymaps;
-using Termde.Sdk.Keys;
 using Termde.Sdk.Notifications;
 using Termde.Sdk.Themes;
 using Termde.Sdk.Threading;
@@ -56,20 +54,8 @@ public sealed partial class Workbench : IWorkbench, IDisposable
     /** <summary>Context key: true while the bottom panel is wanted on screen.</summary> */
     public const string BottomPanelVisibleKey = "bottomPanelVisible";
 
-    /** <summary>The status segment that shows the key sequence in progress.</summary> */
-    public const string PendingKeysSegmentId = "keys.pending";
-
-    /** <summary>The status segment that shows <see cref="ShowStatusMessage"/>'s message.</summary> */
-    public const string MessageSegmentId = "workbench.message";
-
-    /** <summary>The status segment that shows where the editor area's view is: the cursor's line and column, or the lines shown.</summary> */
-    public const string PositionSegmentId = "workbench.position";
-
     /** <summary>How many notifications are on screen at most; a newer one pushes out the oldest.</summary> */
     public const int MaxNotifications = 3;
-
-    /** <summary>How long the message about a key sequence that is not bound stays.</summary> */
-    public static readonly TimeSpan NotBoundMessageDuration = TimeSpan.FromSeconds(5);
 
     /** <summary>The commands whose keys the empty editor area shows, in order.</summary> */
     private static readonly string[] HintCommands = [KeyBindingsView.ShowCommandId, ApplicationCommands.QuitId];
@@ -101,6 +87,9 @@ public sealed partial class Workbench : IWorkbench, IDisposable
     /** <summary>The settings, for the icon style and the editors.</summary> */
     private readonly ISettings _settings;
 
+    /** <summary>The workspace folder, from which the status bar names files.</summary> */
+    private readonly ConfigurationFiles _files;
+
     /** <summary>Times the notifications and the status message.</summary> */
     private readonly TimeProvider _time;
 
@@ -111,9 +100,6 @@ public sealed partial class Workbench : IWorkbench, IDisposable
         [WorkbenchRegion.SidePanel] = [],
         [WorkbenchRegion.BottomPanel] = [],
     };
-
-    /** <summary>The status bar segments, in the order they were added.</summary> */
-    private readonly List<StatusSegment> _status = [];
 
     /** <summary>The notifications on screen and when each one goes, oldest first.</summary> */
     private readonly List<(Notification Notification, DateTimeOffset Expires)> _notifications = [];
@@ -144,11 +130,13 @@ public sealed partial class Workbench : IWorkbench, IDisposable
     * <param name="commands">The commands, for the hints' titles.</param>
     * <param name="themes">The theme the snapshots are drawn in.</param>
     * <param name="settings">The settings, for the icon style and the editors.</param>
+    * <param name="files">The workspace folder, from which the status bar names files.</param>
     * <param name="time">Times the notifications and the status message.</param>
     */
-    public Workbench(IEditorLoop loop, IEventBus events, IContextKeys context, INotificationService notifications, IKeymap keymap, ICommandRegistry commands, IThemeService themes, ISettings settings, TimeProvider time)
+    public Workbench(IEditorLoop loop, IEventBus events, IContextKeys context, INotificationService notifications, IKeymap keymap, ICommandRegistry commands, IThemeService themes, ISettings settings, ConfigurationFiles files, TimeProvider time)
     {
         ArgumentNullException.ThrowIfNull(notifications);
+        _files = files;
         _loop = loop;
         _events = events;
         _context = context;
@@ -333,52 +321,6 @@ public sealed partial class Workbench : IWorkbench, IDisposable
         return true;
     }
 
-    /** <inheritdoc/> */
-    public void SetStatus(StatusSegment segment)
-    {
-        ArgumentNullException.ThrowIfNull(segment);
-        int index = _status.FindIndex(existing => existing.Id == segment.Id);
-        if (index >= 0)
-        {
-            if (_status[index] == segment)
-            {
-                return;
-            }
-
-            _status[index] = segment;
-        }
-        else
-        {
-            _status.Add(segment);
-        }
-
-        Publish();
-    }
-
-    /** <inheritdoc/> */
-    public void RemoveStatus(string id)
-    {
-        if (_status.RemoveAll(segment => segment.Id == id) > 0)
-        {
-            if (id == MessageSegmentId)
-            {
-                _messageExpires = null;
-                ScheduleExpiry();
-            }
-
-            Publish();
-        }
-    }
-
-    /** <inheritdoc/> */
-    public void ShowStatusMessage(string text, TimeSpan duration)
-    {
-        ArgumentNullException.ThrowIfNull(text);
-        _messageExpires = _time.GetUtcNow() + duration;
-        SetStatus(new StatusSegment(MessageSegmentId, text, StyleTokens.StatusBarMessage, StatusAlignment.Left));
-        ScheduleExpiry();
-    }
-
     /**
     * <summary>
     * Ends the event subscriptions and the expiry timer, and disposes the editors.
@@ -423,40 +365,6 @@ public sealed partial class Workbench : IWorkbench, IDisposable
 
         ScheduleExpiry();
         Publish();
-    }
-
-    /**
-    * <summary>
-    * Shows the key sequence in progress at the right of the status bar. A new sequence
-    * replaces the message about the last one.
-    * </summary>
-    * <param name="pending">The keys pressed so far; empty when no sequence is in progress.</param>
-    */
-    private void ShowPendingKeys(KeySequence pending)
-    {
-        if (pending.Count == 0)
-        {
-            RemoveStatus(PendingKeysSegmentId);
-            return;
-        }
-
-        RemoveStatus(MessageSegmentId);
-        SetStatus(new StatusSegment(PendingKeysSegmentId, pending.ToString(), StyleTokens.StatusBarPendingKeys, StatusAlignment.Right));
-    }
-
-    /**
-    * <summary>
-    * Says that a key sequence was dropped. A single key that is not bound is left to the
-    * editor, which types it, so it gets no message.
-    * </summary>
-    * <param name="notBound">The keys.</param>
-    */
-    private void ReportNotBound(KeysNotBound notBound)
-    {
-        if (notBound.Keys.Count > 1)
-        {
-            ShowStatusMessage($"{notBound.Keys} is not bound to a command", NotBoundMessageDuration);
-        }
     }
 
     /**
@@ -575,29 +483,6 @@ public sealed partial class Workbench : IWorkbench, IDisposable
             [.. _notifications.Select(shown => shown.Notification)],
             _themes.Current,
             BuildCursor());
-    }
-
-    /**
-    * <summary>
-    * Makes the status bar's segments: the selected icon bar entry's title while the icon
-    * bar has the focus, the segments set, and last where the editor area's view is.
-    * </summary>
-    * <param name="iconBar">What the icon bar shows.</param>
-    * <param name="editorView">The view the editor area shows; null for none.</param>
-    * <returns>The segments.</returns>
-    */
-    private StatusSegment[] BuildStatus(IconBarView iconBar, ContentView? editorView)
-    {
-        StatusSegment[] selection = BuildIconBarSelection(iconBar) is { } segment ? [segment] : [];
-        string position = editorView switch
-        {
-            EditorView editor => string.Create(CultureInfo.InvariantCulture, $"Ln {editor.Cursor.Line + 1}, Col {editor.CursorCell + 1}"),
-            TextView { LineCount: 0 } => "empty",
-            TextView text => string.Create(CultureInfo.InvariantCulture, $"{text.TopLine + 1}-{text.TopLine + text.Lines.Count} of {text.LineCount}"),
-            _ => string.Empty,
-        };
-        StatusSegment[] where = position.Length > 0 ? [new StatusSegment(PositionSegmentId, position, StyleTokens.Default, StatusAlignment.Right)] : [];
-        return [.. selection, .. _status, .. where];
     }
 
     /**

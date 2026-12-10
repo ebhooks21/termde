@@ -193,7 +193,8 @@ public sealed class SettingsTests
     /**
     * <summary>
     * The user's file is the one given with --config or config.toml in the configuration
-    * folder; the workspace's is .termde/settings.toml in the folder opened.
+    * folder; the workspace's is .termde/settings.toml in the folder opened, whose files are
+    * named from it.
     * </summary>
     */
     [Fact]
@@ -211,6 +212,11 @@ public sealed class SettingsTests
             Assert.Equal(Path.Combine(project, ".termde", "settings.toml"), plain.WorkspaceFile);
             Assert.Equal("~/.config/termde/config.toml", plain.Display(plain.UserFile));
             Assert.Equal("/home/adam/x.toml", plain.Display("/home/adam/x.toml"));
+            Assert.Equal(project, plain.WorkspaceFolder);
+            Assert.Equal(Path.Combine("src", "a.cs"), plain.DisplayInWorkspace(Path.Combine(project, "src", "a.cs")));
+            Assert.Equal(Path.Combine(root, "other.cs"), plain.DisplayInWorkspace(Path.Combine(root, "other.cs")));
+            Assert.Equal(project + "2/a.cs", plain.DisplayInWorkspace(project + "2/a.cs"));
+            Assert.Equal("~/notes.txt", plain.DisplayInWorkspace("/home/ada/notes.txt"));
 
             Assert.Equal(Path.Combine(project, "my.toml"), ConfigurationFiles.Locate("my.toml", "/c", null, project, "/h").UserFile);
             Assert.Equal(Path.Combine(project, ".termde", "settings.toml"), ConfigurationFiles.Locate(null, "/c", file, root, "/h").WorkspaceFile);

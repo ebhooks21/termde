@@ -5,9 +5,9 @@
 * each region: the menu bar, the icon bar and its entries, the side panel, the editor area
 * (the hints, or the tab strip and the view on top: a text view's visible lines, or an
 * editor's gutter and text with its current line and selections), the bottom panel, the
-* status bar,
-* and the command line, then the notifications as boxes at the bottom right of the editor
-* area, and puts the text cursor where the snapshot says.
+* status bar (its segments where the core laid them out, with separators between them), and
+* the command line, then the notifications as boxes at the bottom right of the editor area,
+* and puts the text cursor where the snapshot says.
 */
 
 using System.Globalization;
@@ -58,7 +58,7 @@ internal static class WorkbenchRenderer
         RenderPanel(context, theme, layout.SidePanel, view.SidePanel, StyleTokens.SidePanelTitle, " {0}");
         RenderEditor(context, theme, layout.Editor, view.Editor);
         RenderPanel(context, theme, layout.BottomPanel, view.BottomPanel, StyleTokens.BottomPanelTitle, " {0} ");
-        RenderStatus(context, theme, ToRectangle(layout.StatusBar.Bounds), view.Status);
+        RenderStatus(context, theme, ToRectangle(layout.StatusBar.Bounds), view.StatusBar);
         List<Rectangle> boxes = RenderNotifications(context, theme, ToRectangle(layout.Editor.Bounds), view.Notifications);
 
         // The cursor stays hidden under a notification, which covers its cell
@@ -419,39 +419,30 @@ internal static class WorkbenchRenderer
 
     /**
     * <summary>
-    * Draws the status bar's segments: left segments from the left edge, right segments
-    * toward the right edge, each with a space on either side and in its token over the
+    * Draws the status bar's segments where the core laid them out, each with a space on
+    * either side and in its token over the bar's, and the separators between them in the
     * bar's.
     * </summary>
     * <param name="context">The frame.</param>
     * <param name="theme">The theme.</param>
     * <param name="area">The status bar.</param>
-    * <param name="segments">The segments.</param>
+    * <param name="bar">The segments and separators.</param>
     */
-    private static void RenderStatus(RenderContext context, TuiTheme theme, Rectangle area, IReadOnlyList<StatusSegment> segments)
+    private static void RenderStatus(RenderContext context, TuiTheme theme, Rectangle area, StatusBarView bar)
     {
         if (area.Height == 0)
         {
             return;
         }
 
-        int left = area.X;
-        foreach (StatusSegment segment in segments.Where(segment => segment.Alignment == StatusAlignment.Left))
+        foreach (StatusItemView item in bar.Items.Where(item => item.Column >= area.X && item.Column < area.Right))
         {
-            left = context.SetString(left, area.Y, $" {segment.Text} ", theme.Get(segment.Style, StyleTokens.StatusBar), Math.Max(0, area.Right - left)).X;
+            context.SetString(item.Column, area.Y, $" {item.Text} ", theme.Get(item.Style, StyleTokens.StatusBar), Math.Min(item.Width, area.Right - item.Column));
         }
 
-        int right = area.Right;
-        foreach (StatusSegment segment in segments.Where(segment => segment.Alignment == StatusAlignment.Right).Reverse())
+        foreach (int column in bar.SeparatorColumns.Where(column => column >= area.X && column < area.Right))
         {
-            TextSpan text = new($" {segment.Text} ", theme.Get(segment.Style, StyleTokens.StatusBar));
-            right -= text.GetWidth();
-            if (right < left)
-            {
-                break;
-            }
-
-            context.SetSpan(right, area.Y, text, area.Right - right);
+            context.SetString(column, area.Y, bar.Separator, theme.Get(StyleTokens.StatusBar), 1);
         }
     }
 

@@ -4,7 +4,8 @@
 * Purpose: A buffer's undo and redo: every edit of the buffer is recorded, transactions group
 * edits into one step (a command, or a whole Vim insert session), consecutive typing can merge
 * into one step, undo and redo put back the exact earlier text and give the selections to
-* restore, and a save point tells whether the text is modified.
+* restore, a save point tells whether the text is modified, and a reload's edits and its save
+* point are recorded as one change, so the text never seems modified on the way.
 */
 
 using Termde.Sdk.Text;
@@ -71,6 +72,9 @@ public sealed class UndoHistory : IDisposable
 
     /** <summary>Whether the history stopped recording.</summary> */
     private bool _disposed;
+
+    /** <summary>How many changes of the history are running, one inside another; <see cref="Changed"/> waits for the outermost to end.</summary> */
+    private int _updating;
 
     /**
     * <summary>
@@ -245,6 +249,32 @@ public sealed class UndoHistory : IDisposable
             }
 
             _break = true;
+        });
+    }
+
+    /**
+    * <summary>
+    * Records edits as one step whose text is the saved text, as reloading a file does. The
+    * edits, the step, and the save point are one change of the history, so
+    * <see cref="Changed"/> is raised once at most, and the text never counts as modified on
+    * the way. Inside an open transaction the edits join it, and the text stays modified until
+    * the next save, as with <see cref="MarkSaved"/>.
+    * </summary>
+    * <param name="edit">Makes the edits; when it makes none, only the save point moves to the text as it is.</param>
+    * <exception cref="ObjectDisposedException">The history was disposed.</exception>
+    */
+    public void RecordSaved(Action edit)
+    {
+        ArgumentNullException.ThrowIfNull(edit);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        Update(() =>
+        {
+            using (Begin())
+            {
+                edit();
+            }
+
+            MarkSaved(Buffer.Current);
         });
     }
 
@@ -480,14 +510,25 @@ public sealed class UndoHistory : IDisposable
     /**
     * <summary>
     * Runs a change of the history and raises <see cref="Changed"/> when what it reports changed.
+    * A change made inside another, such as an edit recorded while <see cref="RecordSaved"/>
+    * runs, is reported with the outer one, once it has ended.
     * </summary>
     * <param name="change">The change.</param>
     */
     private void Update(Action change)
     {
         (bool CanUndo, bool CanRedo, bool IsModified) before = (CanUndo, CanRedo, IsModified);
-        change();
-        if (before != (CanUndo, CanRedo, IsModified))
+        _updating++;
+        try
+        {
+            change();
+        }
+        finally
+        {
+            _updating--;
+        }
+
+        if (_updating == 0 && before != (CanUndo, CanRedo, IsModified))
         {
             Changed?.Invoke(this, EventArgs.Empty);
         }

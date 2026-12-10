@@ -39,6 +39,9 @@ The workbench's tokens, with how the default theme draws them:
 | `statusbar` | The status bar: its whole row and the segments in it | reverse |
 | `statusbar.pending-keys` | The keys of a sequence in progress | bold (and reverse, from `statusbar`) |
 | `statusbar.message` | A message, such as a key sequence that is not bound | bold (and reverse) |
+| `statusbar.file` | The path of the file the editor area shows, with its markers | reverse, from `statusbar` |
+| `statusbar.position` | Where the editor area's view is: the cursor's line and column, or the lines shown | reverse |
+| `statusbar.encoding` | The file's encoding and line ending | reverse |
 | `commandline` | The command line, under the status bar in Vim mode | the terminal's colors |
 | `border` | The lines between regions (the icon bar's and side panel's right column, the bottom panel's top row), drawn over the region they belong to, so they keep its background | `bright-black` |
 | `border.focused` | The border of the region with the focus | `cyan` |
@@ -47,7 +50,7 @@ The workbench's tokens, with how the default theme draws them:
 | `notification.warning` | The border and title of a warning | `yellow` |
 | `notification.error` | The border and title of an error | `red` |
 
-The tokens are named in `StyleTokens` (`Termde.Sdk/Views`) and defined in `WorkbenchThemeTokens` (`Termde.Core/Views`). The features of Phase 3 add their own: the modes in the status bar (`status-bar`), menus (`menu-bar`), and dialogs (`dialog-framework`).
+The tokens are named in `StyleTokens` (`Termde.Sdk/Views`) and defined in `WorkbenchThemeTokens` (`Termde.Core/Views`). The features of Phase 3 add their own: menus (`menu-bar`) and dialogs (`dialog-framework`). Vim mode (Phase 7) adds the modes' tokens in the status bar (`statusbar.mode.normal`, `statusbar.mode.insert`), and version control (Phase 10) the branch's (`statusbar.branch`).
 
 A token drawn over another, as a tab's marks are over the tab, also brings what its parents set: `tabs.modified` inherits `tabs`, so a color set on `tabs` would win over `tabs.active` under the marker. The default theme sets nothing on `tabs` for that reason. The same goes for `editor.line-number` over `editor.gutter`, which inherits `editor`. Phase 6 (`colorscheme-system`) settles it before colorschemes can set these tokens (`findings/0030`).
 

@@ -218,6 +218,24 @@ public sealed class WorkbenchThemeTokens : IThemeTokenContributor
         "A message in the status bar, such as a key sequence that is not bound.",
         new ThemeStyle { Bold = true });
 
+    /** <summary>The file the editor area shows.</summary> */
+    public static readonly ThemeToken StatusBarFile = new(
+        StyleTokens.StatusBarFile,
+        "The path of the file the editor area shows, with its markers, in the status bar.",
+        ThemeStyle.Empty);
+
+    /** <summary>Where the editor area's view is.</summary> */
+    public static readonly ThemeToken StatusBarPosition = new(
+        StyleTokens.StatusBarPosition,
+        "Where the editor area's view is, in the status bar: the cursor's line and column, or the lines shown.",
+        ThemeStyle.Empty);
+
+    /** <summary>The file's encoding and line ending.</summary> */
+    public static readonly ThemeToken StatusBarEncoding = new(
+        StyleTokens.StatusBarEncoding,
+        "The encoding and line ending of the file the editor area shows, in the status bar.",
+        ThemeStyle.Empty);
+
     /** <summary>Notification boxes.</summary> */
     public static readonly ThemeToken Notification = new(
         StyleTokens.Notification,
@@ -250,7 +268,7 @@ public sealed class WorkbenchThemeTokens : IThemeTokenContributor
             MenuBar, IconBar, IconBarItem, IconBarItemActive, IconBarSelected, SidePanel, SidePanelTitle, BottomPanel, BottomPanelTitle, CommandLine, Border, BorderFocused,
             Editor, Tabs, TabsActive, TabsModified, TabsDiskChanged, EditorGutter, EditorLineNumber, EditorLineNumberCurrent, EditorCurrentLine, EditorSelection, EditorControlCharacter,
             Text, TextHeading, TextMuted, TextKeys, TextError, TextWarning,
-            StatusBar, StatusBarPendingKeys, StatusBarMessage,
+            StatusBar, StatusBarPendingKeys, StatusBarMessage, StatusBarFile, StatusBarPosition, StatusBarEncoding,
             Notification, NotificationInfo, NotificationWarning, NotificationError,
         ];
     }

@@ -67,7 +67,7 @@ public sealed class WorkbenchLayoutTests : IDisposable
         _keymap = new Keymap(_registry, _events, NullLogger<Keymap>.Instance);
         _dispatcher = new CommandDispatcher(_registry, _context, notifications, _events, NullLogger<CommandDispatcher>.Instance);
         _keys = new KeyInput(_keymap, _dispatcher, _context, _events, new Settings(), NullLogger<KeyInput>.Instance);
-        _workbench = new Workbench(new ImmediateLoop(), _events, _context, notifications, _keymap, _registry, new ThemeService([new WorkbenchThemeTokens()], _events), new Settings(), time);
+        _workbench = new Workbench(new ImmediateLoop(), _events, _context, notifications, _keymap, _registry, new ThemeService([new WorkbenchThemeTokens()], _events), new Settings(), new ConfigurationFiles("/config.toml", "/workspace", "/home"), time);
         LayoutCommands commands = new(_workbench);
         foreach (CommandDefinition command in commands.GetCommands())
         {

@@ -1,5 +1,5 @@
 # Editors
-An editor shows a buffer ([buffers.md](buffers.md)) in the editor area, in a tab: the text, with a gutter of line numbers at its left, and where the cursor is at the right of the status bar. The core lays the text out (`Editor` in `Termde.Core/Editors`) and puts only the rows that fit in the workbench's snapshot, so a frontend only draws them ([workbench.md](workbench.md)). Editing the text arrives with Phase 4; this guide covers opening files, what an editor shows, the cursor, moving it, scrolling, the mouse, and the settings.
+An editor shows a buffer ([buffers.md](buffers.md)) in the editor area, in a tab: the text, with a gutter of line numbers at its left, and the file, where the cursor is, and how the file is written in the status bar. The core lays the text out (`Editor` in `Termde.Core/Editors`) and puts only the rows that fit in the workbench's snapshot, so a frontend only draws them ([workbench.md](workbench.md)). Editing the text arrives with Phase 4; this guide covers opening files, what an editor shows, the cursor, moving it, scrolling, the mouse, and the settings.
 
 ## Opening files
 ```
@@ -17,11 +17,11 @@ Opening a file opens its buffer (`BufferManager.Open`) and shows it in its edito
     2
     3 public static class Program
 ⋮
-                                                    Ln 9, Col 13
+ Program.cs                      Ln 9/40 22% │ 9:13 │ UTF-8 LF
 ```
 
 - **The tab:** the buffer's name on the tab strip, with `●` while it has unsaved changes ([workbench.md](workbench.md#tabs)).
-- **Where the cursor is:** its line and column, at the right of the status bar. The column counts cells, as VS Code's does: a tab counts to the next tab stop, and a wide character, such as `漢`, two.
+- **The status bar:** the file's path from the workspace folder, marked while it is read-only or has unsaved changes; at the right, the cursor's line out of the lines and how far through them it is, its line and column, and the file's encoding and line ending ([workbench.md](workbench.md#status-bar)). The column counts cells, as VS Code's does: a tab counts to the next tab stop, and a wide character, such as `漢`, two.
 - **The gutter:** a sign column two cells wide, empty until diagnostics (Phase 9) and git changes (Phase 10) put icons in it, then the line numbers, right-aligned in at least three digits, then a space. `editor.line-numbers` chooses `absolute` numbers, `relative` ones (each line's distance from the cursor's line, which shows its own number, as Vim's `number` with `relativenumber`), or `off` (the sign column stays).
 - **The text:** tabs are spaces to the next tab stop, every `editor.tab-size` cells (a file's `.editorconfig` `tab_width`, or `indent_size`, wins; [files.md](files.md)). Control characters are shown in caret notation (`^A`, `^?`) in the `editor.control-character` token. A wide character cut by the left or right edge is shown as spaces. Combining marks join the character before them.
 - **The current line:** the cursor's line is highlighted across the editor in `editor.current-line`, and its number is in `editor.line-number.current`. The default theme leaves the line's background alone, because a terminal's palette has no color that is surely a shade of its background, and shows the current line by its number instead ([themes.md](themes.md)).
@@ -79,4 +79,4 @@ A change in the configuration file applies at once to every editor.
 An `Editor` keeps its selections in a `SelectionTracker`, so they follow every edit of its buffer, and its own scroll position: `MoveCursor(move, select)`, `SetSelections`, `Click` and `DragTo` (in cells from the editor's top left, gutter included), `ScrollRows`, and `Changed`. `Build` makes its snapshot: an `EditorView` (in `Termde.Sdk/Views`, a `ContentView` like `TextView`) with the gutter's width, the cursor's position and cell, and the rows that fit, each an `EditorRow` of the gutter's cells, the text's cells, and the token laid under the row (`Highlight`). The workbench sizes each editor to the editor area and puts the cursor in its snapshot as a `CursorView`.
 
 ## What comes later
-Typing, editing, the clipboard, undo keys, and Shift selection arrive with Phase 4, and the status bar's other fields (the file, its type and encoding, the total lines) with `status-bar`. Syntax colors arrive in Phase 6, signs in the gutter in Phases 9 and 10, and Vim's cursor shapes in Phase 7. Each visible line is laid out whole, so a line of megabytes, as in a minified file, is slow to draw.
+Typing, editing, the clipboard, undo keys, and Shift selection arrive with Phase 4, and the file type in the status bar with Phase 6 (`filetype-detection`). Syntax colors arrive in Phase 6, signs in the gutter in Phases 9 and 10, and Vim's cursor shapes in Phase 7. Each visible line is laid out whole, so a line of megabytes, as in a minified file, is slow to draw.

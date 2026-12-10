@@ -50,7 +50,7 @@ public sealed class WorkbenchRendererTests
         Theme theme = Themes.CreateTheme("test", new Dictionary<string, ThemeStyle> { [StyleTokens.SidePanel] = new() { Background = ThemeColor.Indexed(236) } });
         WorkbenchView view = View(
             hints: [StyledLine.Plain("editor")],
-            status: [new StatusSegment("s", "status", StyleTokens.StatusBar, StatusAlignment.Left)],
+            status: new StatusBarView([new StatusItemView("s", "status", StyleTokens.StatusBar, 0, 8)], [], "│"),
             theme: theme,
             sidePanel: new AreaView(null, [StyledLine.Plain("side hint")]),
             bottomPanel: new AreaView(new TextView("output", "Output", 2, 0, [StyledLine.Plain("first"), StyledLine.Plain("second")]), []),
@@ -297,25 +297,29 @@ public sealed class WorkbenchRendererTests
 
     /**
     * <summary>
-    * The status bar fills the last row in reverse video, with left segments from the left
-    * edge and right segments ending at the right edge, each padded by a space.
+    * The status bar fills the last row in reverse video, with each segment where the core
+    * put it, padded by a space and in its token over the bar's, and the separators in the
+    * bar's style.
     * </summary>
     */
     [Fact]
     public void TheStatusBarFillsTheLastRow()
     {
-        WorkbenchView view = View(status:
+        WorkbenchView view = View(status: new StatusBarView(
         [
-            new StatusSegment("right.a", "ctrl+k", StyleTokens.StatusBarPendingKeys, StatusAlignment.Right),
-            new StatusSegment("left", "message", StyleTokens.StatusBarMessage, StatusAlignment.Left),
-            new StatusSegment("right.b", "x", StyleTokens.StatusBar, StatusAlignment.Right),
-        ]);
+            new StatusItemView("left", "message", StyleTokens.StatusBarMessage, 0, 9),
+            new StatusItemView("right.a", "ctrl+k", StyleTokens.StatusBarPendingKeys, 18, 8),
+            new StatusItemView("right.b", "x", StyleTokens.StatusBar, 27, 3),
+        ],
+            [26],
+            "│"));
 
         CellTerminal screen = Draw(30, 4, view);
 
-        Assert.Equal(" message" + new string(' ', 11) + " ctrl+k  x", screen.Row(3));
+        Assert.Equal(" message" + new string(' ', 10) + " ctrl+k │ x", screen.Row(3));
         Assert.All(Enumerable.Range(0, 30), x => Assert.True(screen.StyleAt(x, 3).Decoration.HasFlag(Decoration.Invert)));
         Assert.Equal(Decoration.Invert | Decoration.Bold, screen.StyleAt(1, 3).Decoration);
+        Assert.Equal(Decoration.Invert, screen.StyleAt(26, 3).Decoration);
         Assert.Equal(Decoration.Invert, screen.StyleAt(28, 3).Decoration);
     }
 
@@ -373,10 +377,10 @@ public sealed class WorkbenchRendererTests
     public void SmallScreensDrawWhatFits(int width, int height)
     {
         Notification notification = new(NotificationSeverity.Information, "A notification.", null, Posted);
-        StatusSegment segment = new("s", "status", StyleTokens.StatusBar, StatusAlignment.Right);
+        StatusBarView status = new([new StatusItemView("s", "status", StyleTokens.StatusBar, 12, 8)], [11], "│");
         IconBarView iconBar = new([new IconBarItem("explorer", "Explorer", "≡", IsActive: true)], Selected: 0);
-        WorkbenchView hints = View(hints: [StyledLine.Plain("hint")], status: [segment], notifications: [notification], iconBar: iconBar);
-        WorkbenchView text = View(active: new TextView("t", "Title", 3, 0, [StyledLine.Plain("a"), StyledLine.Plain("b")]), status: [segment], notifications: [notification]);
+        WorkbenchView hints = View(hints: [StyledLine.Plain("hint")], status: status, notifications: [notification], iconBar: iconBar);
+        WorkbenchView text = View(active: new TextView("t", "Title", 3, 0, [StyledLine.Plain("a"), StyledLine.Plain("b")]), status: status, notifications: [notification]);
 
         LayoutPreferences everything = LayoutPreferences.Default with { BottomPanel = true, CommandLine = true };
         foreach (WorkbenchView view in (WorkbenchView[])[hints, text, hints with { Focus = WorkbenchRegion.SidePanel }])
@@ -407,7 +411,7 @@ public sealed class WorkbenchRendererTests
         Color error = new(0xff, 0x55, 0x55);
         WorkbenchView view = View(
             hints: [new StyledLine([new StyledSpan("plain "), new StyledSpan("error", StyleTokens.Error)])],
-            status: [new StatusSegment("left", "failed", StyleTokens.Error, StatusAlignment.Left)],
+            status: new StatusBarView([new StatusItemView("left", "failed", StyleTokens.Error, 0, 8)], [], "│"),
             notifications: [new Notification(NotificationSeverity.Error, "Bad.", null, Posted)],
             theme: theme);
 
@@ -480,7 +484,7 @@ public sealed class WorkbenchRendererTests
     * </summary>
     * <param name="active">The view on top of the editor area, or null.</param>
     * <param name="hints">The editor area's hints.</param>
-    * <param name="status">The status segments.</param>
+    * <param name="status">The status bar, laid out.</param>
     * <param name="notifications">The notifications.</param>
     * <param name="theme">The theme; the default theme when null.</param>
     * <param name="sidePanel">What the side panel shows; nothing when null.</param>
@@ -494,7 +498,7 @@ public sealed class WorkbenchRendererTests
     private static WorkbenchView View(
         ContentView? active = null,
         StyledLine[]? hints = null,
-        StatusSegment[]? status = null,
+        StatusBarView? status = null,
         Notification[]? notifications = null,
         Theme? theme = null,
         AreaView? sidePanel = null,
@@ -512,7 +516,7 @@ public sealed class WorkbenchRendererTests
             new AreaView(active, hints ?? [], tabs),
             sidePanel ?? AreaView.Empty,
             bottomPanel ?? AreaView.Empty,
-            status ?? [],
+            status ?? StatusBarView.Empty,
             notifications ?? [],
             theme ?? Themes.Default,
             cursor);

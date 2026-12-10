@@ -117,6 +117,15 @@ public static class StyleTokens
     /** <summary>A message in the status bar, such as a key sequence that is not bound.</summary> */
     public const string StatusBarMessage = "statusbar.message";
 
+    /** <summary>The path of the file the editor area shows, in the status bar.</summary> */
+    public const string StatusBarFile = "statusbar.file";
+
+    /** <summary>Where the editor area's view is, in the status bar: its line and column, or the lines shown.</summary> */
+    public const string StatusBarPosition = "statusbar.position";
+
+    /** <summary>The encoding and line ending of the file the editor area shows, in the status bar.</summary> */
+    public const string StatusBarEncoding = "statusbar.encoding";
+
     /** <summary>A notification box: its text and background.</summary> */
     public const string Notification = "notification";
 

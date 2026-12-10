@@ -15,12 +15,15 @@ view under the pointer), the icon bar (its entries, clicks and keys that switch 
 panel's view, and the icon style changed in the configuration file), an editor (a file
 named on the command line, its gutter, the text cursor's place and shape, keys and clicks
 that move it, a drag that selects, the wheel, and the cursor hidden while another region has
-the focus), and tabs (several files in tabs, scrolling in a narrow window, Ctrl+Left and
-Ctrl+Right, clicks that show and close tabs, and a middle click). A small screen emulator reads what is on screen, the color each cell's text is
-drawn in, which cells are in reverse video, and the cursor, because frames rewrite only the
-cells that changed. These are the paths
-unit tests cannot reach, because they need a real terminal. Each run gets its own empty
-configuration folder (XDG_CONFIG_HOME), so the user's own configuration is never read.
+the focus), tabs (several files in tabs, scrolling in a narrow window, Ctrl+Left and
+Ctrl+Right, clicks that show and close tabs, and a middle click), and the status bar (the
+file from the workspace folder, the cursor's line and column, the encoding and line ending,
+a path shortened in a narrow window, and the read-only and modified markers after the
+terminal regains the focus). A small screen emulator reads what is on screen, the color
+each cell's text is drawn in, which cells are in reverse video, and the cursor, because
+frames rewrite only the cells that changed. These are the paths unit tests cannot reach,
+because they need a real terminal. Each run gets its own empty configuration folder
+(XDG_CONFIG_HOME), so the user's own configuration is never read.
 
 Linux only; Python 3.11 or later; no third-party packages. Run from the repository root:
     dotnet build
@@ -197,7 +200,8 @@ class Termde:
         paths = []
         for name, text in (files or {}).items():
             paths.append(os.path.join(self.workspace, name))
-            with open(paths[-1], "w") as file:
+            os.makedirs(os.path.dirname(paths[-1]), exist_ok=True)
+            with open(paths[-1], "w", newline="") as file:
                 file.write(text)
         args = (*args, self.workspace, *paths)
         self.started = time.monotonic()
@@ -502,10 +506,10 @@ NOTES = "first line\n\tsecond\nthird\n" + "".join(f"line {n}\n" for n in range(4
 t = Termde(cols=80, rows=24, files={"notes.txt": NOTES})
 if started(t, "editor"):
     # The editor's tab on row 1, its text from row 2, after a gutter of 6 columns: 2 for signs, 3 digits, a space;
-    # the cursor's place at the right of the status bar
+    # the cursor's line of the 60 and its column at the right of the status bar
     TEXT = EDITOR + 6
     report("a file named on the command line opens in an editor, in its tab, with line numbers and the cursor's place in the status bar",
-           t.wait_for_screen(lambda s: s.part(1, EDITOR) == " notes.txt ×" and s.line(23).endswith("Ln 1, Col 1")
+           t.wait_for_screen(lambda s: s.part(1, EDITOR) == " notes.txt ×" and s.line(23).endswith("Ln 1/60 1% │ 1:1 │ UTF-8 LF")
                              and s.part(2, EDITOR) == "    1 first line" and s.part(3, EDITOR) == "    2     second"
                              and s.color(EDITOR + 4, 2) is None and s.color(EDITOR + 4, 3) == BRIGHT_BLACK))
     report("the cursor shows as a blinking bar before the first character, moved there before it was shown",
@@ -513,20 +517,20 @@ if started(t, "editor"):
            and b"\x1b[3;%dH\x1b[?25h" % (TEXT + 1) in t.output and b"\x1b[?25h\x1b[3;" not in t.output)
     t.send(b"\x1b[B\x1b[F")  # down, end
     report("Down and End move it to the end of the line, its column counted in cells past the tab",
-           t.wait_for_screen(lambda s: s.line(23).endswith("Ln 2, Col 11") and s.cursor() == (TEXT + 10, 3)))
+           t.wait_for_screen(lambda s: s.line(23).endswith("Ln 2/60 3% │ 2:11 │ UTF-8 LF") and s.cursor() == (TEXT + 10, 3)))
     t.send(b"\x1b[1;5F")  # ctrl+end
     report("Ctrl+End scrolls to the last line, at the bottom",
-           t.wait_for_screen(lambda s: s.line(23).endswith("Ln 60, Col 1") and s.part(2, EDITOR) == "   40 line 40"
+           t.wait_for_screen(lambda s: s.line(23).endswith("Ln 60/60 100% │ 60:1 │ UTF-8 LF") and s.part(2, EDITOR) == "   40 line 40"
                              and s.part(21, EDITOR) == "   59 line 59" and s.cursor() == (TEXT, 22)))
     t.send(b"\x1b[1;5H")  # ctrl+home
     t.send(mouse(0, TEXT + 2, 4) + mouse(32, TEXT + 4, 5) + mouse(0, TEXT + 4, 5, release=True))
     report("a click places the cursor and a drag selects, in reverse video",
-           t.wait_for_screen(lambda s: s.line(23).endswith("Ln 4, Col 5") and s.cursor() == (TEXT + 4, 5)
+           t.wait_for_screen(lambda s: s.line(23).endswith("Ln 4/60 6% │ 4:5 │ UTF-8 LF") and s.cursor() == (TEXT + 4, 5)
                              and s.is_reversed(TEXT + 2, 4) and s.is_reversed(TEXT + 3, 5) and not s.is_reversed(TEXT + 4, 5)
                              and not s.is_reversed(TEXT + 1, 4)))
     t.send(mouse(65, TEXT, 10))
     report("the wheel scrolls the editor without moving the cursor",
-           t.wait_for_screen(lambda s: s.part(2, EDITOR) == "    4 line 4" and s.line(23).endswith("Ln 4, Col 5") and s.cursor() == (TEXT + 4, 2)))
+           t.wait_for_screen(lambda s: s.part(2, EDITOR) == "    4 line 4" and s.line(23).endswith("Ln 4/60 6% │ 4:5 │ UTF-8 LF") and s.cursor() == (TEXT + 4, 2)))
     t.send(b"\x1b[17~")  # f6
     report("the cursor hides while another region has the focus", t.wait_for_screen(lambda s: s.cursor() is None and s.color(ICON_BAR_BORDER, 5) == CYAN))
     t.write_config('[editor]\ncursor-style = "block"\ncursor-blink = false\nline-numbers = "relative"\n')
@@ -560,6 +564,29 @@ if started(t, "tabs"):
            t.wait_for_screen(lambda s: s.part(1, EDITOR) == " a.txt ×  c.txt ×" and s.is_reversed(46, 1) and s.part(2, EDITOR) == "    1 ccc"))
     t.send(mouse(1, 38, 1) + mouse(1, 38, 1, release=True))
     report("a middle click closes a tab", t.wait_for_screen(lambda s: s.part(1, EDITOR) == " c.txt ×"))
+    t.send(b"\x11")
+    report("Ctrl+Q exits with 0", t.wait_exit() == 0)
+
+print("=== the status bar ===")
+t = Termde(cols=80, rows=24, files={"src/notes/plan.txt": "one\r\ntwo\r\nthree\r\n"})
+if started(t, "status bar"):
+    PLAN = os.path.join(t.workspace, "src", "notes", "plan.txt")
+    report("the status bar shows the file from the workspace folder, the cursor's line of the lines, its line and column, and the encoding and line ending",
+           t.wait_for_screen(lambda s: s.line(23).startswith(" src/notes/plan.txt ") and s.line(23).endswith(" Ln 1/4 25% │ 1:1 │ UTF-8 CRLF")
+                             and s.is_reversed(62, 23)))
+    t.resize(36, 24)
+    report("in a narrow window the path is cut from its start and the encoding left out",
+           t.wait_for_screen(lambda s: s.line(23) == " …/notes/plan.txt  Ln 1/4 25% │ 1:1"))
+    t.resize(80, 24)
+    if os.geteuid() != 0:
+        os.chmod(PLAN, 0o444)
+        t.send(b"\x1b[O\x1b[I")  # the terminal loses and regains the focus
+        report("a file made read-only is marked once the terminal regains the focus",
+               t.wait_for_screen(lambda s: s.line(23).startswith(" src/notes/plan.txt [RO] ")))
+    os.remove(PLAN)
+    t.send(b"\x1b[O\x1b[I")
+    report("a file deleted on disk is marked modified, as saving would write it again",
+           t.wait_for_screen(lambda s: s.line(23).startswith(" src/notes/plan.txt ● ")))
     t.send(b"\x11")
     report("Ctrl+Q exits with 0", t.wait_exit() == 0)
 

@@ -47,20 +47,6 @@ public enum WorkbenchRegion
 
 /**
 * <summary>
-* Which end of the status bar a segment sits at.
-* </summary>
-*/
-public enum StatusAlignment
-{
-    /** <summary>The left end; segments follow each other from the left.</summary> */
-    Left,
-
-    /** <summary>The right end; segments follow each other toward the right edge.</summary> */
-    Right,
-}
-
-/**
-* <summary>
 * How far <see cref="IWorkbench.Scroll(ScrollUnit, int)"/> moves the view.
 * </summary>
 */
@@ -75,17 +61,6 @@ public enum ScrollUnit
     /** <summary>To the start (a negative count) or the end (a positive count).</summary> */
     Document,
 }
-
-/**
-* <summary>
-* A piece of the status bar.
-* </summary>
-* <param name="Id">Identifies the segment, so it can be replaced or removed, such as "keys.pending".</param>
-* <param name="Text">The text.</param>
-* <param name="Style">The style token (<see cref="StyleTokens"/>).</param>
-* <param name="Alignment">Which end it sits at.</param>
-*/
-public sealed record StatusSegment(string Id, string Text, string Style, StatusAlignment Alignment);
 
 /**
 * <summary>
@@ -139,7 +114,7 @@ public sealed record AreaView(ContentView? ActiveView, IReadOnlyList<StyledLine>
 * <param name="Editor">What the editor area shows.</param>
 * <param name="SidePanel">What the side panel shows.</param>
 * <param name="BottomPanel">What the bottom panel shows.</param>
-* <param name="Status">The status bar segments, in order within each end.</param>
+* <param name="StatusBar">The status bar: the segments that fit, laid out in its row.</param>
 * <param name="Notifications">The notifications on screen, oldest first.</param>
 * <param name="Theme">The theme to draw it in: a new theme makes a new snapshot.</param>
 * <param name="Cursor">Where the text cursor shows, and how; null to hide it.</param>
@@ -152,7 +127,7 @@ public sealed record WorkbenchView(
     AreaView Editor,
     AreaView SidePanel,
     AreaView BottomPanel,
-    IReadOnlyList<StatusSegment> Status,
+    StatusBarView StatusBar,
     IReadOnlyList<Notification> Notifications,
     Theme Theme,
     CursorView? Cursor = null)

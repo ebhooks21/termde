@@ -18,7 +18,7 @@ Use the manager and its buffers on the editor loop. Changes it finds on disk, th
 | `SaveAsAsync(buffer, path)` | Saves under another path, which becomes the buffer's file; refused when another buffer has that file open |
 | `Close(buffer, discardChanges)` | Closes a buffer and disposes its file; a buffer with unsaved changes needs `discardChanges` (Vim's `:bd!`), and one being saved cannot close |
 
-`Changed` reports what happens to buffers (`BufferChange`): `Opened`, `Closed`, `Activated`, `PathChanged` (saved under another name), `ModifiedChanged`, and `DiskStateChanged`. Its handlers must not edit buffers, since it can be raised while a buffer reports an edit.
+`Changed` reports what happens to buffers (`BufferChange`): `Opened`, `Closed`, `Activated`, `PathChanged` (saved under another name), `ModifiedChanged`, `DiskStateChanged`, and `PropertiesChanged` (the file became read-only or writable, or a reload or save changed its encoding or line ending; the status bar shows all three). Its handlers must not edit buffers, since it can be raised while a buffer reports an edit.
 
 ## Unsaved changes
 `HasUnsavedChanges` tells whether quitting must ask, and `GetUnsaved()` lists the buffers with unsaved changes, by number, for the question (Phase 4 `file-commands`). A buffer is modified when its undo history is not at the step that was saved (`UndoHistory.IsModified`), which includes an untitled buffer with text and a buffer whose file was deleted on disk.

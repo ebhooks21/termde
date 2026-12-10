@@ -274,7 +274,7 @@ public sealed partial class Workbench
 
     /**
     * <summary>
-    * The icon style the settings ask for, for the icon bar and the tabs.
+    * The icon style the settings ask for, for the icon bar, the tabs, and the status bar.
     * </summary>
     * <returns>The style.</returns>
     */
@@ -298,7 +298,11 @@ public sealed partial class Workbench
             return null;
         }
 
-        return new StatusSegment(IconBarSelectionSegmentId, iconBar.Items[iconBar.Selected].Title, StyleTokens.StatusBarMessage, StatusAlignment.Left);
+        return new StatusSegment(IconBarSelectionSegmentId, iconBar.Items[iconBar.Selected].Title, StyleTokens.StatusBarMessage, StatusAlignment.Left)
+        {
+            Priority = MessagePriority,
+            Truncation = StatusTruncation.End,
+        };
     }
 
     /**
