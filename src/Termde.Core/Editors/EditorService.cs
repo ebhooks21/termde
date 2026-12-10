@@ -4,8 +4,9 @@
 * Purpose: Connects the buffers to the workbench's editors: opening a file opens its buffer
 * and shows it in an editor, the buffer an editor shows becomes the most recently used,
 * closing an editor's tab closes its buffer, a buffer's editor closes with it, and its tab
-* follows its name, its unsaved changes, and its file on disk. A file that cannot be opened,
-* and a tab that cannot be closed, are reported as notifications.
+* and the status bar follow its name, its unsaved changes, and its file on disk and that
+* file's properties. A file that cannot be opened, and a tab that cannot be closed, are
+* reported as notifications.
 */
 
 using Termde.Core.Buffers;
@@ -105,9 +106,9 @@ public sealed class EditorService : IDisposable
 
     /**
     * <summary>
-    * Closes a closed buffer's editor, and refreshes the tab of a buffer whose name, unsaved
-    * changes, or file on disk changed (and a renamed buffer's editor, whose settings can
-    * follow its new path).
+    * Closes a closed buffer's editor, and refreshes the tab (and so the status bar) of a
+    * buffer whose name, unsaved changes, file on disk, or file's properties changed (and a
+    * renamed buffer's editor, whose settings can follow its new path).
     * </summary>
     * <param name="sender">The buffer manager.</param>
     * <param name="change">The change.</param>
@@ -123,7 +124,7 @@ public sealed class EditorService : IDisposable
                 _workbench.Editors.FirstOrDefault(editor => editor.Buffer == change.Buffer)?.Refresh();
                 _workbench.RefreshTab(change.Buffer);
                 break;
-            case BufferChangeKind.ModifiedChanged or BufferChangeKind.DiskStateChanged:
+            case BufferChangeKind.ModifiedChanged or BufferChangeKind.DiskStateChanged or BufferChangeKind.PropertiesChanged:
                 _workbench.RefreshTab(change.Buffer);
                 break;
         }

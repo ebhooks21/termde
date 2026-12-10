@@ -174,8 +174,9 @@ public sealed partial class Workbench
 
     /**
     * <summary>
-    * Publishes a snapshot on the loop when a buffer has a tab, so its tab shows its name,
-    * modified marker, and disk state, once the change that raised this has finished.
+    * Publishes a snapshot on the loop when a buffer has a tab, so its tab and the status bar
+    * show its name, modified marker, disk state, and file's properties, once the change that
+    * raised this has finished.
     * </summary>
     * <param name="buffer">The buffer whose state changed.</param>
     */

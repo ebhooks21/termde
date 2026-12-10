@@ -79,7 +79,7 @@ public sealed class WorkbenchIconBarTests : IDisposable
         _keymap = new Keymap(_registry, _events, NullLogger<Keymap>.Instance);
         _dispatcher = new CommandDispatcher(_registry, _context, notifications, _events, NullLogger<CommandDispatcher>.Instance);
         _keys = new KeyInput(_keymap, _dispatcher, _context, _events, _settings, NullLogger<KeyInput>.Instance);
-        _workbench = new Workbench(new ImmediateLoop(), _events, _context, notifications, _keymap, _registry, new ThemeService([new WorkbenchThemeTokens()], _events), _settings, time);
+        _workbench = new Workbench(new ImmediateLoop(), _events, _context, notifications, _keymap, _registry, new ThemeService([new WorkbenchThemeTokens()], _events), _settings, new ConfigurationFiles("/config.toml", "/workspace", "/home"), time);
         LayoutCommands layout = new(_workbench);
         IconBarCommands iconBar = new(_workbench);
         foreach (CommandDefinition command in layout.GetCommands().Concat(iconBar.GetCommands()))
@@ -200,12 +200,12 @@ public sealed class WorkbenchIconBarTests : IDisposable
         Assert.Equal(WorkbenchRegion.IconBar, _workbench.Current.Focus);
         Assert.Equal(true, _context.GetValue(Workbench.IconBarFocusKey));
         Assert.Equal(0, _workbench.Current.IconBar.Selected);
-        Assert.Equal(new StatusSegment(Workbench.IconBarSelectionSegmentId, "Explorer", StyleTokens.StatusBarMessage, StatusAlignment.Left), _workbench.Current.Status[0]);
+        Assert.Equal(new StatusItemView(Workbench.IconBarSelectionSegmentId, "Explorer", StyleTokens.StatusBarMessage, 0, 10), _workbench.Current.StatusBar.Items[0]);
 
         Press("down");
         Press("down");
         Assert.Equal(1, _workbench.Current.IconBar.Selected);
-        Assert.Equal("Source Control", _workbench.Current.Status[0].Text);
+        Assert.Equal("Source Control", _workbench.Current.StatusBar.Items[0].Text);
         Press("up");
         Press("up");
         Assert.Equal(0, _workbench.Current.IconBar.Selected);
@@ -214,7 +214,7 @@ public sealed class WorkbenchIconBarTests : IDisposable
         Press("enter");
         AssertSidePanel("sourceControl", focus: WorkbenchRegion.SidePanel);
         Assert.Equal(false, _context.GetValue(Workbench.IconBarFocusKey));
-        Assert.Empty(_workbench.Current.Status);
+        Assert.Empty(_workbench.Current.StatusBar.Items);
 
         // Back on the icon bar the selection is on the active entry; Space on it hides the side panel
         Press("shift+f6");

@@ -34,6 +34,9 @@ namespace Termde.Core.Tests.Views;
 */
 public sealed class WorkbenchTests : IDisposable
 {
+    /** <summary>Where the workbench names files from.</summary> */
+    private static readonly ConfigurationFiles Files = new("/config.toml", "/workspace", "/home");
+
     /** <summary>The clock of the notifications and the expiry timer.</summary> */
     private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 12, 9, 12, 0, 0, TimeSpan.Zero));
 
@@ -79,7 +82,7 @@ public sealed class WorkbenchTests : IDisposable
         _keymap = new Keymap(_registry, _events, NullLogger<Keymap>.Instance);
         _themes = new ThemeService([new WorkbenchThemeTokens()], _events);
         _recording = _events.Subscribe<WorkbenchChanged>(changed => _changes.Add(changed.Version));
-        _workbench = new Workbench(_loop, _events, _context, _notifications, _keymap, _registry, _themes, new Settings(), _time);
+        _workbench = new Workbench(_loop, _events, _context, _notifications, _keymap, _registry, _themes, new Settings(), Files, _time);
     }
 
     /** <inheritdoc/> */
@@ -202,21 +205,23 @@ public sealed class WorkbenchTests : IDisposable
     [Fact]
     public void ChangesMakeNewSnapshots()
     {
+        _workbench.SetWindowSize(80, 24);
+        _changes.Clear();
         WorkbenchView first = _workbench.Current;
         _workbench.SetStatus(new StatusSegment("a", "A", StyleTokens.StatusBar, StatusAlignment.Left));
         _workbench.SetStatus(new StatusSegment("b", "B", StyleTokens.StatusBar, StatusAlignment.Right));
         _workbench.SetStatus(new StatusSegment("a", "A2", StyleTokens.StatusBar, StatusAlignment.Left));
         _workbench.SetStatus(new StatusSegment("a", "A2", StyleTokens.StatusBar, StatusAlignment.Left));
         _workbench.RemoveStatus("missing");
-        _workbench.SetWindowSize(0, 0);
+        _workbench.SetWindowSize(80, 24);
 
-        Assert.Equal(["A2", "B"], _workbench.Current.Status.Select(segment => segment.Text));
+        Assert.Equal(["A2", "B"], _workbench.Current.StatusBar.Items.Select(item => item.Text));
         Assert.Equal([first.Version + 1, first.Version + 2, first.Version + 3], _changes);
         Assert.Equal(first.Version + 3, _workbench.Current.Version);
-        Assert.Empty(first.Status);
+        Assert.Empty(first.StatusBar.Items);
 
         _workbench.RemoveStatus("b");
-        Assert.Equal(["A2"], _workbench.Current.Status.Select(segment => segment.Text));
+        Assert.Equal(["A2"], _workbench.Current.StatusBar.Items.Select(item => item.Text));
     }
 
     /**
@@ -234,7 +239,7 @@ public sealed class WorkbenchTests : IDisposable
         _time.Advance(TimeSpan.FromSeconds(6));
         _notifications.Post(NotificationSeverity.Error, "posted early");
         _time.Advance(TimeSpan.FromSeconds(1));
-        using Workbench workbench = new(_loop, _events, _context, _notifications, _keymap, _registry, _themes, new Settings(), _time);
+        using Workbench workbench = new(_loop, _events, _context, _notifications, _keymap, _registry, _themes, new Settings(), Files, _time);
         _loop.RunAll();
         Assert.Equal(["posted early"], Shown(workbench));
 
@@ -270,26 +275,27 @@ public sealed class WorkbenchTests : IDisposable
     [Fact]
     public void TheStatusBarShowsPendingKeysAndDroppedSequences()
     {
+        _workbench.SetWindowSize(80, 24);
         _events.Publish(new PendingKeysChanged(KeySequence.Parse("ctrl+k")));
         _loop.RunAll();
-        StatusSegment pending = Assert.Single(_workbench.Current.Status);
-        Assert.Equal(new StatusSegment(Workbench.PendingKeysSegmentId, "ctrl+k", StyleTokens.StatusBarPendingKeys, StatusAlignment.Right), pending);
+        StatusItemView pending = Assert.Single(_workbench.Current.StatusBar.Items);
+        Assert.Equal(new StatusItemView(Workbench.PendingKeysSegmentId, "ctrl+k", StyleTokens.StatusBarPendingKeys, 72, 8), pending);
 
         _events.Publish(new KeysNotBound(KeySequence.Parse("ctrl+k x")));
         _events.Publish(new PendingKeysChanged(KeySequence.Empty));
         _events.Publish(new KeysNotBound(KeySequence.Parse("x")));
         _loop.RunAll();
-        StatusSegment message = Assert.Single(_workbench.Current.Status);
-        Assert.Equal(new StatusSegment(Workbench.MessageSegmentId, "ctrl+k x is not bound to a command", StyleTokens.StatusBarMessage, StatusAlignment.Left), message);
+        StatusItemView message = Assert.Single(_workbench.Current.StatusBar.Items);
+        Assert.Equal(new StatusItemView(Workbench.MessageSegmentId, "ctrl+k x is not bound to a command", StyleTokens.StatusBarMessage, 0, 36), message);
 
         _events.Publish(new PendingKeysChanged(KeySequence.Parse("ctrl+k")));
         _loop.RunAll();
-        Assert.Equal([Workbench.PendingKeysSegmentId], _workbench.Current.Status.Select(segment => segment.Id));
+        Assert.Equal([Workbench.PendingKeysSegmentId], _workbench.Current.StatusBar.Items.Select(item => item.Id));
 
         _workbench.ShowStatusMessage("hello", TimeSpan.FromSeconds(2));
         _time.Advance(TimeSpan.FromSeconds(2));
         _loop.RunAll();
-        Assert.Equal([Workbench.PendingKeysSegmentId], _workbench.Current.Status.Select(segment => segment.Id));
+        Assert.Equal([Workbench.PendingKeysSegmentId], _workbench.Current.StatusBar.Items.Select(item => item.Id));
     }
 
     /**
