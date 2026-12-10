@@ -6,7 +6,7 @@ Use the manager and its buffers on the editor loop. Changes it finds on disk, th
 ## Numbers, names, and order
 - **Numbers** start at 1, in the order buffers open, and are never reused while termde runs, so a number always means the same buffer, as in Vim (`:ls`, `:b 3`). `Buffers` lists the open buffers by number; `TryGet(id, out buffer)` finds one.
 - **Names**: a buffer with a file is named by its file name; an untitled buffer is `Untitled-1`, `Untitled-2`, and so on, taking the lowest number no open untitled buffer has, as VS Code does.
-- **Order of use**: `RecentlyUsed` lists the buffers the most recently used first. Opening, creating, and `Activate` (as showing a buffer in an editor does) put a buffer first. The tab strip will use it to choose what to show after a buffer closes (Phase 3 `buffer-tabs`).
+- **Order of use**: `RecentlyUsed` lists the buffers the most recently used first. Opening, creating, and `Activate` (as showing a buffer in an editor does) put a buffer first. When a tab closes, the editor area shows the view shown before it, which for buffers is this order ([workbench.md](workbench.md#tabs)).
 
 ## Opening and closing
 | Method | What it does |
