@@ -1,10 +1,11 @@
 /**
 * Workbench.cs
 * Author: Eric Hooks, 2026
-* Purpose: The core's model of the whole window: the views open in the editor area, the hints
-* shown when none is, the status bar (with the key sequence in progress and short messages),
-* the notifications on screen until they expire, and the focus and its context keys. Every
-* change makes a new immutable snapshot for the frontend to draw.
+* Purpose: The core's model of the whole window: the views open in the editor area and the
+* panels, the hints shown when none is, the status bar (with the key sequence in progress and
+* short messages), and the notifications on screen until they expire. Every change makes a
+* new immutable snapshot for the frontend to draw. Workbench.Layout.cs has the regions'
+* layout, the focus, and the mouse.
 */
 
 using Termde.Core.Commands;
@@ -27,13 +28,25 @@ namespace Termde.Core.Views;
 * arrive on other threads (notifications, key events) are handed to the loop first.
 * </summary>
 */
-public sealed class Workbench : IWorkbench, IDisposable
+public sealed partial class Workbench : IWorkbench, IDisposable
 {
     /** <summary>Context key: true while the editor area has the focus.</summary> */
     public const string EditorFocusKey = "editorFocus";
 
-    /** <summary>Context key: true while a text view in the focused region has the focus.</summary> */
+    /** <summary>Context key: true while the side panel has the focus.</summary> */
+    public const string SidePanelFocusKey = "sidePanelFocus";
+
+    /** <summary>Context key: true while the bottom panel has the focus.</summary> */
+    public const string BottomPanelFocusKey = "bottomPanelFocus";
+
+    /** <summary>Context key: true while the region with the focus shows a text view.</summary> */
     public const string TextViewFocusKey = "textViewFocus";
+
+    /** <summary>Context key: true while the side panel is wanted on screen.</summary> */
+    public const string SidePanelVisibleKey = "sidePanelVisible";
+
+    /** <summary>Context key: true while the bottom panel is wanted on screen.</summary> */
+    public const string BottomPanelVisibleKey = "bottomPanelVisible";
 
     /** <summary>The status segment that shows the key sequence in progress.</summary> */
     public const string PendingKeysSegmentId = "keys.pending";
@@ -49,6 +62,12 @@ public sealed class Workbench : IWorkbench, IDisposable
 
     /** <summary>The commands whose keys the empty editor area shows, in order.</summary> */
     private static readonly string[] HintCommands = [KeyBindingsView.ShowCommandId, ApplicationCommands.QuitId];
+
+    /** <summary>The commands whose keys an empty side panel shows, in order.</summary> */
+    private static readonly string[] SidePanelHintCommands = [LayoutCommands.ToggleSidePanelId, LayoutCommands.FocusNextRegionId];
+
+    /** <summary>The commands whose keys an empty bottom panel shows, in order.</summary> */
+    private static readonly string[] BottomPanelHintCommands = [LayoutCommands.ToggleBottomPanelId, LayoutCommands.FocusNextRegionId];
 
     /** <summary>Hands events from other threads to the loop.</summary> */
     private readonly IEditorLoop _loop;
@@ -71,8 +90,13 @@ public sealed class Workbench : IWorkbench, IDisposable
     /** <summary>Times the notifications and the status message.</summary> */
     private readonly TimeProvider _time;
 
-    /** <summary>The views open in the editor area, the active one last.</summary> */
-    private readonly List<OpenView> _views = [];
+    /** <summary>The views open in each region that shows views, the active one last.</summary> */
+    private readonly Dictionary<WorkbenchRegion, List<OpenView>> _views = new()
+    {
+        [WorkbenchRegion.Editor] = [],
+        [WorkbenchRegion.SidePanel] = [],
+        [WorkbenchRegion.BottomPanel] = [],
+    };
 
     /** <summary>The status bar segments, in the order they were added.</summary> */
     private readonly List<StatusSegment> _status = [];
@@ -89,19 +113,14 @@ public sealed class Workbench : IWorkbench, IDisposable
     /** <summary>Fires when the next notification or message goes; null when none is shown.</summary> */
     private ITimer? _expiryTimer;
 
-    /** <summary>The columns of the editor area, as the frontend reported them.</summary> */
-    private int _editorColumns;
-
-    /** <summary>The visible lines of the editor area, as the frontend reported them.</summary> */
-    private int _editorRows;
-
     /** <summary>Backs <see cref="Current"/>.</summary> */
     private volatile WorkbenchView _current;
 
     /**
     * <summary>
-    * Creates the workbench with the focus in the editor area and nothing open, and takes in
-    * the notifications posted before it existed that are still on screen.
+    * Creates the workbench with the focus in the editor area and nothing open, laid out for
+    * a window of no size until the frontend reports its size, and takes in the notifications
+    * posted before it existed that are still on screen.
     * </summary>
     * <param name="loop">Hands events from other threads to the loop.</param>
     * <param name="events">The event bus.</param>
@@ -164,54 +183,45 @@ public sealed class Workbench : IWorkbench, IDisposable
     }
 
     /** <inheritdoc/> */
-    public void SetViewportSize(WorkbenchRegion region, int columns, int rows)
+    public void OpenTextView(string id, string title, IReadOnlyList<StyledLine> lines)
     {
-        columns = Math.Max(0, columns);
-        rows = Math.Max(0, rows);
-        if (columns == _editorColumns && rows == _editorRows)
-        {
-            return;
-        }
-
-        _editorColumns = columns;
-        _editorRows = rows;
-        foreach (OpenView view in _views)
-        {
-            view.TopLine = ClampTop(view, view.TopLine);
-        }
-
-        Publish();
+        OpenTextView(WorkbenchRegion.Editor, id, title, lines);
     }
 
     /** <inheritdoc/> */
-    public void OpenTextView(string id, string title, IReadOnlyList<StyledLine> lines)
+    public void OpenTextView(WorkbenchRegion region, string id, string title, IReadOnlyList<StyledLine> lines)
     {
         ArgumentException.ThrowIfNullOrEmpty(id);
         ArgumentNullException.ThrowIfNull(title);
         ArgumentNullException.ThrowIfNull(lines);
-        int index = _views.FindIndex(view => view.Id == id);
+        if (!_views.TryGetValue(region, out List<OpenView>? views))
+        {
+            throw new ArgumentException($"The {region} does not show views.", nameof(region));
+        }
+
+        int index = views.FindIndex(view => view.Id == id);
         int top = 0;
         if (index >= 0)
         {
-            top = _views[index].TopLine;
-            _views.RemoveAt(index);
+            top = views[index].TopLine;
+            views.RemoveAt(index);
         }
 
         OpenView opened = new(id, title, [.. lines]);
-        opened.TopLine = ClampTop(opened, top);
-        _views.Add(opened);
+        opened.TopLine = ClampTop(opened, top, VisibleRows(region));
+        views.Add(opened);
         Publish();
     }
 
     /** <inheritdoc/> */
     public bool CloseActiveView()
     {
-        if (_views.Count == 0)
+        if (!_views.TryGetValue(_focus, out List<OpenView>? views) || views.Count == 0)
         {
             return false;
         }
 
-        _views.RemoveAt(_views.Count - 1);
+        views.RemoveAt(views.Count - 1);
         Publish();
         return true;
     }
@@ -219,19 +229,26 @@ public sealed class Workbench : IWorkbench, IDisposable
     /** <inheritdoc/> */
     public bool Scroll(ScrollUnit unit, int count)
     {
-        if (_views.Count == 0)
+        return Scroll(_focus, unit, count);
+    }
+
+    /** <inheritdoc/> */
+    public bool Scroll(WorkbenchRegion region, ScrollUnit unit, int count)
+    {
+        if (!_views.TryGetValue(region, out List<OpenView>? views) || views.Count == 0)
         {
             return false;
         }
 
-        OpenView view = _views[^1];
+        OpenView view = views[^1];
+        int rows = VisibleRows(region);
         long delta = unit switch
         {
             ScrollUnit.Line => count,
-            ScrollUnit.Page => (long)count * Math.Max(1, _editorRows - 1),
+            ScrollUnit.Page => (long)count * Math.Max(1, rows - 1),
             _ => count < 0 ? int.MinValue : count > 0 ? int.MaxValue : 0,
         };
-        int top = ClampTop(view, (int)Math.Clamp(view.TopLine + delta, int.MinValue, int.MaxValue));
+        int top = ClampTop(view, (int)Math.Clamp(view.TopLine + delta, int.MinValue, int.MaxValue), rows);
         if (top != view.TopLine)
         {
             view.TopLine = top;
@@ -414,11 +431,12 @@ public sealed class Workbench : IWorkbench, IDisposable
     * </summary>
     * <param name="view">The view.</param>
     * <param name="top">The top line wanted.</param>
+    * <param name="rows">The lines of it the region shows.</param>
     * <returns>The top line allowed.</returns>
     */
-    private int ClampTop(OpenView view, int top)
+    private static int ClampTop(OpenView view, int top, int rows)
     {
-        int last = Math.Max(0, view.Lines.Count - Math.Max(1, _editorRows));
+        int last = Math.Max(0, view.Lines.Count - Math.Max(1, rows));
         return Math.Clamp(top, 0, last);
     }
 
@@ -437,14 +455,17 @@ public sealed class Workbench : IWorkbench, IDisposable
 
     /**
     * <summary>
-    * Sets the focus context keys for the region with the focus.
+    * Sets the context keys of the focus and of the panels wanted on screen.
     * </summary>
     */
     private void UpdateContextKeys()
     {
-        bool editorFocus = _current.Focus == WorkbenchRegion.Editor;
-        _context.SetValue(EditorFocusKey, editorFocus);
-        _context.SetValue(TextViewFocusKey, editorFocus && _views.Count > 0);
+        _context.SetValue(EditorFocusKey, _focus == WorkbenchRegion.Editor);
+        _context.SetValue(SidePanelFocusKey, _focus == WorkbenchRegion.SidePanel);
+        _context.SetValue(BottomPanelFocusKey, _focus == WorkbenchRegion.BottomPanel);
+        _context.SetValue(TextViewFocusKey, _views.TryGetValue(_focus, out List<OpenView>? views) && views.Count > 0);
+        _context.SetValue(SidePanelVisibleKey, _preferences.SidePanel);
+        _context.SetValue(BottomPanelVisibleKey, _preferences.BottomPanel);
     }
 
     /**
@@ -456,31 +477,65 @@ public sealed class Workbench : IWorkbench, IDisposable
     */
     private WorkbenchView Build(long version)
     {
-        TextView? active = null;
-        if (_views.Count > 0)
-        {
-            OpenView view = _views[^1];
-            StyledLine[] visible = [.. view.Lines.Skip(view.TopLine).Take(_editorRows)];
-            active = new TextView(view.Id, view.Title, view.Lines.Count, view.TopLine, visible);
-        }
-
-        EditorAreaView editor = new(active, active is null ? BuildHints() : []);
-        return new WorkbenchView(version, WorkbenchRegion.Editor, editor, [.. _status], [.. _notifications.Select(shown => shown.Notification)], _themes.Current);
+        return new WorkbenchView(
+            version,
+            _focus,
+            _layout,
+            BuildArea(WorkbenchRegion.Editor),
+            BuildArea(WorkbenchRegion.SidePanel),
+            BuildArea(WorkbenchRegion.BottomPanel),
+            [.. _status],
+            [.. _notifications.Select(shown => shown.Notification)],
+            _themes.Current);
     }
 
     /**
     * <summary>
-    * Makes the hints for the empty editor area: the product name, then each hint command's
-    * title and keys in two aligned columns, so the lines line up when each is centered.
-    * Commands that are not registered or not bound are left out.
+    * Makes what a region shows: the lines of its view on top that fit, or, with no view
+    * open, its hints when it is on screen.
     * </summary>
+    * <param name="region">The editor area, the side panel, or the bottom panel.</param>
+    * <returns>What it shows.</returns>
+    */
+    private AreaView BuildArea(WorkbenchRegion region)
+    {
+        List<OpenView> views = _views[region];
+        if (views.Count > 0)
+        {
+            OpenView view = views[^1];
+            StyledLine[] visible = [.. view.Lines.Skip(view.TopLine).Take(VisibleRows(region))];
+            return new AreaView(new TextView(view.Id, view.Title, view.Lines.Count, view.TopLine, visible), []);
+        }
+
+        if (region == WorkbenchRegion.Editor)
+        {
+            return new AreaView(null, BuildHints(StyledLine.Plain($"{ProductInfo.Name} {ProductInfo.Version}", StyleTokens.Heading), HintCommands));
+        }
+
+        if (!_layout.Get(region).IsShown)
+        {
+            return AreaView.Empty;
+        }
+
+        string[] commands = region == WorkbenchRegion.SidePanel ? SidePanelHintCommands : BottomPanelHintCommands;
+        return new AreaView(null, BuildHints(StyledLine.Plain("No view to show", StyleTokens.Muted), commands));
+    }
+
+    /**
+    * <summary>
+    * Makes the hints for a region with no view: a heading, then each hint command's title
+    * and keys in two aligned columns, so the lines line up when each is centered. Commands
+    * that are not registered or not bound are left out.
+    * </summary>
+    * <param name="heading">The first line.</param>
+    * <param name="commands">The ids of the commands to show, in order.</param>
     * <returns>The lines.</returns>
     */
-    private List<StyledLine> BuildHints()
+    private List<StyledLine> BuildHints(StyledLine heading, string[] commands)
     {
-        List<StyledLine> lines = [StyledLine.Plain($"{ProductInfo.Name} {ProductInfo.Version}", StyleTokens.Heading)];
+        List<StyledLine> lines = [heading];
         List<(string Title, string Keys)> hints = [];
-        foreach (string id in HintCommands)
+        foreach (string id in commands)
         {
             IReadOnlyList<KeyBinding> bindings = _keymap.GetBindingsFor(id);
             KeyBinding? binding = bindings.FirstOrDefault(candidate => candidate.When.Length == 0) ?? (bindings.Count > 0 ? bindings[0] : null);
@@ -511,7 +566,7 @@ public sealed class Workbench : IWorkbench, IDisposable
 
     /**
     * <summary>
-    * A view open in the editor area.
+    * A view open in a region.
     * </summary>
     * <param name="id">Identifies the view.</param>
     * <param name="title">Its title.</param>

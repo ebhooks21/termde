@@ -1,0 +1,283 @@
+/**
+* Workbench.Layout.cs
+* Author: Eric Hooks, 2026
+* Purpose: The workbench's regions: the window's size and its layout, the regions shown and
+* the panels' sizes, which region has the focus, and the mouse (a click focuses the region
+* under it, dragging a panel's border resizes the panel, and the wheel scrolls).
+*/
+
+using Termde.Sdk.Input;
+using Termde.Sdk.Views;
+
+namespace Termde.Core.Views;
+
+/**
+* <summary>
+* The layout, focus, and mouse part of the <see cref="Workbench"/>.
+* </summary>
+*/
+public sealed partial class Workbench
+{
+    /** <summary>How many lines one step of the mouse wheel scrolls.</summary> */
+    public const int WheelLines = 3;
+
+    /** <summary>The regions that can have the focus, in the order the focus moves through them.</summary> */
+    private static readonly WorkbenchRegion[] FocusOrder = [WorkbenchRegion.SidePanel, WorkbenchRegion.Editor, WorkbenchRegion.BottomPanel];
+
+    /** <summary>The panels, whose borders the mouse can drag.</summary> */
+    private static readonly WorkbenchRegion[] Panels = [WorkbenchRegion.SidePanel, WorkbenchRegion.BottomPanel];
+
+    /** <summary>The regions wanted on screen and the panels' sizes.</summary> */
+    private LayoutPreferences _preferences = LayoutPreferences.Default;
+
+    /** <summary>Where each region is, for the window's size and the preferences.</summary> */
+    private WorkbenchLayout _layout = WorkbenchLayoutCalculator.Calculate(0, 0, LayoutPreferences.Default);
+
+    /** <summary>The window's columns, as the frontend reported them.</summary> */
+    private int _windowColumns;
+
+    /** <summary>The window's rows, as the frontend reported them.</summary> */
+    private int _windowRows;
+
+    /** <summary>The region with the focus: the editor area or a panel on screen.</summary> */
+    private WorkbenchRegion _focus = WorkbenchRegion.Editor;
+
+    /** <summary>The panel whose border the mouse is dragging; null when none is.</summary> */
+    private WorkbenchRegion? _resizing;
+
+    /** <inheritdoc/> */
+    public void SetWindowSize(int columns, int rows)
+    {
+        columns = Math.Max(0, columns);
+        rows = Math.Max(0, rows);
+        if (columns == _windowColumns && rows == _windowRows)
+        {
+            return;
+        }
+
+        _windowColumns = columns;
+        _windowRows = rows;
+        Relayout();
+        Publish();
+    }
+
+    /** <inheritdoc/> */
+    public bool Focus(WorkbenchRegion region)
+    {
+        if (Array.IndexOf(FocusOrder, region) < 0)
+        {
+            return false;
+        }
+
+        if (region != WorkbenchRegion.Editor)
+        {
+            SetRegionVisible(region, true);
+            if (!_layout.Get(region).IsShown)
+            {
+                return false;
+            }
+        }
+
+        if (_focus != region)
+        {
+            _focus = region;
+            Publish();
+        }
+
+        return true;
+    }
+
+    /** <inheritdoc/> */
+    public void FocusNextRegion(bool backward)
+    {
+        WorkbenchRegion[] shown = [.. FocusOrder.Where(region => region == WorkbenchRegion.Editor || _layout.Get(region).IsShown)];
+        int index = Array.IndexOf(shown, _focus);
+        WorkbenchRegion next = shown[(index + (backward ? shown.Length - 1 : 1)) % shown.Length];
+        if (next != _focus)
+        {
+            _focus = next;
+            Publish();
+        }
+    }
+
+    /** <inheritdoc/> */
+    public bool IsRegionVisible(WorkbenchRegion region)
+    {
+        return region switch
+        {
+            WorkbenchRegion.MenuBar => _preferences.MenuBar,
+            WorkbenchRegion.IconBar => _preferences.IconBar,
+            WorkbenchRegion.SidePanel => _preferences.SidePanel,
+            WorkbenchRegion.BottomPanel => _preferences.BottomPanel,
+            WorkbenchRegion.CommandLine => _preferences.CommandLine,
+            _ => true,
+        };
+    }
+
+    /** <inheritdoc/> */
+    public void SetRegionVisible(WorkbenchRegion region, bool visible)
+    {
+        Apply(region switch
+        {
+            WorkbenchRegion.MenuBar => _preferences with { MenuBar = visible },
+            WorkbenchRegion.IconBar => _preferences with { IconBar = visible },
+            WorkbenchRegion.SidePanel => _preferences with { SidePanel = visible },
+            WorkbenchRegion.BottomPanel => _preferences with { BottomPanel = visible },
+            WorkbenchRegion.CommandLine => _preferences with { CommandLine = visible },
+            _ => throw new ArgumentException($"The {region} is always shown.", nameof(region)),
+        });
+    }
+
+    /** <inheritdoc/> */
+    public int GetPanelSize(WorkbenchRegion region)
+    {
+        return region switch
+        {
+            WorkbenchRegion.SidePanel => _preferences.SidePanelWidth,
+            WorkbenchRegion.BottomPanel => _preferences.BottomPanelHeight,
+            _ => throw new ArgumentException($"The {region} is not a panel.", nameof(region)),
+        };
+    }
+
+    /** <inheritdoc/> */
+    public void SetPanelSize(WorkbenchRegion region, int size)
+    {
+        Apply(region switch
+        {
+            WorkbenchRegion.SidePanel => _preferences with { SidePanelWidth = Math.Max(WorkbenchLayoutCalculator.MinSidePanelWidth, size) },
+            WorkbenchRegion.BottomPanel => _preferences with { BottomPanelHeight = Math.Max(WorkbenchLayoutCalculator.MinBottomPanelHeight, size) },
+            _ => throw new ArgumentException($"The {region} is not a panel.", nameof(region)),
+        });
+    }
+
+    /** <inheritdoc/> */
+    public void HandleMouse(MouseEvent mouse)
+    {
+        ArgumentNullException.ThrowIfNull(mouse);
+        switch (mouse.Action)
+        {
+            case MouseAction.Press when mouse.Button == MouseButton.Left:
+                Press(mouse.Column, mouse.Row);
+                break;
+            case MouseAction.Press when mouse.Button is MouseButton.WheelUp or MouseButton.WheelDown:
+                if (_layout.RegionAt(mouse.Column, mouse.Row) is { } under)
+                {
+                    Scroll(under.Region, ScrollUnit.Line, mouse.Button == MouseButton.WheelUp ? -WheelLines : WheelLines);
+                }
+
+                break;
+            case MouseAction.Drag when _resizing is { } panel:
+                DragBorder(panel, mouse.Column, mouse.Row);
+                break;
+            case MouseAction.Release:
+                _resizing = null;
+                break;
+        }
+    }
+
+    /**
+    * <summary>
+    * Handles a click: on a panel's border it starts resizing the panel; elsewhere it gives
+    * the region under it the focus, when that region can have it.
+    * </summary>
+    * <param name="column">The column clicked.</param>
+    * <param name="row">The row clicked.</param>
+    */
+    private void Press(int column, int row)
+    {
+        _resizing = null;
+        foreach (WorkbenchRegion panel in Panels)
+        {
+            if (_layout.Get(panel).Border.Contains(column, row))
+            {
+                _resizing = panel;
+                return;
+            }
+        }
+
+        if (_layout.RegionAt(column, row) is { } under && Array.IndexOf(FocusOrder, under.Region) >= 0)
+        {
+            Focus(under.Region);
+        }
+    }
+
+    /**
+    * <summary>
+    * Resizes a panel so its border follows the pointer, as far as the editor area leaves
+    * room, so the size wanted is the size shown.
+    * </summary>
+    * <param name="panel">The side panel or the bottom panel.</param>
+    * <param name="column">The pointer's column.</param>
+    * <param name="row">The pointer's row.</param>
+    */
+    private void DragBorder(WorkbenchRegion panel, int column, int row)
+    {
+        RegionLayout layout = _layout.Get(panel);
+        if (!layout.IsShown)
+        {
+            _resizing = null;
+            return;
+        }
+
+        CellRectangle editor = _layout.Editor.Bounds;
+        int size = panel == WorkbenchRegion.SidePanel
+            ? Math.Min(column - layout.Bounds.X + 1, layout.Bounds.Width + editor.Width - WorkbenchLayoutCalculator.MinEditorColumns)
+            : Math.Min(layout.Bounds.Bottom - row, layout.Bounds.Height + editor.Height - WorkbenchLayoutCalculator.MinEditorRows);
+        SetPanelSize(panel, size);
+    }
+
+    /**
+    * <summary>
+    * Puts new preferences in effect: lays the window out again and publishes a snapshot.
+    * </summary>
+    * <param name="preferences">The preferences.</param>
+    */
+    private void Apply(LayoutPreferences preferences)
+    {
+        if (preferences == _preferences)
+        {
+            return;
+        }
+
+        _preferences = preferences;
+        Relayout();
+        Publish();
+    }
+
+    /**
+    * <summary>
+    * Lays the window out for its size and the preferences, keeps every view's top line in
+    * range for its region's new height, and gives the editor area the focus when the region
+    * that had it is no longer on screen.
+    * </summary>
+    */
+    private void Relayout()
+    {
+        _layout = WorkbenchLayoutCalculator.Calculate(_windowColumns, _windowRows, _preferences);
+        foreach ((WorkbenchRegion region, List<OpenView> views) in _views)
+        {
+            int rows = VisibleRows(region);
+            foreach (OpenView view in views)
+            {
+                view.TopLine = ClampTop(view, view.TopLine, rows);
+            }
+        }
+
+        if (_focus != WorkbenchRegion.Editor && !_layout.Get(_focus).IsShown)
+        {
+            _focus = WorkbenchRegion.Editor;
+        }
+    }
+
+    /**
+    * <summary>
+    * How many lines of its view a region shows.
+    * </summary>
+    * <param name="region">The region.</param>
+    * <returns>The rows of its content.</returns>
+    */
+    private int VisibleRows(WorkbenchRegion region)
+    {
+        return _layout.Get(region).Content.Height;
+    }
+}
