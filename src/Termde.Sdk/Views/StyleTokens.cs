@@ -30,6 +30,18 @@ public static class StyleTokens
     /** <summary>Where a view in the editor area is scrolled to, on its title row.</summary> */
     public const string EditorViewPosition = "editor.view-position";
 
+    /** <summary>The tab strip across the top of the editor area, and the tabs not shown, under them.</summary> */
+    public const string Tabs = "tabs";
+
+    /** <summary>The tab of the view the editor area shows, over the strip's style.</summary> */
+    public const string TabsActive = "tabs.active";
+
+    /** <summary>The modified marker of a buffer with unsaved changes, in place of its tab's close button.</summary> */
+    public const string TabsModified = "tabs.modified";
+
+    /** <summary>A tab's mark for a file that changed or was deleted on disk, such as "(deleted)".</summary> */
+    public const string TabsDiskChanged = "tabs.disk-changed";
+
     /** <summary>An editor's gutter, left of its text: the sign column and the line numbers, under them.</summary> */
     public const string EditorGutter = "editor.gutter";
 

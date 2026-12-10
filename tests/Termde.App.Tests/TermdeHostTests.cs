@@ -120,8 +120,8 @@ public sealed class TermdeHostTests : IDisposable
     * <summary>
     * Starting the host puts the default key bindings in the keymap after the commands are
     * registered, so Ctrl+Q runs the quit command through the key input, and --list-keys
-    * prints them without problems: the application's, the workbench's view, layout, and icon
-    * bar commands, the key bindings view's, and the editor's.
+    * prints them without problems: the application's, the workbench's view, layout, icon
+    * bar, and tab commands, the key bindings view's, and the editor's.
     * </summary>
     * <returns>A task that completes when the test is done.</returns>
     */
@@ -162,7 +162,9 @@ public sealed class TermdeHostTests : IDisposable
             ctrl+k left    layout.shrinkSidePanel      View: Make Side Panel Narrower   sidePanelVisible    default
             ctrl+k right   layout.growSidePanel        View: Make Side Panel Wider      sidePanelVisible    default
             ctrl+k up      layout.growBottomPanel      View: Make Bottom Panel Taller   bottomPanelVisible  default
+            ctrl+left      tabs.previous               Tabs: Previous Tab               editorFocus         default
             ctrl+q         app.quit                    File: Quit                                           default
+            ctrl+right     tabs.next                   Tabs: Next Tab                   editorFocus         default
             down           editor.cursorDown           Editor: Cursor Down              editorTextFocus     default
             down           iconBar.selectNext          View: Select Next Icon           iconBarFocus        default
             down           view.scrollDown             View: Scroll Down                textViewFocus       default

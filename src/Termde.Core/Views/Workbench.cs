@@ -6,8 +6,8 @@
 * is, the status bar (with the key sequence in progress, short messages, and where the editor
 * area's view is), and the notifications on screen until they expire. Every change makes a
 * new immutable snapshot for the frontend to draw. Workbench.Layout.cs has the regions'
-* layout, the focus, and the mouse, Workbench.IconBar.cs the icon bar, and
-* Workbench.Editors.cs the editors and the cursor.
+* layout, the focus, and the mouse, Workbench.IconBar.cs the icon bar, Workbench.Editors.cs
+* the editors and the cursor, and Workbench.Tabs.cs the editor area's tabs.
 */
 
 using System.Globalization;
@@ -225,18 +225,52 @@ public sealed partial class Workbench : IWorkbench, IDisposable
             throw new ArgumentException($"The {region} does not show views.", nameof(region));
         }
 
+        // A view open already keeps its tab's place and its scroll position
         int index = views.FindIndex(view => view.Id == id);
-        int top = 0;
-        if (index >= 0)
+        if (index >= 0 && views[index] is TextOpenView opened)
         {
-            top = views[index] is TextOpenView old ? old.TopLine : 0;
-            Remove(views, index);
+            views.RemoveAt(index);
+            opened.Title = title;
+            opened.Lines = [.. lines];
+        }
+        else
+        {
+            if (index >= 0)
+            {
+                Remove(views, index);
+            }
+
+            opened = new TextOpenView(id, title, [.. lines]);
+            if (region == WorkbenchRegion.Editor)
+            {
+                _tabs.Add(opened);
+            }
         }
 
-        TextOpenView opened = new(id, title, [.. lines]);
-        opened.TopLine = ClampTop(opened, top, VisibleRows(region));
+        opened.TopLine = ClampTop(opened, opened.TopLine, VisibleRows(region));
         views.Add(opened);
         Publish();
+    }
+
+    /** <inheritdoc/> */
+    public bool UpdateTextView(WorkbenchRegion region, string id, IReadOnlyList<StyledLine> lines)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(id);
+        ArgumentNullException.ThrowIfNull(lines);
+        if (!_views.TryGetValue(region, out List<OpenView>? views))
+        {
+            throw new ArgumentException($"The {region} does not show views.", nameof(region));
+        }
+
+        if (views.Find(view => view.Id == id) is not TextOpenView open)
+        {
+            return false;
+        }
+
+        open.Lines = [.. lines];
+        open.TopLine = ClampTop(open, open.TopLine, VisibleRows(region));
+        Publish();
+        return true;
     }
 
     /** <inheritdoc/> */
@@ -246,6 +280,12 @@ public sealed partial class Workbench : IWorkbench, IDisposable
         if (_focus == WorkbenchRegion.SidePanel || !_views.TryGetValue(_focus, out List<OpenView>? views) || views.Count == 0)
         {
             return false;
+        }
+
+        // An editor's buffer is closed by whoever owns it
+        if (_focus == WorkbenchRegion.Editor)
+        {
+            return CloseActiveTab();
         }
 
         Remove(views, views.Count - 1);
@@ -563,7 +603,8 @@ public sealed partial class Workbench : IWorkbench, IDisposable
     /**
     * <summary>
     * Makes what a region shows: its view on top (the lines of a text view that fit, or an
-    * editor's rows), or, with no view open, its hints when it is on screen.
+    * editor's rows), with the tab strip in the editor area, or, with no view open, its
+    * hints when it is on screen.
     * </summary>
     * <param name="region">The editor area, the side panel, or the bottom panel.</param>
     * <returns>What it shows.</returns>
@@ -571,13 +612,14 @@ public sealed partial class Workbench : IWorkbench, IDisposable
     private AreaView BuildArea(WorkbenchRegion region)
     {
         List<OpenView> views = _views[region];
+        TabStripView? tabs = region == WorkbenchRegion.Editor && views.Count > 0 ? BuildTabStrip() : null;
         switch (views.Count > 0 ? views[^1] : null)
         {
             case EditorOpenView editor:
-                return new AreaView(editor.Editor.Build(), []);
+                return new AreaView(editor.Editor.Build(), [], tabs);
             case TextOpenView view:
                 StyledLine[] visible = [.. view.Lines.Skip(view.TopLine).Take(VisibleRows(region))];
-                return new AreaView(new TextView(view.Id, view.Title, view.Lines.Count, view.TopLine, visible), []);
+                return new AreaView(new TextView(view.Id, view.Title, view.Lines.Count, view.TopLine, visible), [], tabs);
         }
 
         if (region == WorkbenchRegion.Editor)
@@ -639,7 +681,8 @@ public sealed partial class Workbench : IWorkbench, IDisposable
 
     /**
     * <summary>
-    * Removes a view from a region's views, and stops an editor from following its buffer.
+    * Removes a view from a region's views, and its tab, and stops an editor from following
+    * its buffer.
     * </summary>
     * <param name="views">The region's views.</param>
     * <param name="index">The view's index.</param>
@@ -651,6 +694,7 @@ public sealed partial class Workbench : IWorkbench, IDisposable
             Detach(editor.Editor);
         }
 
+        _tabs.Remove(views[index]);
         views.RemoveAt(index);
     }
 
@@ -679,10 +723,10 @@ public sealed partial class Workbench : IWorkbench, IDisposable
         public override string Id { get; } = id;
 
         /** <summary>Its title.</summary> */
-        public string Title { get; } = title;
+        public string Title { get; set; } = title;
 
         /** <summary>All of its text.</summary> */
-        public IReadOnlyList<StyledLine> Lines { get; } = lines;
+        public IReadOnlyList<StyledLine> Lines { get; set; } = lines;
 
         /** <summary>The zero-based line shown at the top.</summary> */
         public int TopLine { get; set; }

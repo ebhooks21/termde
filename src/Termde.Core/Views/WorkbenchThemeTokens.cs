@@ -2,7 +2,7 @@
 * WorkbenchThemeTokens.cs
 * Author: Eric Hooks, 2026
 * Purpose: The theme tokens of the workbench (its regions and the borders between them, the
-* icon bar's entries, the editor area, its views, and its editors' gutter, current line, and
+* icon bar's entries, the editor area, its tabs, and its editors' gutter, current line, and
 * selections, styled text, the status bar, and notifications) and how the default theme draws
 * them: in the terminal's own colors, so termde matches the user's terminal theme until they
 * choose a colorscheme.
@@ -37,6 +37,30 @@ public sealed class WorkbenchThemeTokens : IThemeTokenContributor
         StyleTokens.EditorViewPosition,
         "Where a view in the editor area is scrolled to, at the right of its title row (\"1-20 of 85\").",
         new ThemeStyle { Foreground = ThemeColor.BrightBlack });
+
+    /** <summary>The tab strip.</summary> */
+    public static readonly ThemeToken Tabs = new(
+        StyleTokens.Tabs,
+        "The tab strip across the top of the editor area, and the tabs not shown, under them.",
+        ThemeStyle.Empty);
+
+    /** <summary>The tab shown.</summary> */
+    public static readonly ThemeToken TabsActive = new(
+        StyleTokens.TabsActive,
+        "The tab of the view the editor area shows, over the strip.",
+        new ThemeStyle { Foreground = ThemeColor.Default, Bold = true, Reverse = true });
+
+    /** <summary>The modified marker.</summary> */
+    public static readonly ThemeToken TabsModified = new(
+        StyleTokens.TabsModified,
+        "The modified marker of a buffer with unsaved changes, in place of its tab's close button, over the tab.",
+        ThemeStyle.Empty);
+
+    /** <summary>A file changed or deleted on disk.</summary> */
+    public static readonly ThemeToken TabsDiskChanged = new(
+        StyleTokens.TabsDiskChanged,
+        "A tab's mark for a file that changed or was deleted on disk (\"(deleted)\"), over the tab.",
+        new ThemeStyle { Foreground = ThemeColor.Yellow });
 
     /** <summary>An editor's gutter.</summary> */
     public static readonly ThemeToken EditorGutter = new(
@@ -236,7 +260,7 @@ public sealed class WorkbenchThemeTokens : IThemeTokenContributor
         return
         [
             MenuBar, IconBar, IconBarItem, IconBarItemActive, IconBarSelected, SidePanel, SidePanelTitle, BottomPanel, BottomPanelTitle, CommandLine, Border, BorderFocused,
-            Editor, EditorViewTitle, EditorViewPosition, EditorGutter, EditorLineNumber, EditorLineNumberCurrent, EditorCurrentLine, EditorSelection, EditorControlCharacter,
+            Editor, EditorViewTitle, EditorViewPosition, Tabs, TabsActive, TabsModified, TabsDiskChanged, EditorGutter, EditorLineNumber, EditorLineNumberCurrent, EditorCurrentLine, EditorSelection, EditorControlCharacter,
             Text, TextHeading, TextMuted, TextKeys, TextError, TextWarning,
             StatusBar, StatusBarPendingKeys, StatusBarMessage,
             Notification, NotificationInfo, NotificationWarning, NotificationError,

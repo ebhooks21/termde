@@ -2,7 +2,8 @@
 * KeyBindingsView.cs
 * Author: Eric Hooks, 2026
 * Purpose: The command that shows the key bindings in effect and their problems in a view in
-* the editor area, kept up to date while it is showing when the bindings change.
+* the editor area, kept up to date while it is open (on its tab, shown or not) when the
+* bindings change.
 */
 
 using Termde.Sdk.Commands;
@@ -16,7 +17,7 @@ namespace Termde.Core.Keymaps;
 /**
 * <summary>
 * Contributes the "Show Key Bindings" command and its default binding, and refreshes the
-* view when the keymap changes while the view is on top.
+* view when the keymap changes while the view is open.
 * </summary>
 */
 public sealed class KeyBindingsView : ICommandContributor, IKeyBindingContributor, IDisposable
@@ -59,7 +60,7 @@ public sealed class KeyBindingsView : ICommandContributor, IKeyBindingContributo
         _workbench = workbench;
         _keymap = keymap;
         _commands = commands;
-        _subscription = events.Subscribe<KeymapChanged>(_ => loop.Post(RefreshIfShowing));
+        _subscription = events.Subscribe<KeymapChanged>(_ => loop.Post(RefreshIfOpen));
     }
 
     /** <inheritdoc/> */
@@ -103,14 +104,12 @@ public sealed class KeyBindingsView : ICommandContributor, IKeyBindingContributo
 
     /**
     * <summary>
-    * Refreshes the view when it is on top, so a changed configuration file shows at once.
+    * Refreshes the view when it is open, without showing it, so a changed configuration
+    * file shows at once.
     * </summary>
     */
-    private void RefreshIfShowing()
+    private void RefreshIfOpen()
     {
-        if (_workbench.Current.Editor.ActiveView?.Id == ViewId)
-        {
-            Show();
-        }
+        _workbench.UpdateTextView(WorkbenchRegion.Editor, ViewId, KeymapReport.FormatLines(_keymap, _commands));
     }
 }

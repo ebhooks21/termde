@@ -3,8 +3,9 @@
 * Author: Eric Hooks, 2026
 * Purpose: The workbench's regions: the window's size and its layout, the regions shown and
 * the panels' sizes, which region has the focus, and the mouse (a click activates the icon
-* bar entry or focuses the region under it, and in an editor places the cursor; dragging a
-* panel's border resizes the panel, and dragging in an editor selects; the wheel scrolls).
+* bar entry or focuses the region under it, on the tab strip shows or closes a tab, and in an
+* editor places the cursor; a middle click closes a tab; dragging a panel's border resizes
+* the panel, and dragging in an editor selects; the wheel scrolls the view or the strip).
 */
 
 using Termde.Sdk.Input;
@@ -150,8 +151,19 @@ public sealed partial class Workbench
             case MouseAction.Press when mouse.Button == MouseButton.Left:
                 Press(mouse.Column, mouse.Row);
                 break;
+            case MouseAction.Press when mouse.Button == MouseButton.Middle:
+                if (OnTabStrip(mouse.Column, mouse.Row) is { } strip && TabAt(strip, mouse.Column) is { } tab)
+                {
+                    CloseTab(tab.Id);
+                }
+
+                break;
             case MouseAction.Press when mouse.Button is MouseButton.WheelUp or MouseButton.WheelDown:
-                if (_layout.RegionAt(mouse.Column, mouse.Row) is { } under)
+                if (OnTabStrip(mouse.Column, mouse.Row) is not null)
+                {
+                    ScrollTabs(mouse.Button == MouseButton.WheelUp ? -1 : 1);
+                }
+                else if (_layout.RegionAt(mouse.Column, mouse.Row) is { } under)
                 {
                     Scroll(under.Region, ScrollUnit.Line, mouse.Button == MouseButton.WheelUp ? -WheelLines : WheelLines);
                 }
@@ -175,8 +187,9 @@ public sealed partial class Workbench
     * <summary>
     * Handles a click: on a panel's border it starts resizing the panel, on an icon bar entry
     * it activates the entry, and elsewhere it gives the region under it the focus, when that
-    * region can have it; in an editor's text or gutter, it also places the cursor and starts
-    * a selection that dragging extends.
+    * region can have it; on the tab strip, it also shows or closes the tab under it; in an
+    * editor's text or gutter, it places the cursor and starts a selection that dragging
+    * extends.
     * </summary>
     * <param name="column">The column clicked.</param>
     * <param name="row">The row clicked.</param>
@@ -207,9 +220,17 @@ public sealed partial class Workbench
             return;
         }
 
+        // The strip as drawn, before the focus moves
+        TabStripView? strip = OnTabStrip(column, row);
         if (_layout.RegionAt(column, row) is { } under && Array.IndexOf(FocusOrder, under.Region) >= 0)
         {
             Focus(under.Region);
+        }
+
+        if (strip is not null)
+        {
+            PressTabStrip(strip, column);
+            return;
         }
 
         CellRectangle content = _layout.Editor.Content;
@@ -218,6 +239,19 @@ public sealed partial class Workbench
             _selecting = editor;
             editor.Click(column - content.X, row - content.Y);
         }
+    }
+
+    /**
+    * <summary>
+    * The tab strip as last drawn, when a cell is on it.
+    * </summary>
+    * <param name="column">The cell's column.</param>
+    * <param name="row">The cell's row.</param>
+    * <returns>The strip; null when the cell is not on it, or no view is open in the editor area.</returns>
+    */
+    private TabStripView? OnTabStrip(int column, int row)
+    {
+        return _current.Editor.Tabs is { } strip && _layout.Editor.Title.Contains(column, row) ? strip : null;
     }
 
     /**

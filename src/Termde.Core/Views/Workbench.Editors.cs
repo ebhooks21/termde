@@ -39,13 +39,13 @@ public sealed partial class Workbench
     /** <summary>The editor the editor area shows: its view on top, when that is an editor; null otherwise.</summary> */
     public Editor? ActiveEditor => _views[WorkbenchRegion.Editor] is [.., EditorOpenView top] ? top.Editor : null;
 
-    /** <summary>The editors open in the editor area, the one on top last.</summary> */
+    /** <summary>The editors open in the editor area, in the order they were last shown, the one on top last.</summary> */
     public IReadOnlyList<Editor> Editors => [.. _views[WorkbenchRegion.Editor].OfType<EditorOpenView>().Select(view => view.Editor)];
 
     /**
     * <summary>
     * Shows a buffer in the editor area: puts its editor on top, making one the first time,
-    * and gives the editor area the focus.
+    * in a new tab after the others, and gives the editor area the focus.
     * </summary>
     * <param name="buffer">The buffer.</param>
     * <returns>The buffer's editor.</returns>
@@ -68,6 +68,7 @@ public sealed partial class Workbench
             editor.SetSize(content.Width, content.Height);
             editor.Changed += OnEditorChanged;
             shown = new EditorOpenView(editor);
+            _tabs.Add(shown);
         }
 
         views.Add(shown);
