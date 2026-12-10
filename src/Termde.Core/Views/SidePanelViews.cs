@@ -24,11 +24,21 @@ public sealed class SidePanelViews(IWorkbench workbench) : IIconBarContributor
     /** <summary>The Source Control entry and its view.</summary> */
     public const string SourceControlId = "sourceControl";
 
-    /** <summary>Explorer's icon: a folder, as in the Phase 0 spike.</summary> */
-    public static readonly Icon ExplorerIcon = new("", "▤", "F");
+    /**
+    * <summary>
+    * Explorer's icon: a folder in Nerd Font glyphs, as in the Phase 0 spike, and a list
+    * otherwise. Most monospaced fonts have the Unicode symbol (findings/0028).
+    * </summary>
+    */
+    public static readonly Icon ExplorerIcon = new("", "≡", "F");
 
-    /** <summary>Source Control's icon: a branch, as in the Phase 0 spike.</summary> */
-    public static readonly Icon SourceControlIcon = new("", "⎇", "G");
+    /**
+    * <summary>
+    * Source Control's icon: a branch in Nerd Font glyphs, as in the Phase 0 spike, and the
+    * plus-minus sign of a change otherwise, which almost every font has (findings/0028).
+    * </summary>
+    */
+    public static readonly Icon SourceControlIcon = new("", "±", "G");
 
     /** <inheritdoc/> */
     public IEnumerable<IconBarEntry> GetIconBarEntries()

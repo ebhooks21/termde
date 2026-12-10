@@ -31,7 +31,7 @@ public enum IconStyle
 * in a two-cell slot: the icon, then a space.
 * </summary>
 * <param name="NerdFont">The Nerd Font glyph, such as U+F07B for a folder.</param>
-* <param name="Unicode">The plain Unicode symbol, such as "▤".</param>
+* <param name="Unicode">The plain Unicode symbol, such as "≡"; one that most monospaced fonts have, since a symbol the terminal's font lacks is drawn from a fallback font, often smaller.</param>
 * <param name="Ascii">The ASCII character, such as "F".</param>
 */
 public sealed record Icon(string NerdFont, string Unicode, string Ascii)

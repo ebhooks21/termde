@@ -40,14 +40,14 @@ The core lays the window out in terminal cells (`WorkbenchLayoutCalculator`), so
 | Region | Where it is | Shown when termde starts |
 |---|---|---|
 | Menu bar | The top row | Yes; its menus come with `menu-bar` |
-| Icon bar | 4 columns at the far left, its last column a border; an entry every two rows from the top | Yes |
+| Icon bar | 6 columns at the far left, its last column a border; an entry every two rows from the top, its icon centered | Yes |
 | Side panel | Right of the icon bar, 30 columns, its last column a border; a view's title on its first row | Yes |
 | Editor area | The rest of the middle; a view's title on its first row (the tab strip comes with `buffer-tabs`) | Always |
 | Bottom panel | Under the editor area, 10 rows, its first row a border that carries a view's title | No |
 | Status bar | The row under them | Always |
 | Command line | The bottom row, under the status bar | No; Vim mode shows it (Phase 8 `ex-command-line`) |
 
-Regions give way to the editor area. A panel keeps its size while the editor area keeps at least 20 columns and 4 rows, then narrows or shortens down to its own least (12 columns, or 4 rows), and then is not shown; it is still turned on, and comes back when the window grows. The icon bar needs 24 columns, its own 4 and the editor area's 20; the menu bar needs 2 rows above the status bar and the command line, its own and one for the editor area; the status bar is the last to go. `WorkbenchLayout.RegionAt(column, row)` says which region a cell belongs to.
+Regions give way to the editor area. A panel keeps its size while the editor area keeps at least 20 columns and 4 rows, then narrows or shortens down to its own least (12 columns, or 4 rows), and then is not shown; it is still turned on, and comes back when the window grows. The icon bar needs 26 columns, its own 6 and the editor area's 20; the menu bar needs 2 rows above the status bar and the command line, its own and one for the editor area; the status bar is the last to go. `WorkbenchLayout.RegionAt(column, row)` says which region a cell belongs to.
 
 ## Focus
 One of the icon bar, the side panel, the editor area, and the bottom panel has the keyboard focus, and the commands that act on views (scrolling, closing) act on the one with it. F6 and Shift+F6 move the focus through the regions shown, in the order icon bar (while it has entries), side panel, editor area, bottom panel, and around; a click gives it to the region clicked. Focusing a hidden panel or icon bar shows it. When the region with the focus is hidden, or the window is too small to show it, the editor area takes the focus. The icon bar or a panel with the focus has its border drawn in `border.focused`, and in `border` otherwise.
@@ -87,14 +87,16 @@ args = { entry = "explorer" }
 
 The side panel's views are switched, not closed: Escape (`view.close`) does nothing there.
 
-**Icons** are drawn in the style the setting `workbench.icon-style` sets: `unicode` (the default) for plain Unicode symbols, which every font has; `nerd-font` for Nerd Font glyphs, which look right only when the terminal's font, or its fallback, is a monospaced Nerd Font (`findings/0012`); or `ascii` for letters. Every icon has a two-cell slot, the icon and then a space, so a terminal that lets wide glyphs overflow (WezTerm's `allow_square_glyphs_to_overflow_width`) has room for them.
+**Icons** are drawn in the style the setting `workbench.icon-style` sets: `unicode` (the default) for plain Unicode symbols, which every font has; `nerd-font` for Nerd Font glyphs, which look right only when the terminal's font, or its fallback, is a monospaced Nerd Font (`findings/0012`); or `ascii` for letters. Every icon has a two-cell slot, the icon and then a space, so a terminal that lets wide glyphs overflow (WezTerm's `allow_square_glyphs_to_overflow_width`, on by default) has room for them.
+
+How big icons look is up to the terminal: termde puts characters in cells, and the terminal's font and font size draw them (in WezTerm, Ctrl+= and Ctrl+- change the size). A symbol the terminal's font does not have is drawn from a fallback font, often smaller or off center, so the built-in Unicode icons are symbols most monospaced fonts have (`findings/0028`). In WezTerm, `use_cap_height_to_scale_fallback_fonts = true` sizes fallback glyphs to match the font.
 
 | Entry | `unicode` | `nerd-font` | `ascii` |
 |---|---|---|---|
-| Explorer (`explorer`) | `▤` | U+F07B, a folder | `F` |
-| Source Control (`sourceControl`) | `⎇` | U+E0A0, a branch | `G` |
+| Explorer (`explorer`) | `≡` | U+F07B, a folder | `F` |
+| Source Control (`sourceControl`) | `±` | U+E0A0, a branch | `G` |
 
-**In code**, a feature adds entries through an `IIconBarContributor` (in `Termde.Sdk/Views`), registered in `TermdeHost`; the host adds every contributor's entries when it starts (`IconBarRegistration`). An entry has an id, which is also the id of the view it shows, a title, an `Icon` with a glyph for each style (each one character one cell wide), an order, a `When` condition over context keys, and `Open`, which opens its view in the side panel:
+**In code**, a feature adds entries through an `IIconBarContributor` (in `Termde.Sdk/Views`), registered in `TermdeHost`; the host adds every contributor's entries when it starts (`IconBarRegistration`). An entry has an id, which is also the id of the view it shows, a title, an `Icon` with a glyph for each style (each one character one cell wide; for `unicode`, a symbol most monospaced fonts have), an order, a `When` condition over context keys, and `Open`, which opens its view in the side panel:
 
 ```csharp
 public sealed class NuGetViews(IWorkbench workbench) : IIconBarContributor
@@ -122,7 +124,7 @@ While the setting `input.mouse` is on (the default), the frontend hands every cl
 ## Drawing
 The terminal frontend draws a frame after each batch of events (keys, the mouse, a resize, posted work, a timer), and only when the snapshot's version or the terminal's size changed, so an idle termde writes nothing. Spectre.Tui's renderer then writes only the cells that differ from the last frame. After a resize or a resume the screen is cleared and painted in full, because the renderer assumes the screen still shows its last frame (`findings/0021`).
 
-Each region shown is filled with its token (`menubar`, `iconbar`, `sidepanel`, `editor`, `bottompanel`, `statusbar`, `commandline`) and its border drawn over it. The icon bar's entries go one every two rows from its top while they fit, each icon after a space, its row in the entry's token and the selected entry's in `iconbar.selected` over it. A text view's title goes on its region's first row: in the editor area in `editor.view-title`, with the lines shown at the right (`3-24 of 140`); in the side panel in `sidepanel.title`; in the bottom panel in its top border, in `bottompanel.title`. Hints are centered in their region. Notifications are boxes at the bottom right of the editor area, at most 60 columns wide and six lines of wrapped text, the newest lowest; in an editor area narrower than 18 columns they are not drawn.
+Each region shown is filled with its token (`menubar`, `iconbar`, `sidepanel`, `editor`, `bottompanel`, `statusbar`, `commandline`) and its border drawn over it. The icon bar's entries go one every two rows from its top while they fit, each icon centered, its row in the entry's token and the selected entry's in `iconbar.selected` over it. A text view's title goes on its region's first row: in the editor area in `editor.view-title`, with the lines shown at the right (`3-24 of 140`); in the side panel in `sidepanel.title`; in the bottom panel in its top border, in `bottompanel.title`. Hints are centered in their region. Notifications are boxes at the bottom right of the editor area, at most 60 columns wide and six lines of wrapped text, the newest lowest; in an editor area narrower than 18 columns they are not drawn.
 
 ## Text views
 A feature shows read-only text with `OpenTextView(id, title, lines)` in the editor area, or `OpenTextView(region, id, title, lines)` in the side or bottom panel. Each region keeps its own stack of views: opening one puts it on top, and opening an id that is already open there moves it to the top where it was scrolled to. The key bindings view (`keys.showBindings`, Ctrl+K Ctrl+S) is the first: it opens in the editor area, shows what `termde --list-keys` prints, with headings and problems styled, and refreshes when the bindings change while it is on top. The editor's own views replace the hints in Phase 3 (`editor-view`), and the icon bar's entries open their views in the side panel ([Icon bar](#icon-bar)).

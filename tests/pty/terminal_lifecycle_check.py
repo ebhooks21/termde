@@ -264,10 +264,15 @@ class Termde:
         return open(files[0]).read() if len(files) == 1 else ""
 
 
-# In 80 by 24, the default layout: the menu bar on row 0, the icon bar in columns 0 to 3 and the side panel in 4 to 33
-# (their borders the last of each), the editor area in 34 to 79 of rows 1 to 22, and the status bar on row 23
-EDITOR = 34
-EDITOR_WIDTH = 46
+# In 80 by 24, the default layout: the menu bar on row 0, the icon bar in columns 0 to 5 with its icons in column 2,
+# the side panel in 6 to 35 (their borders the last of each), the editor area in 36 to 79 of rows 1 to 22, and the
+# status bar on row 23
+ICON = 2
+ICON_BAR_BORDER = 5
+SIDE_PANEL = 6
+SIDE_PANEL_BORDER = 35
+EDITOR = 36
+EDITOR_WIDTH = 80 - EDITOR
 BRIGHT_BLACK, CYAN = 8, 6
 
 
@@ -385,62 +390,73 @@ print("=== the layout: regions, panels, focus, mouse ===")
 t = Termde(cols=80, rows=24)
 if started(t, "layout"):
     report("the icon bar's and side panel's borders, Explorer in the side panel, the menu bar on top",
-           t.wait_for_screen(lambda s: all(s.at(3, r) == "│" and s.at(33, r) == "│" for r in range(1, 23))
-                             and s.part(1, 4, 33) == " Explorer" and s.line(0) == "" and s.color(33, 5) == BRIGHT_BLACK))
+           t.wait_for_screen(lambda s: all(s.at(ICON_BAR_BORDER, r) == "│" and s.at(SIDE_PANEL_BORDER, r) == "│" for r in range(1, 23))
+                             and s.part(1, SIDE_PANEL, SIDE_PANEL_BORDER) == " Explorer" and s.line(0) == ""
+                             and s.color(SIDE_PANEL_BORDER, 5) == BRIGHT_BLACK))
     t.send(b"\x1b[17~")  # f6
-    report("F6 moves the focus to the icon bar: its border is drawn in the focused color", t.wait_for_screen(lambda s: s.color(3, 5) == CYAN))
+    report("F6 moves the focus to the icon bar: its border is drawn in the focused color",
+           t.wait_for_screen(lambda s: s.color(ICON_BAR_BORDER, 5) == CYAN))
     t.send(b"\x1b[17~")
-    report("F6 again moves it to the side panel", t.wait_for_screen(lambda s: s.color(33, 5) == CYAN and s.color(3, 5) == BRIGHT_BLACK))
+    report("F6 again moves it to the side panel",
+           t.wait_for_screen(lambda s: s.color(SIDE_PANEL_BORDER, 5) == CYAN and s.color(ICON_BAR_BORDER, 5) == BRIGHT_BLACK))
     t.send(b"\x02")  # ctrl+b
     report("ctrl+b hides the side panel, and the editor area takes its room",
-           t.wait_for_screen(lambda s: s.part(10, 4) == centered_in(80 - 4) and s.at(33, 5) == " "))
+           t.wait_for_screen(lambda s: s.part(10, SIDE_PANEL) == centered_in(80 - SIDE_PANEL) and s.at(SIDE_PANEL_BORDER, 5) == " "))
     t.send(b"\x02")
-    report("ctrl+b shows it again, without the focus", t.wait_for_screen(lambda s: s.part(10, EDITOR) == centered_in(EDITOR_WIDTH) and s.color(33, 5) == BRIGHT_BLACK))
-    t.send(mouse(0, 33, 5) + mouse(32, 43, 5) + mouse(0, 43, 5, release=True))
+    report("ctrl+b shows it again, without the focus",
+           t.wait_for_screen(lambda s: s.part(10, EDITOR) == centered_in(EDITOR_WIDTH) and s.color(SIDE_PANEL_BORDER, 5) == BRIGHT_BLACK))
+    # Dragged 10 columns right, the side panel is 40 wide and the editor area starts 10 columns later
+    t.send(mouse(0, SIDE_PANEL_BORDER, 5) + mouse(32, SIDE_PANEL_BORDER + 10, 5) + mouse(0, SIDE_PANEL_BORDER + 10, 5, release=True))
+    narrow = EDITOR + 10
     report("dragging the side panel's border 10 columns right widens it to 40",
-           t.wait_for_screen(lambda s: s.at(43, 5) == "│" and s.at(33, 5) == " " and s.part(10, 44) == centered_in(36)))
+           t.wait_for_screen(lambda s: s.at(narrow - 1, 5) == "│" and s.at(SIDE_PANEL_BORDER, 5) == " " and s.part(10, narrow) == centered_in(80 - narrow)))
     t.send(b"\x0a")  # ctrl+j
     report("ctrl+j shows the bottom panel under the editor area, with its border on top and its hints",
-           t.wait_for_screen(lambda s: s.part(13, 44) == "─" * 36 and s.part(16, 44).strip() == "No view to show" and s.part(5, 44) == centered_in(36)))
+           t.wait_for_screen(lambda s: s.part(13, narrow) == "─" * (80 - narrow) and s.part(16, narrow).strip() == "No view to show"
+                             and s.part(5, narrow) == centered_in(80 - narrow)))
     t.send(b"\x0b\x13")  # ctrl+k ctrl+s
     report("the key bindings view opens in the editor area, above the bottom panel",
-           t.wait_for_screen(lambda s: s.part(1, 44).startswith(" Key Bindings ") and " 1-11 of " in s.part(1, 44)))
+           t.wait_for_screen(lambda s: s.part(1, narrow).startswith(" Key Bindings ") and " 1-11 of " in s.part(1, narrow)))
     t.send(mouse(65, 60, 6))
-    report("the wheel scrolls the view under the pointer by 3 lines", t.wait_for_screen(lambda s: " 4-14 of " in s.part(1, 44)))
+    report("the wheel scrolls the view under the pointer by 3 lines", t.wait_for_screen(lambda s: " 4-14 of " in s.part(1, narrow)))
     t.send(b"\x1b[17~")
-    report("F6 moves the focus to the bottom panel", t.wait_for_screen(lambda s: s.color(50, 13) == CYAN))
+    report("F6 moves the focus to the bottom panel", t.wait_for_screen(lambda s: s.color(60, 13) == CYAN))
     t.send(b"\x1b")
     t.pump(0.3)
-    report("Escape leaves the editor area's view open while the bottom panel has the focus", t.screen().part(1, 44).startswith(" Key Bindings "))
+    report("Escape leaves the editor area's view open while the bottom panel has the focus", t.screen().part(1, narrow).startswith(" Key Bindings "))
     t.send(mouse(0, 60, 8) + mouse(0, 60, 8, release=True))
-    report("a click in the editor area gives it the focus", t.wait_for_screen(lambda s: s.color(50, 13) == BRIGHT_BLACK))
+    report("a click in the editor area gives it the focus", t.wait_for_screen(lambda s: s.color(60, 13) == BRIGHT_BLACK))
     t.send(b"\x1b")
-    report("Escape closes the view there", t.wait_for_screen(lambda s: s.part(1, 44) == "" and s.part(5, 44) == centered_in(36)))
+    report("Escape closes the view there", t.wait_for_screen(lambda s: s.part(1, narrow) == "" and s.part(5, narrow) == centered_in(80 - narrow)))
     t.send(b"\x11")
     report("Ctrl+Q exits with 0", t.wait_exit() == 0)
 
 print("=== the icon bar ===")
 t = Termde(cols=80, rows=24)
 if started(t, "icon bar"):
-    # Entries every two rows from row 1, each icon in column 1
+    # Entries every two rows from row 1, each icon centered in column 2
     report("Explorer and Source Control, Explorer active",
-           t.wait_for_screen(lambda s: s.at(1, 1) == "▤" and s.at(1, 3) == "⎇" and s.color(1, 1) is None and s.color(1, 3) == BRIGHT_BLACK))
-    t.send(mouse(0, 1, 3) + mouse(0, 1, 3, release=True))
+           t.wait_for_screen(lambda s: s.at(ICON, 1) == "≡" and s.at(ICON, 3) == "±" and s.color(ICON, 1) is None
+                             and s.color(ICON, 3) == BRIGHT_BLACK and s.part(1, 0, ICON_BAR_BORDER) == "  ≡"))
+    t.send(mouse(0, ICON, 3) + mouse(0, ICON, 3, release=True))
     report("a click on Source Control shows its view in the side panel, with the focus",
-           t.wait_for_screen(lambda s: s.part(1, 4, 33) == " Source Control" and s.color(1, 3) is None and s.color(1, 1) == BRIGHT_BLACK and s.color(33, 5) == CYAN))
-    t.send(mouse(0, 1, 4) + mouse(0, 1, 4, release=True))
-    report("a click on the active entry hides the side panel", t.wait_for_screen(lambda s: s.part(10, 4) == centered_in(80 - 4)))
+           t.wait_for_screen(lambda s: s.part(1, SIDE_PANEL, SIDE_PANEL_BORDER) == " Source Control" and s.color(ICON, 3) is None
+                             and s.color(ICON, 1) == BRIGHT_BLACK and s.color(SIDE_PANEL_BORDER, 5) == CYAN))
+    t.send(mouse(0, 4, 4) + mouse(0, 4, 4, release=True))
+    report("a click on the active entry, at the right of the row below its icon, hides the side panel",
+           t.wait_for_screen(lambda s: s.part(10, SIDE_PANEL) == centered_in(80 - SIDE_PANEL)))
     t.send(b"\x1b[17~")
     report("F6 reaches the icon bar, and the status bar shows the entry selected",
-           t.wait_for_screen(lambda s: s.color(3, 5) == CYAN and s.line(23) == " Source Control"))
+           t.wait_for_screen(lambda s: s.color(ICON_BAR_BORDER, 5) == CYAN and s.line(23) == " Source Control"))
     t.send(b"\x1b[A")  # up
     report("Up selects Explorer", t.wait_for_screen(lambda s: s.line(23) == " Explorer"))
     t.send(b"\r")
-    report("Enter shows Explorer in the side panel again", t.wait_for_screen(lambda s: s.part(1, 4, 33) == " Explorer" and s.color(33, 5) == CYAN))
+    report("Enter shows Explorer in the side panel again",
+           t.wait_for_screen(lambda s: s.part(1, SIDE_PANEL, SIDE_PANEL_BORDER) == " Explorer" and s.color(SIDE_PANEL_BORDER, 5) == CYAN))
     t.write_config('[workbench]\nicon-style = "ascii"\n')
-    report("icon-style = \"ascii\" in config.toml draws letters at once", t.wait_for_screen(lambda s: s.at(1, 1) == "F" and s.at(1, 3) == "G"))
+    report("icon-style = \"ascii\" in config.toml draws letters at once", t.wait_for_screen(lambda s: s.at(ICON, 1) == "F" and s.at(ICON, 3) == "G"))
     t.write_config('[workbench]\nicon-style = "nerd-font"\n')
-    report("and \"nerd-font\" Nerd Font glyphs", t.wait_for_screen(lambda s: s.at(1, 1) == "\uf07b" and s.at(1, 3) == "\ue0a0"))
+    report("and \"nerd-font\" Nerd Font glyphs", t.wait_for_screen(lambda s: s.at(ICON, 1) == "\uf07b" and s.at(ICON, 3) == "\ue0a0"))
     t.send(b"\x11")
     report("Ctrl+Q exits with 0", t.wait_exit() == 0)
 

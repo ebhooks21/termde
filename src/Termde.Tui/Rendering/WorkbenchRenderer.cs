@@ -63,9 +63,9 @@ internal static class WorkbenchRenderer
     /**
     * <summary>
     * Draws the icon bar's entries from its top, one every
-    * <see cref="IconBarView.RowsPerItem"/> rows while they fit: each icon in a two-cell slot
-    * (the icon, then a space) after a space, in its token, and the selected entry in the
-    * selection's token over it.
+    * <see cref="IconBarView.RowsPerItem"/> rows while they fit: each icon centered, in a
+    * two-cell slot (the icon, then a space), with its row in its token, and the selected
+    * entry's in the selection's token over it.
     * </summary>
     * <param name="context">The frame.</param>
     * <param name="theme">The theme.</param>
@@ -80,6 +80,9 @@ internal static class WorkbenchRenderer
             return;
         }
 
+        // The slot's first cell is the middle one, so a one-cell icon is centered
+        int iconColumn = content.X + ((content.Width - 1) / 2);
+
         for (int index = 0; index < iconBar.Items.Count; index++)
         {
             int row = content.Y + (index * IconBarView.RowsPerItem);
@@ -92,7 +95,7 @@ internal static class WorkbenchRenderer
             string token = item.IsActive ? StyleTokens.IconBarItemActive : StyleTokens.IconBarItem;
             Style style = index == iconBar.Selected ? theme.Get(StyleTokens.IconBarSelected, token) : theme.Get(token, StyleTokens.IconBar);
             Fill(context, new CellRectangle(content.X, row, content.Width, 1), style);
-            context.SetString(content.X + 1, row, item.Icon, style, 1);
+            context.SetString(iconColumn, row, item.Icon, style, 1);
         }
     }
 

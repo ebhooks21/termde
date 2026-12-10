@@ -31,9 +31,9 @@ public sealed class WorkbenchLayoutCalculatorTests
 
         Assert.Equal((80, 24), (layout.Columns, layout.Rows));
         AssertRegion(layout.MenuBar, bounds: new(0, 0, 80, 1), content: new(0, 0, 80, 1));
-        AssertRegion(layout.IconBar, bounds: new(0, 1, 4, 22), content: new(0, 1, 3, 22), border: new(3, 1, 1, 22), edge: BorderEdge.Right);
-        AssertRegion(layout.SidePanel, bounds: new(4, 1, 30, 22), title: new(4, 1, 29, 1), content: new(4, 2, 29, 21), border: new(33, 1, 1, 22), edge: BorderEdge.Right);
-        AssertRegion(layout.Editor, bounds: new(34, 1, 46, 22), title: new(34, 1, 46, 1), content: new(34, 2, 46, 21));
+        AssertRegion(layout.IconBar, bounds: new(0, 1, 6, 22), content: new(0, 1, 5, 22), border: new(5, 1, 1, 22), edge: BorderEdge.Right);
+        AssertRegion(layout.SidePanel, bounds: new(6, 1, 30, 22), title: new(6, 1, 29, 1), content: new(6, 2, 29, 21), border: new(35, 1, 1, 22), edge: BorderEdge.Right);
+        AssertRegion(layout.Editor, bounds: new(36, 1, 44, 22), title: new(36, 1, 44, 1), content: new(36, 2, 44, 21));
         Assert.False(layout.BottomPanel.IsShown);
         AssertRegion(layout.StatusBar, bounds: new(0, 23, 80, 1), content: new(0, 23, 80, 1));
         Assert.Equal(RegionLayout.Hidden(WorkbenchRegion.CommandLine), layout.CommandLine);
@@ -52,9 +52,9 @@ public sealed class WorkbenchLayoutCalculatorTests
 
         WorkbenchLayout layout = WorkbenchLayoutCalculator.Calculate(80, 24, preferences);
 
-        AssertRegion(layout.Editor, bounds: new(34, 1, 46, 11), title: new(34, 1, 46, 1), content: new(34, 2, 46, 10));
-        AssertRegion(layout.BottomPanel, bounds: new(34, 12, 46, 10), title: new(35, 12, 44, 1), content: new(34, 13, 46, 9), border: new(34, 12, 46, 1), edge: BorderEdge.Top);
-        Assert.Equal(new CellRectangle(0, 1, 30 + 4, 21), Union(layout.IconBar.Bounds, layout.SidePanel.Bounds));
+        AssertRegion(layout.Editor, bounds: new(36, 1, 44, 11), title: new(36, 1, 44, 1), content: new(36, 2, 44, 10));
+        AssertRegion(layout.BottomPanel, bounds: new(36, 12, 44, 10), title: new(37, 12, 42, 1), content: new(36, 13, 44, 9), border: new(36, 12, 44, 1), edge: BorderEdge.Top);
+        Assert.Equal(new CellRectangle(0, 1, 30 + 6, 21), Union(layout.IconBar.Bounds, layout.SidePanel.Bounds));
         AssertRegion(layout.StatusBar, bounds: new(0, 22, 80, 1), content: new(0, 22, 80, 1));
         AssertRegion(layout.CommandLine, bounds: new(0, 23, 80, 1), content: new(0, 23, 80, 1));
     }
@@ -70,13 +70,14 @@ public sealed class WorkbenchLayoutCalculatorTests
     * <param name="sidePanel">The side panel's width expected.</param>
     */
     [Theory]
-    [InlineData(80, 30, 4, 30)]
-    [InlineData(80, 100, 4, 56)]
-    [InlineData(80, 3, 4, 12)]
-    [InlineData(40, 30, 4, 16)]
-    [InlineData(36, 30, 4, 12)]
-    [InlineData(35, 30, 4, 0)]
-    [InlineData(23, 30, 0, 0)]
+    [InlineData(80, 30, 6, 30)]
+    [InlineData(80, 100, 6, 54)]
+    [InlineData(80, 3, 6, 12)]
+    [InlineData(40, 30, 6, 14)]
+    [InlineData(38, 30, 6, 12)]
+    [InlineData(37, 30, 6, 0)]
+    [InlineData(26, 30, 6, 0)]
+    [InlineData(25, 30, 0, 0)]
     [InlineData(0, 30, 0, 0)]
     public void PanelsGiveWayToTheEditorArea(int columns, int wanted, int iconBar, int sidePanel)
     {
@@ -164,9 +165,9 @@ public sealed class WorkbenchLayoutCalculatorTests
         WorkbenchLayout layout = WorkbenchLayoutCalculator.Calculate(80, 24, LayoutPreferences.Default with { BottomPanel = true });
 
         Assert.Equal(WorkbenchRegion.MenuBar, layout.RegionAt(10, 0)?.Region);
-        Assert.Equal(WorkbenchRegion.IconBar, layout.RegionAt(3, 5)?.Region);
-        Assert.Equal(WorkbenchRegion.SidePanel, layout.RegionAt(33, 5)?.Region);
-        Assert.Equal(WorkbenchRegion.Editor, layout.RegionAt(34, 5)?.Region);
+        Assert.Equal(WorkbenchRegion.IconBar, layout.RegionAt(5, 5)?.Region);
+        Assert.Equal(WorkbenchRegion.SidePanel, layout.RegionAt(35, 5)?.Region);
+        Assert.Equal(WorkbenchRegion.Editor, layout.RegionAt(36, 5)?.Region);
         Assert.Equal(WorkbenchRegion.BottomPanel, layout.RegionAt(79, 22)?.Region);
         Assert.Equal(WorkbenchRegion.StatusBar, layout.RegionAt(0, 23)?.Region);
         Assert.Null(layout.RegionAt(80, 0));

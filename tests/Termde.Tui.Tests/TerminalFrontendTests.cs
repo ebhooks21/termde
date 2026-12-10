@@ -643,9 +643,9 @@ public sealed class TerminalFrontendTests : IDisposable
         _keymap.SetLayer(KeymapLayer.Default, [.. new ApplicationCommands(_events).GetKeyBindings(), .. bindingsView.GetKeyBindings(), .. viewCommands.GetKeyBindings()]);
         Task<FrontendExitReason> run = StartAndWaitForFirstFrame(TestContext.Current.CancellationToken);
 
-        // 80x24: the editor area takes columns 34 to 79 of rows 1 to 22, with 4 lines of hints from row 10
+        // 80x24: the editor area takes columns 36 to 79 of rows 1 to 22, with 4 lines of hints from row 10
         TerminalScreen screen = _device.Screen;
-        Assert.Equal(new string(' ', (46 - ProductLine.Length) / 2) + ProductLine, From(screen.Row(10), EditorColumn));
+        Assert.Equal(new string(' ', (80 - EditorColumn - ProductLine.Length) / 2) + ProductLine, From(screen.Row(10), EditorColumn));
         Assert.Equal("Show Key Bindings  ctrl+k ctrl+s", From(screen.Row(12), EditorColumn).Trim());
         Assert.Equal("Quit  ctrl+q", From(screen.Row(13), EditorColumn).Trim());
 

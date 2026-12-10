@@ -50,8 +50,13 @@ public sealed record LayoutPreferences
 */
 public static class WorkbenchLayoutCalculator
 {
-    /** <summary>The icon bar's width: a column of space, the two-cell icon slot, and its border.</summary> */
-    public const int IconBarWidth = 4;
+    /**
+    * <summary>
+    * The icon bar's width: the two-cell icon slot with two columns of space before it and one
+    * after, so the icon is centered, and its border.
+    * </summary>
+    */
+    public const int IconBarWidth = 6;
 
     /** <summary>The side panel's width when termde starts.</summary> */
     public const int DefaultSidePanelWidth = 30;

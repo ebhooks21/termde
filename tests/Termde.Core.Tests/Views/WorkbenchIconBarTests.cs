@@ -36,7 +36,7 @@ namespace Termde.Core.Tests.Views;
 public sealed class WorkbenchIconBarTests : IDisposable
 {
     /** <summary>An icon every test entry can use.</summary> */
-    private static readonly Icon TestIcon = new("", "▤", "F");
+    private static readonly Icon TestIcon = new("", "≡", "F");
 
     /** <summary>The event bus.</summary> */
     private readonly EventBus _events = new(NullLogger<EventBus>.Instance);
@@ -120,7 +120,7 @@ public sealed class WorkbenchIconBarTests : IDisposable
         _context.SetValue("projectType", "node");
         Assert.Equal(["first", "alsoFirst", "second"], Ids());
         Assert.False(_workbench.OpenIconBarEntry("nuget"));
-        Assert.Equal("▤", _workbench.Current.IconBar.Items[0].Icon);
+        Assert.Equal("≡", _workbench.Current.IconBar.Items[0].Icon);
     }
 
     /**
@@ -263,14 +263,14 @@ public sealed class WorkbenchIconBarTests : IDisposable
         Add("explorer", order: 1);
         Add("sourceControl", order: 2);
 
-        // The icon bar's content is columns 0 to 2 of rows 1 to 22; entries take rows 1-2 and 3-4
+        // The icon bar's content is columns 0 to 4 of rows 1 to 22, its border column 5; entries take rows 1-2 and 3-4
         Click(0, 1);
         AssertSidePanel("explorer", focus: WorkbenchRegion.SidePanel);
-        Click(2, 4);
+        Click(4, 4);
         AssertSidePanel("sourceControl", focus: WorkbenchRegion.SidePanel);
         _workbench.Focus(WorkbenchRegion.Editor);
         Click(1, 5);
-        Click(3, 1);
+        Click(5, 1);
         AssertSidePanel("sourceControl", focus: WorkbenchRegion.Editor);
         Click(1, 3);
         Assert.False(_workbench.IsRegionVisible(WorkbenchRegion.SidePanel));
@@ -297,7 +297,7 @@ public sealed class WorkbenchIconBarTests : IDisposable
 
         Assert.True(_workbench.Focus(WorkbenchRegion.IconBar));
         Assert.True(_workbench.IsRegionVisible(WorkbenchRegion.IconBar));
-        _workbench.SetWindowSize(23, 24);
+        _workbench.SetWindowSize(WorkbenchLayoutCalculator.IconBarWidth + WorkbenchLayoutCalculator.MinEditorColumns - 1, 24);
         Assert.Equal(WorkbenchRegion.Editor, _workbench.Current.Focus);
         Assert.Single(_workbench.Current.IconBar.Items);
         _workbench.SetWindowSize(80, 24);
@@ -319,7 +319,7 @@ public sealed class WorkbenchIconBarTests : IDisposable
     [Theory]
     [InlineData("nerd-font", "")]
     [InlineData("ascii", "F")]
-    [InlineData("unicode", "▤")]
+    [InlineData("unicode", "≡")]
     public void IconsFollowTheStyleSetting(string value, string icon)
     {
         Add("explorer");
@@ -360,8 +360,8 @@ public sealed class WorkbenchIconBarTests : IDisposable
 
     /**
     * <summary>
-    * The built-in entries, Explorer and Source Control, are valid and open views that say
-    * when their features come.
+    * The built-in entries, Explorer and Source Control, are valid, have Unicode icons most
+    * fonts have, and open views that say when their features come.
     * </summary>
     */
     [Fact]
@@ -373,6 +373,7 @@ public sealed class WorkbenchIconBarTests : IDisposable
         }
 
         Assert.Equal([SidePanelViews.ExplorerId, SidePanelViews.SourceControlId], Ids());
+        Assert.Equal(["≡", "±"], _workbench.Current.IconBar.Items.Select(item => item.Icon));
         Assert.True(_workbench.OpenIconBarEntry(SidePanelViews.ExplorerId));
         Assert.Equal("Explorer", _workbench.Current.SidePanel.ActiveView!.Title);
         Assert.Equal("Files come in Phase 5", _workbench.Current.SidePanel.ActiveView!.Lines[0].Text);
