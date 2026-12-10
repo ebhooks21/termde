@@ -87,7 +87,7 @@ public sealed class WorkbenchStatusTests : IDisposable
         CommandDispatcher dispatcher = new(registry, context, notifications, _events, NullLogger<CommandDispatcher>.Instance);
         _keys = new KeyInput(keymap, dispatcher, context, _events, _settings, NullLogger<KeyInput>.Instance);
         ImmediateLoop loop = new();
-        _workbench = new Workbench(loop, _events, context, notifications, keymap, registry, new ThemeService([new WorkbenchThemeTokens()], _events), _settings, new ConfigurationFiles(Path.Combine(_folder, "config.toml"), _folder, "/home"), time);
+        _workbench = new Workbench(loop, _events, context, notifications, keymap, registry, dispatcher, new ThemeService([new WorkbenchThemeTokens()], _events), _settings, new ConfigurationFiles(Path.Combine(_folder, "config.toml"), _folder, "/home"), time);
         _buffers = new BufferManager(_settings, notifications, _events, loop, time, NullLogger<BufferManager>.Instance);
         _service = new EditorService(_buffers, _workbench, notifications);
 

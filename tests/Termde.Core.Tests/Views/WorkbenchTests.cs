@@ -58,6 +58,9 @@ public sealed class WorkbenchTests : IDisposable
     /** <summary>The key bindings.</summary> */
     private readonly Keymap _keymap;
 
+    /** <summary>Runs commands, the menu items' among them.</summary> */
+    private readonly CommandDispatcher _dispatcher;
+
     /** <summary>The theme.</summary> */
     private readonly ThemeService _themes;
 
@@ -81,8 +84,9 @@ public sealed class WorkbenchTests : IDisposable
         _notifications = new NotificationService(_events, _time, NullLogger<NotificationService>.Instance);
         _keymap = new Keymap(_registry, _events, NullLogger<Keymap>.Instance);
         _themes = new ThemeService([new WorkbenchThemeTokens()], _events);
+        _dispatcher = new CommandDispatcher(_registry, _context, _notifications, _events, NullLogger<CommandDispatcher>.Instance);
         _recording = _events.Subscribe<WorkbenchChanged>(changed => _changes.Add(changed.Version));
-        _workbench = new Workbench(_loop, _events, _context, _notifications, _keymap, _registry, _themes, new Settings(), Files, _time);
+        _workbench = new Workbench(_loop, _events, _context, _notifications, _keymap, _registry, _dispatcher, _themes, new Settings(), Files, _time);
     }
 
     /** <inheritdoc/> */
@@ -239,7 +243,7 @@ public sealed class WorkbenchTests : IDisposable
         _time.Advance(TimeSpan.FromSeconds(6));
         _notifications.Post(NotificationSeverity.Error, "posted early");
         _time.Advance(TimeSpan.FromSeconds(1));
-        using Workbench workbench = new(_loop, _events, _context, _notifications, _keymap, _registry, _themes, new Settings(), Files, _time);
+        using Workbench workbench = new(_loop, _events, _context, _notifications, _keymap, _registry, _dispatcher, _themes, new Settings(), Files, _time);
         _loop.RunAll();
         Assert.Equal(["posted early"], Shown(workbench));
 
@@ -307,9 +311,7 @@ public sealed class WorkbenchTests : IDisposable
     [Fact]
     public void TheViewCommandsWorkThroughTheirDefaultBindings()
     {
-        NotificationService notifications = _notifications;
-        CommandDispatcher dispatcher = new(_registry, _context, notifications, _events, NullLogger<CommandDispatcher>.Instance);
-        KeyInput input = new(_keymap, dispatcher, _context, _events, new Settings(), NullLogger<KeyInput>.Instance);
+        KeyInput input = new(_keymap, _dispatcher, _context, _events, new Settings(), NullLogger<KeyInput>.Instance);
         WorkbenchCommands commands = new(_workbench);
         foreach (CommandDefinition command in commands.GetCommands())
         {
@@ -318,7 +320,7 @@ public sealed class WorkbenchTests : IDisposable
 
         _keymap.SetLayer(KeymapLayer.Default, commands.GetKeyBindings());
         Assert.Empty(_keymap.GetDiagnostics());
-        Assert.False(dispatcher.IsEnabled("view.scrollDown"));
+        Assert.False(_dispatcher.IsEnabled("view.scrollDown"));
 
         ShowEditorRows(3);
         _workbench.OpenTextView("test.view", "Test", Lines(10));

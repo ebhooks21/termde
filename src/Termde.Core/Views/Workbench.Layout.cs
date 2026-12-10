@@ -146,6 +146,11 @@ public sealed partial class Workbench
     public void HandleMouse(MouseEvent mouse)
     {
         ArgumentNullException.ThrowIfNull(mouse);
+        if (mouse.Action == MouseAction.Press && PressMenu(mouse))
+        {
+            return;
+        }
+
         switch (mouse.Action)
         {
             case MouseAction.Press when mouse.Button == MouseButton.Left:
@@ -299,15 +304,23 @@ public sealed partial class Workbench
 
     /**
     * <summary>
-    * Lays the window out for its size and the preferences, keeps every text view's top line
-    * in range for its region's new height, sizes the editors to the editor area, and gives
-    * the editor area the focus when the region that had it is no longer on screen. The
-    * caller publishes.
+    * Lays the window out for its size and the preferences, with the menu bar while a menu is
+    * open, keeps every text view's top line in range for its region's new height, sizes the
+    * editors to the editor area, gives the editor area the focus when the region that had it
+    * is no longer on screen, and closes the open menu when the window has no room for the
+    * menu bar. The caller publishes.
     * </summary>
     */
     private void Relayout()
     {
-        _layout = WorkbenchLayoutCalculator.Calculate(_windowColumns, _windowRows, _preferences);
+        // The menu bar shows while a menu is open, even when the user hid it
+        _layout = WorkbenchLayoutCalculator.Calculate(_windowColumns, _windowRows, IsMenuOpen ? _preferences with { MenuBar = true } : _preferences);
+        if (IsMenuOpen && !_layout.MenuBar.IsShown)
+        {
+            _openMenu = -1;
+            _menuSelection = -1;
+        }
+
         CellRectangle content = _layout.Editor.Content;
         _quiet = true;
         try

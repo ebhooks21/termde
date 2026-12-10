@@ -150,13 +150,13 @@ public sealed partial class Workbench
     /**
     * <summary>
     * Where the text cursor shows: on the primary cursor of the editor the editor area
-    * shows, while the editor area has the focus and the cursor is in view.
+    * shows, while the editor area has the focus, no menu is open, and the cursor is in view.
     * </summary>
     * <returns>The cursor, in the window's cells; null to hide it.</returns>
     */
     private CursorView? BuildCursor()
     {
-        if (_focus != WorkbenchRegion.Editor || ActiveEditor is not { } editor || editor.GetCursorCell() is not { } cell)
+        if (IsMenuOpen || _focus != WorkbenchRegion.Editor || ActiveEditor is not { } editor || editor.GetCursorCell() is not { } cell)
         {
             return null;
         }

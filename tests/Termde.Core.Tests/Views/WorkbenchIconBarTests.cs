@@ -79,7 +79,7 @@ public sealed class WorkbenchIconBarTests : IDisposable
         _keymap = new Keymap(_registry, _events, NullLogger<Keymap>.Instance);
         _dispatcher = new CommandDispatcher(_registry, _context, notifications, _events, NullLogger<CommandDispatcher>.Instance);
         _keys = new KeyInput(_keymap, _dispatcher, _context, _events, _settings, NullLogger<KeyInput>.Instance);
-        _workbench = new Workbench(new ImmediateLoop(), _events, _context, notifications, _keymap, _registry, new ThemeService([new WorkbenchThemeTokens()], _events), _settings, new ConfigurationFiles("/config.toml", "/workspace", "/home"), time);
+        _workbench = new Workbench(new ImmediateLoop(), _events, _context, notifications, _keymap, _registry, _dispatcher, new ThemeService([new WorkbenchThemeTokens()], _events), _settings, new ConfigurationFiles("/config.toml", "/workspace", "/home"), time);
         LayoutCommands layout = new(_workbench);
         IconBarCommands iconBar = new(_workbench);
         foreach (CommandDefinition command in layout.GetCommands().Concat(iconBar.GetCommands()))

@@ -121,7 +121,7 @@ public sealed class TermdeHostTests : IDisposable
     * Starting the host puts the default key bindings in the keymap after the commands are
     * registered, so Ctrl+Q runs the quit command through the key input, and --list-keys
     * prints them without problems: the application's, the workbench's view, layout, icon
-    * bar, and tab commands, the key bindings view's, and the editor's.
+    * bar, tab, and menu commands, the key bindings view's, and the editor's.
     * </summary>
     * <returns>A task that completes when the test is done.</returns>
     */
@@ -151,6 +151,15 @@ public sealed class TermdeHostTests : IDisposable
         Assert.Equal(
             """
             Keys           Command                     Title                            When                Layer
+            alt+b          menu.open                   Menu: Open Menu                                      default
+            alt+e          menu.open                   Menu: Open Menu                                      default
+            alt+f          menu.open                   Menu: Open Menu                                      default
+            alt+h          menu.open                   Menu: Open Menu                                      default
+            alt+r          menu.open                   Menu: Open Menu                                      default
+            alt+s          menu.open                   Menu: Open Menu                                      default
+            alt+t          menu.open                   Menu: Open Menu                                      default
+            alt+v          menu.open                   Menu: Open Menu                                      default
+            alt+w          menu.open                   Menu: Open Menu                                      default
             ctrl+b         layout.toggleSidePanel      View: Toggle Side Panel                              default
             ctrl+end       editor.cursorBottom         Editor: Cursor to Bottom         editorTextFocus     default
             ctrl+end       view.scrollToBottom         View: Scroll to Bottom           textViewFocus       default
@@ -165,24 +174,33 @@ public sealed class TermdeHostTests : IDisposable
             ctrl+left      tabs.previous               Tabs: Previous Tab               editorFocus         default
             ctrl+q         app.quit                    File: Quit                                           default
             ctrl+right     tabs.next                   Tabs: Next Tab                   editorFocus         default
+            down           menu.selectNext             Menu: Select Next Menu Item      menuOpen            default
             down           editor.cursorDown           Editor: Cursor Down              editorTextFocus     default
             down           iconBar.selectNext          View: Select Next Icon           iconBarFocus        default
             down           view.scrollDown             View: Scroll Down                textViewFocus       default
             end            editor.cursorEnd            Editor: Cursor End               editorTextFocus     default
             end            view.scrollToBottom         View: Scroll to Bottom           textViewFocus       default
+            enter          menu.activate               Menu: Run Selected Menu Item     menuOpen            default
             enter          iconBar.activate            View: Activate Icon              iconBarFocus        default
+            escape         menu.close                  Menu: Close Menu                 menuOpen            default
             escape         view.close                  View: Close View                 textViewFocus       default
+            f10            menu.close                  Menu: Close Menu                 menuOpen            default
+            f10            menu.open                   Menu: Open Menu                  !menuOpen           default
             f6             layout.focusNextRegion      View: Focus Next Region                              default
             home           editor.cursorHome           Editor: Cursor Home              editorTextFocus     default
             home           view.scrollToTop            View: Scroll to Top              textViewFocus       default
+            left           menu.previous               Menu: Previous Menu              menuOpen            default
             left           editor.cursorLeft           Editor: Cursor Left              editorTextFocus     default
             pagedown       editor.cursorPageDown       Editor: Cursor Page Down         editorTextFocus     default
             pagedown       view.pageDown               View: Page Down                  textViewFocus       default
             pageup         editor.cursorPageUp         Editor: Cursor Page Up           editorTextFocus     default
             pageup         view.pageUp                 View: Page Up                    textViewFocus       default
+            right          menu.next                   Menu: Next Menu                  menuOpen            default
             right          editor.cursorRight          Editor: Cursor Right             editorTextFocus     default
             shift+f6       layout.focusPreviousRegion  View: Focus Previous Region                          default
+            space          menu.activate               Menu: Run Selected Menu Item     menuOpen            default
             space          iconBar.activate            View: Activate Icon              iconBarFocus        default
+            up             menu.selectPrevious         Menu: Select Previous Menu Item  menuOpen            default
             up             editor.cursorUp             Editor: Cursor Up                editorTextFocus     default
             up             iconBar.selectPrevious      View: Select Previous Icon       iconBarFocus        default
             up             view.scrollUp               View: Scroll Up                  textViewFocus       default

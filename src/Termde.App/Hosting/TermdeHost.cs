@@ -170,6 +170,8 @@ internal static class TermdeHost
         services.AddSingleton<ICommandContributor>(services => services.GetRequiredService<EditorCommands>());
         services.AddSingleton<TabCommands>();
         services.AddSingleton<ICommandContributor>(services => services.GetRequiredService<TabCommands>());
+        services.AddSingleton<MenuCommands>();
+        services.AddSingleton<ICommandContributor>(services => services.GetRequiredService<MenuCommands>());
 
         // Registers the contributed commands when the host starts, before the frontend runs
         services.AddHostedService<CommandRegistration>();
@@ -195,6 +197,7 @@ internal static class TermdeHost
         services.AddSingleton<IKeyBindingContributor>(services => services.GetRequiredService<KeyBindingsView>());
         services.AddSingleton<IKeyBindingContributor>(services => services.GetRequiredService<EditorCommands>());
         services.AddSingleton<IKeyBindingContributor>(services => services.GetRequiredService<TabCommands>());
+        services.AddSingleton<IKeyBindingContributor>(services => services.GetRequiredService<MenuCommands>());
 
         // Sets the default layer when the host starts, after CommandRegistration has registered the commands
         services.AddHostedService<KeyBindingRegistration>();

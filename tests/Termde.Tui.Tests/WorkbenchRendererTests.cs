@@ -493,6 +493,7 @@ public sealed class WorkbenchRendererTests
     * <param name="iconBar">What the icon bar shows; nothing when null.</param>
     * <param name="cursor">Where the text cursor shows; hidden when null.</param>
     * <param name="tabs">The editor area's tab strip; none when null.</param>
+    * <param name="menuBar">The menu bar, laid out; nothing when null.</param>
     * <returns>The snapshot.</returns>
     */
     private static WorkbenchView View(
@@ -506,12 +507,14 @@ public sealed class WorkbenchRendererTests
         WorkbenchRegion focus = WorkbenchRegion.Editor,
         IconBarView? iconBar = null,
         CursorView? cursor = null,
-        TabStripView? tabs = null)
+        TabStripView? tabs = null,
+        MenuBarView? menuBar = null)
     {
         return new WorkbenchView(
             1,
             focus,
             WorkbenchLayoutCalculator.Calculate(0, 0, EditorOnly),
+            menuBar ?? MenuBarView.Empty,
             iconBar ?? IconBarView.Empty,
             new AreaView(active, hints ?? [], tabs),
             sidePanel ?? AreaView.Empty,
