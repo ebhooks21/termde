@@ -315,6 +315,7 @@ SIDE_PANEL_BORDER = 35
 EDITOR = 36
 EDITOR_WIDTH = 80 - EDITOR
 BRIGHT_BLACK, CYAN = 8, 6
+MENU_TITLES = " File  Edit  View  Workspace  Build  Run  VCS  Tools  Help"
 
 
 def centered_in(width):
@@ -432,7 +433,7 @@ t = Termde(cols=80, rows=24)
 if started(t, "layout"):
     report("the icon bar's and side panel's borders, Explorer in the side panel, the menu bar on top",
            t.wait_for_screen(lambda s: all(s.at(ICON_BAR_BORDER, r) == "│" and s.at(SIDE_PANEL_BORDER, r) == "│" for r in range(1, 23))
-                             and s.part(1, SIDE_PANEL, SIDE_PANEL_BORDER) == " Explorer" and s.line(0) == ""
+                             and s.part(1, SIDE_PANEL, SIDE_PANEL_BORDER) == " Explorer" and s.line(0) == MENU_TITLES
                              and s.color(SIDE_PANEL_BORDER, 5) == BRIGHT_BLACK))
     t.send(b"\x1b[17~")  # f6
     report("F6 moves the focus to the icon bar: its border is drawn in the focused color",

@@ -2,12 +2,13 @@
 * WorkbenchRenderer.cs
 * Author: Eric Hooks, 2026
 * Purpose: Draws a workbench snapshot with Spectre.Tui, in its theme, where its layout puts
-* each region: the menu bar, the icon bar and its entries, the side panel, the editor area
-* (the hints, or the tab strip and the view on top: a text view's visible lines, or an
-* editor's gutter and text with its current line and selections), the bottom panel, the
-* status bar (its segments where the core laid them out, with separators between them), and
-* the command line, then the notifications as boxes at the bottom right of the editor area,
-* and puts the text cursor where the snapshot says.
+* each region: the menu bar and its menus' titles, the icon bar and its entries, the side
+* panel, the editor area (the hints, or the tab strip and the view on top: a text view's
+* visible lines, or an editor's gutter and text with its current line and selections), the
+* bottom panel, the status bar (its segments where the core laid them out, with separators
+* between them), and the command line, then the notifications as boxes at the bottom right
+* of the editor area and the open menu over everything, and puts the text cursor where the
+* snapshot says.
 */
 
 using System.Globalization;
@@ -54,6 +55,7 @@ internal static class WorkbenchRenderer
             RenderBorder(context, theme, region, view.Focus == region.Region);
         }
 
+        RenderMenuBar(context, theme, layout.MenuBar, view.MenuBar);
         RenderIconBar(context, theme, layout.IconBar, view.IconBar);
         RenderPanel(context, theme, layout.SidePanel, view.SidePanel, StyleTokens.SidePanelTitle, " {0}");
         RenderEditor(context, theme, layout.Editor, view.Editor);
@@ -61,10 +63,103 @@ internal static class WorkbenchRenderer
         RenderStatus(context, theme, ToRectangle(layout.StatusBar.Bounds), view.StatusBar);
         List<Rectangle> boxes = RenderNotifications(context, theme, ToRectangle(layout.Editor.Bounds), view.Notifications);
 
+        // The open menu is on top of everything
+        if (view.MenuBar.Menu is { } menu)
+        {
+            RenderMenu(context, theme, menu);
+        }
+
+
         // The cursor stays hidden under a notification, which covers its cell
         if (view.Cursor is { } cursor && !boxes.Exists(box => box.Contains(cursor.Column, cursor.Row)))
         {
             context.SetCursorPosition(cursor.Column, cursor.Row);
+        }
+    }
+
+    /**
+    * <summary>
+    * Draws the menus' titles in the menu bar: each over the bar with its mnemonic marked,
+    * and the open menu's in the menu's style, as the top of the menu below it.
+    * </summary>
+    * <param name="context">The frame.</param>
+    * <param name="theme">The theme.</param>
+    * <param name="region">The menu bar's layout.</param>
+    * <param name="bar">The titles, laid out, and the open menu.</param>
+    */
+    private static void RenderMenuBar(RenderContext context, TuiTheme theme, RegionLayout region, MenuBarView bar)
+    {
+        if (!region.IsShown)
+        {
+            return;
+        }
+
+        int row = region.Bounds.Y;
+        foreach (MenuTitleView title in bar.Titles.Where(title => title.Column >= region.Bounds.X && title.Right <= region.Bounds.Right))
+        {
+            if (bar.Menu?.Id == title.Id)
+            {
+                context.SetString(title.Column, row, $" {title.Title} ", theme.Get(StyleTokens.Menu), title.Width);
+                continue;
+            }
+
+            // The titles are ASCII, so the mnemonic's index is its cell
+            context.SetString(title.Column + 1, row, title.Title, theme.Get(string.Empty, StyleTokens.MenuBar), title.Width - 1);
+            if (title.Mnemonic >= 0 && title.Mnemonic < title.Title.Length)
+            {
+                context.SetString(title.Column + 1 + title.Mnemonic, row, title.Title[title.Mnemonic].ToString(), theme.Get(StyleTokens.MenuBarMnemonic, StyleTokens.MenuBar), 1);
+            }
+        }
+    }
+
+    /**
+    * <summary>
+    * Draws an open menu: its box, covering what is behind it, with a border in the border's
+    * style, a line across it between groups, and each item's title and keys, the whole row
+    * of the selected item in its style, and disabled items in theirs.
+    * </summary>
+    * <param name="context">The frame.</param>
+    * <param name="theme">The theme.</param>
+    * <param name="menu">The menu, laid out.</param>
+    */
+    private static void RenderMenu(RenderContext context, TuiTheme theme, MenuView menu)
+    {
+        CellRectangle box = menu.Bounds;
+        if (box.Width < 2 || box.Height < 2)
+        {
+            return;
+        }
+
+        Fill(context, box, theme.Get(StyleTokens.Menu));
+        Style border = theme.Get(StyleTokens.Border, StyleTokens.Menu);
+        int inner = box.Width - 2;
+        string line = new('─', inner);
+        context.SetString(box.X, box.Y, $"┌{line}┐", border, box.Width);
+        context.SetString(box.X, box.Bottom - 1, $"└{line}┘", border, box.Width);
+        for (int index = 0; index < menu.Rows.Count && box.Y + 1 + index < box.Bottom - 1; index++)
+        {
+            int row = box.Y + 1 + index;
+            MenuRowView item = menu.Rows[index];
+            if (item.Kind == MenuRowKind.Separator)
+            {
+                context.SetString(box.X, row, $"├{line}┤", border, box.Width);
+                continue;
+            }
+
+            context.SetString(box.X, row, "│", border, 1);
+            context.SetString(box.Right - 1, row, "│", border, 1);
+            string layer = item.IsSelected ? StyleTokens.MenuSelected : string.Empty;
+            Fill(context, new CellRectangle(box.X + 1, row, inner, 1), theme.Get(string.Empty, layer, StyleTokens.Menu));
+
+            // The title stops before the gap to the keys, and the keys before the border
+            int titleEnd = item.Keys.Length > 0 ? Math.Min(menu.KeysColumn - 1, box.Right - 1) : box.Right - 1;
+            string titleToken = item.IsEnabled ? string.Empty : StyleTokens.MenuDisabled;
+            context.SetString(menu.TitleColumn, row, item.Title, theme.Get(titleToken, layer, StyleTokens.Menu), Math.Max(0, titleEnd - menu.TitleColumn));
+            if (item.Keys.Length > 0 && menu.KeysColumn < box.Right - 1)
+            {
+                string keysToken = item.IsEnabled ? StyleTokens.MenuKeys : StyleTokens.MenuDisabled;
+                context.SetString(menu.KeysColumn, row, item.Keys, theme.Get(keysToken, layer, StyleTokens.Menu), box.Right - 1 - menu.KeysColumn);
+            }
         }
     }
 

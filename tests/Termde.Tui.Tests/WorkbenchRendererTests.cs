@@ -4,7 +4,8 @@
 * Purpose: Tests for drawing workbench snapshots: the regions where the layout puts them,
 * their borders and the focus, the panels, the hints, a text view, an editor (its gutter,
 * current line, and selections) and the text cursor, the status bar, notification boxes, the
-* theme's styles on every part, and screens too small for some parts.
+* menu bar and the open menu, the theme's styles on every part, and screens too small for
+* some parts.
 */
 
 using Microsoft.Extensions.Logging.Abstractions;
@@ -133,6 +134,63 @@ public sealed class WorkbenchRendererTests
         CellTerminal unfocused = Draw(60, 6, View(iconBar: iconBar with { Selected = -1 }), LayoutPreferences.Default);
         Assert.Equal(new Style(Color.Grey, Color.Default, Decoration.None), unfocused.StyleAt(2, 3));
         Assert.Equal(Color.Grey, unfocused.StyleAt(5, 3).Foreground);
+    }
+
+    /**
+    * <summary>
+    * The menu bar draws the menus' titles where the core put them, over the bar's style with
+    * each mnemonic underlined, and the open menu's title in the menu's style; the open menu
+    * is a box over what is below it, with a line between groups, each item's title and keys
+    * in their columns, the selected row in its style from border to border, and disabled
+    * items in theirs.
+    * </summary>
+    */
+    [Fact]
+    public void TheMenuBarDrawsItsTitlesAndTheOpenMenu()
+    {
+        MenuBarView bar = new(
+            [new MenuTitleView("file", "File", 0, 0, 6), new MenuTitleView("edit", "Edit", 0, 6, 6), new MenuTitleView("vcs", "VCS", 2, 12, 5)],
+            new MenuView(
+                "edit",
+                new CellRectangle(6, 1, 20, 6),
+                8,
+                17,
+                [
+                    new MenuRowView(MenuRowKind.Item, "Undo", "ctrl+z", IsEnabled: true, IsSelected: true),
+                    MenuRowView.Separator,
+                    new MenuRowView(MenuRowKind.Item, "Redo", "ctrl+y", IsEnabled: false, IsSelected: false),
+                    new MenuRowView(MenuRowKind.Item, "Cut", string.Empty, IsEnabled: true, IsSelected: false),
+                ]));
+        WorkbenchView view = View(hints: [.. Enumerable.Range(0, 8).Select(_ => StyledLine.Plain(new string('#', 40)))], menuBar: bar);
+
+        CellTerminal screen = Draw(40, 10, view, EditorOnly with { MenuBar = true });
+
+        Assert.Equal(" File  Edit  VCS", screen.Row(0));
+        Assert.Equal(new Style(Color.Default, Color.Default, Decoration.Invert | Decoration.Underline), screen.StyleAt(1, 0));
+        Assert.Equal(new Style(Color.Default, Color.Default, Decoration.Invert), screen.StyleAt(2, 0));
+        Assert.Equal(new Style(Color.Default, Color.Default, Decoration.Invert | Decoration.Underline), screen.StyleAt(15, 0));
+        Assert.All(Enumerable.Range(6, 6), column => Assert.Equal(Style.Plain, screen.StyleAt(column, 0)));
+
+        Assert.Equal(
+            [
+                "┌──────────────────┐",
+                "│ Undo     ctrl+z  │",
+                "├──────────────────┤",
+                "│ Redo     ctrl+y  │",
+                "│ Cut              │",
+                "└──────────────────┘",
+            ],
+            Enumerable.Range(1, 6).Select(row => screen.Row(row).Substring(6, 20)));
+        Assert.Equal(new string('#', 6), screen.Row(2)[..6]);
+        Assert.Equal(new string('#', 14), screen.Row(2)[26..]);
+
+        // The border in the border's style; the selected row from border to border
+        Assert.Equal(new Style(Color.Grey, Color.Default, Decoration.None), screen.StyleAt(6, 2));
+        Assert.All(Enumerable.Range(7, 18), column => Assert.True(screen.StyleAt(column, 2).Decoration.HasFlag(Decoration.Invert)));
+        Assert.Equal(new Style(Color.Default, Color.Default, Decoration.Invert | Decoration.Bold), screen.StyleAt(17, 2));
+        Assert.Equal(new Style(Color.Grey, Color.Default, Decoration.None), screen.StyleAt(8, 4));
+        Assert.Equal(new Style(Color.Grey, Color.Default, Decoration.None), screen.StyleAt(17, 4));
+        Assert.Equal(Style.Plain, screen.StyleAt(8, 5));
     }
 
     /**
