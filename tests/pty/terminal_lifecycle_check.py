@@ -11,7 +11,8 @@ workbench as drawn on screen (the hints, the key bindings view, the status bar, 
 notification, and no output while idle), and the layout (the regions and their borders,
 panels shown, hidden, and resized by dragging their borders, the focus moved by F6 and by
 clicks and shown by the color of the focused region's border, and the wheel scrolling the
-view under the pointer). A small screen emulator reads what is on screen, and the color
+view under the pointer), and the icon bar (its entries, clicks and keys that switch the side
+panel's view, and the icon style changed in the configuration file). A small screen emulator reads what is on screen, and the color
 each cell's text is drawn in, because frames rewrite only the cells that changed. These are the paths
 unit tests cannot reach, because they need a real terminal. Each run gets its own empty
 configuration folder (XDG_CONFIG_HOME), so the user's own configuration is never read.
@@ -281,8 +282,8 @@ def mouse(button, column, row, release=False):
 
 
 def started(t, label):
-    # The side panel's hint, which notifications in the editor area cannot cover
-    ok = t.wait_for_screen(lambda screen: "No view to show" in screen.text(), timeout=10)
+    # The side panel's title, which notifications in the editor area cannot cover
+    ok = t.wait_for_screen(lambda screen: "│ Explorer" in screen.text(), timeout=10)
     report(f"{label}: starts and draws the workbench", ok and ENTER in t.output)
     return ok
 
@@ -383,12 +384,13 @@ if started(t, "workbench"):
 print("=== the layout: regions, panels, focus, mouse ===")
 t = Termde(cols=80, rows=24)
 if started(t, "layout"):
-    report("the icon bar's and side panel's borders, the side panel's hints, the menu bar on top",
+    report("the icon bar's and side panel's borders, Explorer in the side panel, the menu bar on top",
            t.wait_for_screen(lambda s: all(s.at(3, r) == "│" and s.at(33, r) == "│" for r in range(1, 23))
-                             and s.part(10, 4, 33).strip() == "No view to show" and s.line(0) == "" and s.color(33, 5) == BRIGHT_BLACK))
+                             and s.part(1, 4, 33) == " Explorer" and s.line(0) == "" and s.color(33, 5) == BRIGHT_BLACK))
     t.send(b"\x1b[17~")  # f6
-    report("F6 moves the focus to the side panel: its border is drawn in the focused color",
-           t.wait_for_screen(lambda s: s.color(33, 5) == CYAN and s.color(3, 5) == BRIGHT_BLACK))
+    report("F6 moves the focus to the icon bar: its border is drawn in the focused color", t.wait_for_screen(lambda s: s.color(3, 5) == CYAN))
+    t.send(b"\x1b[17~")
+    report("F6 again moves it to the side panel", t.wait_for_screen(lambda s: s.color(33, 5) == CYAN and s.color(3, 5) == BRIGHT_BLACK))
     t.send(b"\x02")  # ctrl+b
     report("ctrl+b hides the side panel, and the editor area takes its room",
            t.wait_for_screen(lambda s: s.part(10, 4) == centered_in(80 - 4) and s.at(33, 5) == " "))
@@ -414,6 +416,31 @@ if started(t, "layout"):
     report("a click in the editor area gives it the focus", t.wait_for_screen(lambda s: s.color(50, 13) == BRIGHT_BLACK))
     t.send(b"\x1b")
     report("Escape closes the view there", t.wait_for_screen(lambda s: s.part(1, 44) == "" and s.part(5, 44) == centered_in(36)))
+    t.send(b"\x11")
+    report("Ctrl+Q exits with 0", t.wait_exit() == 0)
+
+print("=== the icon bar ===")
+t = Termde(cols=80, rows=24)
+if started(t, "icon bar"):
+    # Entries every two rows from row 1, each icon in column 1
+    report("Explorer and Source Control, Explorer active",
+           t.wait_for_screen(lambda s: s.at(1, 1) == "▤" and s.at(1, 3) == "⎇" and s.color(1, 1) is None and s.color(1, 3) == BRIGHT_BLACK))
+    t.send(mouse(0, 1, 3) + mouse(0, 1, 3, release=True))
+    report("a click on Source Control shows its view in the side panel, with the focus",
+           t.wait_for_screen(lambda s: s.part(1, 4, 33) == " Source Control" and s.color(1, 3) is None and s.color(1, 1) == BRIGHT_BLACK and s.color(33, 5) == CYAN))
+    t.send(mouse(0, 1, 4) + mouse(0, 1, 4, release=True))
+    report("a click on the active entry hides the side panel", t.wait_for_screen(lambda s: s.part(10, 4) == centered_in(80 - 4)))
+    t.send(b"\x1b[17~")
+    report("F6 reaches the icon bar, and the status bar shows the entry selected",
+           t.wait_for_screen(lambda s: s.color(3, 5) == CYAN and s.line(23) == " Source Control"))
+    t.send(b"\x1b[A")  # up
+    report("Up selects Explorer", t.wait_for_screen(lambda s: s.line(23) == " Explorer"))
+    t.send(b"\r")
+    report("Enter shows Explorer in the side panel again", t.wait_for_screen(lambda s: s.part(1, 4, 33) == " Explorer" and s.color(33, 5) == CYAN))
+    t.write_config('[workbench]\nicon-style = "ascii"\n')
+    report("icon-style = \"ascii\" in config.toml draws letters at once", t.wait_for_screen(lambda s: s.at(1, 1) == "F" and s.at(1, 3) == "G"))
+    t.write_config('[workbench]\nicon-style = "nerd-font"\n')
+    report("and \"nerd-font\" Nerd Font glyphs", t.wait_for_screen(lambda s: s.at(1, 1) == "\uf07b" and s.at(1, 3) == "\ue0a0"))
     t.send(b"\x11")
     report("Ctrl+Q exits with 0", t.wait_exit() == 0)
 
