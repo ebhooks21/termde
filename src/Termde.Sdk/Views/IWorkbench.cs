@@ -14,15 +14,33 @@ namespace Termde.Sdk.Views;
 
 /**
 * <summary>
-* A region of the workbench that shows views and can have the focus. Phase 3's
-* application-layout adds the side panel, the bottom panel, the menu bar, and the command
-* line.
+* A region of the workbench (<see cref="WorkbenchLayout"/>). The editor area and the side and
+* bottom panels show views and can have the focus; the menu bar, icon bar, and command line
+* will have it once their features use them.
 * </summary>
 */
 public enum WorkbenchRegion
 {
     /** <summary>The editor area, in the middle of the window.</summary> */
     Editor,
+
+    /** <summary>The side panel, left of the editor area, for the views the icon bar switches between.</summary> */
+    SidePanel,
+
+    /** <summary>The bottom panel, below the editor area, for views such as Output and Problems; hidden at first.</summary> */
+    BottomPanel,
+
+    /** <summary>The menu bar, across the top of the window.</summary> */
+    MenuBar,
+
+    /** <summary>The icon bar, at the far left, whose buttons switch the side panel's view.</summary> */
+    IconBar,
+
+    /** <summary>The status bar, at the bottom, or above the command line when it is shown.</summary> */
+    StatusBar,
+
+    /** <summary>The command line, below the status bar, shown only in Vim mode.</summary> */
+    CommandLine,
 }
 
 /**

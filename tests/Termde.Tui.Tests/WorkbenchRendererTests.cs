@@ -21,7 +21,7 @@ namespace Termde.Tui.Tests;
 
 /**
 * <summary>
-* Tests for <see cref="WorkbenchRenderer"/>, <see cref="WorkbenchLayout"/>, and
+* Tests for <see cref="WorkbenchRenderer"/>, <see cref="Rendering.WorkbenchLayout"/>, and
 * <see cref="TuiTheme"/>.
 * </summary>
 */
@@ -51,7 +51,7 @@ public sealed class WorkbenchRendererTests
     [InlineData(0, 0, 0, 0, 0)]
     public void TheLayoutStacksTheEditorAreaOverTheStatusBar(int width, int height, int editorRows, int statusRows, int textRows)
     {
-        WorkbenchLayout layout = WorkbenchLayout.For(new Size(width, height));
+        Rendering.WorkbenchLayout layout = Rendering.WorkbenchLayout.For(new Size(width, height));
 
         Assert.Equal(new Rectangle(0, 0, width, editorRows), layout.Editor);
         Assert.Equal(new Rectangle(0, editorRows, width, statusRows), layout.Status);

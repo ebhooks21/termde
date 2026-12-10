@@ -606,7 +606,7 @@ public sealed partial class TerminalFrontend : ITerminalDeviceListener, IDisposa
             }
 
             TerminalSize size = _device.Size;
-            WorkbenchLayout layout = WorkbenchLayout.For(new SpectreSize(size.Width, size.Height));
+            Rendering.WorkbenchLayout layout = Rendering.WorkbenchLayout.For(new SpectreSize(size.Width, size.Height));
             _workbench.SetViewportSize(WorkbenchRegion.Editor, layout.ViewText.Width, layout.ViewText.Height);
             WorkbenchView view = _workbench.Current;
             if (_renderer is not null && view.Version == _drawnVersion && size == _drawnSize)
