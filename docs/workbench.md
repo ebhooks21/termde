@@ -1,5 +1,5 @@
 # The workbench
-The workbench is what termde shows: the editor area, the status bar, and notifications. The core keeps it as a model (`IWorkbench`, implemented by `Workbench` in `Termde.Core/Views`) and hands the frontend immutable snapshots of it; the terminal frontend (`Termde.Tui`) only draws them and reports back how much room each region has. Nothing in the model knows about terminals or Spectre.Tui, and it names no colors, only theme tokens ([themes.md](themes.md)), so in Phase 18 the same snapshots can cross a connection to a frontend in another process.
+The workbench is what termde shows: the regions of the window (the menu bar, icon bar, side panel, editor area, bottom panel, status bar, and command line), the views in them, and notifications. The core keeps it as a model (`IWorkbench`, implemented by `Workbench` in `Termde.Core/Views`), lays the window out, and hands the frontend immutable snapshots of it; the terminal frontend (`Termde.Tui`) only draws them, and reports back the window's size and what the mouse does. Nothing in the model knows about terminals or Spectre.Tui, and it names no colors, only theme tokens ([themes.md](themes.md)), so in Phase 18 the same snapshots can cross a connection to a frontend in another process.
 
 ## Snapshots
 `IWorkbench.Current` is a `WorkbenchView`, a record that never changes once made:
@@ -7,23 +7,73 @@ The workbench is what termde shows: the editor area, the status bar, and notific
 | Part | What it holds |
 |---|---|
 | `Version` | Goes up by one with every change; `WorkbenchChanged` is published with it |
-| `Focus` | The region with the keyboard focus (`Editor` for now; Phase 3 adds the side panel, bottom panel, and others) |
+| `Focus` | The region with the keyboard focus: the editor area, the side panel, or the bottom panel |
+| `Layout` | Where every region is, in cells, with its title, content, and border (see [Layout](#layout)) |
 | `Editor` | The editor area: the text view on top (`ActiveView`), or, when no view is open, the hints: termde's name and version and the keys of a few commands (Show Key Bindings, Quit), taken from the bindings in effect |
+| `SidePanel`, `BottomPanel` | The panels, likewise: the view on top, or hints with the keys that hide the panel and move the focus; empty while the panel is hidden |
 | `Status` | The status bar's segments, each left or right aligned |
 | `Notifications` | The notifications on screen, newest last |
 | `Theme` | The theme to draw it in; a new theme makes a new snapshot |
 
-A `TextView` carries its id, title, total line count, the first visible line, and only the lines that fit: the frontend tells the model each region's size with `SetViewportSize`, so a snapshot never copies a whole document.
+A `TextView` carries its id, title, total line count, the first visible line, and only the lines that fit: the frontend tells the model the window's size with `SetWindowSize`, the model lays the window out, and each view is cut to its region's rows, so a snapshot never copies a whole document.
 
 Text is made of `StyledLine`s, each a list of `StyledSpan`s: text with a **theme token** rather than a color, such as `text.heading`, `text.keys`, or `statusbar.pending-keys` (constants in `StyleTokens`). The theme says how each looks, and text is drawn over the area it is in, so it keeps the area's background; an empty token (`StyleTokens.Default`) is the area's own style, and a token the theme does not know looks like the token it extends. [themes.md](themes.md) lists every token and how the default theme draws it.
 
-## Drawing
-The terminal frontend draws a frame after each batch of events (keys, a resize, posted work, a timer), and only when the snapshot's version or the terminal's size changed, so an idle termde writes nothing. Spectre.Tui's renderer then writes only the cells that differ from the last frame. After a resize or a resume the screen is cleared and painted in full, because the renderer assumes the screen still shows its last frame (`findings/0021`).
+## Layout
+The core lays the window out in terminal cells (`WorkbenchLayoutCalculator`), so paging a view, cutting it to what fits, and dragging a border are worked out in one place for every frontend:
 
-The layout is the editor area above a one-row status bar. A text view uses the editor area's first row for its title and, at the right, the lines shown (`3-24 of 140`). Notifications are boxes at the bottom right of the editor area, at most 60 columns wide and six lines of wrapped text, the newest lowest; on a screen narrower than 18 columns they are not drawn.
+```
+┌──────────────────────────────────────────────────────┐
+│ menu bar                                             │
+├────┬────────────────┬────────────────────────────────┤
+│icon│ side panel     │ editor area                    │
+│bar │                │                                │
+│    │                ├────────────────────────────────┤
+│    │                │ bottom panel                   │
+├────┴────────────────┴────────────────────────────────┤
+│ status bar                                           │
+│ command line                                         │
+└──────────────────────────────────────────────────────┘
+```
+
+| Region | Where it is | Shown when termde starts |
+|---|---|---|
+| Menu bar | The top row | Yes; its menus come with `menu-bar` |
+| Icon bar | 4 columns at the far left, its last column a border | Yes; its buttons come with `icon-bar` |
+| Side panel | Right of the icon bar, 30 columns, its last column a border; a view's title on its first row | Yes |
+| Editor area | The rest of the middle; a view's title on its first row (the tab strip comes with `buffer-tabs`) | Always |
+| Bottom panel | Under the editor area, 10 rows, its first row a border that carries a view's title | No |
+| Status bar | The row under them | Always |
+| Command line | The bottom row, under the status bar | No; Vim mode shows it (Phase 8 `ex-command-line`) |
+
+Regions give way to the editor area. A panel keeps its size while the editor area keeps at least 20 columns and 4 rows, then narrows or shortens down to its own least (12 columns, or 4 rows), and then is not shown; it is still turned on, and comes back when the window grows. The icon bar needs 24 columns, its own 4 and the editor area's 20; the menu bar needs 2 rows above the status bar and the command line, its own and one for the editor area; the status bar is the last to go. `WorkbenchLayout.RegionAt(column, row)` says which region a cell belongs to.
+
+## Focus
+One of the editor area, the side panel, and the bottom panel has the keyboard focus, and the commands that act on views (scrolling, closing) act on the one with it. F6 and Shift+F6 move the focus through the regions shown, in the order side panel, editor area, bottom panel, and around; a click gives it to the region clicked. Focusing a hidden panel shows it. When the region with the focus is hidden, or the window is too small to show it, the editor area takes the focus. A panel with the focus has its border drawn in `border.focused`, and in `border` otherwise.
+
+## Panels
+| Command | Default keys | What it does |
+|---|---|---|
+| `layout.toggleSidePanel` | `ctrl+b` | Shows or hides the side panel |
+| `layout.toggleBottomPanel` | `ctrl+j` | Shows or hides the bottom panel |
+| `layout.toggleMenuBar`, `layout.toggleIconBar` | | Shows or hides the menu bar or the icon bar |
+| `layout.focusNextRegion`, `layout.focusPreviousRegion` | `f6`, `shift+f6` | Moves the focus to the next or previous region shown |
+| `layout.focusEditor`, `layout.focusSidePanel`, `layout.focusBottomPanel` | | Gives the focus to a region, showing it first |
+| `layout.growSidePanel`, `layout.shrinkSidePanel` | `ctrl+k right`, `ctrl+k left` | Widens or narrows the side panel by 4 columns, while it is shown |
+| `layout.growBottomPanel`, `layout.shrinkBottomPanel` | `ctrl+k up`, `ctrl+k down` | Makes the bottom panel 2 rows taller or shorter, while it is shown |
+
+Ctrl+B, Ctrl+J, and F6 do what they do in VS Code. Inside tmux with its default prefix, Ctrl+B goes to tmux: press it twice to send it on to termde, or bind the command to other keys. Resizing starts from the size shown, so a panel a small window has narrowed shrinks at the first press. The sizes last while termde runs; `session-persistence` (Phase 5) keeps the side panel's width between runs. In code, `IWorkbench` has the same: `Focus`, `FocusNextRegion`, `IsRegionVisible`, `SetRegionVisible`, `GetPanelSize`, and `SetPanelSize`.
+
+## The mouse
+While the setting `input.mouse` is on (the default), the frontend hands every click, drag, and wheel turn to the workbench (`HandleMouse`, with a `MouseEvent` from `Termde.Sdk/Input` whose cells count from 0). A click gives the focus to the region under it. Pressing on a panel's border (the side panel's right column, the bottom panel's top row) and dragging resizes the panel, as far as the editor area keeps its least size, until the button is released. The wheel scrolls the view under the pointer by three lines, without moving the focus. While mouse reports are on, most terminals select text with Shift held.
+
+## Drawing
+The terminal frontend draws a frame after each batch of events (keys, the mouse, a resize, posted work, a timer), and only when the snapshot's version or the terminal's size changed, so an idle termde writes nothing. Spectre.Tui's renderer then writes only the cells that differ from the last frame. After a resize or a resume the screen is cleared and painted in full, because the renderer assumes the screen still shows its last frame (`findings/0021`).
+
+Each region shown is filled with its token (`menubar`, `iconbar`, `sidepanel`, `editor`, `bottompanel`, `statusbar`, `commandline`) and its border drawn over it. A text view's title goes on its region's first row: in the editor area in `editor.view-title`, with the lines shown at the right (`3-24 of 140`); in the side panel in `sidepanel.title`; in the bottom panel in its top border, in `bottompanel.title`. Hints are centered in their region. Notifications are boxes at the bottom right of the editor area, at most 60 columns wide and six lines of wrapped text, the newest lowest; in an editor area narrower than 18 columns they are not drawn.
 
 ## Text views
-A feature shows read-only text with `OpenTextView(id, title, lines)`. Views stack: opening one puts it on top, and opening an id that is already open moves it to the top where it was scrolled to. The key bindings view (`keys.showBindings`, Ctrl+K Ctrl+S) is the first: it shows what `termde --list-keys` prints, with headings and problems styled, and refreshes when the bindings change while it is on top. The editor's own views replace the hints in Phase 3 (`editor-view`).
+A feature shows read-only text with `OpenTextView(id, title, lines)` in the editor area, or `OpenTextView(region, id, title, lines)` in the side or bottom panel. Each region keeps its own stack of views: opening one puts it on top, and opening an id that is already open there moves it to the top where it was scrolled to. The key bindings view (`keys.showBindings`, Ctrl+K Ctrl+S) is the first: it opens in the editor area, shows what `termde --list-keys` prints, with headings and problems styled, and refreshes when the bindings change while it is on top. The editor's own views replace the hints in Phase 3 (`editor-view`), and the icon bar's views fill the side panel (`icon-bar`).
 
 | Command | Default keys |
 |---|---|
@@ -33,13 +83,17 @@ A feature shows read-only text with `OpenTextView(id, title, lines)`. Views stac
 | `view.scrollToBottom` | `end`, `ctrl+end` |
 | `view.close` | `escape` |
 
-All of them apply only while a text view is open (the condition `textViewFocus`).
+All of them act on the region with the focus, and apply only while it shows a text view (the condition `textViewFocus`).
 
 ## Context keys
 | Key | True when |
 |---|---|
 | `editorFocus` | the editor area has the focus |
-| `textViewFocus` | the editor area has the focus and shows a text view |
+| `sidePanelFocus` | the side panel has the focus |
+| `bottomPanelFocus` | the bottom panel has the focus |
+| `textViewFocus` | the region with the focus shows a text view |
+| `sidePanelVisible` | the side panel is turned on (a window too small for it may still hide it) |
+| `bottomPanelVisible` | the bottom panel is turned on |
 
 ## Status bar
 `SetStatus` adds or replaces a segment by id, and `RemoveStatus` takes it away. Segments are drawn in the order they were added: left ones from the left edge, right ones ending at the right edge. The workbench keeps two itself:
@@ -51,7 +105,7 @@ All of them apply only while a text view is open (the condition `textViewFocus`)
 Every notification (`NotificationPosted`, and those posted before the frontend started) is shown, at most three at a time, for 5 seconds (information), 10 seconds (warnings), or 15 seconds (errors). All of them stay in the log and in `INotificationService.Recent`.
 
 ## Threads
-`Current` can be read from any thread. Everything else, like the rest of the editor's state, belongs to the loop thread: code on another thread hands its change to the loop with `IEditorLoop.Post` ([commands.md](commands.md#threads)). The workbench does so itself for the events it follows, so they may be published from any thread.
+`Current` can be read from any thread. Everything else, like the rest of the editor's state, belongs to the loop thread, including `SetWindowSize` and `HandleMouse`, which the frontend calls from its loop: code on another thread hands its change to the loop with `IEditorLoop.Post` ([commands.md](commands.md#threads)). The workbench does so itself for the events it follows, so they may be published from any thread.
 
 ## What comes later
-The cursor, menus, and dialogs join the model with the Phase 3 features that produce them (`editor-view`, `menu-bar`, `dialog-framework`), and so do the other regions (`application-layout`).
+The menu bar's menus (`menu-bar`), the icon bar's buttons and the side panel's views (`icon-bar`), the editor's views, cursor, and tab strip (`editor-view`, `buffer-tabs`), the status bar's segments (`status-bar`), and dialogs (`dialog-framework`) join the model with the Phase 3 features that produce them, and the command line with Vim mode (Phase 8).
