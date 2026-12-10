@@ -10,20 +10,28 @@ namespace Termde.App.CommandLine;
 
 /**
 * <summary>
-* The parsed command line: termde [options] [path]. Registered in the service container so
-* the features that use an option can read it.
+* The parsed command line: termde [options] [path...]. Registered in the service container
+* so the features that use an option can read it.
 * </summary>
 */
 internal sealed record CommandLineOptions
 {
     /**
     * <summary>
-    * The file or folder to open, as given (relative paths are relative to the current
-    * folder), or null to open the current folder. Opening files arrives in Phase 3, and
-    * workspaces in Phase 5.
+    * The files and folders to open, as given (relative paths are relative to the current
+    * folder): each file opens in an editor, and the first path names the workspace, as
+    * <see cref="Path"/> says.
     * </summary>
     */
-    public string? Path { get; init; }
+    public IReadOnlyList<string> Paths { get; init; } = [];
+
+    /**
+    * <summary>
+    * The path that names the workspace: the first one, a folder or a file in it; null to
+    * open the current folder. Workspaces arrive in Phase 5.
+    * </summary>
+    */
+    public string? Path => Paths.Count > 0 ? Paths[0] : null;
 
     /**
     * <summary>

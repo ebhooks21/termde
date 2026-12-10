@@ -67,7 +67,7 @@ internal sealed record CommandLineParseResult
 
 /**
 * <summary>
-* Parses termde [options] [path]. Options may be given before or after the path, and a value
+* Parses termde [options] [path...]. Options may be given before or after the paths, and a value
 * may follow its option as the next argument (--log-level debug) or after an equals sign
 * (--log-level=debug). When an option is given twice, the last one wins.
 * </summary>
@@ -80,12 +80,13 @@ internal static class CommandLineParser
     * </summary>
     */
     public const string Usage = """
-        Usage: termde [options] [path]
+        Usage: termde [options] [path...]
 
         termde is a keyboard-first IDE that runs in the terminal.
 
         Arguments:
-          path                 File or folder to open (default: the current folder)
+          path                 Files to open, or a folder to open as the workspace
+                               (default: the current folder; with files, the first one's folder)
 
         Options:
           --config <file>      Read settings from <file> instead of the user configuration file
@@ -98,7 +99,7 @@ internal static class CommandLineParser
                                then exit (exit code 1 if a binding has an error)
           --version            Print the version and exit
           -h, --help           Print this help and exit
-          --                   Treat the next argument as the path, even if it starts with "-"
+          --                   Treat the arguments after it as paths, even if they start with "-"
 
         Settings are read from $XDG_CONFIG_HOME/termde/config.toml (default ~/.config/termde/config.toml),
         then from .termde/settings.toml in the folder opened, whose settings take precedence.
@@ -145,12 +146,7 @@ internal static class CommandLineParser
             bool isOption = !optionsEnded && argument.Length > 1 && argument[0] == '-';
             if (!isOption)
             {
-                if (options.Path is not null)
-                {
-                    return CommandLineParseResult.Failure($"only one path can be given, but got '{options.Path}' and '{argument}'");
-                }
-
-                options = options with { Path = argument };
+                options = options with { Paths = [.. options.Paths, argument] };
                 continue;
             }
 

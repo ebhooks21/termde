@@ -35,7 +35,7 @@ public sealed class CommandLineParserTests
 
     /**
     * <summary>
-    * A single argument that is not an option is the path, wherever it appears.
+    * An argument that is not an option is a path, wherever it appears.
     * </summary>
     * <param name="args">The arguments.</param>
     */
@@ -68,6 +68,21 @@ public sealed class CommandLineParserTests
     public void DoubleDashEndsTheOptions()
     {
         Assert.Equal("--weird-name", ParseOk("--", "--weird-name").Path);
+    }
+
+    /**
+    * <summary>
+    * Every argument that is not an option is a path, in order, and the first names the
+    * workspace.
+    * </summary>
+    */
+    [Fact]
+    public void SeveralPathsAreKept()
+    {
+        CommandLineOptions options = ParseOk("a.txt", "--log-level", "debug", "b.txt", "--", "-c");
+
+        Assert.Equal(["a.txt", "b.txt", "-c"], options.Paths);
+        Assert.Equal("a.txt", options.Path);
     }
 
     /**
@@ -148,7 +163,6 @@ public sealed class CommandLineParserTests
     [Theory]
     [InlineData("unknown option '--bogus'", "--bogus")]
     [InlineData("unknown option '-x'", "-x")]
-    [InlineData("only one path", "a", "b")]
     [InlineData("--config needs a file name", "--config")]
     [InlineData("--config needs a file name", "--config=")]
     [InlineData("--log-level needs a level", "--log-level")]

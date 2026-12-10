@@ -15,6 +15,7 @@ using Termde.Core.Buffers;
 using Termde.Core.Commands;
 using Termde.Core.Configuration;
 using Termde.Core.Context;
+using Termde.Core.Editors;
 using Termde.Core.Events;
 using Termde.Core.Files;
 using Termde.Core.Keymaps;
@@ -102,6 +103,7 @@ internal static class TermdeHost
         AddConfiguration(builder.Services);
         AddWorkbench(builder.Services);
         AddBuffers(builder.Services);
+        AddEditors(builder.Services);
 
         // The terminal frontend
         builder.Services.AddSingleton<ITerminalDevice>(CreateTerminalDevice);
@@ -164,6 +166,8 @@ internal static class TermdeHost
         services.AddSingleton<ICommandContributor>(services => services.GetRequiredService<IconBarCommands>());
         services.AddSingleton<KeyBindingsView>();
         services.AddSingleton<ICommandContributor>(services => services.GetRequiredService<KeyBindingsView>());
+        services.AddSingleton<EditorCommands>();
+        services.AddSingleton<ICommandContributor>(services => services.GetRequiredService<EditorCommands>());
 
         // Registers the contributed commands when the host starts, before the frontend runs
         services.AddHostedService<CommandRegistration>();
@@ -187,6 +191,7 @@ internal static class TermdeHost
         services.AddSingleton<IKeyBindingContributor>(services => services.GetRequiredService<LayoutCommands>());
         services.AddSingleton<IKeyBindingContributor>(services => services.GetRequiredService<IconBarCommands>());
         services.AddSingleton<IKeyBindingContributor>(services => services.GetRequiredService<KeyBindingsView>());
+        services.AddSingleton<IKeyBindingContributor>(services => services.GetRequiredService<EditorCommands>());
 
         // Sets the default layer when the host starts, after CommandRegistration has registered the commands
         services.AddHostedService<KeyBindingRegistration>();
@@ -219,6 +224,7 @@ internal static class TermdeHost
         services.AddSingleton<ISettingContributor, FileSettings>();
         services.AddSingleton<ISettingContributor, BufferSettings>();
         services.AddSingleton<ISettingContributor, WorkbenchSettings>();
+        services.AddSingleton<ISettingContributor, EditorSettings>();
 
         // Loads the files when the host starts, after KeyBindingRegistration has set the default bindings
         services.AddHostedService<ConfigurationLoading>();
@@ -257,6 +263,21 @@ internal static class TermdeHost
     private static void AddBuffers(IServiceCollection services)
     {
         services.AddSingleton<BufferManager>();
+    }
+
+    /**
+    * <summary>
+    * Registers the editor service, which shows buffers in the workbench's editors, and the
+    * opening of the files named on the command line.
+    * </summary>
+    * <param name="services">The services.</param>
+    */
+    private static void AddEditors(IServiceCollection services)
+    {
+        services.AddSingleton<EditorService>();
+
+        // Opens the files when the host starts, after IconBarRegistration, so a file is on top with the focus
+        services.AddHostedService<FileOpening>();
     }
 
     /**

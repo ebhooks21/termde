@@ -2,8 +2,9 @@
 * TermdeHostTests.cs
 * Author: Eric Hooks, 2026
 * Purpose: Tests for TermdeHost and Program's exit code choice: the host builds with every
-* service wired, uses termde's own lifetime, logs to the file at the chosen level, and
-* returns the right exit code for each way termde ends.
+* service wired, uses termde's own lifetime, logs to the file at the chosen level, opens
+* the files named on the command line, and returns the right exit code for each way termde
+* ends.
 */
 
 using Microsoft.Extensions.DependencyInjection;
@@ -120,7 +121,7 @@ public sealed class TermdeHostTests : IDisposable
     * Starting the host puts the default key bindings in the keymap after the commands are
     * registered, so Ctrl+Q runs the quit command through the key input, and --list-keys
     * prints them without problems: the application's, the workbench's view, layout, and icon
-    * bar commands, and the key bindings view's.
+    * bar commands, the key bindings view's, and the editor's.
     * </summary>
     * <returns>A task that completes when the test is done.</returns>
     */
@@ -151,7 +152,9 @@ public sealed class TermdeHostTests : IDisposable
             """
             Keys           Command                     Title                            When                Layer
             ctrl+b         layout.toggleSidePanel      View: Toggle Side Panel                              default
+            ctrl+end       editor.cursorBottom         Editor: Cursor to Bottom         editorTextFocus     default
             ctrl+end       view.scrollToBottom         View: Scroll to Bottom           textViewFocus       default
+            ctrl+home      editor.cursorTop            Editor: Cursor to Top            editorTextFocus     default
             ctrl+home      view.scrollToTop            View: Scroll to Top              textViewFocus       default
             ctrl+j         layout.toggleBottomPanel    View: Toggle Bottom Panel                            default
             ctrl+k ctrl+s  keys.showBindings           Help: Show Key Bindings                              default
@@ -160,17 +163,25 @@ public sealed class TermdeHostTests : IDisposable
             ctrl+k right   layout.growSidePanel        View: Make Side Panel Wider      sidePanelVisible    default
             ctrl+k up      layout.growBottomPanel      View: Make Bottom Panel Taller   bottomPanelVisible  default
             ctrl+q         app.quit                    File: Quit                                           default
+            down           editor.cursorDown           Editor: Cursor Down              editorTextFocus     default
             down           iconBar.selectNext          View: Select Next Icon           iconBarFocus        default
             down           view.scrollDown             View: Scroll Down                textViewFocus       default
+            end            editor.cursorEnd            Editor: Cursor End               editorTextFocus     default
             end            view.scrollToBottom         View: Scroll to Bottom           textViewFocus       default
             enter          iconBar.activate            View: Activate Icon              iconBarFocus        default
             escape         view.close                  View: Close View                 textViewFocus       default
             f6             layout.focusNextRegion      View: Focus Next Region                              default
+            home           editor.cursorHome           Editor: Cursor Home              editorTextFocus     default
             home           view.scrollToTop            View: Scroll to Top              textViewFocus       default
+            left           editor.cursorLeft           Editor: Cursor Left              editorTextFocus     default
+            pagedown       editor.cursorPageDown       Editor: Cursor Page Down         editorTextFocus     default
             pagedown       view.pageDown               View: Page Down                  textViewFocus       default
+            pageup         editor.cursorPageUp         Editor: Cursor Page Up           editorTextFocus     default
             pageup         view.pageUp                 View: Page Up                    textViewFocus       default
+            right          editor.cursorRight          Editor: Cursor Right             editorTextFocus     default
             shift+f6       layout.focusPreviousRegion  View: Focus Previous Region                          default
             space          iconBar.activate            View: Activate Icon              iconBarFocus        default
+            up             editor.cursorUp             Editor: Cursor Up                editorTextFocus     default
             up             iconBar.selectPrevious      View: Select Previous Icon       iconBarFocus        default
             up             view.scrollUp               View: Scroll Up                  textViewFocus       default
 
@@ -253,7 +264,7 @@ public sealed class TermdeHostTests : IDisposable
         Assert.Same(services.GetRequiredService<ISettings>(), services.GetRequiredService<Settings>());
         await StartHostedServicesAsync(services);
 
-        Assert.Equal(["editor.undo-limit", "files.editorconfig", "files.encoding", "files.fallback-encoding", "files.large-file-size", "files.line-ending", "input.escape-timeout", "input.kitty-keyboard", "input.mouse", "keys.sequence-timeout", "workbench.icon-style"], services.GetRequiredService<ISettings>().Definitions.Select(setting => setting.Key));
+        Assert.Equal(["editor.cursor-blink", "editor.cursor-style", "editor.line-numbers", "editor.scroll-off", "editor.soft-wrap", "editor.tab-size", "editor.undo-limit", "files.editorconfig", "files.encoding", "files.fallback-encoding", "files.large-file-size", "files.line-ending", "input.escape-timeout", "input.kitty-keyboard", "input.mouse", "keys.sequence-timeout", "workbench.icon-style"], services.GetRequiredService<ISettings>().Definitions.Select(setting => setting.Key));
         Assert.Equal(400L, services.GetRequiredService<ISettings>().GetValue(KeymapSettings.SequenceTimeout));
         int quitRequests = 0;
         using IDisposable subscription = services.GetRequiredService<IEventBus>().Subscribe<QuitRequested>(_ => quitRequests++);
@@ -362,13 +373,42 @@ public sealed class TermdeHostTests : IDisposable
 
     /**
     * <summary>
+    * Starting the host opens the files named on the command line in editors, the last one on
+    * top with the focus, takes a folder named first as the workspace, and reports a later
+    * folder.
+    * </summary>
+    * <returns>A task that completes when the test is done.</returns>
+    */
+    [Fact]
+    public async Task StartingTheHostOpensTheFilesNamed()
+    {
+        string first = Path.Combine(_folder, "first.txt");
+        string second = Path.Combine(_folder, "second.txt");
+        string folder = Directory.CreateDirectory(Path.Combine(_folder, "sub")).FullName;
+        File.WriteAllText(first, "one");
+        File.WriteAllText(second, "two");
+        using IHost host = BuildHost(new CommandLineOptions { Paths = [_folder, first, folder, second] }, logProvider: null);
+
+        await StartHostedServicesAsync(host.Services);
+
+        Workbench workbench = host.Services.GetRequiredService<Workbench>();
+        Assert.Equal(["first.txt", "second.txt"], workbench.Editors.Select(editor => editor.Buffer.Name));
+        Assert.Equal("second.txt", workbench.Current.Editor.ActiveView!.Title);
+        Assert.Equal(WorkbenchRegion.Editor, workbench.Current.Focus);
+        Assert.Equal(2, host.Services.GetRequiredService<BufferManager>().Buffers.Count);
+        Notification error = Assert.Single(host.Services.GetRequiredService<INotificationService>().Recent, notification => notification.Severity == NotificationSeverity.Error);
+        Assert.StartsWith($"Cannot open {folder}: ", error.Message, StringComparison.Ordinal);
+    }
+
+    /**
+    * <summary>
     * The parsed command line is available to every service.
     * </summary>
     */
     [Fact]
     public void CommandLineOptionsAreRegistered()
     {
-        CommandLineOptions options = new() { Path = "src" };
+        CommandLineOptions options = new() { Paths = ["src"] };
         using IHost host = BuildHost(options, logProvider: null);
 
         Assert.Same(options, host.Services.GetRequiredService<CommandLineOptions>());
@@ -438,7 +478,7 @@ public sealed class TermdeHostTests : IDisposable
     private IHost BuildHost(CommandLineOptions options, ILoggerProvider? logProvider)
     {
         // The workspace is the temporary folder unless the test opens another, never the folder the tests run in
-        options = options.Path is null ? options with { Path = _folder } : options;
+        options = options.Path is null ? options with { Paths = [_folder] } : options;
         XdgBaseDirectories baseDirectories = new(_ => null, _folder);
         return TermdeHost.Build(options, baseDirectories, new XdgAppDirectories(baseDirectories), logProvider, services => services.AddSingleton<ITerminalDevice>(new RecordingTerminalDevice()));
     }
