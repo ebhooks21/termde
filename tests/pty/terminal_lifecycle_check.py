@@ -12,10 +12,11 @@ notification, and no output while idle), and the layout (the regions and their b
 panels shown, hidden, and resized by dragging their borders, the focus moved by F6 and by
 clicks and shown by the color of the focused region's border, and the wheel scrolling the
 view under the pointer), the icon bar (its entries, clicks and keys that switch the side
-panel's view, and the icon style changed in the configuration file), and an editor (a file
+panel's view, and the icon style changed in the configuration file), an editor (a file
 named on the command line, its gutter, the text cursor's place and shape, keys and clicks
 that move it, a drag that selects, the wheel, and the cursor hidden while another region has
-the focus). A small screen emulator reads what is on screen, the color each cell's text is
+the focus), and tabs (several files in tabs, scrolling in a narrow window, Ctrl+Left and
+Ctrl+Right, clicks that show and close tabs, and a middle click). A small screen emulator reads what is on screen, the color each cell's text is
 drawn in, which cells are in reverse video, and the cursor, because frames rewrite only the
 cells that changed. These are the paths
 unit tests cannot reach, because they need a real terminal. Each run gets its own empty
@@ -500,11 +501,11 @@ print("=== an editor ===")
 NOTES = "first line\n\tsecond\nthird\n" + "".join(f"line {n}\n" for n in range(4, 60))
 t = Termde(cols=80, rows=24, files={"notes.txt": NOTES})
 if started(t, "editor"):
-    # The editor's title on row 1, its text from row 2, after a gutter of 6 columns: 2 for signs, 3 digits, a space;
+    # The editor's tab on row 1, its text from row 2, after a gutter of 6 columns: 2 for signs, 3 digits, a space;
     # the cursor's place at the right of the status bar
     TEXT = EDITOR + 6
-    report("a file named on the command line opens in an editor, with line numbers and the cursor's place in the status bar",
-           t.wait_for_screen(lambda s: s.part(1, EDITOR) == " notes.txt" and s.line(23).endswith("Ln 1, Col 1")
+    report("a file named on the command line opens in an editor, in its tab, with line numbers and the cursor's place in the status bar",
+           t.wait_for_screen(lambda s: s.part(1, EDITOR) == " notes.txt ×" and s.line(23).endswith("Ln 1, Col 1")
                              and s.part(2, EDITOR) == "    1 first line" and s.part(3, EDITOR) == "    2     second"
                              and s.color(EDITOR + 4, 2) is None and s.color(EDITOR + 4, 3) == BRIGHT_BLACK))
     report("the cursor shows as a blinking bar before the first character, moved there before it was shown",
@@ -535,6 +536,32 @@ if started(t, "editor"):
                              and s.part(4, EDITOR) == "    1 line 6"))
     t.send(b"\x11")
     report("Ctrl+Q exits with 0, giving the terminal its own cursor shape back", t.wait_exit() == 0 and LEAVE in t.output[-64:])
+
+print("=== tabs ===")
+t = Termde(cols=80, rows=24, files={"a.txt": "aaa\n", "b.txt": "bbb\n", "c.txt": "ccc\n"})
+if started(t, "tabs"):
+    # Each tab is " x.txt × ", 9 columns: a's from column 36, b's from 45, c's from 54; the close button is its 8th
+    report("files named on the command line open in tabs, in order, the last one shown in reverse video",
+           t.wait_for_screen(lambda s: s.part(1, EDITOR) == " a.txt ×  b.txt ×  c.txt ×" and s.is_reversed(55, 1) and not s.is_reversed(46, 1)
+                             and s.part(2, EDITOR) == "    1 ccc"))
+    t.resize(60, 24)
+    report("in a narrow window the strip scrolls, showing the tab shown whole and a scroll button where tabs are hidden",
+           t.wait_for_screen(lambda s: s.part(1, EDITOR) == "‹ b.txt ×  c.txt ×"))
+    t.resize(80, 24)
+    t.wait_for_screen(lambda s: s.part(1, EDITOR) == " a.txt ×  b.txt ×  c.txt ×")
+    t.send(b"\x1b[1;5C")  # ctrl+right
+    report("Ctrl+Right goes around to the first tab", t.wait_for_screen(lambda s: s.is_reversed(37, 1) and s.part(2, EDITOR) == "    1 aaa"))
+    t.send(b"\x1b[1;5D")  # ctrl+left
+    report("Ctrl+Left goes back to the last", t.wait_for_screen(lambda s: s.is_reversed(55, 1) and s.part(2, EDITOR) == "    1 ccc"))
+    t.send(mouse(0, 47, 1) + mouse(0, 47, 1, release=True))
+    report("a click on a tab shows it", t.wait_for_screen(lambda s: s.is_reversed(47, 1) and s.part(2, EDITOR) == "    1 bbb"))
+    t.send(mouse(0, 52, 1) + mouse(0, 52, 1, release=True))
+    report("a click on its close button closes it, showing the tab shown before it",
+           t.wait_for_screen(lambda s: s.part(1, EDITOR) == " a.txt ×  c.txt ×" and s.is_reversed(46, 1) and s.part(2, EDITOR) == "    1 ccc"))
+    t.send(mouse(1, 38, 1) + mouse(1, 38, 1, release=True))
+    report("a middle click closes a tab", t.wait_for_screen(lambda s: s.part(1, EDITOR) == " c.txt ×"))
+    t.send(b"\x11")
+    report("Ctrl+Q exits with 0", t.wait_exit() == 0)
 
 print("=== a notification on screen ===")
 t = Termde(cols=80, rows=24, config="[[keys.bindings]\n")

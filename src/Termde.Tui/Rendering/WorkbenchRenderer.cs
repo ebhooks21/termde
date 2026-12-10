@@ -3,8 +3,9 @@
 * Author: Eric Hooks, 2026
 * Purpose: Draws a workbench snapshot with Spectre.Tui, in its theme, where its layout puts
 * each region: the menu bar, the icon bar and its entries, the side panel, the editor area
-* (the hints, or the view on top with its title: a text view's visible lines, or an editor's
-* gutter and text with its current line and selections), the bottom panel, the status bar,
+* (the hints, or the tab strip and the view on top: a text view's visible lines, or an
+* editor's gutter and text with its current line and selections), the bottom panel, the
+* status bar,
 * and the command line, then the notifications as boxes at the bottom right of the editor
 * area, and puts the text cursor where the snapshot says.
 */
@@ -227,8 +228,8 @@ internal static class WorkbenchRenderer
 
     /**
     * <summary>
-    * Draws the editor area: the view on top, with its title on the first row, or the hints
-    * in the middle when no view is open.
+    * Draws the editor area: the tab strip on the first row and the view on top below it, or
+    * the hints in the middle when no view is open.
     * </summary>
     * <param name="context">The frame.</param>
     * <param name="theme">The theme.</param>
@@ -248,9 +249,7 @@ internal static class WorkbenchRenderer
             return;
         }
 
-        CellRectangle title = region.Title;
-        context.SetString(title.X, title.Y, $" {view.Title} ", theme.Get(StyleTokens.EditorViewTitle), title.Width);
-
+        RenderTabs(context, theme, region.Title, area.Tabs ?? TabStripView.Empty);
         switch (view)
         {
             case EditorView editor:
@@ -259,6 +258,69 @@ internal static class WorkbenchRenderer
             case TextView text:
                 RenderLines(context, theme, region.Content, text.Lines, StyleTokens.Editor);
                 break;
+        }
+    }
+
+    /**
+    * <summary>
+    * Draws the tab strip on a row, in its token: each tab where the core laid it out, in the
+    * active tab's token for the view shown, as a space, the title, the disk mark in its token,
+    * and the button (the modified marker in its token) between spaces; and, while some tabs
+    * are hidden, the scroll buttons in the row's first and last cells. Tabs are cut where the
+    * room for them ends.
+    * </summary>
+    * <param name="context">The frame.</param>
+    * <param name="theme">The theme.</param>
+    * <param name="row">The strip's row.</param>
+    * <param name="strip">The strip.</param>
+    */
+    private static void RenderTabs(RenderContext context, TuiTheme theme, CellRectangle row, TabStripView strip)
+    {
+        if (row.IsEmpty)
+        {
+            return;
+        }
+
+        Style stripStyle = theme.Get(StyleTokens.Tabs, StyleTokens.Editor);
+        Fill(context, row, stripStyle);
+        int left = row.X;
+        int right = row.Right;
+        if (strip.Overflows)
+        {
+            left++;
+            right--;
+            if (strip.HiddenBefore > 0)
+            {
+                context.SetString(row.X, row.Y, strip.BackGlyph, stripStyle, 1);
+            }
+
+            if (strip.HiddenAfter > 0)
+            {
+                context.SetString(row.Right - 1, row.Y, strip.ForwardGlyph, stripStyle, 1);
+            }
+        }
+
+        foreach (TabView tab in strip.Tabs)
+        {
+            int start = Math.Max(tab.Column, left);
+            int end = Math.Min(tab.Right, right);
+            if (start >= end)
+            {
+                continue;
+            }
+
+            string token = tab.IsActive ? StyleTokens.TabsActive : StyleTokens.Tabs;
+            Style style = theme.Get(token, StyleTokens.Editor);
+            Fill(context, new CellRectangle(start, row.Y, end - start, 1), style);
+            List<TextSpan> spans = [new($" {tab.Title} ", style)];
+            if (tab.Mark.Length > 0)
+            {
+                spans.Add(new TextSpan(tab.Mark, theme.Get(StyleTokens.TabsDiskChanged, token, StyleTokens.Editor)));
+                spans.Add(new TextSpan(" ", style));
+            }
+
+            spans.Add(new TextSpan(tab.Button, tab.IsModified ? theme.Get(StyleTokens.TabsModified, token, StyleTokens.Editor) : style));
+            context.SetLine(start, row.Y, new TextLine(spans), end - start);
         }
     }
 

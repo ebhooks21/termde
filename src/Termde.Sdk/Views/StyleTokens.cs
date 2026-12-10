@@ -24,12 +24,6 @@ public static class StyleTokens
     /** <summary>The editor area: its text and background, under the text drawn in it.</summary> */
     public const string Editor = "editor";
 
-    /** <summary>The title row of a view in the editor area, such as the key bindings.</summary> */
-    public const string EditorViewTitle = "editor.view-title";
-
-    /** <summary>Where a view in the editor area is scrolled to, on its title row.</summary> */
-    public const string EditorViewPosition = "editor.view-position";
-
     /** <summary>The tab strip across the top of the editor area, and the tabs not shown, under them.</summary> */
     public const string Tabs = "tabs";
 

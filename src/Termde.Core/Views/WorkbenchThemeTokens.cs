@@ -26,18 +26,6 @@ public sealed class WorkbenchThemeTokens : IThemeTokenContributor
         "The editor area: its text and background, under the hints, views, and text drawn in it.",
         ThemeStyle.Empty);
 
-    /** <summary>The title row of a view in the editor area.</summary> */
-    public static readonly ThemeToken EditorViewTitle = new(
-        StyleTokens.EditorViewTitle,
-        "The title of a view in the editor area, such as the key bindings.",
-        new ThemeStyle { Bold = true, Reverse = true });
-
-    /** <summary>Where a view is scrolled to.</summary> */
-    public static readonly ThemeToken EditorViewPosition = new(
-        StyleTokens.EditorViewPosition,
-        "Where a view in the editor area is scrolled to, at the right of its title row (\"1-20 of 85\").",
-        new ThemeStyle { Foreground = ThemeColor.BrightBlack });
-
     /** <summary>The tab strip.</summary> */
     public static readonly ThemeToken Tabs = new(
         StyleTokens.Tabs,
@@ -260,7 +248,7 @@ public sealed class WorkbenchThemeTokens : IThemeTokenContributor
         return
         [
             MenuBar, IconBar, IconBarItem, IconBarItemActive, IconBarSelected, SidePanel, SidePanelTitle, BottomPanel, BottomPanelTitle, CommandLine, Border, BorderFocused,
-            Editor, EditorViewTitle, EditorViewPosition, Tabs, TabsActive, TabsModified, TabsDiskChanged, EditorGutter, EditorLineNumber, EditorLineNumberCurrent, EditorCurrentLine, EditorSelection, EditorControlCharacter,
+            Editor, Tabs, TabsActive, TabsModified, TabsDiskChanged, EditorGutter, EditorLineNumber, EditorLineNumberCurrent, EditorCurrentLine, EditorSelection, EditorControlCharacter,
             Text, TextHeading, TextMuted, TextKeys, TextError, TextWarning,
             StatusBar, StatusBarPendingKeys, StatusBarMessage,
             Notification, NotificationInfo, NotificationWarning, NotificationError,

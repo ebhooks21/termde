@@ -18,8 +18,6 @@ The workbench's tokens, with how the default theme draws them:
 | `sidepanel` | The side panel: its text and background, under the hints, views, and text drawn in it | the terminal's colors |
 | `sidepanel.title` | The title of the side panel's view, on its first row | bold |
 | `editor` | The editor area: its text and background, under the hints, views, and text drawn in it | the terminal's colors |
-| `editor.view-title` | The title of a view in the editor area, such as the key bindings | bold, reverse |
-| `editor.view-position` | Where a view is scrolled to, at the right of its title row (`1-20 of 85`) | `bright-black` |
 | `tabs` | The tab strip across the top of the editor area, and the tabs not shown, under them | the terminal's colors |
 | `tabs.active` | The tab of the view the editor area shows, over the strip | the terminal's foreground, bold, reverse |
 | `tabs.modified` | The modified marker (`●`) of a buffer with unsaved changes, in place of its tab's close button, over the tab | nothing of its own: the tab's style |
