@@ -36,6 +36,15 @@ public static class StyleTokens
     /** <summary>The icon bar.</summary> */
     public const string IconBar = "iconbar";
 
+    /** <summary>An icon bar entry's icon.</summary> */
+    public const string IconBarItem = "iconbar.item";
+
+    /** <summary>The icon of the entry whose view the side panel shows.</summary> */
+    public const string IconBarItemActive = "iconbar.item.active";
+
+    /** <summary>The entry the keyboard selection is on while the icon bar has the focus, drawn over its icon's token.</summary> */
+    public const string IconBarSelected = "iconbar.selected";
+
     /** <summary>The side panel: its text and background.</summary> */
     public const string SidePanel = "sidepanel";
 
