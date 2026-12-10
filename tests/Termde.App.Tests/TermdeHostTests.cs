@@ -119,8 +119,8 @@ public sealed class TermdeHostTests : IDisposable
     * <summary>
     * Starting the host puts the default key bindings in the keymap after the commands are
     * registered, so Ctrl+Q runs the quit command through the key input, and --list-keys
-    * prints them without problems: the application's, the workbench's view and layout
-    * commands, and the key bindings view's.
+    * prints them without problems: the application's, the workbench's view, layout, and icon
+    * bar commands, and the key bindings view's.
     * </summary>
     * <returns>A task that completes when the test is done.</returns>
     */
@@ -160,20 +160,46 @@ public sealed class TermdeHostTests : IDisposable
             ctrl+k right   layout.growSidePanel        View: Make Side Panel Wider      sidePanelVisible    default
             ctrl+k up      layout.growBottomPanel      View: Make Bottom Panel Taller   bottomPanelVisible  default
             ctrl+q         app.quit                    File: Quit                                           default
+            down           iconBar.selectNext          View: Select Next Icon           iconBarFocus        default
             down           view.scrollDown             View: Scroll Down                textViewFocus       default
             end            view.scrollToBottom         View: Scroll to Bottom           textViewFocus       default
+            enter          iconBar.activate            View: Activate Icon              iconBarFocus        default
             escape         view.close                  View: Close View                 textViewFocus       default
             f6             layout.focusNextRegion      View: Focus Next Region                              default
             home           view.scrollToTop            View: Scroll to Top              textViewFocus       default
             pagedown       view.pageDown               View: Page Down                  textViewFocus       default
             pageup         view.pageUp                 View: Page Up                    textViewFocus       default
             shift+f6       layout.focusPreviousRegion  View: Focus Previous Region                          default
+            space          iconBar.activate            View: Activate Icon              iconBarFocus        default
+            up             iconBar.selectPrevious      View: Select Previous Icon       iconBarFocus        default
             up             view.scrollUp               View: Scroll Up                  textViewFocus       default
 
             No problems found.
 
             """.ReplaceLineEndings(),
             output.ToString());
+    }
+
+    /**
+    * <summary>
+    * Starting the host adds the built-in icon bar entries, Explorer and Source Control, and
+    * shows Explorer in the side panel.
+    * </summary>
+    * <returns>A task that completes when the test is done.</returns>
+    */
+    [Fact]
+    public async Task StartingTheHostAddsTheIconBarEntries()
+    {
+        using IHost host = BuildHost(new CommandLineOptions(), logProvider: null);
+        IServiceProvider services = host.Services;
+        IWorkbench workbench = services.GetRequiredService<IWorkbench>();
+        Assert.Empty(workbench.Current.IconBar.Items);
+
+        await StartHostedServicesAsync(services);
+
+        Assert.Equal([SidePanelViews.ExplorerId, SidePanelViews.SourceControlId], workbench.Current.IconBar.Items.Select(item => item.Id));
+        Assert.Equal(SidePanelViews.ExplorerId, workbench.Current.SidePanel.ActiveView?.Id);
+        Assert.Equal(WorkbenchRegion.Editor, workbench.Current.Focus);
     }
 
     /**
@@ -227,7 +253,7 @@ public sealed class TermdeHostTests : IDisposable
         Assert.Same(services.GetRequiredService<ISettings>(), services.GetRequiredService<Settings>());
         await StartHostedServicesAsync(services);
 
-        Assert.Equal(["editor.undo-limit", "files.editorconfig", "files.encoding", "files.fallback-encoding", "files.large-file-size", "files.line-ending", "input.escape-timeout", "input.kitty-keyboard", "input.mouse", "keys.sequence-timeout"], services.GetRequiredService<ISettings>().Definitions.Select(setting => setting.Key));
+        Assert.Equal(["editor.undo-limit", "files.editorconfig", "files.encoding", "files.fallback-encoding", "files.large-file-size", "files.line-ending", "input.escape-timeout", "input.kitty-keyboard", "input.mouse", "keys.sequence-timeout", "workbench.icon-style"], services.GetRequiredService<ISettings>().Definitions.Select(setting => setting.Key));
         Assert.Equal(400L, services.GetRequiredService<ISettings>().GetValue(KeymapSettings.SequenceTimeout));
         int quitRequests = 0;
         using IDisposable subscription = services.GetRequiredService<IEventBus>().Subscribe<QuitRequested>(_ => quitRequests++);

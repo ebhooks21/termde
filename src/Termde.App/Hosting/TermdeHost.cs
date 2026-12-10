@@ -160,6 +160,8 @@ internal static class TermdeHost
         services.AddSingleton<ICommandContributor>(services => services.GetRequiredService<WorkbenchCommands>());
         services.AddSingleton<LayoutCommands>();
         services.AddSingleton<ICommandContributor>(services => services.GetRequiredService<LayoutCommands>());
+        services.AddSingleton<IconBarCommands>();
+        services.AddSingleton<ICommandContributor>(services => services.GetRequiredService<IconBarCommands>());
         services.AddSingleton<KeyBindingsView>();
         services.AddSingleton<ICommandContributor>(services => services.GetRequiredService<KeyBindingsView>());
 
@@ -183,6 +185,7 @@ internal static class TermdeHost
         services.AddSingleton<IKeyBindingContributor>(services => services.GetRequiredService<ApplicationCommands>());
         services.AddSingleton<IKeyBindingContributor>(services => services.GetRequiredService<WorkbenchCommands>());
         services.AddSingleton<IKeyBindingContributor>(services => services.GetRequiredService<LayoutCommands>());
+        services.AddSingleton<IKeyBindingContributor>(services => services.GetRequiredService<IconBarCommands>());
         services.AddSingleton<IKeyBindingContributor>(services => services.GetRequiredService<KeyBindingsView>());
 
         // Sets the default layer when the host starts, after CommandRegistration has registered the commands
@@ -215,6 +218,7 @@ internal static class TermdeHost
         services.AddSingleton<ISettingContributor, InputSettings>();
         services.AddSingleton<ISettingContributor, FileSettings>();
         services.AddSingleton<ISettingContributor, BufferSettings>();
+        services.AddSingleton<ISettingContributor, WorkbenchSettings>();
 
         // Loads the files when the host starts, after KeyBindingRegistration has set the default bindings
         services.AddHostedService<ConfigurationLoading>();
@@ -222,8 +226,9 @@ internal static class TermdeHost
 
     /**
     * <summary>
-    * Registers the workbench: the core's model of the window, which the frontend draws, and
-    * the theme it is drawn in, made of the tokens each feature defines.
+    * Registers the workbench: the core's model of the window, which the frontend draws, the
+    * theme it is drawn in, made of the tokens each feature defines, and the icon bar's
+    * entries.
     * </summary>
     * <param name="services">The services.</param>
     */
@@ -234,6 +239,12 @@ internal static class TermdeHost
         services.AddSingleton<IThemeService>(services => services.GetRequiredService<ThemeService>());
         services.AddSingleton<Workbench>();
         services.AddSingleton<IWorkbench>(services => services.GetRequiredService<Workbench>());
+
+        // Each feature adds its icon bar entries here
+        services.AddSingleton<IIconBarContributor, SidePanelViews>();
+
+        // Adds the entries when the host starts, after ConfigurationLoading, so the icons are drawn in the style set
+        services.AddHostedService<IconBarRegistration>();
     }
 
     /**
