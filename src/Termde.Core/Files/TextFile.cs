@@ -198,10 +198,10 @@ public sealed class TextFile : IDisposable
 
     /**
     * <summary>
-    * Reads the file again, as after it changed on disk: the text becomes the file's, as one
-    * edit that can be undone (only the part between the common start and end is reported as
-    * changed), and the file is marked saved. Its encoding, line ending, and .editorconfig are
-    * read again too.
+    * Reads the file again, as after it changed on disk: its encoding, line ending, and
+    * .editorconfig are read again, and the text becomes the file's, as one edit that can be
+    * undone (only the part between the common start and end is reported as changed), marked
+    * saved in the same change of the history, so the text never counts as modified on the way.
     * </summary>
     * <exception cref="InvalidOperationException">The file has no path, or a save is under way.</exception>
     * <exception cref="NotTextFileException">The file looks binary now.</exception>
@@ -221,16 +221,18 @@ public sealed class TextFile : IDisposable
         FileRead read = Read(path, _options, editorConfig);
         TextSnapshot incoming = read.Result.Buffer.Current;
         List<ChangeRange> ranges = ChangeRanges.Between(Buffer.Current, incoming);
-        if (ranges.Count > 0)
-        {
-            using UndoTransaction reload = History.Begin();
-            Buffer.Restore(incoming, [.. ranges.Select(range => new RestoreRange(range.OldStart, range.OldEnd, range.NewStart, range.NewEnd))]);
-        }
-
         Buffer.LineEnding = read.Result.Buffer.LineEnding;
         Encoding = read.SaveEncoding;
         Loaded(read, editorConfig);
-        History.MarkSaved(Buffer.Current);
+
+        // One step that ends saved, so the text never counts as modified on the way
+        History.RecordSaved(() =>
+        {
+            if (ranges.Count > 0)
+            {
+                Buffer.Restore(incoming, [.. ranges.Select(range => new RestoreRange(range.OldStart, range.OldEnd, range.NewStart, range.NewEnd))]);
+            }
+        });
     }
 
     /**

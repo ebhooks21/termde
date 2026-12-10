@@ -240,7 +240,8 @@ public sealed class TextFileTests : IDisposable
     /**
     * <summary>
     * Reloading takes the file's text as one edit that reports only what differs, marks the
-    * file saved, and can be undone.
+    * file saved in the same change of its history, so it never counts as modified on the way,
+    * and can be undone.
     * </summary>
     */
     [Fact]
@@ -251,6 +252,8 @@ public sealed class TextFileTests : IDisposable
         TextBuffer buffer = file.Buffer;
         List<TextChange> changes = [];
         buffer.Changed += (_, set) => changes.AddRange(set.Changes);
+        List<bool> modified = [];
+        file.History.Changed += (_, _) => modified.Add(file.IsModified);
         File.WriteAllText(path, "one\n2\nthree\n");
 
         file.Reload();
@@ -259,6 +262,7 @@ public sealed class TextFileTests : IDisposable
         Assert.Equal("one\n2\nthree\n", buffer.Current.GetText());
         TextChange change = Assert.Single(changes);
         Assert.Equal((4, "two", "2"), (change.Offset, change.RemovedText, change.InsertedText));
+        Assert.Equal([false], modified);
         Assert.False(file.IsModified);
         Assert.Equal(DiskChange.None, file.CheckDisk());
 

@@ -313,7 +313,7 @@ public sealed class BufferManagerTests : IDisposable
     /**
     * <summary>
     * A buffer without unsaved changes whose file changed on disk is reloaded, as an edit
-    * that can be undone.
+    * that can be undone, and is never reported modified on the way.
     * </summary>
     */
     [Fact]
@@ -322,9 +322,11 @@ public sealed class BufferManagerTests : IDisposable
         string path = Write("a.txt", "one");
         EditorBuffer buffer = _manager.Open(path);
         File.WriteAllText(path, "two");
+        _changes.Clear();
 
         _manager.CheckAll();
 
+        Assert.Empty(_changes);
         Assert.Equal("two", buffer.Text.Current.GetText());
         Assert.Equal(DiskState.InSync, buffer.DiskState);
         Assert.False(buffer.IsModified);
@@ -381,11 +383,10 @@ public sealed class BufferManagerTests : IDisposable
         _manager.CheckAll();
         Assert.Empty(_changes);
 
-        // The reload, an edit that can be undone, also reports the modified flag as it goes
         File.WriteAllText(path, "one\r\ntwo\r\n");
         _manager.CheckAll();
         Assert.Equal(LineEnding.CrLf, buffer.Text.LineEnding);
-        Assert.Equal(["1 PropertiesChanged"], _changes.Where(change => change.EndsWith("PropertiesChanged", StringComparison.Ordinal)));
+        Assert.Equal(["1 PropertiesChanged"], _changes);
 
         SafeFileWriterTests.MakeReadOnly(path);
         Assert.SkipUnless(SafeFileWriter.IsReadOnly(path), "The user can write any file, as root can.");

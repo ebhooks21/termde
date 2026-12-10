@@ -3,8 +3,9 @@
 * Author: Eric Hooks, 2026
 * Purpose: Tests for the undo history: steps and transactions, the earlier tree put back,
 * the changes undo and redo report, selections restored, typing merged into one step and
-* where merging stops, the modified flag and save points, the step limit, and thousands of
-* random edits, undos, redos, and saves checked against a model.
+* where merging stops, the modified flag and save points, edits recorded as saved in one
+* change, the step limit, and thousands of random edits, undos, redos, and saves checked
+* against a model.
 */
 
 using System.Text;
@@ -364,6 +365,44 @@ public sealed class UndoHistoryTests
 
         Assert.True(history.IsModified);
         Assert.Equal(2, raised);
+    }
+
+    /**
+    * <summary>
+    * Edits recorded as saved are one step, reported once, and never modified on the way;
+    * undo goes back to the text before them, modified. Recorded with no edits, only the save
+    * point moves.
+    * </summary>
+    */
+    [Fact]
+    public void EditsRecordedAsSavedAreReportedOnce()
+    {
+        TextBuffer buffer = TextBuffer.FromText("one");
+        using UndoHistory history = new(buffer);
+        List<bool> reported = [];
+        history.Changed += (_, _) => reported.Add(history.IsModified);
+
+        history.RecordSaved(() =>
+        {
+            buffer.Delete(0, 3);
+            buffer.Insert(0, "two");
+        });
+
+        Assert.Equal([false], reported);
+        Assert.Equal("two", buffer.Current.GetText());
+        Assert.Equal(1, history.UndoCount);
+        Assert.False(history.IsModified);
+
+        history.Undo();
+        Assert.Equal("one", buffer.Current.GetText());
+        Assert.True(history.IsModified);
+        reported.Clear();
+
+        history.RecordSaved(() => { });
+
+        Assert.Equal([false], reported);
+        Assert.False(history.IsModified);
+        Assert.True(history.CanRedo);
     }
 
     /**
