@@ -6,10 +6,13 @@ from the outside: raw mode, the alternate screen, Ctrl+Q, resize, suspend and re
 termination signals (SIGTERM, SIGHUP, SIGINT, SIGQUIT), a real hang-up, the log file, a
 key bound in the configuration file, loaded at startup and reloaded live, the input
 pipeline (escape sequences, a lone Escape, bracketed paste, the input and mouse reports, and
-the kitty keyboard protocol when the terminal, this script, says it supports it), and the
+the kitty keyboard protocol when the terminal, this script, says it supports it), the
 workbench as drawn on screen (the hints, the key bindings view, the status bar, a
-notification, and no output while idle). A small screen emulator reads what is on screen,
-because frames rewrite only the cells that changed. These are the paths
+notification, and no output while idle), and the layout (the regions and their borders,
+panels shown, hidden, and resized by dragging their borders, the focus moved by F6 and by
+clicks and shown by the color of the focused region's border, and the wheel scrolling the
+view under the pointer). A small screen emulator reads what is on screen, and the color
+each cell's text is drawn in, because frames rewrite only the cells that changed. These are the paths
 unit tests cannot reach, because they need a real terminal. Each run gets its own empty
 configuration folder (XDG_CONFIG_HOME), so the user's own configuration is never read.
 
@@ -51,18 +54,42 @@ state_dirs = []
 
 
 class Screen:
-    """The characters on screen after some output: text, cursor positions, and clears; colors are skipped."""
+    """The characters on screen after some output, and their foreground colors: text, cursor positions, clears, and colors set by SGR."""
 
     CSI = re.compile(r"\x1b\[([0-9;?<>=]*)[ -/]*([@-~])")
 
     def __init__(self, cols, rows, output=b""):
         self.cols, self.rows = cols, rows
         self.row = self.col = 0
+        self.foreground = None
         self.clear()
         self.feed(output)
 
     def clear(self):
         self.cells = [[" "] * self.cols for _ in range(self.rows)]
+        self.colors = [[None] * self.cols for _ in range(self.rows)]
+
+    def select_graphic_rendition(self, params):
+        """Follows the foreground color: a palette number, an (r, g, b) tuple, or None for the default."""
+        codes = [int(p) if p else 0 for p in params.split(";")]
+        i = 0
+        while i < len(codes):
+            code = codes[i]
+            if code in (0, 39):
+                self.foreground = None
+            elif 30 <= code <= 37:
+                self.foreground = code - 30
+            elif 90 <= code <= 97:
+                self.foreground = code - 90 + 8
+            elif code in (38, 48) and i + 2 < len(codes) and codes[i + 1] == 5:
+                if code == 38:
+                    self.foreground = codes[i + 2]
+                i += 2
+            elif code in (38, 48) and i + 4 < len(codes) and codes[i + 1] == 2:
+                if code == 38:
+                    self.foreground = tuple(codes[i + 2:i + 5])
+                i += 4
+            i += 1
 
     def feed(self, data):
         text = bytes(data).decode("utf-8", "replace")
@@ -80,6 +107,8 @@ class Screen:
                     self.row, self.col = position[0] - 1, position[1] - 1
                 elif (final == "J" and params == "2") or (final == "h" and params == "?1049"):
                     self.clear()
+                elif final == "m" and not params.startswith(("?", "<", ">", "=")):
+                    self.select_graphic_rendition(params)
                 i = m.end()
                 continue
             if ch == "\r":
@@ -89,11 +118,24 @@ class Screen:
             elif ch >= " ":
                 if 0 <= self.row < self.rows and 0 <= self.col < self.cols:
                     self.cells[self.row][self.col] = ch
+                    self.colors[self.row][self.col] = self.foreground
                 self.col += 1
             i += 1
 
     def line(self, row):
         return "".join(self.cells[row]).rstrip()
+
+    def part(self, row, start, end=None):
+        """The text of a row from one column to before another, without spaces at its end."""
+        return "".join(self.cells[row][start:end]).rstrip()
+
+    def at(self, column, row):
+        """The character in a cell."""
+        return self.cells[row][column]
+
+    def color(self, column, row):
+        """The foreground color of a cell's text: a palette number, an (r, g, b) tuple, or None for the default."""
+        return self.colors[row][column]
 
     def text(self):
         return "\n".join(self.line(row) for row in range(self.rows))
@@ -221,8 +263,26 @@ class Termde:
         return open(files[0]).read() if len(files) == 1 else ""
 
 
+# In 80 by 24, the default layout: the menu bar on row 0, the icon bar in columns 0 to 3 and the side panel in 4 to 33
+# (their borders the last of each), the editor area in 34 to 79 of rows 1 to 22, and the status bar on row 23
+EDITOR = 34
+EDITOR_WIDTH = 46
+BRIGHT_BLACK, CYAN = 8, 6
+
+
+def centered_in(width):
+    """The product line centered in a width, as the editor area's hints show it."""
+    return " " * ((width - len(TITLE)) // 2) + TITLE
+
+
+def mouse(button, column, row, release=False):
+    """An SGR mouse report for a 0-based cell."""
+    return f"\x1b[<{button};{column + 1};{row + 1}{'m' if release else 'M'}".encode()
+
+
 def started(t, label):
-    ok = t.wait_for_screen(lambda screen: TITLE in screen.text(), timeout=10)
+    # The side panel's hint, which notifications in the editor area cannot cover
+    ok = t.wait_for_screen(lambda screen: "No view to show" in screen.text(), timeout=10)
     report(f"{label}: starts and draws the workbench", ok and ENTER in t.output)
     return ok
 
@@ -237,9 +297,9 @@ if started(t, "normal"):
 
     mark = len(t.output)
     t.resize(80, 24)
-    # 23 rows of editor area above the status bar; the 4 lines of hints start at row 9 (0-based)
-    centered = " " * ((80 - len(TITLE)) // 2) + TITLE
-    report("repaints centered after resize to 80x24", t.wait_for_screen(lambda screen: screen.line(9) == centered, start=mark, timeout=3))
+    # The editor area takes columns 34 to 79 of rows 1 to 22; the 4 lines of hints start at row 10 (0-based)
+    centered = centered_in(EDITOR_WIDTH)
+    report("repaints centered after resize to 80x24", t.wait_for_screen(lambda screen: screen.part(10, EDITOR) == centered, start=mark, timeout=3))
 
     os.kill(t.pid, signal.SIGSTOP)
     time.sleep(0.3)
@@ -248,7 +308,7 @@ if started(t, "normal"):
     os.kill(t.pid, signal.SIGCONT)
     t.pump(0.5)
     report("raw mode back after SIGSTOP/SIGCONT", t.raw())
-    report("screen taken back and repainted after resume", ENTER in t.output[mark:] and t.screen(mark).line(9) == centered)
+    report("screen taken back and repainted after resume", ENTER in t.output[mark:] and t.screen(mark).part(10, EDITOR) == centered)
 
     t.send(b"\x11")
     code = t.wait_exit()
@@ -303,7 +363,7 @@ print("=== the workbench on screen ===")
 t = Termde(cols=80, rows=24)
 if started(t, "workbench"):
     report("hints show the keys of Show Key Bindings and Quit",
-           t.wait_for_screen(lambda s: s.line(11).strip() == "Show Key Bindings  ctrl+k ctrl+s" and s.line(12).strip() == "Quit  ctrl+q"))
+           t.wait_for_screen(lambda s: s.part(12, EDITOR).strip() == "Show Key Bindings  ctrl+k ctrl+s" and s.part(13, EDITOR).strip() == "Quit  ctrl+q"))
     t.pump(0.3)
     idle = len(t.output)
     t.pump(1.0)
@@ -312,11 +372,48 @@ if started(t, "workbench"):
     report("the sequence in progress shows at the right of the status bar", t.wait_for_screen(lambda s: s.line(23).endswith(" ctrl+k")))
     t.send(b"\x13")  # ctrl+s
     report("ctrl+k ctrl+s opens the key bindings view",
-           t.wait_for_screen(lambda s: s.line(0).startswith(" Key Bindings ") and any(s.line(r).startswith("ctrl+k ctrl+s  keys.showBindings") for r in range(24))))
+           t.wait_for_screen(lambda s: s.part(1, EDITOR).startswith(" Key Bindings ") and any(s.part(r, EDITOR).startswith("ctrl+k ctrl+s  keys.showBindings") for r in range(24))))
     t.send(b"\x1b")
-    report("Escape closes it", t.wait_for_screen(lambda s: s.line(0) == "" and TITLE in s.line(9)))
+    report("Escape closes it", t.wait_for_screen(lambda s: s.part(1, EDITOR) == "" and TITLE in s.line(10)))
     t.send(b"\x0bx")
     report("a dropped sequence is reported in the status bar", t.wait_for_screen(lambda s: s.line(23).startswith(" ctrl+k x is not bound to a command")))
+    t.send(b"\x11")
+    report("Ctrl+Q exits with 0", t.wait_exit() == 0)
+
+print("=== the layout: regions, panels, focus, mouse ===")
+t = Termde(cols=80, rows=24)
+if started(t, "layout"):
+    report("the icon bar's and side panel's borders, the side panel's hints, the menu bar on top",
+           t.wait_for_screen(lambda s: all(s.at(3, r) == "│" and s.at(33, r) == "│" for r in range(1, 23))
+                             and s.part(10, 4, 33).strip() == "No view to show" and s.line(0) == "" and s.color(33, 5) == BRIGHT_BLACK))
+    t.send(b"\x1b[17~")  # f6
+    report("F6 moves the focus to the side panel: its border is drawn in the focused color",
+           t.wait_for_screen(lambda s: s.color(33, 5) == CYAN and s.color(3, 5) == BRIGHT_BLACK))
+    t.send(b"\x02")  # ctrl+b
+    report("ctrl+b hides the side panel, and the editor area takes its room",
+           t.wait_for_screen(lambda s: s.part(10, 4) == centered_in(80 - 4) and s.at(33, 5) == " "))
+    t.send(b"\x02")
+    report("ctrl+b shows it again, without the focus", t.wait_for_screen(lambda s: s.part(10, EDITOR) == centered_in(EDITOR_WIDTH) and s.color(33, 5) == BRIGHT_BLACK))
+    t.send(mouse(0, 33, 5) + mouse(32, 43, 5) + mouse(0, 43, 5, release=True))
+    report("dragging the side panel's border 10 columns right widens it to 40",
+           t.wait_for_screen(lambda s: s.at(43, 5) == "│" and s.at(33, 5) == " " and s.part(10, 44) == centered_in(36)))
+    t.send(b"\x0a")  # ctrl+j
+    report("ctrl+j shows the bottom panel under the editor area, with its border on top and its hints",
+           t.wait_for_screen(lambda s: s.part(13, 44) == "─" * 36 and s.part(16, 44).strip() == "No view to show" and s.part(5, 44) == centered_in(36)))
+    t.send(b"\x0b\x13")  # ctrl+k ctrl+s
+    report("the key bindings view opens in the editor area, above the bottom panel",
+           t.wait_for_screen(lambda s: s.part(1, 44).startswith(" Key Bindings ") and " 1-11 of " in s.part(1, 44)))
+    t.send(mouse(65, 60, 6))
+    report("the wheel scrolls the view under the pointer by 3 lines", t.wait_for_screen(lambda s: " 4-14 of " in s.part(1, 44)))
+    t.send(b"\x1b[17~")
+    report("F6 moves the focus to the bottom panel", t.wait_for_screen(lambda s: s.color(50, 13) == CYAN))
+    t.send(b"\x1b")
+    t.pump(0.3)
+    report("Escape leaves the editor area's view open while the bottom panel has the focus", t.screen().part(1, 44).startswith(" Key Bindings "))
+    t.send(mouse(0, 60, 8) + mouse(0, 60, 8, release=True))
+    report("a click in the editor area gives it the focus", t.wait_for_screen(lambda s: s.color(50, 13) == BRIGHT_BLACK))
+    t.send(b"\x1b")
+    report("Escape closes the view there", t.wait_for_screen(lambda s: s.part(1, 44) == "" and s.part(5, 44) == centered_in(36)))
     t.send(b"\x11")
     report("Ctrl+Q exits with 0", t.wait_exit() == 0)
 
@@ -324,7 +421,8 @@ print("=== a notification on screen ===")
 t = Termde(cols=80, rows=24, config="[[keys.bindings]\n")
 if started(t, "notification"):
     report("a broken config.toml is shown as an error notification",
-           t.wait_for_screen(lambda s: any("╭─ Error" in s.line(r) for r in range(23)) and "config.toml" in s.text().replace("\n", "").replace("│", "")))
+           t.wait_for_screen(lambda s: any("╭─ Error" in s.part(r, EDITOR) for r in range(23))
+                             and "config.toml" in "".join(s.part(r, EDITOR).replace("│", "").strip() for r in range(23))))
     t.send(b"\x11")
     t.wait_exit()
 
