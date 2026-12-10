@@ -125,8 +125,9 @@ Each step keeps the snapshots from before and after it, and the ranges where tho
 **The modified flag.** `IsModified` is true when the text is not at the step that was saved, or an open transaction changed it.
 - `MarkSaved(snapshot)` records the saved step, and undoing or redoing back to it clears the flag.
 - The snapshot may be older than the current text, for a save that finishes while editing goes on: its step is found by its version. A snapshot made inside a transaction, or older than the last 128 versions, leaves the text modified until the next save.
+- `RecordSaved(edit)` records edits as one step that ends at the saved text, as a reload does: the edits, the step, and the save point are one change, so the text never counts as modified on the way.
 - No step merges into the saved one, so undo can always return to the saved text.
-- `Changed` is raised when `CanUndo`, `CanRedo` or `IsModified` changes, for the tab's modified marker and the Edit menu.
+- `Changed` is raised when `CanUndo`, `CanRedo` or `IsModified` changes, for the tab's modified marker and the Edit menu. A change made inside another, such as the edits `RecordSaved` makes, is reported with it, once it has ended.
 
 ## Performance
 `benchmarks/Termde.Benchmarks` measures a text of 100 million characters (100 MB of source-like text, about 2 million lines), freshly loaded and after 100,000 scattered edits (about 200,000 pieces). Each edit starts from the same text in a new buffer, so it includes the buffer's first typing chunk. On a 2014 laptop (Intel Core i7-4810MQ, .NET 10, BenchmarkDotNet's short run):
