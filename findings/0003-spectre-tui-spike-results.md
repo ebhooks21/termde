@@ -85,7 +85,7 @@ Confirmed on Linux by the automated checks and WezTerm; the deferred terminal ch
 - **Event loop**: termde's own on-demand loop drives Spectre.Tui's `Renderer` without a target frame rate. Spectre.Tui.App's loop is not used.
 - **Lifecycle**: SIGCONT re-applies raw mode and cancels .NET's default handling; SIGTERM and SIGHUP restore the terminal (Phase 1 `application-host`).
 - **Default key bindings** work without Alt and without Ctrl+Shift chords, which window managers and terminals often take for themselves (findings/0011).
-- **Icons** get a two-cell slot; whether Nerd Font icons are the default is an open decision, with plain Unicode recommended (findings/0012).
+- **Icons** get a two-cell slot; whether Nerd Font icons are the default is an open decision, with plain Unicode recommended (findings/0012). Decided 2026-12-10, as recommended (Phase 3 `icon-bar`).
 
 ## References
 - Spike code: `spikes/SpectreTuiSpike/`; harness: `spikes/harness/pty_harness.py`

@@ -24,6 +24,7 @@ WezTerm's default font, JetBrains Mono, has no Nerd Font icons apart from the Po
 Recorded in `plan.md`:
 - Phase 3 `icon-bar`: every icon gets a two-cell slot (the icon, then a space), the common layout for Nerd Font icons in terminal tools. It keeps neighbors from crowding the icon, and lets terminals that allow it draw a square icon across both cells (WezTerm: `allow_square_glyphs_to_overflow_width`).
 - Open decision: the default icon style. Recommended: plain Unicode by default, with Nerd Font icons as an opt-in setting, documented with the terminal font requirement.
+- Decided 2026-12-10 with Phase 3 `icon-bar`, as recommended: the setting `workbench.icon-style` is `unicode` by default, or `nerd-font` or `ascii`; `docs/workbench.md` gives the font requirement.
 
 For the developer's own setup: configuring WezTerm with a Nerd Font as the font or as its fallback (for example `config.font = wezterm.font_with_fallback { 'JetBrains Mono', 'Hack Nerd Font Mono' }`) makes the icons come from a monospaced font with matching metrics.
 

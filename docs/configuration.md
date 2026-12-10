@@ -34,6 +34,7 @@ keys.sequence-timeout = 500
 | `files.line-ending` | text: `auto`, `lf`, `crlf`, or `cr` | `"auto"` | The line ending of new files and of files without line breaks; `auto` is CRLF on Windows and LF elsewhere. Files with line breaks keep theirs |
 | `files.large-file-size` | whole number, 1 to 1024 | `20` | The size from which a file opens in large-file mode, in megabytes: features that read the whole text, such as syntax highlighting and language servers, leave it alone |
 | `files.editorconfig` | `true` or `false` | `true` | Whether `.editorconfig` files apply; their charset, line ending, indentation, trailing whitespace, and final line break win over these settings |
+| `workbench.icon-style` | text: `unicode`, `nerd-font`, or `ascii` | `"unicode"` | How icons are drawn: plain Unicode symbols, which every font has; Nerd Font glyphs, which need a Nerd Font as the terminal's font or its fallback (`findings/0012`); or ASCII letters ([workbench.md](workbench.md#icon-bar)) |
 
 Each feature adds its settings to this table as it is built.
 
