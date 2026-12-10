@@ -4,8 +4,9 @@
 * Purpose: Tests for the buffer manager: numbers that are never reused, most-recently-used
 * order, untitled names, opening files (again, through links, new, folders, binary, with
 * warnings), unsaved-changes queries and closing, the modified flag, the undo limit setting,
-* saving and saving under another name, and files changed or deleted on disk, found by
-* checks, by the terminal regaining focus, and by the file watcher.
+* saving and saving under another name, files changed or deleted on disk, found by checks,
+* by the terminal regaining focus, and by the file watcher, and changes to a file's
+* properties (read-only, encoding, line ending).
 */
 
 using Microsoft.Extensions.Logging.Abstractions;
@@ -15,9 +16,11 @@ using Termde.Core.Configuration;
 using Termde.Core.Events;
 using Termde.Core.Files;
 using Termde.Core.Notifications;
+using Termde.Core.Tests.Files;
 using Termde.Sdk.Configuration;
 using Termde.Sdk.Input;
 using Termde.Sdk.Notifications;
+using Termde.Sdk.Text;
 using Termde.Sdk.Threading;
 
 namespace Termde.Core.Tests.Buffers;
@@ -360,6 +363,37 @@ public sealed class BufferManagerTests : IDisposable
         Assert.Equal("two", buffer.Text.Current.GetText());
         Assert.Equal(DiskState.InSync, buffer.DiskState);
         Assert.False(buffer.IsModified);
+    }
+
+    /**
+    * <summary>
+    * A file that becomes read-only or writable, or comes back from disk with another line
+    * ending, is reported once; a check that finds nothing new reports nothing.
+    * </summary>
+    */
+    [Fact]
+    public void FilePropertyChangesAreReported()
+    {
+        string path = Write("a.txt", "one\n");
+        EditorBuffer buffer = _manager.Open(path);
+        _changes.Clear();
+
+        _manager.CheckAll();
+        Assert.Empty(_changes);
+
+        // The reload, an edit that can be undone, also reports the modified flag as it goes
+        File.WriteAllText(path, "one\r\ntwo\r\n");
+        _manager.CheckAll();
+        Assert.Equal(LineEnding.CrLf, buffer.Text.LineEnding);
+        Assert.Equal(["1 PropertiesChanged"], _changes.Where(change => change.EndsWith("PropertiesChanged", StringComparison.Ordinal)));
+
+        SafeFileWriterTests.MakeReadOnly(path);
+        Assert.SkipUnless(SafeFileWriter.IsReadOnly(path), "The user can write any file, as root can.");
+        _changes.Clear();
+        _manager.CheckAll();
+        _manager.CheckAll();
+        Assert.True(buffer.File.IsReadOnly);
+        Assert.Equal(["1 PropertiesChanged"], _changes);
     }
 
     /**
