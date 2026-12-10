@@ -101,6 +101,40 @@ public sealed class WorkbenchRendererTests
 
     /**
     * <summary>
+    * The icon bar draws its entries from its top, one every two rows while they fit, each
+    * icon after a space and before one: the active entry's in its token, and the selected
+    * entry in the selection's token over its own; the icon bar's border lights up while it
+    * has the focus.
+    * </summary>
+    */
+    [Fact]
+    public void TheIconBarDrawsItsEntries()
+    {
+        IconBarView iconBar = new(
+        [
+            new IconBarItem("explorer", "Explorer", "▤", IsActive: true),
+            new IconBarItem("sourceControl", "Source Control", "⎇", IsActive: false),
+            new IconBarItem("third", "Third", "T", IsActive: false),
+        ],
+        Selected: 1);
+        WorkbenchView view = View(iconBar: iconBar, focus: WorkbenchRegion.IconBar);
+
+        CellTerminal screen = Draw(60, 6, view, LayoutPreferences.Default);
+
+        // The icon bar's content is columns 0 to 2 of rows 1 to 4: room for two entries
+        Assert.Equal([" ▤ │", "   │", " ⎇ │", "   │"], Enumerable.Range(1, 4).Select(row => screen.Row(row)[..4]));
+        Assert.All(Enumerable.Range(0, 3), column => Assert.Equal(new Style(Color.Default, Color.Default, Decoration.Bold), screen.StyleAt(column, 1)));
+        Assert.All(Enumerable.Range(0, 3), column => Assert.Equal(new Style(Color.Grey, Color.Default, Decoration.Invert), screen.StyleAt(column, 3)));
+        Assert.Equal(Style.Plain, screen.StyleAt(1, 2));
+        Assert.Equal(Color.Teal, screen.StyleAt(3, 3).Foreground);
+
+        CellTerminal unfocused = Draw(60, 6, View(iconBar: iconBar with { Selected = -1 }), LayoutPreferences.Default);
+        Assert.Equal(new Style(Color.Grey, Color.Default, Decoration.None), unfocused.StyleAt(1, 3));
+        Assert.Equal(Color.Grey, unfocused.StyleAt(3, 3).Foreground);
+    }
+
+    /**
+    * <summary>
     * The hints are centered line by line in the editor area, in their tokens' styles.
     * </summary>
     */
@@ -225,7 +259,8 @@ public sealed class WorkbenchRendererTests
     {
         Notification notification = new(NotificationSeverity.Information, "A notification.", null, Posted);
         StatusSegment segment = new("s", "status", StyleTokens.StatusBar, StatusAlignment.Right);
-        WorkbenchView hints = View(hints: [StyledLine.Plain("hint")], status: [segment], notifications: [notification]);
+        IconBarView iconBar = new([new IconBarItem("explorer", "Explorer", "▤", IsActive: true)], Selected: 0);
+        WorkbenchView hints = View(hints: [StyledLine.Plain("hint")], status: [segment], notifications: [notification], iconBar: iconBar);
         WorkbenchView text = View(active: new TextView("t", "Title", 3, 0, [StyledLine.Plain("a"), StyledLine.Plain("b")]), status: [segment], notifications: [notification]);
 
         LayoutPreferences everything = LayoutPreferences.Default with { BottomPanel = true, CommandLine = true };
