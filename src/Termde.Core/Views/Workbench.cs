@@ -2,13 +2,15 @@
 * Workbench.cs
 * Author: Eric Hooks, 2026
 * Purpose: The core's model of the whole window: the views open in the editor area and the
-* panels, the hints shown when none is, the status bar (with the key sequence in progress and
-* short messages), and the notifications on screen until they expire. Every change makes a
-* new immutable snapshot for the frontend to draw. Workbench.Layout.cs has the regions'
-* layout, the focus, and the mouse, and Workbench.IconBar.cs the icon bar.
+* panels (text views, and in the editor area editors of buffers), the hints shown when none
+* is, the status bar (with the key sequence in progress and short messages), and the
+* notifications on screen until they expire. Every change makes a new immutable snapshot for
+* the frontend to draw. Workbench.Layout.cs has the regions' layout, the focus, and the mouse,
+* Workbench.IconBar.cs the icon bar, and Workbench.Editors.cs the editors and the cursor.
 */
 
 using Termde.Core.Commands;
+using Termde.Core.Editors;
 using Termde.Core.Keymaps;
 using Termde.Sdk.Commands;
 using Termde.Sdk.Configuration;
@@ -42,6 +44,9 @@ public sealed partial class Workbench : IWorkbench, IDisposable
 
     /** <summary>Context key: true while the region with the focus shows a text view.</summary> */
     public const string TextViewFocusKey = "textViewFocus";
+
+    /** <summary>Context key: true while the editor area has the focus and shows an editor.</summary> */
+    public const string EditorTextFocusKey = "editorTextFocus";
 
     /** <summary>Context key: true while the side panel is wanted on screen.</summary> */
     public const string SidePanelVisibleKey = "sidePanelVisible";
@@ -88,7 +93,7 @@ public sealed partial class Workbench : IWorkbench, IDisposable
     /** <summary>The theme the snapshots are drawn in.</summary> */
     private readonly IThemeService _themes;
 
-    /** <summary>The settings, for the icon style.</summary> */
+    /** <summary>The settings, for the icon style and the editors.</summary> */
     private readonly ISettings _settings;
 
     /** <summary>Times the notifications and the status message.</summary> */
@@ -133,7 +138,7 @@ public sealed partial class Workbench : IWorkbench, IDisposable
     * <param name="keymap">The key bindings, for the hints.</param>
     * <param name="commands">The commands, for the hints' titles.</param>
     * <param name="themes">The theme the snapshots are drawn in.</param>
-    * <param name="settings">The settings, for the icon style.</param>
+    * <param name="settings">The settings, for the icon style and the editors.</param>
     * <param name="time">Times the notifications and the status message.</param>
     */
     public Workbench(IEditorLoop loop, IEventBus events, IContextKeys context, INotificationService notifications, IKeymap keymap, ICommandRegistry commands, IThemeService themes, ISettings settings, TimeProvider time)
@@ -167,7 +172,7 @@ public sealed partial class Workbench : IWorkbench, IDisposable
             _events.Subscribe<ThemeChanged>(_ => _loop.Post(Publish)),
             _events.Subscribe<ConfigurationChanged>(changed =>
             {
-                if (changed.Keys.Contains(WorkbenchSettings.IconStyleSetting.Key))
+                if (changed.Keys.Any(key => key == WorkbenchSettings.IconStyleSetting.Key || EditorSettings.Keys.Contains(key)))
                 {
                     _loop.Post(Publish);
                 }
@@ -219,11 +224,11 @@ public sealed partial class Workbench : IWorkbench, IDisposable
         int top = 0;
         if (index >= 0)
         {
-            top = views[index].TopLine;
-            views.RemoveAt(index);
+            top = views[index] is TextOpenView old ? old.TopLine : 0;
+            Remove(views, index);
         }
 
-        OpenView opened = new(id, title, [.. lines]);
+        TextOpenView opened = new(id, title, [.. lines]);
         opened.TopLine = ClampTop(opened, top, VisibleRows(region));
         views.Add(opened);
         Publish();
@@ -238,7 +243,7 @@ public sealed partial class Workbench : IWorkbench, IDisposable
             return false;
         }
 
-        views.RemoveAt(views.Count - 1);
+        Remove(views, views.Count - 1);
         Publish();
         return true;
     }
@@ -257,7 +262,6 @@ public sealed partial class Workbench : IWorkbench, IDisposable
             return false;
         }
 
-        OpenView view = views[^1];
         int rows = VisibleRows(region);
         long delta = unit switch
         {
@@ -265,6 +269,15 @@ public sealed partial class Workbench : IWorkbench, IDisposable
             ScrollUnit.Page => (long)count * Math.Max(1, rows - 1),
             _ => count < 0 ? int.MinValue : count > 0 ? int.MaxValue : 0,
         };
+
+        // An editor scrolls by rows, which its Changed event publishes
+        if (views[^1] is EditorOpenView editor)
+        {
+            editor.Editor.ScrollRows((int)Math.Clamp(delta, int.MinValue, int.MaxValue));
+            return true;
+        }
+
+        TextOpenView view = (TextOpenView)views[^1];
         int top = ClampTop(view, (int)Math.Clamp(view.TopLine + delta, int.MinValue, int.MaxValue), rows);
         if (top != view.TopLine)
         {
@@ -323,7 +336,7 @@ public sealed partial class Workbench : IWorkbench, IDisposable
 
     /**
     * <summary>
-    * Ends the event subscriptions and the expiry timer.
+    * Ends the event subscriptions and the expiry timer, and disposes the editors.
     * </summary>
     */
     public void Dispose()
@@ -331,6 +344,11 @@ public sealed partial class Workbench : IWorkbench, IDisposable
         foreach (IDisposable subscription in _subscriptions)
         {
             subscription.Dispose();
+        }
+
+        foreach (EditorOpenView editor in _views.Values.SelectMany(views => views).OfType<EditorOpenView>())
+        {
+            Detach(editor.Editor);
         }
 
         _expiryTimer?.Dispose();
@@ -451,7 +469,7 @@ public sealed partial class Workbench : IWorkbench, IDisposable
     * <param name="rows">The lines of it the region shows.</param>
     * <returns>The top line allowed.</returns>
     */
-    private static int ClampTop(OpenView view, int top, int rows)
+    private static int ClampTop(TextOpenView view, int top, int rows)
     {
         int last = Math.Max(0, view.Lines.Count - Math.Max(1, rows));
         return Math.Clamp(top, 0, last);
@@ -459,7 +477,8 @@ public sealed partial class Workbench : IWorkbench, IDisposable
 
     /**
     * <summary>
-    * Makes and publishes a new snapshot, and updates the context keys.
+    * Makes and publishes a new snapshot, updates the context keys, and says when the editor
+    * the editor area shows has changed.
     * </summary>
     */
     private void Publish()
@@ -468,6 +487,7 @@ public sealed partial class Workbench : IWorkbench, IDisposable
         _current = view;
         UpdateContextKeys();
         _events.Publish(new WorkbenchChanged(view.Version));
+        RaiseActiveEditorChanged();
     }
 
     /**
@@ -481,7 +501,8 @@ public sealed partial class Workbench : IWorkbench, IDisposable
         _context.SetValue(EditorFocusKey, _focus == WorkbenchRegion.Editor);
         _context.SetValue(SidePanelFocusKey, _focus == WorkbenchRegion.SidePanel);
         _context.SetValue(BottomPanelFocusKey, _focus == WorkbenchRegion.BottomPanel);
-        _context.SetValue(TextViewFocusKey, _views.TryGetValue(_focus, out List<OpenView>? views) && views.Count > 0);
+        _context.SetValue(TextViewFocusKey, _views.TryGetValue(_focus, out List<OpenView>? views) && views.Count > 0 && views[^1] is TextOpenView);
+        _context.SetValue(EditorTextFocusKey, _focus == WorkbenchRegion.Editor && ActiveEditor is not null);
         _context.SetValue(SidePanelVisibleKey, _preferences.SidePanel);
         _context.SetValue(BottomPanelVisibleKey, _preferences.BottomPanel);
     }
@@ -506,13 +527,14 @@ public sealed partial class Workbench : IWorkbench, IDisposable
             BuildArea(WorkbenchRegion.BottomPanel),
             BuildStatus(iconBar),
             [.. _notifications.Select(shown => shown.Notification)],
-            _themes.Current);
+            _themes.Current,
+            BuildCursor());
     }
 
     /**
     * <summary>
-    * Makes what a region shows: the lines of its view on top that fit, or, with no view
-    * open, its hints when it is on screen.
+    * Makes what a region shows: its view on top (the lines of a text view that fit, or an
+    * editor's rows), or, with no view open, its hints when it is on screen.
     * </summary>
     * <param name="region">The editor area, the side panel, or the bottom panel.</param>
     * <returns>What it shows.</returns>
@@ -520,11 +542,13 @@ public sealed partial class Workbench : IWorkbench, IDisposable
     private AreaView BuildArea(WorkbenchRegion region)
     {
         List<OpenView> views = _views[region];
-        if (views.Count > 0)
+        switch (views.Count > 0 ? views[^1] : null)
         {
-            OpenView view = views[^1];
-            StyledLine[] visible = [.. view.Lines.Skip(view.TopLine).Take(VisibleRows(region))];
-            return new AreaView(new TextView(view.Id, view.Title, view.Lines.Count, view.TopLine, visible), []);
+            case EditorOpenView editor:
+                return new AreaView(editor.Editor.Build(), []);
+            case TextOpenView view:
+                StyledLine[] visible = [.. view.Lines.Skip(view.TopLine).Take(VisibleRows(region))];
+                return new AreaView(new TextView(view.Id, view.Title, view.Lines.Count, view.TopLine, visible), []);
         }
 
         if (region == WorkbenchRegion.Editor)
@@ -586,16 +610,44 @@ public sealed partial class Workbench : IWorkbench, IDisposable
 
     /**
     * <summary>
-    * A view open in a region.
+    * Removes a view from a region's views, and stops an editor from following its buffer.
+    * </summary>
+    * <param name="views">The region's views.</param>
+    * <param name="index">The view's index.</param>
+    */
+    private void Remove(List<OpenView> views, int index)
+    {
+        if (views[index] is EditorOpenView editor)
+        {
+            Detach(editor.Editor);
+        }
+
+        views.RemoveAt(index);
+    }
+
+    /**
+    * <summary>
+    * A view open in a region: a text view or an editor.
+    * </summary>
+    */
+    private abstract class OpenView
+    {
+        /** <summary>Identifies the view.</summary> */
+        public abstract string Id { get; }
+    }
+
+    /**
+    * <summary>
+    * A read-only text view open in a region.
     * </summary>
     * <param name="id">Identifies the view.</param>
     * <param name="title">Its title.</param>
     * <param name="lines">All of its text.</param>
     */
-    private sealed class OpenView(string id, string title, IReadOnlyList<StyledLine> lines)
+    private sealed class TextOpenView(string id, string title, IReadOnlyList<StyledLine> lines) : OpenView
     {
-        /** <summary>Identifies the view.</summary> */
-        public string Id { get; } = id;
+        /** <inheritdoc/> */
+        public override string Id { get; } = id;
 
         /** <summary>Its title.</summary> */
         public string Title { get; } = title;
@@ -605,5 +657,20 @@ public sealed partial class Workbench : IWorkbench, IDisposable
 
         /** <summary>The zero-based line shown at the top.</summary> */
         public int TopLine { get; set; }
+    }
+
+    /**
+    * <summary>
+    * An editor open in the editor area.
+    * </summary>
+    * <param name="editor">The editor.</param>
+    */
+    private sealed class EditorOpenView(Editor editor) : OpenView
+    {
+        /** <inheritdoc/> */
+        public override string Id => Editor.Id;
+
+        /** <summary>The editor.</summary> */
+        public Editor Editor { get; } = editor;
     }
 }

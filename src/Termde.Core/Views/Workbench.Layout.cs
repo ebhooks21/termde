@@ -3,8 +3,8 @@
 * Author: Eric Hooks, 2026
 * Purpose: The workbench's regions: the window's size and its layout, the regions shown and
 * the panels' sizes, which region has the focus, and the mouse (a click activates the icon
-* bar entry or focuses the region under it, dragging a panel's border resizes the panel, and
-* the wheel scrolls).
+* bar entry or focuses the region under it, and in an editor places the cursor; dragging a
+* panel's border resizes the panel, and dragging in an editor selects; the wheel scrolls).
 */
 
 using Termde.Sdk.Input;
@@ -160,8 +160,13 @@ public sealed partial class Workbench
             case MouseAction.Drag when _resizing is { } panel:
                 DragBorder(panel, mouse.Column, mouse.Row);
                 break;
+            case MouseAction.Drag when _selecting is { } editor:
+                CellRectangle content = _layout.Editor.Content;
+                editor.DragTo(mouse.Column - content.X, mouse.Row - content.Y);
+                break;
             case MouseAction.Release:
                 _resizing = null;
+                _selecting = null;
                 break;
         }
     }
@@ -170,7 +175,8 @@ public sealed partial class Workbench
     * <summary>
     * Handles a click: on a panel's border it starts resizing the panel, on an icon bar entry
     * it activates the entry, and elsewhere it gives the region under it the focus, when that
-    * region can have it.
+    * region can have it; in an editor's text or gutter, it also places the cursor and starts
+    * a selection that dragging extends.
     * </summary>
     * <param name="column">The column clicked.</param>
     * <param name="row">The row clicked.</param>
@@ -178,6 +184,7 @@ public sealed partial class Workbench
     private void Press(int column, int row)
     {
         _resizing = null;
+        _selecting = null;
         foreach (WorkbenchRegion panel in Panels)
         {
             if (_layout.Get(panel).Border.Contains(column, row))
@@ -203,6 +210,13 @@ public sealed partial class Workbench
         if (_layout.RegionAt(column, row) is { } under && Array.IndexOf(FocusOrder, under.Region) >= 0)
         {
             Focus(under.Region);
+        }
+
+        CellRectangle content = _layout.Editor.Content;
+        if (content.Contains(column, row) && ActiveEditor is { } editor)
+        {
+            _selecting = editor;
+            editor.Click(column - content.X, row - content.Y);
         }
     }
 
@@ -251,21 +265,39 @@ public sealed partial class Workbench
 
     /**
     * <summary>
-    * Lays the window out for its size and the preferences, keeps every view's top line in
-    * range for its region's new height, and gives the editor area the focus when the region
-    * that had it is no longer on screen.
+    * Lays the window out for its size and the preferences, keeps every text view's top line
+    * in range for its region's new height, sizes the editors to the editor area, and gives
+    * the editor area the focus when the region that had it is no longer on screen. The
+    * caller publishes.
     * </summary>
     */
     private void Relayout()
     {
         _layout = WorkbenchLayoutCalculator.Calculate(_windowColumns, _windowRows, _preferences);
-        foreach ((WorkbenchRegion region, List<OpenView> views) in _views)
+        CellRectangle content = _layout.Editor.Content;
+        _quiet = true;
+        try
         {
-            int rows = VisibleRows(region);
-            foreach (OpenView view in views)
+            foreach ((WorkbenchRegion region, List<OpenView> views) in _views)
             {
-                view.TopLine = ClampTop(view, view.TopLine, rows);
+                int rows = VisibleRows(region);
+                foreach (OpenView view in views)
+                {
+                    switch (view)
+                    {
+                        case TextOpenView text:
+                            text.TopLine = ClampTop(text, text.TopLine, rows);
+                            break;
+                        case EditorOpenView editor:
+                            editor.Editor.SetSize(content.Width, content.Height);
+                            break;
+                    }
+                }
             }
+        }
+        finally
+        {
+            _quiet = false;
         }
 
         if (!CanFocus(_focus))
