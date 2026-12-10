@@ -376,10 +376,10 @@ public sealed class WorkbenchIconBarTests : IDisposable
         Assert.Equal(["≡", "±"], _workbench.Current.IconBar.Items.Select(item => item.Icon));
         Assert.True(_workbench.OpenIconBarEntry(SidePanelViews.ExplorerId));
         Assert.Equal("Explorer", _workbench.Current.SidePanel.ActiveView!.Title);
-        Assert.Equal("Files come in Phase 5", _workbench.Current.SidePanel.ActiveView!.Lines[0].Text);
+        Assert.Equal("Files come in Phase 5", Assert.IsType<TextView>(_workbench.Current.SidePanel.ActiveView).Lines[0].Text);
         Assert.True(_workbench.OpenIconBarEntry(SidePanelViews.SourceControlId));
         Assert.Equal("Source Control", _workbench.Current.SidePanel.ActiveView!.Title);
-        Assert.Equal("Git comes in Phase 10", _workbench.Current.SidePanel.ActiveView!.Lines[0].Text);
+        Assert.Equal("Git comes in Phase 10", Assert.IsType<TextView>(_workbench.Current.SidePanel.ActiveView).Lines[0].Text);
     }
 
     /**

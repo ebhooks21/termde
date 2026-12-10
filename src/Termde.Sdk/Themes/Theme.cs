@@ -82,6 +82,22 @@ public sealed class Theme
         return Resolve(token).Over(Resolve(area));
     }
 
+    /**
+    * <summary>
+    * Resolves text drawn over a layer that is itself over an area, such as selected text
+    * (<c>editor.selection</c>) on the current line (<c>editor.current-line</c>) in an editor:
+    * the text's token over the layer's over the area's.
+    * </summary>
+    * <param name="token">The text's token.</param>
+    * <param name="layer">The layer's token; empty for none.</param>
+    * <param name="area">The area's token.</param>
+    * <returns>The style.</returns>
+    */
+    public ThemeStyle Resolve(string token, string layer, string area)
+    {
+        return Resolve(token).Over(Resolve(layer)).Over(Resolve(area));
+    }
+
     /** <inheritdoc/> */
     public override string ToString()
     {

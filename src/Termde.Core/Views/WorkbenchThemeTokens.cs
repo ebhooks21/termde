@@ -2,9 +2,10 @@
 * WorkbenchThemeTokens.cs
 * Author: Eric Hooks, 2026
 * Purpose: The theme tokens of the workbench (its regions and the borders between them, the
-* icon bar's entries, the editor area and its views, styled text, the status bar, and
-* notifications) and how the default theme draws them: in the terminal's own colors, so termde matches the user's
-* terminal theme until they choose a colorscheme.
+* icon bar's entries, the editor area, its views, and its editors' gutter, current line, and
+* selections, styled text, the status bar, and notifications) and how the default theme draws
+* them: in the terminal's own colors, so termde matches the user's terminal theme until they
+* choose a colorscheme.
 */
 
 using Termde.Sdk.Themes;
@@ -36,6 +37,48 @@ public sealed class WorkbenchThemeTokens : IThemeTokenContributor
         StyleTokens.EditorViewPosition,
         "Where a view in the editor area is scrolled to, at the right of its title row (\"1-20 of 85\").",
         new ThemeStyle { Foreground = ThemeColor.BrightBlack });
+
+    /** <summary>An editor's gutter.</summary> */
+    public static readonly ThemeToken EditorGutter = new(
+        StyleTokens.EditorGutter,
+        "An editor's gutter, left of its text: the sign column and the line numbers, under them.",
+        ThemeStyle.Empty);
+
+    /** <summary>The line numbers.</summary> */
+    public static readonly ThemeToken EditorLineNumber = new(
+        StyleTokens.EditorLineNumber,
+        "The line numbers in an editor's gutter, over the gutter.",
+        new ThemeStyle { Foreground = ThemeColor.BrightBlack });
+
+    /** <summary>The cursor's line number.</summary> */
+    public static readonly ThemeToken EditorLineNumberCurrent = new(
+        StyleTokens.EditorLineNumberCurrent,
+        "The number of the line the cursor is on, over the gutter.",
+        new ThemeStyle { Foreground = ThemeColor.Default });
+
+    /**
+    * <summary>
+    * The cursor's line. The default theme leaves it as the editor is: the terminal's palette
+    * has no color sure to be only a little lighter or darker than its background, so the
+    * line number marks the line instead.
+    * </summary>
+    */
+    public static readonly ThemeToken EditorCurrentLine = new(
+        StyleTokens.EditorCurrentLine,
+        "The line the cursor is on, under its text, across the editor's width.",
+        ThemeStyle.Empty);
+
+    /** <summary>Selected text.</summary> */
+    public static readonly ThemeToken EditorSelection = new(
+        StyleTokens.EditorSelection,
+        "Selected text in an editor, over the current line.",
+        new ThemeStyle { Reverse = true });
+
+    /** <summary>Control characters.</summary> */
+    public static readonly ThemeToken EditorControlCharacter = new(
+        StyleTokens.EditorControlCharacter,
+        "A control character in an editor, shown in caret or hexadecimal notation, such as ^A or <85>.",
+        new ThemeStyle { Foreground = ThemeColor.Cyan });
 
     /** <summary>The menu bar.</summary> */
     public static readonly ThemeToken MenuBar = new(
@@ -193,7 +236,7 @@ public sealed class WorkbenchThemeTokens : IThemeTokenContributor
         return
         [
             MenuBar, IconBar, IconBarItem, IconBarItemActive, IconBarSelected, SidePanel, SidePanelTitle, BottomPanel, BottomPanelTitle, CommandLine, Border, BorderFocused,
-            Editor, EditorViewTitle, EditorViewPosition,
+            Editor, EditorViewTitle, EditorViewPosition, EditorGutter, EditorLineNumber, EditorLineNumberCurrent, EditorCurrentLine, EditorSelection, EditorControlCharacter,
             Text, TextHeading, TextMuted, TextKeys, TextError, TextWarning,
             StatusBar, StatusBarPendingKeys, StatusBarMessage,
             Notification, NotificationInfo, NotificationWarning, NotificationError,

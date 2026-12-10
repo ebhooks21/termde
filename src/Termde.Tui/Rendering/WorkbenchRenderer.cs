@@ -3,9 +3,10 @@
 * Author: Eric Hooks, 2026
 * Purpose: Draws a workbench snapshot with Spectre.Tui, in its theme, where its layout puts
 * each region: the menu bar, the icon bar and its entries, the side panel, the editor area
-* (the hints, or the view on top with its title and visible lines), the bottom panel, the
-* status bar, and the command line, then the notifications as boxes at the bottom right of
-* the editor area.
+* (the hints, or the view on top with its title: a text view's visible lines, or an editor's
+* gutter and text with its current line and selections), the bottom panel, the status bar,
+* and the command line, then the notifications as boxes at the bottom right of the editor
+* area, and puts the text cursor where the snapshot says.
 */
 
 using System.Globalization;
@@ -57,7 +58,13 @@ internal static class WorkbenchRenderer
         RenderEditor(context, theme, layout.Editor, view.Editor);
         RenderPanel(context, theme, layout.BottomPanel, view.BottomPanel, StyleTokens.BottomPanelTitle, " {0} ");
         RenderStatus(context, theme, ToRectangle(layout.StatusBar.Bounds), view.Status);
-        RenderNotifications(context, theme, ToRectangle(layout.Editor.Bounds), view.Notifications);
+        List<Rectangle> boxes = RenderNotifications(context, theme, ToRectangle(layout.Editor.Bounds), view.Notifications);
+
+        // The cursor stays hidden under a notification, which covers its cell
+        if (view.Cursor is { } cursor && !boxes.Exists(box => box.Contains(cursor.Column, cursor.Row)))
+        {
+            context.SetCursorPosition(cursor.Column, cursor.Row);
+        }
     }
 
     /**
@@ -181,8 +188,8 @@ internal static class WorkbenchRenderer
 
     /**
     * <summary>
-    * Draws a panel: the title of its view, then the view's visible lines, or its hints when
-    * no view is open.
+    * Draws a panel: the title of its view, then the visible lines of its text view, or its
+    * hints when no view is open.
     * </summary>
     * <param name="context">The frame.</param>
     * <param name="theme">The theme.</param>
@@ -207,7 +214,10 @@ internal static class WorkbenchRenderer
                 context.SetString(region.Title.X, region.Title.Y, title, theme.Get(titleToken, areaToken), region.Title.Width);
             }
 
-            RenderLines(context, theme, region.Content, active.Lines, areaToken);
+            if (active is TextView text)
+            {
+                RenderLines(context, theme, region.Content, text.Lines, areaToken);
+            }
         }
         else
         {
@@ -217,8 +227,9 @@ internal static class WorkbenchRenderer
 
     /**
     * <summary>
-    * Draws the editor area: the view on top, with its title and where it is scrolled to on
-    * the first row, or the hints in the middle when no view is open.
+    * Draws the editor area: the view on top, with its title on the first row and at its
+    * right where a text view is scrolled to or an editor's cursor's line and column (in
+    * cells, as editors count it), or the hints in the middle when no view is open.
     * </summary>
     * <param name="context">The frame.</param>
     * <param name="theme">The theme.</param>
@@ -240,16 +251,70 @@ internal static class WorkbenchRenderer
 
         CellRectangle title = region.Title;
         Position end = context.SetString(title.X, title.Y, $" {view.Title} ", theme.Get(StyleTokens.EditorViewTitle), title.Width);
-        string position = view.LineCount == 0
-            ? "empty"
-            : string.Create(CultureInfo.InvariantCulture, $"{view.TopLine + 1}-{view.TopLine + view.Lines.Count} of {view.LineCount}");
+        string position = view switch
+        {
+            EditorView editor => string.Create(CultureInfo.InvariantCulture, $"Ln {editor.Cursor.Line + 1}, Col {editor.CursorCell + 1}"),
+            TextView { LineCount: 0 } => "empty",
+            TextView text => string.Create(CultureInfo.InvariantCulture, $"{text.TopLine + 1}-{text.TopLine + text.Lines.Count} of {text.LineCount}"),
+            _ => string.Empty,
+        };
         int positionX = title.Right - position.Length - 1;
-        if (positionX > end.X)
+        if (position.Length > 0 && positionX > end.X)
         {
             context.SetString(positionX, title.Y, position, theme.Get(StyleTokens.EditorViewPosition));
         }
 
-        RenderLines(context, theme, region.Content, view.Lines, StyleTokens.Editor);
+        switch (view)
+        {
+            case EditorView editor:
+                RenderEditorRows(context, theme, region.Content, editor);
+                break;
+            case TextView text:
+                RenderLines(context, theme, region.Content, text.Lines, StyleTokens.Editor);
+                break;
+        }
+    }
+
+    /**
+    * <summary>
+    * Draws an editor's rows from the top of an area: the gutter down the whole left side, in
+    * its token, and on each row the gutter's cells, then the text over the row's highlight,
+    * which reaches the area's right edge.
+    * </summary>
+    * <param name="context">The frame.</param>
+    * <param name="theme">The theme.</param>
+    * <param name="area">The editor's area.</param>
+    * <param name="editor">The editor.</param>
+    */
+    private static void RenderEditorRows(RenderContext context, TuiTheme theme, CellRectangle area, EditorView editor)
+    {
+        if (area.IsEmpty)
+        {
+            return;
+        }
+
+        int gutter = Math.Clamp(editor.GutterWidth, 0, area.Width);
+        CellRectangle text = new(area.X + gutter, area.Y, area.Width - gutter, area.Height);
+        Fill(context, new CellRectangle(area.X, area.Y, gutter, area.Height), theme.Get(StyleTokens.EditorGutter, StyleTokens.Editor));
+        for (int index = 0; index < Math.Min(editor.Rows.Count, area.Height); index++)
+        {
+            EditorRow row = editor.Rows[index];
+            int y = area.Y + index;
+            if (gutter > 0)
+            {
+                context.SetLine(area.X, y, theme.ToTextLine(row.Gutter, StyleTokens.EditorGutter), gutter);
+            }
+
+            if (text.Width > 0)
+            {
+                if (row.Highlight.Length > 0)
+                {
+                    Fill(context, new CellRectangle(text.X, y, text.Width, 1), theme.Get(StyleTokens.Default, row.Highlight, StyleTokens.Editor));
+                }
+
+                context.SetLine(text.X, y, theme.ToTextLine(row.Text, row.Highlight, StyleTokens.Editor), text.Width);
+            }
+        }
     }
 
     /**
@@ -351,13 +416,15 @@ internal static class WorkbenchRenderer
     * <param name="theme">The theme.</param>
     * <param name="area">The editor area.</param>
     * <param name="notifications">The notifications, oldest first.</param>
+    * <returns>The boxes drawn.</returns>
     */
-    private static void RenderNotifications(RenderContext context, TuiTheme theme, Rectangle area, IReadOnlyList<Notification> notifications)
+    private static List<Rectangle> RenderNotifications(RenderContext context, TuiTheme theme, Rectangle area, IReadOnlyList<Notification> notifications)
     {
+        List<Rectangle> boxes = [];
         int width = Math.Min(MaxNotificationWidth, area.Width - 2);
         if (width < MinNotificationWidth)
         {
-            return;
+            return boxes;
         }
 
         int bottom = area.Bottom;
@@ -370,7 +437,7 @@ internal static class WorkbenchRenderer
             Rectangle box = new(area.Right - width - 1, bottom - textHeight - 2, width, textHeight + 2);
             if (box.Y < area.Y)
             {
-                return;
+                return boxes;
             }
 
             Style border = theme.Get(BorderToken(notification.Severity));
@@ -378,8 +445,11 @@ internal static class WorkbenchRenderer
             context.Render(new ClearWidget(' ', theme.Get(StyleTokens.Notification)), box);
             context.Render(new BoxWidget(border).Border(Border.Rounded).TitlePadding(1).Title(new TextLine(new TextSpan(title, border))), box);
             context.Render(text, new Rectangle(box.X + 2, box.Y + 1, textWidth, textHeight));
+            boxes.Add(box);
             bottom = box.Y;
         }
+
+        return boxes;
     }
 
     /**

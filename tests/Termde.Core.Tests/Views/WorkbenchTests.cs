@@ -161,7 +161,7 @@ public sealed class WorkbenchTests : IDisposable
         // A taller region shows everything from the start
         ShowEditorRows(20);
         Assert.Equal(0, _workbench.Current.Editor.ActiveView!.TopLine);
-        Assert.Equal(10, _workbench.Current.Editor.ActiveView!.Lines.Count);
+        Assert.Equal(10, Assert.IsType<TextView>(_workbench.Current.Editor.ActiveView).Lines.Count);
     }
 
     /**
@@ -180,7 +180,7 @@ public sealed class WorkbenchTests : IDisposable
         Assert.Equal("b", _workbench.Current.Editor.ActiveView!.Id);
 
         _workbench.OpenTextView("a", "A again", Lines(8));
-        TextView a = _workbench.Current.Editor.ActiveView!;
+        TextView a = Assert.IsType<TextView>(_workbench.Current.Editor.ActiveView);
         Assert.Equal(("a", "A again", 8, 5), (a.Id, a.Title, a.LineCount, a.TopLine));
 
         Assert.True(_workbench.CloseActiveView());
@@ -347,14 +347,14 @@ public sealed class WorkbenchTests : IDisposable
         _registry.TryGetCommand(KeyBindingsView.ShowCommandId, out CommandDefinition? show);
         RunCommand(show!);
 
-        TextView shown = _workbench.Current.Editor.ActiveView!;
+        TextView shown = Assert.IsType<TextView>(_workbench.Current.Editor.ActiveView);
         Assert.Equal((KeyBindingsView.ViewId, KeyBindingsView.Title), (shown.Id, shown.Title));
         Assert.Equal(KeymapReport.FormatLines(_keymap, _registry).Select(line => line.Text), shown.Lines.Select(line => line.Text));
         Assert.Contains(shown.Lines, line => line.Text.StartsWith("ctrl+k ctrl+s", StringComparison.Ordinal));
 
         _keymap.SetLayer(KeymapLayer.User, [new KeyBindingDefinition { Keys = "f1", Command = KeyBindingsView.ShowCommandId }]);
         _loop.RunAll();
-        Assert.Contains(_workbench.Current.Editor.ActiveView!.Lines, line => line.Text.StartsWith("f1 ", StringComparison.Ordinal));
+        Assert.Contains(Assert.IsType<TextView>(_workbench.Current.Editor.ActiveView).Lines, line => line.Text.StartsWith("f1 ", StringComparison.Ordinal));
 
         // Under another view it is left alone
         _workbench.OpenTextView("other", "Other", Lines(1));
@@ -454,7 +454,7 @@ public sealed class WorkbenchTests : IDisposable
     */
     private void AssertView(int top, params string[] lines)
     {
-        TextView view = _workbench.Current.Editor.ActiveView!;
+        TextView view = Assert.IsType<TextView>(_workbench.Current.Editor.ActiveView);
         Assert.Equal(top, view.TopLine);
         Assert.Equal(lines, view.Lines.Select(line => line.Text));
     }

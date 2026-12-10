@@ -118,7 +118,7 @@ public sealed class WorkbenchLayoutTests : IDisposable
         _workbench.OpenTextView("keys", "Keys", Lines(40));
         Assert.Equal("files", _workbench.Current.SidePanel.ActiveView!.Id);
         Assert.Empty(_workbench.Current.SidePanel.Hints);
-        Assert.Equal(21, _workbench.Current.SidePanel.ActiveView!.Lines.Count);
+        Assert.Equal(21, Assert.IsType<TextView>(_workbench.Current.SidePanel.ActiveView).Lines.Count);
         Assert.Equal(true, _context.GetValue(Workbench.TextViewFocusKey));
 
         Assert.True(_workbench.Focus(WorkbenchRegion.SidePanel));
