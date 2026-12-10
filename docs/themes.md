@@ -11,6 +11,11 @@ The workbench's tokens, with how the default theme draws them:
 | Token | What it colors | Default theme |
 |---|---|---|
 | `menubar` | The menu bar, across the top of the window | reverse |
+| `menubar.mnemonic` | The letter of a menu's title that opens the menu with Alt, over the menu bar | underlined |
+| `menu` | An open menu: its box and its items, under the border (in `border` over `menu`) and the rows drawn in it, and its title in the menu bar | the terminal's colors |
+| `menu.selected` | The item the selection is on in an open menu, the whole row | reverse |
+| `menu.disabled` | A menu item whose command does not apply where the focus is, its title and its keys | `bright-black` |
+| `menu.keys` | The keys bound to a menu item's command, such as `ctrl+q` | bold |
 | `iconbar` | The icon bar at the far left: its icons and background | the terminal's colors |
 | `iconbar.item` | An entry's icon, and the cells either side of it | `bright-black` |
 | `iconbar.item.active` | The icon of the entry whose view the side panel shows | the terminal's foreground, bold |
@@ -50,7 +55,7 @@ The workbench's tokens, with how the default theme draws them:
 | `notification.warning` | The border and title of a warning | `yellow` |
 | `notification.error` | The border and title of an error | `red` |
 
-The tokens are named in `StyleTokens` (`Termde.Sdk/Views`) and defined in `WorkbenchThemeTokens` (`Termde.Core/Views`). The features of Phase 3 add their own: menus (`menu-bar`) and dialogs (`dialog-framework`). Vim mode (Phase 7) adds the modes' tokens in the status bar (`statusbar.mode.normal`, `statusbar.mode.insert`), and version control (Phase 10) the branch's (`statusbar.branch`).
+The tokens are named in `StyleTokens` (`Termde.Sdk/Views`) and defined in `WorkbenchThemeTokens` (`Termde.Core/Views`). The features of Phase 3 add their own: dialogs (`dialog-framework`) is the last. Vim mode (Phase 7) adds the modes' tokens in the status bar (`statusbar.mode.normal`, `statusbar.mode.insert`), and version control (Phase 10) the branch's (`statusbar.branch`).
 
 A token drawn over another, as a tab's marks are over the tab, also brings what its parents set: `tabs.modified` inherits `tabs`, so a color set on `tabs` would win over `tabs.active` under the marker. The default theme sets nothing on `tabs` for that reason. The same goes for `editor.line-number` over `editor.gutter`, which inherits `editor`. Phase 6 (`colorscheme-system`) settles it before colorschemes can set these tokens (`findings/0030`).
 

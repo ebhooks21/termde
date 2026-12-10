@@ -98,6 +98,36 @@ public sealed class WorkbenchThemeTokens : IThemeTokenContributor
         "The menu bar, across the top of the window.",
         new ThemeStyle { Reverse = true });
 
+    /** <summary>A menu title's mnemonic.</summary> */
+    public static readonly ThemeToken MenuBarMnemonic = new(
+        StyleTokens.MenuBarMnemonic,
+        "The letter of a menu's title that opens the menu with Alt, over the menu bar.",
+        new ThemeStyle { Underline = true });
+
+    /** <summary>An open menu.</summary> */
+    public static readonly ThemeToken Menu = new(
+        StyleTokens.Menu,
+        "An open menu: its box and its items, under the border (in the border's style) and the rows drawn in it, and its title in the menu bar.",
+        ThemeStyle.Empty);
+
+    /** <summary>The selected item of an open menu.</summary> */
+    public static readonly ThemeToken MenuSelected = new(
+        StyleTokens.MenuSelected,
+        "The item the selection is on in an open menu, the whole row.",
+        new ThemeStyle { Reverse = true });
+
+    /** <summary>A disabled menu item.</summary> */
+    public static readonly ThemeToken MenuDisabled = new(
+        StyleTokens.MenuDisabled,
+        "A menu item whose command does not apply where the focus is, its title and its keys.",
+        new ThemeStyle { Foreground = ThemeColor.BrightBlack });
+
+    /** <summary>A menu item's keys.</summary> */
+    public static readonly ThemeToken MenuKeys = new(
+        StyleTokens.MenuKeys,
+        "The keys bound to a menu item's command, such as \"ctrl+q\".",
+        new ThemeStyle { Bold = true });
+
     /** <summary>The icon bar.</summary> */
     public static readonly ThemeToken IconBar = new(
         StyleTokens.IconBar,
@@ -265,7 +295,7 @@ public sealed class WorkbenchThemeTokens : IThemeTokenContributor
     {
         return
         [
-            MenuBar, IconBar, IconBarItem, IconBarItemActive, IconBarSelected, SidePanel, SidePanelTitle, BottomPanel, BottomPanelTitle, CommandLine, Border, BorderFocused,
+            MenuBar, MenuBarMnemonic, Menu, MenuSelected, MenuDisabled, MenuKeys, IconBar, IconBarItem, IconBarItemActive, IconBarSelected, SidePanel, SidePanelTitle, BottomPanel, BottomPanelTitle, CommandLine, Border, BorderFocused,
             Editor, Tabs, TabsActive, TabsModified, TabsDiskChanged, EditorGutter, EditorLineNumber, EditorLineNumberCurrent, EditorCurrentLine, EditorSelection, EditorControlCharacter,
             Text, TextHeading, TextMuted, TextKeys, TextError, TextWarning,
             StatusBar, StatusBarPendingKeys, StatusBarMessage, StatusBarFile, StatusBarPosition, StatusBarEncoding,
