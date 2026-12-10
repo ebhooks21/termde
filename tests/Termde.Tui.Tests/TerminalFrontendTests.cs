@@ -98,7 +98,7 @@ public sealed class TerminalFrontendTests : IDisposable
         _keymap = new Keymap(_registry, _events, NullLogger<Keymap>.Instance);
         _keymap.SetLayer(KeymapLayer.Default, new ApplicationCommands(_events).GetKeyBindings());
         KeyInput keys = new(_keymap, dispatcher, context, _events, _settings, NullLogger<KeyInput>.Instance);
-        _workbench = new Workbench(_loop, _events, context, _notifications, _keymap, _registry, new ThemeService([new WorkbenchThemeTokens()], _events), _settings, new ConfigurationFiles("/config.toml", "/workspace", "/home"), _time);
+        _workbench = new Workbench(_loop, _events, context, _notifications, _keymap, _registry, dispatcher, new ThemeService([new WorkbenchThemeTokens()], _events), _settings, new ConfigurationFiles("/config.toml", "/workspace", "/home"), _time);
         _frontend = new TerminalFrontend(_device, session, keys, _events, _loop, _settings, _workbench, new TerminalColors(Spectre.Console.ColorSystem.Standard), _time, NullLogger<TerminalFrontend>.Instance);
     }
 

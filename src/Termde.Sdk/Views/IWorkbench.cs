@@ -110,6 +110,7 @@ public sealed record AreaView(ContentView? ActiveView, IReadOnlyList<StyledLine>
 * <param name="Version">Counts the snapshots: a frontend redraws when it differs from the one it drew.</param>
 * <param name="Focus">The region that has the focus.</param>
 * <param name="Layout">Where each region is in the window, for the size the frontend last reported.</param>
+* <param name="MenuBar">The menu bar: the menus' titles that fit, and the open menu, drawn over the regions below the menu bar.</param>
 * <param name="IconBar">The icon bar's entries whose conditions hold, drawn while the icon bar is on screen.</param>
 * <param name="Editor">What the editor area shows.</param>
 * <param name="SidePanel">What the side panel shows.</param>
@@ -123,6 +124,7 @@ public sealed record WorkbenchView(
     long Version,
     WorkbenchRegion Focus,
     WorkbenchLayout Layout,
+    MenuBarView MenuBar,
     IconBarView IconBar,
     AreaView Editor,
     AreaView SidePanel,
@@ -313,10 +315,12 @@ public interface IWorkbench
 
     /**
     * <summary>
-    * Handles a mouse event in the window: a click on an icon bar entry activates it
+    * Handles a mouse event in the window: a click on a menu's title opens the menu, or closes
+    * it when it is open, a click on an icon bar entry activates it
     * (<see cref="ActivateIconBarEntry"/>), a click elsewhere gives the region under it the
     * focus, dragging a panel's border resizes the panel, and the wheel scrolls the view under
-    * the pointer.
+    * the pointer. While a menu is open, a click on an enabled item runs it, and any other
+    * press closes the menu and does nothing else.
     * </summary>
     * <param name="mouse">The event.</param>
     */
@@ -363,6 +367,66 @@ public interface IWorkbench
     * <returns>False when the icon bar has no entries.</returns>
     */
     bool MoveIconBarSelection(int delta);
+
+    /**
+    * <summary>
+    * Adds an item to a menu of the menu bar. The item shows only while its command is
+    * registered.
+    * </summary>
+    * <param name="item">The item.</param>
+    * <exception cref="ArgumentException">The item names no menu of <see cref="Menus"/>, or no command.</exception>
+    */
+    void AddMenuItem(MenuItemDefinition item);
+
+    /**
+    * <summary>
+    * Opens a menu of the menu bar, with the selection on its first item, or moves to it from
+    * the open menu. While a menu is open it has the keyboard: the region with the focus keeps
+    * it, but the context keys of the focus are false, so its key bindings do not apply, and
+    * the text cursor is hidden. Its items are enabled or disabled for where the focus was
+    * when the first menu opened, which is where their commands run. A menu bar the user hid
+    * shows while a menu is open.
+    * </summary>
+    * <param name="id">The menu's id, one of <see cref="Menus"/>.</param>
+    * <returns>False when no menu has the id, or the window is too short for the menu bar.</returns>
+    */
+    bool OpenMenu(string id);
+
+    /**
+    * <summary>
+    * Closes the open menu; nothing happens when none is open.
+    * </summary>
+    */
+    void CloseMenu();
+
+    /**
+    * <summary>
+    * Opens the menu to the right or left of the open one, wrapping around at the ends.
+    * </summary>
+    * <param name="delta">How many menus right; negative to move left.</param>
+    * <returns>False when no menu is open.</returns>
+    */
+    bool MoveMenu(int delta);
+
+    /**
+    * <summary>
+    * Moves the selection of the open menu down or up its items, wrapping around at the ends
+    * and passing over the lines between groups. Disabled items can be selected, but not run.
+    * </summary>
+    * <param name="delta">How many items down; negative to move up.</param>
+    * <returns>False when no menu is open, or it has no items.</returns>
+    */
+    bool MoveMenuSelection(int delta);
+
+    /**
+    * <summary>
+    * Runs the selected item of the open menu: closes the menu, then runs the item's command
+    * as invoked from a menu (<see cref="Termde.Sdk.Commands.CommandSource.Menu"/>). The command reports
+    * its own failures.
+    * </summary>
+    * <returns>False when no menu is open, nothing is selected, or the item is disabled; the menu stays open.</returns>
+    */
+    bool ActivateMenuItem();
 
     /**
     * <summary>

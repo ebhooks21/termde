@@ -40,3 +40,4 @@ Errors and issues found during development, one file per finding, so they can be
 | [0029](0029-spectre-tui-shows-cursor-before-moving-it.md) | Spectre.Tui shows the cursor before moving it, and leaves it on while drawing | Resolved |
 | [0030](0030-layered-tokens-bring-their-parents-styles.md) | A token drawn over another brings its parents' styles, which win over the layer | Open |
 | [0031](0031-reload-reported-modified-then-saved.md) | Reloading an unmodified buffer reported it modified, then saved | Resolved |
+| [0032](0032-bindings-differing-by-arguments-read-alike.md) | Bindings of one command that differ only in their arguments read alike in the key bindings report | Resolved |

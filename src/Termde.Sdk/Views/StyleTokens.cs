@@ -57,6 +57,21 @@ public static class StyleTokens
     /** <summary>The menu bar.</summary> */
     public const string MenuBar = "menubar";
 
+    /** <summary>The letter of a menu's title that opens it with Alt.</summary> */
+    public const string MenuBarMnemonic = "menubar.mnemonic";
+
+    /** <summary>An open menu: its box, its items, and the open menu's title.</summary> */
+    public const string Menu = "menu";
+
+    /** <summary>The item the selection is on in an open menu.</summary> */
+    public const string MenuSelected = "menu.selected";
+
+    /** <summary>An item whose command does not apply.</summary> */
+    public const string MenuDisabled = "menu.disabled";
+
+    /** <summary>The keys bound to an item's command.</summary> */
+    public const string MenuKeys = "menu.keys";
+
     /** <summary>The icon bar.</summary> */
     public const string IconBar = "iconbar";
 

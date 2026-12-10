@@ -3,7 +3,7 @@
 * Author: Eric Hooks, 2026
 * Purpose: The command that shows the key bindings in effect and their problems in a view in
 * the editor area, kept up to date while it is open (on its tab, shown or not) when the
-* bindings change.
+* bindings change, and its item in the Help menu.
 */
 
 using Termde.Sdk.Commands;
@@ -16,11 +16,11 @@ namespace Termde.Core.Keymaps;
 
 /**
 * <summary>
-* Contributes the "Show Key Bindings" command and its default binding, and refreshes the
-* view when the keymap changes while the view is open.
+* Contributes the "Show Key Bindings" command, its default binding, and its item in the Help
+* menu, and refreshes the view when the keymap changes while the view is open.
 * </summary>
 */
-public sealed class KeyBindingsView : ICommandContributor, IKeyBindingContributor, IDisposable
+public sealed class KeyBindingsView : ICommandContributor, IKeyBindingContributor, IMenuContributor, IDisposable
 {
     /** <summary>The id of the command that shows the view.</summary> */
     public const string ShowCommandId = "keys.showBindings";
@@ -80,6 +80,12 @@ public sealed class KeyBindingsView : ICommandContributor, IKeyBindingContributo
     {
         // VS Code's chord for its keyboard shortcuts
         yield return new KeyBindingDefinition { Keys = "ctrl+k ctrl+s", Command = ShowCommandId };
+    }
+
+    /** <inheritdoc/> */
+    public IEnumerable<MenuItemDefinition> GetMenuItems()
+    {
+        yield return new MenuItemDefinition { Menu = Menus.Help, Command = ShowCommandId, Title = Title, Group = 10 };
     }
 
     /**

@@ -1,5 +1,5 @@
 # The workbench
-The workbench is what termde shows: the regions of the window (the menu bar, icon bar, side panel, editor area, bottom panel, status bar, and command line), the views in them, the icon bar's entries, and notifications. The core keeps it as a model (`IWorkbench`, implemented by `Workbench` in `Termde.Core/Views`), lays the window out, and hands the frontend immutable snapshots of it; the terminal frontend (`Termde.Tui`) only draws them, and reports back the window's size and what the mouse does. Nothing in the model knows about terminals or Spectre.Tui, and it names no colors, only theme tokens ([themes.md](themes.md)), so in Phase 18 the same snapshots can cross a connection to a frontend in another process.
+The workbench is what termde shows: the regions of the window (the menu bar, icon bar, side panel, editor area, bottom panel, status bar, and command line), the views in them, the menus and the icon bar's entries, and notifications. The core keeps it as a model (`IWorkbench`, implemented by `Workbench` in `Termde.Core/Views`), lays the window out, and hands the frontend immutable snapshots of it; the terminal frontend (`Termde.Tui`) only draws them, and reports back the window's size and what the mouse does. Nothing in the model knows about terminals or Spectre.Tui, and it names no colors, only theme tokens ([themes.md](themes.md)), so in Phase 18 the same snapshots can cross a connection to a frontend in another process.
 
 ## Snapshots
 `IWorkbench.Current` is a `WorkbenchView`, a record that never changes once made:
@@ -9,6 +9,7 @@ The workbench is what termde shows: the regions of the window (the menu bar, ico
 | `Version` | Goes up by one with every change; `WorkbenchChanged` is published with it |
 | `Focus` | The region with the keyboard focus: the icon bar, the side panel, the editor area, or the bottom panel |
 | `Layout` | Where every region is, in cells, with its title, content, and border (see [Layout](#layout)) |
+| `MenuBar` | The menus' titles that fit in the menu bar, each with its column, width, and mnemonic, and the open menu, laid out as a box of rows: its items, each with its title, keys, and whether it is enabled and selected, and the lines between groups (see [Menu bar](#menu-bar)) |
 | `IconBar` | The icon bar's entries whose conditions hold, each with its title, its icon in the style set, and whether it is active, and the entry selected while the icon bar has the focus (see [Icon bar](#icon-bar)) |
 | `Editor` | The editor area: the view on top (`ActiveView`), a text view or an editor ([editor.md](editor.md)), and the tab strip (`Tabs`, see [Tabs](#tabs)), or, when no view is open, the hints: termde's name and version and the keys of a few commands (Show Key Bindings, Quit), taken from the bindings in effect |
 | `SidePanel`, `BottomPanel` | The panels, likewise: the view on top, or hints with the keys that hide the panel and move the focus; empty while the panel is hidden |
@@ -40,7 +41,7 @@ The core lays the window out in terminal cells (`WorkbenchLayoutCalculator`), so
 
 | Region | Where it is | Shown when termde starts |
 |---|---|---|
-| Menu bar | The top row | Yes; its menus come with `menu-bar` |
+| Menu bar | The top row: the menus' titles ([Menu bar](#menu-bar)) | Yes; hidden, it still shows while a menu is open |
 | Icon bar | 6 columns at the far left, its last column a border; an entry every two rows from the top, its icon centered | Yes |
 | Side panel | Right of the icon bar, 30 columns, its last column a border; a view's title on its first row | Yes |
 | Editor area | The rest of the middle; the tab strip on its first row | Always |
@@ -51,7 +52,7 @@ The core lays the window out in terminal cells (`WorkbenchLayoutCalculator`), so
 Regions give way to the editor area. A panel keeps its size while the editor area keeps at least 20 columns and 4 rows, then narrows or shortens down to its own least (12 columns, or 4 rows), and then is not shown; it is still turned on, and comes back when the window grows. The icon bar needs 26 columns, its own 6 and the editor area's 20; the menu bar needs 2 rows above the status bar and the command line, its own and one for the editor area; the status bar is the last to go. `WorkbenchLayout.RegionAt(column, row)` says which region a cell belongs to.
 
 ## Focus
-One of the icon bar, the side panel, the editor area, and the bottom panel has the keyboard focus, and the commands that act on views (scrolling, closing) act on the one with it. F6 and Shift+F6 move the focus through the regions shown, in the order icon bar (while it has entries), side panel, editor area, bottom panel, and around; a click gives it to the region clicked. Focusing a hidden panel or icon bar shows it. When the region with the focus is hidden, or the window is too small to show it, the editor area takes the focus. The icon bar or a panel with the focus has its border drawn in `border.focused`, and in `border` otherwise.
+One of the icon bar, the side panel, the editor area, and the bottom panel has the keyboard focus, and the commands that act on views (scrolling, closing) act on the one with it. F6 and Shift+F6 move the focus through the regions shown, in the order icon bar (while it has entries), side panel, editor area, bottom panel, and around; a click gives it to the region clicked. Focusing a hidden panel or icon bar shows it. When the region with the focus is hidden, or the window is too small to show it, the editor area takes the focus. The icon bar or a panel with the focus has its border drawn in `border.focused`, and in `border` otherwise. While a menu is open, it has the keyboard instead: the region keeps the focus, but the context keys of the focus are false, so the keys bound to a region do not apply ([Menu bar](#menu-bar)).
 
 ## Panels
 | Command | Default keys | What it does |
@@ -119,13 +120,66 @@ public sealed class NuGetViews(IWorkbench workbench) : IIconBarContributor
 
 An entry shows only while its condition holds, so the icon bar follows the context keys as they change. `IWorkbench` has `AddIconBarEntry` (which refuses a bad id, title, icon, or condition, and an id added twice), `ActivateIconBarEntry`, `OpenIconBarEntry` (the view without moving the focus), and `MoveIconBarSelection`.
 
+## Menu bar
+The menu bar across the top shows nine menus, always all of them and in this order, so each stays where the user learned it: File, Edit, View, Workspace, Build, Run, VCS, Tools, and Help. Every item of a menu is a command: it shows the command's keys, and is disabled (`menu.disabled`) when the command does not apply.
+
+```
+ File  Edit  View  Workspace  Build  Run  VCS  Tools  Help
+┌────────────────────┐
+│ Close Tab          │
+├────────────────────┤
+│ Quit        ctrl+q │
+└────────────────────┘
+```
+
+| Command | Default keys | What it does |
+|---|---|---|
+| `menu.open` | `f10`; `alt+f`, `alt+e`, `alt+v`, `alt+w`, `alt+b`, `alt+r`, `alt+s`, `alt+t`, `alt+h` | Opens a menu, with the selection on its first item: the one named by the argument `menu` (`file`, `edit`, `view`, `workspace`, `build`, `run`, `vcs`, `tools`, `help`), or File |
+| `menu.next`, `menu.previous` | `right`, `left` | Opens the menu to the right or left, going around at either end |
+| `menu.selectNext`, `menu.selectPrevious` | `down`, `up` | Moves the selection along the items, passing over the lines between groups and going around at either end |
+| `menu.activate` | `enter`, `space` | Runs the selected item |
+| `menu.close` | `escape`, `f10` | Closes the menu |
+
+All but `menu.open` apply while a menu is open (`menuOpen`), and F10 opens a menu only while none is. Alt with a menu's underlined letter (`menubar.mnemonic`) opens that menu, from anywhere or from another menu; VCS's letter is S, as V is View's. Window managers and terminals often keep Alt for themselves (i3 uses it for its own keys, `findings/0011`), so F10 is the binding that always works; every one of them can be bound to other keys ([keymaps.md](keymaps.md)).
+
+**While a menu is open** it has the keyboard: the context keys of the focus are false, so the keys bound to the editor or a panel do not apply, and the text cursor is hidden; the region with the focus keeps it, and has it again when the menu closes. A key bound to another command, such as Ctrl+B or Ctrl+Q, closes the menu and runs as usual. The items are enabled or disabled for where the focus was when the first menu opened, which is where their commands run: running an item closes the menu, then runs its command, as invoked from a menu (`CommandSource.Menu`), with the focus back where it was. A disabled item can be selected, but not run.
+
+**With the mouse**, a click on a title opens its menu, or closes it when it is open; a click on an enabled item runs it, and one on a disabled item, a line, or the border does nothing. While a menu is open any other press closes it and does nothing else, so a click that dismisses a menu does not move the focus or the cursor.
+
+**A menu bar the user hid** (`layout.toggleMenuBar`) shows while a menu is open, and the regions below it move down a row until the menu closes. A window too short for the menu bar (fewer than two rows above the status bar) opens no menu. In a window too narrow for every title, the titles that fit from the left are shown, or, when the open menu's would not fit, those before it that fit with it. An open menu is a box below its title, moved left as far as it must be to fit in the window; when the window is too short for its rows, it shows those around the selection.
+
+The built-in items:
+
+| Menu | Items |
+|---|---|
+| File | Close Tab (while a tab is open); Quit |
+| View | Explorer and Source Control, which do what a click on their icons does; Toggle Menu Bar, Toggle Icon Bar, Toggle Side Panel, Toggle Bottom Panel; Focus Next Region, Focus Previous Region; Next Tab, Previous Tab (while a tab is open) |
+| Help | Key Bindings |
+
+Edit, Workspace, Build, Run, VCS, and Tools have no items yet, and say `No items`: editing (Phase 4), workspaces (Phase 5), version control (Phase 10), and builds and run configurations (Phase 12) add theirs, and Vim mode adds View > Vim Mode (Phase 7).
+
+**In code**, a feature adds items through an `IMenuContributor` (in `Termde.Sdk/Views`), registered in `TermdeHost`; the host adds every contributor's items when it starts (`MenuRegistration`). An item names its menu (one of `Menus`), its command, and optionally the command's arguments, a title of its own (the command's title otherwise), a group, and an order:
+
+```csharp
+public sealed class FileCommands : ICommandContributor, IMenuContributor
+{
+    public IEnumerable<MenuItemDefinition> GetMenuItems()
+    {
+        yield return new MenuItemDefinition { Menu = Menus.File, Command = "file.save", Group = 20, Order = 100 };
+        yield return new MenuItemDefinition { Menu = Menus.File, Command = "file.saveAll", Group = 20, Order = 200 };
+    }
+}
+```
+
+Groups are shown lowest first, with a line between them, and items by order within their group, those with the same order as they were added. The built-in groups leave room between them: in File, 80 for closing and 90 for quitting; in View, 10 for the views, 20 for the regions, 30 for the focus, and 40 for the tabs; in Help, 10. An item shows the keys of the binding that runs its command with the same arguments, one without a condition first, and only while its command is registered. `IWorkbench` has `AddMenuItem` (which refuses an item that names no menu of `Menus`, or no command), `OpenMenu`, `CloseMenu`, `MoveMenu`, `MoveMenuSelection`, and `ActivateMenuItem`.
+
 ## The mouse
-While the setting `input.mouse` is on (the default), the frontend hands every click, drag, and wheel turn to the workbench (`HandleMouse`, with a `MouseEvent` from `Termde.Sdk/Input` whose cells count from 0). A click on an icon bar entry, its icon or the row below it, activates the entry; a click elsewhere gives the focus to the region under it, on the tab strip also shows or closes a tab ([Tabs](#tabs)), and in an editor places the cursor, which dragging extends into a selection ([editor.md](editor.md#the-mouse)). A middle click on a tab closes it. Pressing on a panel's border (the side panel's right column, the bottom panel's top row) and dragging resizes the panel, as far as the editor area keeps its least size, until the button is released. The wheel scrolls the view under the pointer by three lines, or an editor by three rows, without moving the focus or the cursor; over the tab strip, it scrolls the strip by a tab. While mouse reports are on, most terminals select text with Shift held.
+While the setting `input.mouse` is on (the default), the frontend hands every click, drag, and wheel turn to the workbench (`HandleMouse`, with a `MouseEvent` from `Termde.Sdk/Input` whose cells count from 0). A click on a menu's title opens the menu, and while a menu is open the mouse works it ([Menu bar](#menu-bar)). A click on an icon bar entry, its icon or the row below it, activates the entry; a click elsewhere gives the focus to the region under it, on the tab strip also shows or closes a tab ([Tabs](#tabs)), and in an editor places the cursor, which dragging extends into a selection ([editor.md](editor.md#the-mouse)). A middle click on a tab closes it. Pressing on a panel's border (the side panel's right column, the bottom panel's top row) and dragging resizes the panel, as far as the editor area keeps its least size, until the button is released. The wheel scrolls the view under the pointer by three lines, or an editor by three rows, without moving the focus or the cursor; over the tab strip, it scrolls the strip by a tab. While mouse reports are on, most terminals select text with Shift held.
 
 ## Drawing
 The terminal frontend draws a frame after each batch of events (keys, the mouse, a resize, posted work, a timer), and only when the snapshot's version or the terminal's size changed, so an idle termde writes nothing. Spectre.Tui's renderer then writes only the cells that differ from the last frame. After a resize or a resume the screen is cleared and painted in full, because the renderer assumes the screen still shows its last frame (`findings/0021`).
 
-Each region shown is filled with its token (`menubar`, `iconbar`, `sidepanel`, `editor`, `bottompanel`, `statusbar`, `commandline`) and its border drawn over it. The icon bar's entries go one every two rows from its top while they fit, each icon centered, its row in the entry's token and the selected entry's in `iconbar.selected` over it. The editor area's first row is the tab strip, in `tabs`: each tab where the core laid it out, the tab shown in `tabs.active`, a disk mark in `tabs.disk-changed`, and the modified marker in `tabs.modified`. A panel's view has its title on its first row: in the side panel in `sidepanel.title`; in the bottom panel in its top border, in `bottompanel.title`. An editor's rows show their gutter, in `editor.gutter` down the editor's left side, and their text over the row's highlight, such as `editor.current-line`, which reaches the editor's right edge; [editor.md](editor.md#what-an-editor-shows) has the rest. Hints are centered in their region. Notifications are boxes at the bottom right of the editor area, at most 60 columns wide and six lines of wrapped text, the newest lowest; in an editor area narrower than 18 columns they are not drawn. Last, the cursor is put where the snapshot says, unless a notification covers its cell.
+Each region shown is filled with its token (`menubar`, `iconbar`, `sidepanel`, `editor`, `bottompanel`, `statusbar`, `commandline`) and its border drawn over it. The menus' titles go where the core laid them out, each mnemonic in `menubar.mnemonic`, and the open menu's title in `menu`, as the top of the menu below it. The icon bar's entries go one every two rows from its top while they fit, each icon centered, its row in the entry's token and the selected entry's in `iconbar.selected` over it. The editor area's first row is the tab strip, in `tabs`: each tab where the core laid it out, the tab shown in `tabs.active`, a disk mark in `tabs.disk-changed`, and the modified marker in `tabs.modified`. A panel's view has its title on its first row: in the side panel in `sidepanel.title`; in the bottom panel in its top border, in `bottompanel.title`. An editor's rows show their gutter, in `editor.gutter` down the editor's left side, and their text over the row's highlight, such as `editor.current-line`, which reaches the editor's right edge; [editor.md](editor.md#what-an-editor-shows) has the rest. Hints are centered in their region. Notifications are boxes at the bottom right of the editor area, at most 60 columns wide and six lines of wrapped text, the newest lowest; in an editor area narrower than 18 columns they are not drawn. The open menu is drawn over everything: a box filled with `menu`, its border and the lines between groups in `border` over `menu`, each item's title and keys (`menu.keys`) in their columns, the selected item's row from border to border in `menu.selected`, and disabled items in `menu.disabled`. Last, the cursor is put where the snapshot says, unless a notification covers its cell.
 
 ## Text views
 A feature shows read-only text with `OpenTextView(id, title, lines)` in the editor area, or `OpenTextView(region, id, title, lines)` in the side or bottom panel. Each region keeps its views in the order they were last shown: opening one puts it on top (in the editor area, in a new tab), and opening an id that is already open there brings it back to the top where it was scrolled to, keeping its tab's place. `UpdateTextView(region, id, lines)` replaces an open view's text without showing it. The key bindings view (`keys.showBindings`, Ctrl+K Ctrl+S) is the first: it opens in the editor area, shows what `termde --list-keys` prints, with headings and problems styled, and refreshes when the bindings change while it is open, shown or not. Editors open in the editor area too, each in a tab beside the text views ([editor.md](editor.md)), and the icon bar's entries open their views in the side panel ([Icon bar](#icon-bar)).
@@ -152,6 +206,8 @@ Every view open in the editor area, an editor or a text view, has a tab on the a
 | `tabs.next`, `tabs.previous` | `ctrl+right`, `ctrl+left`, while the editor area has the focus (`editorFocus`) | Shows the next or the previous tab, going around at either end, and gives the editor area the focus |
 | `tabs.close` | | Closes the tab shown |
 
+The three apply while a tab is open (`editorHasTabs`), and are in the menus: Close Tab in File, Next Tab and Previous Tab in View.
+
 Ctrl+Left and Ctrl+Right cycle tabs, as the design asks; moving by word gets other keys in Phase 4 (`standard-keymap`), and Ctrl+W will close a tab there. Any of them can be bound to other keys ([keymaps.md](keymaps.md)).
 
 **Closing a tab** closes a text view at once. An editor's tab closes its buffer (`BufferManager.Close`), and the editor with it; a buffer with unsaved changes stays open, with a warning (`Cannot close the tab: a.txt has unsaved changes.`), until Phase 4 (`file-commands`) asks whether to save them. Then the editor area shows the view shown before: the workbench keeps the views in the order they were last shown, which for buffers is also `BufferManager.RecentlyUsed`'s.
@@ -173,12 +229,14 @@ The glyphs follow `workbench.icon-style`:
 ## Context keys
 | Key | True when |
 |---|---|
+| `menuOpen` | a menu is open; the keys of the focus below are all false meanwhile |
 | `iconBarFocus` | the icon bar has the focus |
 | `editorFocus` | the editor area has the focus |
 | `sidePanelFocus` | the side panel has the focus |
 | `bottomPanelFocus` | the bottom panel has the focus |
 | `textViewFocus` | the region with the focus shows a text view on top |
 | `editorTextFocus` | the editor area has the focus and shows an editor on top ([editor.md](editor.md#moving-the-cursor)) |
+| `editorHasTabs` | the editor area has a tab open |
 | `sidePanelVisible` | the side panel is turned on (a window too small for it may still hide it) |
 | `bottomPanelVisible` | the bottom panel is turned on |
 
@@ -232,4 +290,4 @@ Every notification (`NotificationPosted`, and those posted before the frontend s
 `Current` can be read from any thread. Everything else, like the rest of the editor's state, belongs to the loop thread, including `SetWindowSize` and `HandleMouse`, which the frontend calls from its loop: code on another thread hands its change to the loop with `IEditorLoop.Post` ([commands.md](commands.md#threads)). The workbench does so itself for the events it follows, so they may be published from any thread.
 
 ## What comes later
-The menu bar's menus (`menu-bar`) and dialogs (`dialog-framework`) join the model with the Phase 3 features that produce them, and the command line with Vim mode (Phase 8). The file tree replaces Explorer's view in Phase 5 (`file-tree`), and version control Source Control's in Phase 10.
+Dialogs (`dialog-framework`) join the model with the last Phase 3 feature, and the command line with Vim mode (Phase 8). Each phase adds its commands to the menus as it adds them. The file tree replaces Explorer's view in Phase 5 (`file-tree`), and version control Source Control's in Phase 10.

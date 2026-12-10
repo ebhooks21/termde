@@ -2,13 +2,15 @@
 * TabCommands.cs
 * Author: Eric Hooks, 2026
 * Purpose: The commands that cycle through the editor area's tabs and close the tab shown,
-* and the default keys for cycling (Ctrl+Left and Ctrl+Right, while the editor area has the
-* focus). Closing a tab has no default key until Phase 4's standard keymap binds Ctrl+W; the
-* mouse and custom bindings reach it now.
+* which apply while a tab is open, the default keys for cycling (Ctrl+Left and Ctrl+Right,
+* while the editor area has the focus), and their items in the File and View menus. Closing
+* a tab has no default key until Phase 4's standard keymap binds Ctrl+W; the mouse, the File
+* menu, and custom bindings reach it now.
 */
 
 using Termde.Sdk.Commands;
 using Termde.Sdk.Keymaps;
+using Termde.Sdk.Views;
 
 namespace Termde.Core.Views;
 
@@ -18,7 +20,7 @@ namespace Termde.Core.Views;
 * </summary>
 * <param name="workbench">The workbench whose tabs they act on.</param>
 */
-public sealed class TabCommands(Workbench workbench) : ICommandContributor, IKeyBindingContributor
+public sealed class TabCommands(Workbench workbench) : ICommandContributor, IKeyBindingContributor, IMenuContributor
 {
     /** <summary>The id of the command that shows the next tab.</summary> */
     public const string NextId = "tabs.next";
@@ -43,6 +45,7 @@ public sealed class TabCommands(Workbench workbench) : ICommandContributor, IKey
             Id = NextId,
             Title = "Next Tab",
             Category = Category,
+            Enablement = Workbench.EditorHasTabsKey,
             Handler = CommandDefinition.Run(_ => workbench.NextTab(backward: false)),
         };
         yield return new CommandDefinition
@@ -50,6 +53,7 @@ public sealed class TabCommands(Workbench workbench) : ICommandContributor, IKey
             Id = PreviousId,
             Title = "Previous Tab",
             Category = Category,
+            Enablement = Workbench.EditorHasTabsKey,
             Handler = CommandDefinition.Run(_ => workbench.NextTab(backward: true)),
         };
         yield return new CommandDefinition
@@ -57,6 +61,7 @@ public sealed class TabCommands(Workbench workbench) : ICommandContributor, IKey
             Id = CloseId,
             Title = "Close Tab",
             Category = Category,
+            Enablement = Workbench.EditorHasTabsKey,
             Handler = CommandDefinition.Run(_ => workbench.CloseActiveTab()),
         };
     }
@@ -66,5 +71,13 @@ public sealed class TabCommands(Workbench workbench) : ICommandContributor, IKey
     {
         yield return new KeyBindingDefinition { Keys = "ctrl+right", Command = NextId, When = When };
         yield return new KeyBindingDefinition { Keys = "ctrl+left", Command = PreviousId, When = When };
+    }
+
+    /** <inheritdoc/> */
+    public IEnumerable<MenuItemDefinition> GetMenuItems()
+    {
+        yield return new MenuItemDefinition { Menu = Menus.File, Command = CloseId, Group = 80 };
+        yield return new MenuItemDefinition { Menu = Menus.View, Command = NextId, Group = 40, Order = 100 };
+        yield return new MenuItemDefinition { Menu = Menus.View, Command = PreviousId, Group = 40, Order = 200 };
     }
 }

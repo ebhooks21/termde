@@ -6,7 +6,8 @@
 * is, and the notifications on screen until they expire. Every change makes a new immutable
 * snapshot for the frontend to draw. Workbench.Layout.cs has the regions' layout, the focus,
 * and the mouse, Workbench.IconBar.cs the icon bar, Workbench.Editors.cs the editors and the
-* cursor, Workbench.Tabs.cs the editor area's tabs, and Workbench.Status.cs the status bar.
+* cursor, Workbench.Tabs.cs the editor area's tabs, Workbench.Status.cs the status bar, and
+* Workbench.Menus.cs the menu bar and its menus.
 */
 
 using Termde.Core.Commands;
@@ -54,6 +55,9 @@ public sealed partial class Workbench : IWorkbench, IDisposable
     /** <summary>Context key: true while the bottom panel is wanted on screen.</summary> */
     public const string BottomPanelVisibleKey = "bottomPanelVisible";
 
+    /** <summary>Context key: true while the editor area has a tab open.</summary> */
+    public const string EditorHasTabsKey = "editorHasTabs";
+
     /** <summary>How many notifications are on screen at most; a newer one pushes out the oldest.</summary> */
     public const int MaxNotifications = 3;
 
@@ -78,8 +82,11 @@ public sealed partial class Workbench : IWorkbench, IDisposable
     /** <summary>The key bindings, for the hints.</summary> */
     private readonly IKeymap _keymap;
 
-    /** <summary>The commands, for the hints' titles.</summary> */
+    /** <summary>The commands, for the hints' and menu items' titles.</summary> */
     private readonly ICommandRegistry _commands;
+
+    /** <summary>Runs the menu items' commands, and says which apply.</summary> */
+    private readonly ICommandDispatcher _dispatcher;
 
     /** <summary>The theme the snapshots are drawn in.</summary> */
     private readonly IThemeService _themes;
@@ -127,13 +134,14 @@ public sealed partial class Workbench : IWorkbench, IDisposable
     * <param name="context">Receives the focus context keys.</param>
     * <param name="notifications">The notifications posted so far.</param>
     * <param name="keymap">The key bindings, for the hints.</param>
-    * <param name="commands">The commands, for the hints' titles.</param>
+    * <param name="commands">The commands, for the hints' and menu items' titles.</param>
+    * <param name="dispatcher">Runs the menu items' commands, and says which apply.</param>
     * <param name="themes">The theme the snapshots are drawn in.</param>
     * <param name="settings">The settings, for the icon style and the editors.</param>
     * <param name="files">The workspace folder, from which the status bar names files.</param>
     * <param name="time">Times the notifications and the status message.</param>
     */
-    public Workbench(IEditorLoop loop, IEventBus events, IContextKeys context, INotificationService notifications, IKeymap keymap, ICommandRegistry commands, IThemeService themes, ISettings settings, ConfigurationFiles files, TimeProvider time)
+    public Workbench(IEditorLoop loop, IEventBus events, IContextKeys context, INotificationService notifications, IKeymap keymap, ICommandRegistry commands, ICommandDispatcher dispatcher, IThemeService themes, ISettings settings, ConfigurationFiles files, TimeProvider time)
     {
         ArgumentNullException.ThrowIfNull(notifications);
         _files = files;
@@ -142,6 +150,7 @@ public sealed partial class Workbench : IWorkbench, IDisposable
         _context = context;
         _keymap = keymap;
         _commands = commands;
+        _dispatcher = dispatcher;
         _themes = themes;
         _settings = settings;
         _time = time;
@@ -173,6 +182,9 @@ public sealed partial class Workbench : IWorkbench, IDisposable
 
             // Icon bar entries show while their conditions hold
             _events.Subscribe<ContextKeyChanged>(_ => _loop.Post(RefreshIconBar)),
+
+            // A key that runs another command while a menu is open closes the menu
+            _events.Subscribe<CommandExecuted>(executed => _loop.Post(() => CloseMenuAfter(executed))),
         ];
     }
 
@@ -445,17 +457,22 @@ public sealed partial class Workbench : IWorkbench, IDisposable
 
     /**
     * <summary>
-    * Sets the context keys of the focus and of the panels wanted on screen.
+    * Sets the context keys of the focus, of the open menu, and of the panels wanted on
+    * screen.
     * </summary>
     */
     private void UpdateContextKeys()
     {
-        _context.SetValue(IconBarFocusKey, _focus == WorkbenchRegion.IconBar);
-        _context.SetValue(EditorFocusKey, _focus == WorkbenchRegion.Editor);
-        _context.SetValue(SidePanelFocusKey, _focus == WorkbenchRegion.SidePanel);
-        _context.SetValue(BottomPanelFocusKey, _focus == WorkbenchRegion.BottomPanel);
-        _context.SetValue(TextViewFocusKey, _views.TryGetValue(_focus, out List<OpenView>? views) && views.Count > 0 && views[^1] is TextOpenView);
-        _context.SetValue(EditorTextFocusKey, _focus == WorkbenchRegion.Editor && ActiveEditor is not null);
+        // While a menu is open it has the keyboard, so the bindings of the region with the focus do not apply
+        WorkbenchRegion? focus = IsMenuOpen ? null : _focus;
+        _context.SetValue(MenuOpenKey, IsMenuOpen);
+        _context.SetValue(IconBarFocusKey, focus == WorkbenchRegion.IconBar);
+        _context.SetValue(EditorFocusKey, focus == WorkbenchRegion.Editor);
+        _context.SetValue(SidePanelFocusKey, focus == WorkbenchRegion.SidePanel);
+        _context.SetValue(BottomPanelFocusKey, focus == WorkbenchRegion.BottomPanel);
+        _context.SetValue(TextViewFocusKey, focus is { } region && _views.TryGetValue(region, out List<OpenView>? views) && views.Count > 0 && views[^1] is TextOpenView);
+        _context.SetValue(EditorTextFocusKey, focus == WorkbenchRegion.Editor && ActiveEditor is not null);
+        _context.SetValue(EditorHasTabsKey, _views[WorkbenchRegion.Editor].Count > 0);
         _context.SetValue(SidePanelVisibleKey, _preferences.SidePanel);
         _context.SetValue(BottomPanelVisibleKey, _preferences.BottomPanel);
     }
@@ -475,6 +492,7 @@ public sealed partial class Workbench : IWorkbench, IDisposable
             version,
             _focus,
             _layout,
+            BuildMenuBar(),
             iconBar,
             editor,
             BuildArea(WorkbenchRegion.SidePanel),

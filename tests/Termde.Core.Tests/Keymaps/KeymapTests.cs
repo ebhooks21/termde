@@ -325,6 +325,30 @@ public sealed class KeymapTests : IDisposable
 
     /**
     * <summary>
+    * The report writes a binding's arguments after its command's title, as the configuration
+    * file's <c>args</c> are written, so bindings of one command can be told apart.
+    * </summary>
+    */
+    [Fact]
+    public void TheReportShowsArguments()
+    {
+        _kit.AddCommand(
+            "test.open",
+            parameters: [new CommandParameter("menu", CommandParameterKind.Text, "The menu."), new CommandParameter("count", CommandParameterKind.WholeNumber, "How many."), new CommandParameter("all", CommandParameterKind.Boolean, "Whether all.")]);
+        _kit.Keymap.SetLayer(KeymapLayer.Default,
+        [
+            new KeyBindingDefinition { Keys = "f2", Command = "test.open", Arguments = CommandArguments.Empty.With("menu", "say \"hi\"") },
+            new KeyBindingDefinition { Keys = "f3", Command = "test.open", Arguments = CommandArguments.Empty.With("count", 2L).With("all", true) },
+        ]);
+
+        string report = KeymapReport.Format(_kit.Keymap, _kit.Commands.Registry);
+
+        Assert.Contains("f2    test.open  Test: Title of test.open { menu = \"say \\\"hi\\\"\" }", report, StringComparison.Ordinal);
+        Assert.Contains("f3    test.open  Test: Title of test.open { count = 2, all = true }", report, StringComparison.Ordinal);
+    }
+
+    /**
+    * <summary>
     * The report's lines carry styles: headings, overridden bindings muted, and problems by
     * severity; their text is the plain report.
     * </summary>
