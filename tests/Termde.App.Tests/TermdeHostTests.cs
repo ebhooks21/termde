@@ -121,7 +121,7 @@ public sealed class TermdeHostTests : IDisposable
     * Starting the host puts the default key bindings in the keymap after the commands are
     * registered, so Ctrl+Q runs the quit command through the key input, and --list-keys
     * prints them without problems: the application's, the workbench's view, layout, icon
-    * bar, tab, and menu commands, the key bindings view's, and the editor's.
+    * bar, tab, menu, and dialog commands, the key bindings view's, and the editor's.
     * </summary>
     * <returns>A task that completes when the test is done.</returns>
     */
@@ -160,6 +160,7 @@ public sealed class TermdeHostTests : IDisposable
             alt+t          menu.open                   Menu: Open Menu { menu = "tools" }                          default
             alt+v          menu.open                   Menu: Open Menu { menu = "view" }                           default
             alt+w          menu.open                   Menu: Open Menu { menu = "workspace" }                      default
+            backspace      dialog.deleteLeft           Dialog: Delete Left                     dialogHasInput      default
             ctrl+b         layout.toggleSidePanel      View: Toggle Side Panel                                     default
             ctrl+end       editor.cursorBottom         Editor: Cursor to Bottom                editorTextFocus     default
             ctrl+end       view.scrollToBottom         View: Scroll to Bottom                  textViewFocus       default
@@ -174,32 +175,48 @@ public sealed class TermdeHostTests : IDisposable
             ctrl+left      tabs.previous               Tabs: Previous Tab                      editorFocus         default
             ctrl+q         app.quit                    File: Quit                                                  default
             ctrl+right     tabs.next                   Tabs: Next Tab                          editorFocus         default
+            delete         dialog.deleteRight          Dialog: Delete Right                    dialogHasInput      default
+            down           dialog.selectNext           Dialog: Select Next                     dialogOpen          default
             down           menu.selectNext             Menu: Select Next Menu Item             menuOpen            default
             down           editor.cursorDown           Editor: Cursor Down                     editorTextFocus     default
             down           iconBar.selectNext          View: Select Next Icon                  iconBarFocus        default
             down           view.scrollDown             View: Scroll Down                       textViewFocus       default
+            end            dialog.cursorEnd            Dialog: Cursor to End                   dialogHasInput      default
             end            editor.cursorEnd            Editor: Cursor End                      editorTextFocus     default
             end            view.scrollToBottom         View: Scroll to Bottom                  textViewFocus       default
+            enter          dialog.accept               Dialog: Accept                          dialogOpen          default
             enter          menu.activate               Menu: Run Selected Menu Item            menuOpen            default
             enter          iconBar.activate            View: Activate Icon                     iconBarFocus        default
+            escape         dialog.cancel               Dialog: Cancel                          dialogOpen          default
             escape         menu.close                  Menu: Close Menu                        menuOpen            default
             escape         view.close                  View: Close View                        textViewFocus       default
             f10            menu.close                  Menu: Close Menu                        menuOpen            default
             f10            menu.open                   Menu: Open Menu                         !menuOpen           default
             f6             layout.focusNextRegion      View: Focus Next Region                                     default
+            home           dialog.cursorStart          Dialog: Cursor to Start                 dialogHasInput      default
             home           editor.cursorHome           Editor: Cursor Home                     editorTextFocus     default
             home           view.scrollToTop            View: Scroll to Top                     textViewFocus       default
+            left           dialog.cursorLeft           Dialog: Cursor Left                     dialogHasInput      default
+            left           dialog.selectPrevious       Dialog: Select Previous                 dialogHasButtons    default
             left           menu.previous               Menu: Previous Menu                     menuOpen            default
             left           editor.cursorLeft           Editor: Cursor Left                     editorTextFocus     default
+            pagedown       dialog.selectNextPage       Dialog: Select Next Page                dialogHasList       default
             pagedown       editor.cursorPageDown       Editor: Cursor Page Down                editorTextFocus     default
             pagedown       view.pageDown               View: Page Down                         textViewFocus       default
+            pageup         dialog.selectPreviousPage   Dialog: Select Previous Page            dialogHasList       default
             pageup         editor.cursorPageUp         Editor: Cursor Page Up                  editorTextFocus     default
             pageup         view.pageUp                 View: Page Up                           textViewFocus       default
+            right          dialog.cursorRight          Dialog: Cursor Right                    dialogHasInput      default
+            right          dialog.selectNext           Dialog: Select Next                     dialogHasButtons    default
             right          menu.next                   Menu: Next Menu                         menuOpen            default
             right          editor.cursorRight          Editor: Cursor Right                    editorTextFocus     default
             shift+f6       layout.focusPreviousRegion  View: Focus Previous Region                                 default
+            shift+tab      dialog.selectPrevious       Dialog: Select Previous                 dialogOpen          default
+            space          dialog.accept               Dialog: Accept                          dialogHasButtons    default
             space          menu.activate               Menu: Run Selected Menu Item            menuOpen            default
             space          iconBar.activate            View: Activate Icon                     iconBarFocus        default
+            tab            dialog.selectNext           Dialog: Select Next                     dialogOpen          default
+            up             dialog.selectPrevious       Dialog: Select Previous                 dialogOpen          default
             up             menu.selectPrevious         Menu: Select Previous Menu Item         menuOpen            default
             up             editor.cursorUp             Editor: Cursor Up                       editorTextFocus     default
             up             iconBar.selectPrevious      View: Select Previous Icon              iconBarFocus        default

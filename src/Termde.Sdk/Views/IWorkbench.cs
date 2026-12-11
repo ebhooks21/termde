@@ -2,8 +2,9 @@
 * IWorkbench.cs
 * Author: Eric Hooks, 2026
 * Purpose: Declares the workbench: the core's model of the whole window (where each region
-* is and what it shows, the editor area's tabs, the icon bar's entries, the status bar, the
-* notifications on screen, which region has the focus, and where the text cursor is). A
+* is and what it shows, the editor area's tabs, the icon bar's entries, the menus, the status
+* bar, the notifications on screen, the open dialog, which region has the focus, and where
+* the text cursor is). A
 * frontend reports its window's size and its mouse events, and draws the snapshots; Phase 18
 * carries both across a transport.
 */
@@ -119,6 +120,7 @@ public sealed record AreaView(ContentView? ActiveView, IReadOnlyList<StyledLine>
 * <param name="Notifications">The notifications on screen, oldest first.</param>
 * <param name="Theme">The theme to draw it in: a new theme makes a new snapshot.</param>
 * <param name="Cursor">Where the text cursor shows, and how; null to hide it.</param>
+* <param name="Dialog">The open dialog, laid out, drawn over everything; null when none is open.</param>
 */
 public sealed record WorkbenchView(
     long Version,
@@ -132,7 +134,8 @@ public sealed record WorkbenchView(
     StatusBarView StatusBar,
     IReadOnlyList<Notification> Notifications,
     Theme Theme,
-    CursorView? Cursor = null)
+    CursorView? Cursor = null,
+    DialogView? Dialog = null)
 {
     /**
     * <summary>
@@ -388,7 +391,7 @@ public interface IWorkbench
     * shows while a menu is open.
     * </summary>
     * <param name="id">The menu's id, one of <see cref="Menus"/>.</param>
-    * <returns>False when no menu has the id, or the window is too short for the menu bar.</returns>
+    * <returns>False when no menu has the id, a dialog is open, or the window is too short for the menu bar.</returns>
     */
     bool OpenMenu(string id);
 
@@ -453,4 +456,43 @@ public interface IWorkbench
     * <param name="duration">How long it stays.</param>
     */
     void ShowStatusMessage(string text, TimeSpan duration);
+
+    /**
+    * <summary>
+    * Answers the open dialog as Enter does: presses a confirmation's selected button,
+    * enters a prompt's text, or chooses a pick list's selected item. The dialog closes, and
+    * the next one waiting opens.
+    * </summary>
+    * <returns>False when no dialog is open, a prompt's text is not accepted, or nothing in a pick list matches; the dialog stays open.</returns>
+    */
+    bool AcceptDialog();
+
+    /**
+    * <summary>
+    * Closes the open dialog without an answer, as Escape does: the one who asked gets null.
+    * </summary>
+    * <returns>False when no dialog is open.</returns>
+    */
+    bool CancelDialog();
+
+    /**
+    * <summary>
+    * Moves the selection of the open dialog: between a confirmation's buttons, or through a
+    * pick list's items. A step past either end wraps around; a page stops at the end.
+    * </summary>
+    * <param name="delta">How many buttons right or items down; negative for left or up.</param>
+    * <param name="byPage">True to move by the items the pick list shows at once, times the delta.</param>
+    * <returns>False when no dialog is open, or it has nothing to select.</returns>
+    */
+    bool MoveDialogSelection(int delta, bool byPage = false);
+
+    /**
+    * <summary>
+    * Moves the cursor in, or deletes from, the open dialog's text field: a prompt's text or
+    * a pick list's filter, which filters the items again.
+    * </summary>
+    * <param name="edit">What to do.</param>
+    * <returns>False when no dialog with a text field is open, or nothing changed.</returns>
+    */
+    bool EditDialogText(TextFieldEdit edit);
 }

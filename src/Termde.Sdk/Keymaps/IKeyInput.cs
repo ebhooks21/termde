@@ -75,8 +75,12 @@ public sealed record PendingKeysChanged(KeySequence Pending);
 
 /**
 * <summary>
-* Published for keys that are not bound to a command. One key without Ctrl, Alt, or Super
-* is usually text, which the editor inserts; a longer sequence was dropped as a whole.
+* Published for keys that are not bound to a command. One key that types text
+* (<see cref="Termde.Sdk.Keys.KeyChord.Text"/>) is inserted where the user is typing: an open
+* dialog's text field, or the editor; a longer sequence was dropped as a whole. Published
+* on the editor's loop thread as the key is pressed, so a handler that inserts the text at
+* once keeps it in order with the commands the keys before and after it run; one that posts
+* to the loop instead would insert it after the rest of the keys read with it.
 * </summary>
 * <param name="Keys">The keys.</param>
 */

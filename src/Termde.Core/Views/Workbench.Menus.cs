@@ -73,7 +73,7 @@ public sealed partial class Workbench
     public bool OpenMenu(string id)
     {
         int index = IndexOfMenu(id);
-        if (index < 0)
+        if (index < 0 || IsDialogOpen)
         {
             return false;
         }
