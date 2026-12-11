@@ -2,8 +2,8 @@
 * UndoHistoryTests.cs
 * Author: Eric Hooks, 2026
 * Purpose: Tests for the undo history: steps and transactions, the earlier tree put back,
-* the changes undo and redo report, selections restored, typing merged into one step and
-* where merging stops, the modified flag and save points, edits recorded as saved in one
+* the changes undo and redo report, selections restored, typing merged into one step (over
+* a cursor moved as part of it) and where merging stops, the modified flag and save points, edits recorded as saved in one
 * change, the step limit, and thousands of random edits, undos, redos, and saves checked
 * against a model.
 */
@@ -173,6 +173,35 @@ public sealed class UndoHistoryTests
         Assert.Equal("hello", buffer.Current.GetText());
         Assert.Equal(SelectionSet.Caret(5), undo.Selections);
         Assert.Equal(SelectionSet.Caret(9), history.Redo()!.Selections);
+    }
+
+    /**
+    * <summary>
+    * A cursor moved as part of the typing, such as over a closing bracket typed over, keeps
+    * the run one step, and redo puts the cursor where it moved to; a move from elsewhere, or
+    * after a break, changes nothing.
+    * </summary>
+    */
+    [Fact]
+    public void ACursorMovedWithinTypingKeepsItOneStep()
+    {
+        TextBuffer buffer = TextBuffer.FromText(")");
+        using UndoHistory history = new(buffer);
+
+        Type(history, 0, "ab");
+        history.MoveSelectionsAfter(SelectionSet.Caret(2), SelectionSet.Caret(3));
+        Type(history, 3, "c");
+        Assert.Equal(("ab)c", 1), (buffer.Current.GetText(), history.UndoCount));
+        history.Undo();
+        Assert.Equal(SelectionSet.Caret(4), history.Redo()!.Selections);
+
+        history.MoveSelectionsAfter(SelectionSet.Caret(0), SelectionSet.Caret(1));
+        history.Undo();
+        Assert.Equal(SelectionSet.Caret(4), history.Redo()!.Selections);
+        history.Break();
+        history.MoveSelectionsAfter(SelectionSet.Caret(4), SelectionSet.Caret(1));
+        Type(history, 1, "d");
+        Assert.Equal(2, history.UndoCount);
     }
 
     /**
