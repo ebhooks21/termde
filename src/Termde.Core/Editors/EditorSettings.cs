@@ -2,7 +2,8 @@
 * EditorSettings.cs
 * Author: Eric Hooks, 2026
 * Purpose: The settings of editors (line numbers, soft wrap, the lines kept around the
-* cursor, the tab size, and the cursor's shape), and the options an editor reads from them.
+* cursor, the tab size, whether to indent with spaces, and the cursor's shape), and the
+* options an editor reads from them.
 */
 
 using Termde.Sdk.Configuration;
@@ -37,8 +38,10 @@ public enum LineNumbers
 * <param name="TabSize">The cells between tab stops.</param>
 * <param name="CursorShape">The cursor's shape.</param>
 * <param name="CursorBlinking">Whether the cursor blinks.</param>
+* <param name="InsertSpaces">Whether Tab indents with spaces rather than a tab character.</param>
+* <param name="IndentSize">The cells of one indentation level: the tab size.</param>
 */
-public sealed record EditorOptions(LineNumbers LineNumbers, bool SoftWrap, int ScrollOff, int TabSize, CursorShape CursorShape, bool CursorBlinking);
+public sealed record EditorOptions(LineNumbers LineNumbers, bool SoftWrap, int ScrollOff, int TabSize, CursorShape CursorShape, bool CursorBlinking, bool InsertSpaces, int IndentSize);
 
 /**
 * <summary>
@@ -105,10 +108,16 @@ public sealed class EditorSettings : ISettingContributor
         true,
         "Whether the text cursor blinks.");
 
+    /** <summary>Whether Tab indents with spaces, as many as the tab size, rather than a tab character.</summary> */
+    public static readonly Setting<bool> InsertSpaces = new(
+        "editor.insert-spaces",
+        true,
+        "Whether Tab indents with spaces, as many as the tab size, rather than with a tab character.");
+
     /** <summary>The keys of every editor setting, to tell when a change affects editors.</summary> */
     public static readonly IReadOnlySet<string> Keys = new HashSet<string>(StringComparer.Ordinal)
     {
-        LineNumbersSetting.Key, SoftWrap.Key, ScrollOff.Key, TabSize.Key, CursorStyle.Key, CursorBlink.Key,
+        LineNumbersSetting.Key, SoftWrap.Key, ScrollOff.Key, TabSize.Key, CursorStyle.Key, CursorBlink.Key, InsertSpaces.Key,
     };
 
     /**
@@ -134,18 +143,21 @@ public sealed class EditorSettings : ISettingContributor
             UnderlineCursor => CursorShape.Underline,
             _ => CursorShape.Bar,
         };
+        int tabSize = tabWidth ?? (int)settings.GetValue(TabSize);
         return new EditorOptions(
             numbers,
             settings.GetValue(SoftWrap),
             (int)settings.GetValue(ScrollOff),
-            tabWidth ?? (int)settings.GetValue(TabSize),
+            tabSize,
             shape,
-            settings.GetValue(CursorBlink));
+            settings.GetValue(CursorBlink),
+            settings.GetValue(InsertSpaces),
+            tabSize);
     }
 
     /** <inheritdoc/> */
     public IEnumerable<SettingDefinition> GetSettings()
     {
-        return [LineNumbersSetting, SoftWrap, ScrollOff, TabSize, CursorStyle, CursorBlink];
+        return [LineNumbersSetting, SoftWrap, ScrollOff, TabSize, CursorStyle, CursorBlink, InsertSpaces];
     }
 }

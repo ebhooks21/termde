@@ -1,5 +1,5 @@
 # Key bindings
-A key binding runs a command when keys are pressed. This guide explains how keys are written, how bindings in different layers combine, how key sequences behave, and how to check bindings with `termde --list-keys`. Bindings are set in the configuration files as described in [configuration.md](configuration.md).
+A key binding runs a command when keys are pressed. This guide explains how keys are written, how bindings in different layers combine, the presets, how key sequences behave, and how to check bindings with `termde --list-keys`. Bindings are set in the configuration files as described in [configuration.md](configuration.md).
 
 Commands and the condition language are explained in [commands.md](commands.md). The contracts are in `Termde.Sdk` (`Keys/`, `Keymaps/`) and the implementations in `Termde.Core/Keymaps`.
 
@@ -20,13 +20,29 @@ A binding has keys, a command id, and optionally a `when` condition and argument
 new KeyBindingDefinition { Keys = "ctrl+g", Command = "editor.goToLine", When = "editorFocus", Arguments = CommandArguments.Empty.With("line", 1) }
 ```
 
-Bindings come in four **layers**, from lowest to highest priority: `Default` (termde's built-in bindings), `Preset` (the standard or Vim keymap), `User` (the user's configuration), and `Workspace` (the workspace's configuration). Within a layer, a later binding comes before an earlier one.
+Bindings come in four **layers**, from lowest to highest priority: `Default` (termde's built-in bindings), `Preset` (the standard or Vim keymap; [Presets](#presets)), `User` (the user's configuration), and `Workspace` (the workspace's configuration). Within a layer, a later binding comes before an earlier one.
 
 When keys are pressed, the binding with the highest priority **that applies** runs: its condition holds and its command is enabled. A binding to a command that is missing or disabled does not apply, so a lower binding with the same keys runs instead. A binding can therefore be specialized without being replaced: a user binding of `ctrl+s` with `when = "vimMode"` leaves the default `ctrl+s` in effect everywhere else.
 
 To take a binding away, bind its keys to the command id with a `-` in front: `-app.quit` on `ctrl+q` removes every binding of `ctrl+q` to `app.quit` that comes before it, in lower layers and earlier in the same layer. With a `when`, it removes only bindings with exactly that condition.
 
-A built-in feature provides its default bindings through an `IKeyBindingContributor`, registered next to its `ICommandContributor` in `TermdeHost`. Every default binding must work without Alt, Ctrl+Shift, and Super, or be an alternative to one that does: window managers and terminals often take those chords (`findings/0011`). The test `TheDefaultBindingsWorkInEveryTerminal` checks this.
+A built-in feature provides its default bindings through an `IKeyBindingContributor`, registered next to its `ICommandContributor` in `TermdeHost`. Every default and preset binding must work without Alt, Ctrl+Shift, and Super, or be an alternative to one that does: window managers and terminals often take those chords (`findings/0011`). A move that selects counts on its own: it needs such a key, or a move with one and selection mode ([editor.md](editor.md#selecting)). The host test `TheBuiltInBindingsWorkInEveryTerminal` checks every built-in binding.
+
+## Presets
+The setting `keys.preset` chooses the bindings of the `Preset` layer: `standard`, the default, for conventional editing keys; Vim mode adds `vim` in Phase 7. A built-in feature gives its bindings for each preset through an `IPresetKeyBindingContributor` (`Termde.Sdk/Keymaps`, with the names in `KeymapPresets`), and `PresetLayer` (`Termde.Core/Keymaps`) fills the layer with every contributor's bindings for the preset chosen: when the host starts, right after the default layer, and again whenever the setting changes in a configuration file. The user's own bindings stay above it.
+
+The standard preset binds:
+
+| Keys | What they do |
+|---|---|
+| Shift with `left`, `right`, `up`, `down`, `home`, `end`, `pageup`, `pagedown`; `ctrl+shift+home`, `ctrl+shift+end` | Select as they move ([editor.md](editor.md#selecting)) |
+| `ctrl+up`, `ctrl+down` (also `alt+left`, `alt+right`) | Move by word |
+| `ctrl+6` (sent as `ctrl+^`), `escape` | Start or end selection mode, and cancel the selection; Ctrl+Shift with the arrows, and Alt+Shift with Left and Right, select by word where the terminal passes them on |
+| `tab`, `shift+tab` | Indent and outdent |
+| `ctrl+z`, `ctrl+y`, `ctrl+a`, `ctrl+g` | Undo, redo, select all, go to line ([editor.md](editor.md#editing)) |
+| `ctrl+w` | Close the tab shown ([workbench.md](workbench.md#tabs)) |
+
+Enter, Backspace, and Delete are default bindings, as the arrows are, since every way of editing has them. Ctrl+S, Ctrl+N, and Ctrl+O come with `file-commands`, Ctrl+C, Ctrl+X, and Ctrl+V with `clipboard-integration`, and Ctrl+F with `find-replace`, each in the standard preset.
 
 ## Sequences
 A key that begins a longer bound sequence waits for the next key (the status bar will show the keys so far). The sequence then:
@@ -39,7 +55,7 @@ A key that begins a longer bound sequence waits for the next key (the status bar
 
 A sequence that waits longer than the **sequence timeout** (the setting `keys.sequence-timeout`: one second by default, like Vim's `timeoutlen`, or no timeout at `0`) ends as if the next key could not continue it: with `g` and `g g` bound, `g` and a pause runs `g`. Keys that are bound alone and also begin a longer sequence are noted by `--list-keys`, because they wait.
 
-Keys that are not bound are published as `KeysNotBound`, on the loop thread as each is pressed. Those that are text (`KeyChord.Text`: a character alone or with Shift, or Space) are typed into an open dialog's text field at once, so they keep their place among the keys bound to the field's commands, such as Backspace ([workbench.md](workbench.md#dialogs)); the editor will type them too (Phase 4). The sequence in progress is published as `PendingKeysChanged` and shown at the right of the status bar, and a dropped sequence is reported there (`ctrl+k x is not bound to a command`).
+Keys that are not bound are published as `KeysNotBound`, on the loop thread as each is pressed. Those that are text (`KeyChord.Text`: a character alone or with Shift, or Space) are typed at once into an open dialog's text field, or else into the editor that has the focus, so they keep their place among the keys bound to editing commands, such as Backspace ([workbench.md](workbench.md#dialogs), [editor.md](editor.md#editing)). The sequence in progress is published as `PendingKeysChanged` and shown at the right of the status bar, and a dropped sequence is reported there (`ctrl+k x is not bound to a command`).
 
 ## Checking bindings
 `termde --list-keys` prints every binding in effect, sorted by keys, with its command, the command's title and the binding's arguments (written as in the configuration file: `Menu: Open Menu { menu = "file" }`), its condition, and its layer (a binding replaced by a higher one with the same keys and condition is marked `overridden`), followed by the problems found:
@@ -52,7 +68,7 @@ Keys that are not bound are published as `KeysNotBound`, on the loop thread as e
 | warning | The same keys are bound twice in one layer with the same condition: the later binding replaces the earlier |
 | warning | A removal removes nothing |
 | warning | A chord can never be pressed, such as `shift+1` |
-| info | A chord most terminals send as another one unless they use the kitty keyboard protocol, such as `ctrl+shift+s` (sent as `ctrl+s`), `ctrl+i` (tab), `ctrl+enter`, `ctrl+backspace`, or any `super` chord |
+| info | A chord most terminals send as another one unless they use the kitty keyboard protocol, such as `ctrl+shift+s` (sent as `ctrl+s`), `ctrl+i` (tab), `ctrl+6` (`ctrl+^`), `ctrl+enter`, `ctrl+backspace`, or any `super` chord; not when the same layer also binds the command, with the same condition and arguments, to the chord sent instead, so the key works either way |
 | info | Keys that are bound alone and also begin a longer sequence, so they wait for the next key |
 
 Inside termde, **Show Key Bindings** (`keys.showBindings`, Ctrl+K Ctrl+S) shows the same list in a view, on its own tab, refreshed when the bindings change, which Escape closes ([workbench.md](workbench.md#text-views)). The exit code of `--list-keys` is 1 when there is an error, so a configuration can be checked from a script; `--check-config` checks the rest of the configuration files ([configuration.md](configuration.md#problems)). Problems in the default bindings are also written to the log when termde starts, and problems in the configuration files' bindings are posted as notifications.
@@ -60,12 +76,12 @@ Inside termde, **Show Key Bindings** (`keys.showBindings`, Ctrl+K Ctrl+S) shows 
 ## What the terminal sends
 termde reads the terminal's input itself (`TerminalInputParser` in `Termde.Tui/Input`) and hands each key to the bindings as a chord:
 
-- **Text and control keys**: characters, Ctrl with a letter or `space`, `tab`, `enter`, `backspace`.
+- **Text and control keys**: characters, Ctrl with a letter or `space`, `tab`, `enter`, `backspace`, and `ctrl+\`, `ctrl+]`, `ctrl+^`, and `ctrl+_`, which is how most terminals send Ctrl+4 to Ctrl+7 (`KeyChordLimits.SentInstead`).
 - **Escape sequences**: arrows, `home`, `end`, `insert`, `delete`, `pageup`, `pagedown`, and `f1` to `f20`, with Shift, Alt, Ctrl, and Super as xterm reports them (`ctrl+left`, `shift+f5`), and the keypad.
 - **Alt**: most terminals send Alt with a key as Escape followed by the key, so `alt+x` arrives as Escape and `x`.
 - **A lone Escape** cannot be told apart from the start of a sequence, so it waits for the **escape timeout** (the setting `input.escape-timeout`, 50 ms, like Vim's `ttimeoutlen`) before it counts as `escape`. Raise it over slow connections, where sequences can arrive in pieces.
 - **The kitty keyboard protocol**: when the terminal says it supports it (kitty, WezTerm, foot, Ghostty, and recent Alacritty and iTerm2 among others), termde turns it on, unless `input.kitty-keyboard` is false. Every key then arrives with all its modifiers, so the chords `--list-keys` notes as merged by most terminals can be told apart (`ctrl+shift+s` from `ctrl+s`, `ctrl+i` from `tab`, `ctrl+enter` from `enter`), and Escape never waits. The log says whether the terminal supports it. xterm's `modifyOtherKeys` reports are understood too.
 
-Pasted text (bracketed paste) never runs bindings: it is published as `TextPasted` after the sequence in progress ends; an open dialog's text field takes it, its line breaks made spaces, and the editor will insert it (Phase 4). Focus changes are published as `TerminalFocusChanged`. Mouse clicks, drags, and the wheel are read (unless `input.mouse` is false) and handed to the workbench, which works the menus, focuses regions, resizes panels, and scrolls views with them ([workbench.md](workbench.md#the-mouse)); while mouse reports are on, most terminals select text with Shift held.
+Pasted text (bracketed paste) never runs bindings: it is published as `TextPasted` after the sequence in progress ends; an open dialog's text field takes it, its line breaks made spaces, or else the editor that has the focus inserts it as pasted. Focus changes are published as `TerminalFocusChanged`. Mouse clicks, drags, and the wheel are read (unless `input.mouse` is false) and handed to the workbench, which works the menus, focuses regions, resizes panels, and scrolls views with them ([workbench.md](workbench.md#the-mouse)); while mouse reports are on, most terminals select text with Shift held.
 
 Ctrl+Q quits even when no binding for it can run, because until the command palette (Phase 4) it is the only way out; but not while a dialog is open, which holds the quit command back like every other, and whose Escape is the way out ([workbench.md](workbench.md#dialogs)).

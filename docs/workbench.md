@@ -127,7 +127,7 @@ The menu bar across the top shows nine menus, always all of them and in this ord
 ```
  File  Edit  View  Workspace  Build  Run  VCS  Tools  Help
 ┌────────────────────┐
-│ Close Tab          │
+│ Close Tab   ctrl+w │
 ├────────────────────┤
 │ Quit        ctrl+q │
 └────────────────────┘
@@ -154,10 +154,11 @@ The built-in items:
 | Menu | Items |
 |---|---|
 | File | Close Tab (while a tab is open); Quit |
+| Edit | Undo, Redo; Select All, Toggle Selection Mode; Go to Line (while an editor has the focus; [editor.md](editor.md#editing)) |
 | View | Explorer and Source Control, which do what a click on their icons does; Toggle Menu Bar, Toggle Icon Bar, Toggle Side Panel, Toggle Bottom Panel; Focus Next Region, Focus Previous Region; Next Tab, Previous Tab (while a tab is open) |
 | Help | Key Bindings |
 
-Edit, Workspace, Build, Run, VCS, and Tools have no items yet, and say `No items`: editing (Phase 4), workspaces (Phase 5), version control (Phase 10), and builds and run configurations (Phase 12) add theirs, and Vim mode adds View > Vim Mode (Phase 7).
+Workspace, Build, Run, VCS, and Tools have no items yet, and say `No items`: workspaces (Phase 5), version control (Phase 10), and builds and run configurations (Phase 12) add theirs, and Vim mode adds View > Vim Mode (Phase 7). The rest of Phase 4 adds the clipboard's and find's items to Edit, and the file commands to File.
 
 **In code**, a feature adds items through an `IMenuContributor` (in `Termde.Sdk/Views`), registered in `TermdeHost`; the host adds every contributor's items when it starts (`MenuRegistration`). An item names its menu (one of `Menus`), its command, and optionally the command's arguments, a title of its own (the command's title otherwise), a group, and an order:
 
@@ -204,7 +205,7 @@ Every kind answers null when the user closes it with Escape. The first is the qu
 | `dialog.cursorLeft`, `dialog.cursorRight`, `dialog.cursorStart`, `dialog.cursorEnd` | `left`, `right`, `home`, `end`, on a prompt or pick list | Moves the cursor in the text field |
 | `dialog.deleteLeft`, `dialog.deleteRight` | `backspace`, `delete`, on a prompt or pick list | Deletes the character before or after the cursor |
 
-They apply while a dialog is open (`dialogOpen`); those of a kind under `dialogHasButtons`, `dialogHasInput`, or `dialogHasList`. Keys that are not bound and type text, a character alone or with Shift, are typed into the field (`KeyChord.Text`), and pasted text goes there too, its line breaks made spaces. A text too long for its field scrolls to keep the cursor in view.
+They apply while a dialog is open (`dialogOpen`); those of a kind under `dialogHasButtons`, `dialogHasInput`, or `dialogHasList`. Keys that are not bound and type text, a character alone or with Shift, are typed into the field (`KeyChord.Text`), and pasted text goes there too, its line breaks made spaces. Without a dialog or a menu open, they go to the editor that has the focus ([editor.md](editor.md#editing)). A text too long for its field scrolls to keep the cursor in view.
 
 **While a dialog is open** it has the keyboard and the mouse: the context keys of the focus are false, the commands that are not the dialog's own (`CommandDefinition.AvailableInDialogs`) are disabled, so their keys do nothing, and no menu opens; opening a dialog closes the open menu. Ctrl+Q waits too, rather than falling back on quitting ([keymaps.md](keymaps.md#what-the-terminal-sends)): Escape is the way out, and pressing Ctrl+Q again at a question about unsaved changes must not lose them. Code may still run any command (`CommandSource.Program`). A dialog asked for while another is open waits its turn, and they open one at a time, in the order asked.
 
@@ -243,7 +244,7 @@ PickListItem<string>? picked = await dialogs.PickAsync(new PickList<string>
 `Validate` returns what is wrong with the text, or null; `SelectionChanged` is told each time the selected item changes, and of the item selected when the list opens (null when nothing matches), for a preview. Both run on the loop thread. Each method takes a `CancellationToken` that takes the question back: the dialog closes, or never opens, and the task is canceled; closing the workbench cancels them all. `IWorkbench` has `AcceptDialog`, `CancelDialog`, `MoveDialogSelection`, and `EditDialogText`, which the commands run.
 
 ## The mouse
-While the setting `input.mouse` is on (the default), the frontend hands every click, drag, and wheel turn to the workbench (`HandleMouse`, with a `MouseEvent` from `Termde.Sdk/Input` whose cells count from 0). While a dialog is open, the mouse works it and nothing else ([Dialogs](#dialogs)). A click on a menu's title opens the menu, and while a menu is open the mouse works it ([Menu bar](#menu-bar)). A click on an icon bar entry, its icon or the row below it, activates the entry; a click elsewhere gives the focus to the region under it, on the tab strip also shows or closes a tab ([Tabs](#tabs)), and in an editor places the cursor, which dragging extends into a selection ([editor.md](editor.md#the-mouse)). A middle click on a tab closes it. Pressing on a panel's border (the side panel's right column, the bottom panel's top row) and dragging resizes the panel, as far as the editor area keeps its least size, until the button is released. The wheel scrolls the view under the pointer by three lines, or an editor by three rows, without moving the focus or the cursor; over the tab strip, it scrolls the strip by a tab. While mouse reports are on, most terminals select text with Shift held.
+While the setting `input.mouse` is on (the default), the frontend hands every click, drag, and wheel turn to the workbench (`HandleMouse`, with a `MouseEvent` from `Termde.Sdk/Input` whose cells count from 0). While a dialog is open, the mouse works it and nothing else ([Dialogs](#dialogs)). A click on a menu's title opens the menu, and while a menu is open the mouse works it ([Menu bar](#menu-bar)). A click on an icon bar entry, its icon or the row below it, activates the entry; a click elsewhere gives the focus to the region under it, on the tab strip also shows or closes a tab ([Tabs](#tabs)), and in an editor places the cursor, which dragging extends into a selection, and a second click on the same cell within half a second selects a word ([editor.md](editor.md#the-mouse)). A middle click on a tab closes it. Pressing on a panel's border (the side panel's right column, the bottom panel's top row) and dragging resizes the panel, as far as the editor area keeps its least size, until the button is released. The wheel scrolls the view under the pointer by three lines, or an editor by three rows, without moving the focus or the cursor; over the tab strip, it scrolls the strip by a tab. While mouse reports are on, most terminals select text with Shift held.
 
 ## Drawing
 The terminal frontend draws a frame after each batch of events (keys, the mouse, a resize, posted work, a timer), and only when the snapshot's version or the terminal's size changed, so an idle termde writes nothing. Spectre.Tui's renderer then writes only the cells that differ from the last frame. After a resize or a resume the screen is cleared and painted in full, because the renderer assumes the screen still shows its last frame (`findings/0021`).
@@ -273,11 +274,11 @@ Every view open in the editor area, an editor or a text view, has a tab on the a
 | Command | Default keys | What it does |
 |---|---|---|
 | `tabs.next`, `tabs.previous` | `ctrl+right`, `ctrl+left`, while the editor area has the focus (`editorFocus`) | Shows the next or the previous tab, going around at either end, and gives the editor area the focus |
-| `tabs.close` | | Closes the tab shown |
+| `tabs.close` | `ctrl+w` (standard preset), while the editor area has the focus | Closes the tab shown |
 
 The three apply while a tab is open (`editorHasTabs`), and are in the menus: Close Tab in File, Next Tab and Previous Tab in View.
 
-Ctrl+Left and Ctrl+Right cycle tabs, as the design asks; moving by word gets other keys in Phase 4 (`standard-keymap`), and Ctrl+W will close a tab there. Any of them can be bound to other keys ([keymaps.md](keymaps.md)).
+Ctrl+Left and Ctrl+Right cycle tabs, as the design asks, so moving by word is on Ctrl+Up and Ctrl+Down ([editor.md](editor.md#moving-the-cursor)). Any of them can be bound to other keys ([keymaps.md](keymaps.md)).
 
 **Closing a tab** closes a text view at once. An editor's tab closes its buffer (`BufferManager.Close`), and the editor with it; a buffer with unsaved changes stays open, with a warning (`Cannot close the tab: a.txt has unsaved changes.`), until Phase 4 (`file-commands`) asks whether to save them. Then the editor area shows the view shown before: the workbench keeps the views in the order they were last shown, which for buffers is also `BufferManager.RecentlyUsed`'s.
 
@@ -314,7 +315,7 @@ The glyphs follow `workbench.icon-style`:
 | `bottomPanelVisible` | the bottom panel is turned on |
 
 ## Status bar
-The status bar is a row of **segments**: the file the editor area shows at the left, and where its cursor is and how the file is written at the right, with a separator between neighbors.
+The status bar is a row of **segments**: the editor's mode and the file the editor area shows at the left, and where its cursor is and how the file is written at the right, with a separator between neighbors.
 
 ```
  src/Termde.Core/Buffers/PieceTable.cs ●        Ln 42/311 13% │ 42:8 │ UTF-8 LF
@@ -324,6 +325,7 @@ For the view the editor area shows, the workbench makes these segments each time
 
 | Segment | Shows | End and order | Priority |
 |---|---|---|---|
+| `workbench.mode` | `Selecting` while the editor is in selection mode ([editor.md](editor.md#selecting)), in `statusbar.mode` | left, -200 | 150 |
 | `workbench.file` | The file's path from the workspace folder; a file elsewhere by its whole path, with `~` for the home folder; an untitled buffer by its name (`Untitled-1`). Then `[RO]` (a lock with Nerd Font icons) while the file is read-only, and `●` while it has unsaved changes | left, -100 | 100, shortened from its start |
 | `workbench.lines` | The cursor's line out of the lines and how far through them it is (`Ln 42/311 13%`); for a text view, the lines it shows (`3-24 of 140`, or `empty`) | right, 100 | 50 |
 | `workbench.cursor` | The cursor's line and column (`42:8`), the column counted in cells, as VS Code counts it ([editor.md](editor.md#what-an-editor-shows)) | right, 200 | 200 |
@@ -354,7 +356,7 @@ The workbench lays the segments out in cells (`StatusBarLayout`), as it does the
 
 Control characters in a segment's text are shown as `^X`. The separator is `│` (`|` with ASCII icons), in the status bar's style. In Vim mode the status bar sits above the command line (Phase 8).
 
-The mode (Vim mode, Phase 7) and the branch (version control, Phase 10) will be segments at the left before the file, and the file type (`filetype-detection`, Phase 6) one at the right between the cursor and the encoding, each set by its feature.
+Vim mode (Phase 7) shows its modes in `workbench.mode`, and the branch (version control, Phase 10) will be a segment at the left before the file, and the file type (`filetype-detection`, Phase 6) one at the right between the cursor and the encoding, each set by its feature.
 
 ## Notifications
 Every notification (`NotificationPosted`, and those posted before the frontend started) is shown, at most three at a time, for 5 seconds (information), 10 seconds (warnings), or 15 seconds (errors). All of them stay in the log and in `INotificationService.Recent`.

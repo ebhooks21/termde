@@ -48,10 +48,37 @@ public static class KeyChordLimits
             return "Only terminals using the kitty keyboard protocol report Super.";
         }
 
+        if (SentInstead(chord) is { } sentAs)
+        {
+            return $"Most terminals send {chord} as {sentAs}, unless they use the kitty keyboard protocol.";
+        }
+
+        if (modifiers == KeyModifiers.Ctrl && key.Length == 1 && char.IsAsciiDigit(key[0]))
+        {
+            return $"Most terminals send no key of its own for {chord}, unless they use the kitty keyboard protocol.";
+        }
+
+        return null;
+    }
+
+    /**
+    * <summary>
+    * Gets the chord most terminals send in place of one their legacy encoding cannot
+    * express, unless they use the kitty keyboard protocol: ctrl+i arrives as tab,
+    * ctrl+shift+p as ctrl+p, and ctrl+6 as ctrl+^ (Ctrl+2 to Ctrl+8 send the control
+    * characters of the old terminals' keyboards). A command bound to both chords works in
+    * every terminal.
+    * </summary>
+    * <param name="chord">The chord.</param>
+    * <returns>The chord sent instead; null when the chord arrives as itself, or as no key of its own.</returns>
+    */
+    public static KeyChord? SentInstead(KeyChord chord)
+    {
+        KeyModifiers modifiers = chord.Modifiers;
+        string key = chord.Key;
         if (modifiers == (KeyModifiers.Ctrl | KeyModifiers.Shift) && !chord.IsNamedKey)
         {
-            string withoutShift = new KeyChord(key, KeyModifiers.Ctrl).ToString();
-            return $"Most terminals send {chord} as {withoutShift}, unless they use the kitty keyboard protocol.";
+            return new KeyChord(key, KeyModifiers.Ctrl);
         }
 
         string? sentAs = (key, modifiers) switch
@@ -63,19 +90,16 @@ public static class KeyChordLimits
             ("enter" or "escape", KeyModifiers.Ctrl or KeyModifiers.Shift) => key,
             ("tab", KeyModifiers.Ctrl) => key,
             ("backspace" or "space", KeyModifiers.Shift) => key,
+            ("2", KeyModifiers.Ctrl) => "ctrl+space",
+            ("3", KeyModifiers.Ctrl) => "escape",
+            ("4", KeyModifiers.Ctrl) => "ctrl+\\",
+            ("5", KeyModifiers.Ctrl) => "ctrl+]",
+            ("6", KeyModifiers.Ctrl) => "ctrl+^",
+            ("7", KeyModifiers.Ctrl) => "ctrl+_",
+            ("8", KeyModifiers.Ctrl) => "backspace",
             _ => null,
         };
-        if (sentAs is not null)
-        {
-            return $"Most terminals send {chord} as {sentAs}, unless they use the kitty keyboard protocol.";
-        }
-
-        if (modifiers == KeyModifiers.Ctrl && key.Length == 1 && char.IsAsciiDigit(key[0]))
-        {
-            return $"Most terminals send no key of its own for {chord}, unless they use the kitty keyboard protocol.";
-        }
-
-        return null;
+        return sentAs is null ? null : KeyChord.Parse(sentAs);
     }
 
     /**

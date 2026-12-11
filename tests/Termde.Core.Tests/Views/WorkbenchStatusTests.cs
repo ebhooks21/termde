@@ -5,7 +5,8 @@
 * editor's file (named from the workspace folder, untitled, or outside the workspace, and
 * marked when modified or read-only), the cursor's line out of the lines and as a
 * percentage, its line and column, the encoding and line ending as the file was read, a
-* text view's lines, and how a narrow bar shortens the path and leaves segments out.
+* text view's lines, selection mode, and how a narrow bar shortens the path and leaves
+* segments out.
 */
 
 using System.Text;
@@ -229,6 +230,24 @@ public sealed class WorkbenchStatusTests : IDisposable
         _workbench.CloseActiveView();
         _workbench.CloseActiveView();
         Assert.Empty(Bar.Items);
+    }
+
+    /**
+    * <summary>
+    * While the editor is in selection mode, its mode shows first at the left, before the
+    * file, in the mode's token, and goes when the mode ends.
+    * </summary>
+    */
+    [Fact]
+    public void SelectionModeShowsBeforeTheFile()
+    {
+        Editor editor = Open("a.txt", "one");
+        editor.ToggleSelecting();
+        Assert.Equal(new StatusItemView(Workbench.ModeSegmentId, Workbench.SelectingText, StyleTokens.StatusBarMode, 0, 11), Bar.Items[0]);
+        Assert.Equal(new StatusItemView(Workbench.FileSegmentId, "a.txt", StyleTokens.StatusBarFile, 12, 7), Bar.Items[1]);
+
+        editor.ToggleSelecting();
+        Assert.Equal(Workbench.FileSegmentId, Bar.Items[0].Id);
     }
 
     /**

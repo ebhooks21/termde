@@ -97,7 +97,7 @@ A glob without a `/` matches files in any folder below the `.editorconfig` (`*.c
 | `end_of_line` | The line ending of saves (`lf`, `crlf`, `cr`) |
 | `trim_trailing_whitespace` | `true` removes spaces and tabs at the ends of lines on save |
 | `insert_final_newline` | `true` ends the text with a line break on save; `false` leaves the text as it is (the specification asks for no final line break, but plugins differ, and termde does not remove one the file has) |
-| `indent_style`, `indent_size`, `tab_width` | Read now (`IndentStyle`, `IndentSize`, `TabWidth`); `tab_width`, or `indent_size`, sets editors' tab stops ([editor.md](editor.md)), and editing applies the indentation with Phase 4 `basic-editing` |
+| `indent_style`, `indent_size`, `tab_width` | Read now (`IndentStyle`, `IndentSize`, `TabWidth`); `tab_width`, or `indent_size`, sets editors' tab stops and how far Tab indents ([editor.md](editor.md#editing)); Phase 4 `editing-behaviors` applies `indent_style` and `indent_size` |
 
 As the specification says, `indent_style = tab` makes `indent_size` the tab width, `indent_size = tab` is the tab width, and a numeric `indent_size` is the tab width when `tab_width` is not set. `EditorConfigProperties.Values` holds every property that applies, including those termde does not use (`max_line_length`, or other tools' properties).
 

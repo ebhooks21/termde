@@ -178,7 +178,7 @@ public sealed partial class Workbench : IWorkbench, IDisposable
             }),
 
             // Published on the loop, like typed keys
-            _events.Subscribe<TextPasted>(PasteIntoDialog),
+            _events.Subscribe<TextPasted>(Paste),
             _events.Subscribe<KeymapChanged>(_ => _loop.Post(Publish)),
             _events.Subscribe<ThemeChanged>(_ => _loop.Post(Publish)),
             _events.Subscribe<ConfigurationChanged>(changed =>

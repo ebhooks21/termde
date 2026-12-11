@@ -423,7 +423,8 @@ if started(t, "workbench"):
     report("the sequence in progress shows at the right of the status bar", t.wait_for_screen(lambda s: s.line(23).endswith(" ctrl+k")))
     t.send(b"\x13")  # ctrl+s
     report("ctrl+k ctrl+s opens the key bindings view",
-           t.wait_for_screen(lambda s: s.part(1, EDITOR).startswith(" Key Bindings") and any(s.part(r, EDITOR).startswith("ctrl+k ctrl+s  keys.showBindings") for r in range(24))))
+           t.wait_for_screen(lambda s: s.part(1, EDITOR).startswith(" Key Bindings") and s.part(2, EDITOR).startswith("Keys ")
+                             and any(s.part(r, EDITOR).startswith("alt+b ") and s.part(r, EDITOR).endswith(" menu.open") for r in range(3, 23))))
     t.send(b"\x1b")
     report("Escape closes it", t.wait_for_screen(lambda s: s.part(1, EDITOR) == "" and TITLE in s.line(10)))
     t.send(b"\x0bx")
@@ -545,6 +546,53 @@ if started(t, "editor"):
     t.send(b"\x11")
     report("Ctrl+Q exits with 0, giving the terminal its own cursor shape back", t.wait_exit() == 0 and LEAVE in t.output[-64:])
 
+print("=== editing with the standard keys ===")
+t = Termde(cols=80, rows=24, files={"e.txt": "foo bar\n", "f.txt": "x\n"})
+if started(t, "editing"):
+    TEXT = EDITOR + 6
+    t.wait_for_screen(lambda s: s.part(1, EDITOR) == " e.txt ×  f.txt ×")
+    t.send(b"\x17")  # ctrl+w
+    report("Ctrl+W closes the tab shown", t.wait_for_screen(lambda s: s.part(1, EDITOR) == " e.txt ×" and s.part(2, EDITOR) == "    1 foo bar"))
+    t.send(b"Hi\r")
+    report("typed keys go in at the cursor in order, Enter breaks the line, and the tab shows unsaved changes",
+           t.wait_for_screen(lambda s: s.part(2, EDITOR) == "    1 Hi" and s.part(3, EDITOR) == "    2 foo bar" and s.part(1, EDITOR) == " e.txt ●"
+                             and s.line(23).endswith("Ln 2/3 66% │ 2:1 │ UTF-8 LF")))
+    t.send(b"\x1b[1;5B\x1b[1;2F")  # ctrl+down, shift+end
+    report("Ctrl+Down moves by a word and Shift+End selects to the line's end",
+           t.wait_for_screen(lambda s: s.is_reversed(TEXT + 3, 3) and s.is_reversed(TEXT + 6, 3) and not s.is_reversed(TEXT + 2, 3)
+                             and s.cursor() == (TEXT + 7, 3) and s.line(23).endswith("Ln 2/3 66% │ 2:8 │ UTF-8 LF")))
+    t.send(b"\x7f")  # backspace
+    report("Backspace deletes the selection", t.wait_for_screen(lambda s: s.part(3, EDITOR) == "    2 foo"))
+    t.send(b"\x1a\x1a\x1a")  # ctrl+z three times
+    report("Ctrl+Z undoes the deletion, the line break, and the typing, back to the text as saved",
+           t.wait_for_screen(lambda s: s.part(2, EDITOR) == "    1 foo bar" and s.part(1, EDITOR) == " e.txt ×"))
+    t.send(b"\x19")  # ctrl+y
+    report("Ctrl+Y redoes the typing", t.wait_for_screen(lambda s: s.part(2, EDITOR) == "    1 Hifoo bar" and s.part(1, EDITOR) == " e.txt ●"))
+    t.send(b"\x1e\x1b[1;5B")  # ctrl+6, which most terminals send as ctrl+^; ctrl+down
+    report("Ctrl+6 starts selection mode, shown in the status bar, and Ctrl+Down then selects by word",
+           t.wait_for_screen(lambda s: s.line(23).startswith(" Selecting │ e.txt ●") and s.is_reversed(TEXT + 2, 2) and s.is_reversed(TEXT + 4, 2)
+                             and not s.is_reversed(TEXT + 1, 2) and s.cursor() == (TEXT + 5, 2)))
+    t.send(b"\x1b")  # escape
+    report("Escape cancels the selection and ends the mode",
+           t.wait_for_screen(lambda s: s.line(23).startswith(" e.txt ●") and not s.is_reversed(TEXT + 2, 2) and s.cursor() == (TEXT + 5, 2)))
+    t.send(b"\x1b[54;5u")  # ctrl+6 as the kitty keyboard protocol reports it
+    report("Ctrl+6 as the kitty keyboard protocol reports it starts the mode too", t.wait_for_screen(lambda s: s.line(23).startswith(" Selecting │ e.txt ●")))
+    t.send(b"\x1e")
+    t.wait_for_screen(lambda s: s.line(23).startswith(" e.txt ●"))
+    t.send(mouse(0, TEXT + 7, 2) + mouse(0, TEXT + 7, 2, release=True) + mouse(0, TEXT + 7, 2) + mouse(0, TEXT + 7, 2, release=True))
+    report("a double click selects the word",
+           t.wait_for_screen(lambda s: s.is_reversed(TEXT + 6, 2) and s.is_reversed(TEXT + 8, 2) and not s.is_reversed(TEXT + 5, 2)
+                             and s.cursor() == (TEXT + 9, 2)))
+    t.send(b"\x07")  # ctrl+g
+    report("Ctrl+G asks for a line", t.wait_for_screen(lambda s: "┌─ Go to Line ─" in s.text()))
+    t.send(b"2\r")
+    report("the line typed takes the cursor there",
+           t.wait_for_screen(lambda s: "Go to Line" not in s.text() and s.line(23).endswith("Ln 2/2 100% │ 2:1 │ UTF-8 LF")))
+    t.send(b"\x1b[200~one\r\ntwo\x1b[201~")
+    report("a bracketed paste goes in as pasted", t.wait_for_screen(lambda s: s.part(3, EDITOR) == "    2 one" and s.part(4, EDITOR) == "    3 two"))
+    t.send(b"\x11")
+    report("Ctrl+Q exits with 0", t.wait_exit() == 0)
+
 print("=== tabs ===")
 t = Termde(cols=80, rows=24, files={"a.txt": "aaa\n", "b.txt": "bbb\n", "c.txt": "ccc\n"})
 if started(t, "tabs"):
@@ -602,12 +650,20 @@ if started(t, "menu bar"):
     t.send(b"\x1b[21~")  # f10
     # The File menu is 22 columns wide from column 0: Close Tab is selected, as a tab is open
     report("F10 opens the File menu below its title, its title in the menu's style, the first item selected, and the cursor hidden",
-           t.wait_for_screen(lambda s: [s.part(r, 0, 22) for r in range(1, 6)] == ["┌────────────────────┐", "│ Close Tab          │", "├────────────────────┤",
+           t.wait_for_screen(lambda s: [s.part(r, 0, 22) for r in range(1, 6)] == ["┌────────────────────┐", "│ Close Tab   ctrl+w │", "├────────────────────┤",
                                                                                      "│ Quit        ctrl+q │", "└────────────────────┘"]
                              and not s.is_reversed(2, 0) and s.is_reversed(8, 0) and s.is_reversed(2, 2) and not s.is_reversed(2, 4) and s.cursor() is None))
     t.send(b"\x1b[C")  # right
-    report("Right opens the next menu, which says it has no items yet",
-           t.wait_for_screen(lambda s: s.part(2, 6, 18) == "│ No items │" and s.color(8, 2) == BRIGHT_BLACK and "Close Tab" not in s.text()))
+    report("Right opens the next menu, Edit, with the editing commands and the standard preset's keys",
+           t.wait_for_screen(lambda s: [s.part(r, 6, 40) for r in range(1, 10)] == ["┌────────────────────────────────┐", "│ Undo                    ctrl+z │",
+                                                                                      "│ Redo                    ctrl+y │", "├────────────────────────────────┤",
+                                                                                      "│ Select All              ctrl+a │", "│ Toggle Selection Mode   ctrl+6 │",
+                                                                                      "├────────────────────────────────┤", "│ Go to Line              ctrl+g │",
+                                                                                      "└────────────────────────────────┘"]
+                             and "Close Tab" not in s.text()))
+    t.send(b"\x1b[C\x1b[C")  # right, right
+    report("a menu without items yet says so",
+           t.wait_for_screen(lambda s: s.part(2, 18, 30) == "│ No items │" and s.color(20, 2) == BRIGHT_BLACK and "Undo" not in s.text()))
     t.send(b"\x1bh")  # alt+h
     report("Alt+H opens the Help menu, moved left to fit in the window",
            t.wait_for_screen(lambda s: s.part(2, 48) == "│ Key Bindings   ctrl+k ctrl+s │"))

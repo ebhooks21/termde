@@ -3,7 +3,8 @@
 * Author: Eric Hooks, 2026
 * Purpose: The status bar part of the workbench: the segments features set, the key sequence
 * in progress, short messages, and the segments for the view the editor area shows (an
-* editor's file, marked when it has unsaved changes or is read-only; its cursor's line out
+* editor's mode, Selecting in selection mode; its file, marked when it has unsaved changes or
+* is read-only; its cursor's line out
 * of the lines and as a percentage; its cursor's line and column; and its encoding and line
 * ending; or the lines a text view shows), laid out in the status bar's row.
 */
@@ -30,8 +31,14 @@ public sealed partial class Workbench
     /** <summary>The status segment that shows <see cref="ShowStatusMessage"/>'s message.</summary> */
     public const string MessageSegmentId = "workbench.message";
 
+    /** <summary>The status segment that shows the editor's mode: Selecting, in selection mode.</summary> */
+    public const string ModeSegmentId = "workbench.mode";
+
     /** <summary>The status segment that shows the path of the file the editor area shows, with its markers.</summary> */
     public const string FileSegmentId = "workbench.file";
+
+    /** <summary>What the mode segment says in selection mode.</summary> */
+    public const string SelectingText = "Selecting";
 
     /** <summary>The status segment that shows the cursor's line out of the lines, and as a percentage, or the lines a text view shows.</summary> */
     public const string LinesSegmentId = "workbench.lines";
@@ -56,6 +63,9 @@ public sealed partial class Workbench
 
     /** <summary>The priority of messages, the keys in progress, and the icon bar's selection: kept, shortened if need be, over the rest.</summary> */
     private const int MessagePriority = 300;
+
+    /** <summary>The order and priority of the editor's mode: before the file's path, and kept over it.</summary> */
+    private const int ModeOrder = -200, ModePriority = 150;
 
     /** <summary>The order and priority of the file's path: first at the left; shortened from its start before other segments are left out.</summary> */
     private const int FileOrder = -100, FilePriority = 100;
@@ -203,6 +213,11 @@ public sealed partial class Workbench
         if (view is not EditorView editor || ActiveEditor is not { } active)
         {
             yield break;
+        }
+
+        if (active.IsSelecting)
+        {
+            yield return new StatusSegment(ModeSegmentId, SelectingText, StyleTokens.StatusBarMode, StatusAlignment.Left) { Order = ModeOrder, Priority = ModePriority };
         }
 
         EditorBuffer buffer = active.Buffer;

@@ -2,7 +2,8 @@
 * KeymapTests.cs
 * Author: Eric Hooks, 2026
 * Purpose: Tests for the keymap: layer order, removals, bad bindings, the problems reported,
-* the terminal limits of chords, the report, and the default bindings.
+* the terminal limits of chords and what terminals send instead, the report, and the default
+* bindings.
 */
 
 using Microsoft.Extensions.Logging.Abstractions;
@@ -273,6 +274,55 @@ public sealed class KeymapTests : IDisposable
         Assert.Equal(limited, KeyChordLimits.DescribeTerminalLimit(parsed, out bool never) is not null);
         Assert.Equal(neverArrives, never);
         Assert.Equal(oftenTaken, KeyChordLimits.IsOftenTaken(parsed));
+    }
+
+    /**
+    * <summary>
+    * Chords the legacy encoding cannot express arrive as other chords, which are known.
+    * </summary>
+    * <param name="chord">The chord.</param>
+    * <param name="sent">The chord sent instead; null when it arrives as itself or as no key of its own.</param>
+    */
+    [Theory]
+    [InlineData("ctrl+6", "ctrl+^")]
+    [InlineData("ctrl+2", "ctrl+space")]
+    [InlineData("ctrl+3", "escape")]
+    [InlineData("ctrl+8", "backspace")]
+    [InlineData("ctrl+i", "tab")]
+    [InlineData("ctrl+backspace", "ctrl+h")]
+    [InlineData("ctrl+shift+p", "ctrl+p")]
+    [InlineData("shift+space", "space")]
+    [InlineData("ctrl+1", null)]
+    [InlineData("ctrl+s", null)]
+    [InlineData("ctrl+^", null)]
+    [InlineData("ctrl+shift+up", null)]
+    public void KnowsWhatTerminalsSendInstead(string chord, string? sent)
+    {
+        Assert.Equal(sent, KeyChordLimits.SentInstead(KeyChord.Parse(chord))?.ToString());
+    }
+
+    /**
+    * <summary>
+    * A chord that may not arrive as itself needs no note when the same layer binds the same
+    * command, condition, and arguments to the chord sent instead; another command, another
+    * condition, or another layer does not count.
+    * </summary>
+    */
+    [Fact]
+    public void AChordBoundWithWhatTerminalsSendInsteadNeedsNoNote()
+    {
+        _kit.Bind(KeymapLayer.Default, ("ctrl+6", "file.save"), ("ctrl+^", "file.save"), ("ctrl+k ctrl+i", "test.g"), ("ctrl+k tab", "test.g"));
+        Assert.Empty(_kit.Keymap.GetDiagnostics());
+
+        _kit.Keymap.SetLayer(KeymapLayer.User,
+        [
+            new KeyBindingDefinition { Keys = "ctrl+2", Command = "file.save" },
+            new KeyBindingDefinition { Keys = "ctrl+space", Command = "file.saveAll" },
+            new KeyBindingDefinition { Keys = "ctrl+3", Command = "test.gg", When = "editorFocus" },
+            new KeyBindingDefinition { Keys = "escape", Command = "test.gg" },
+        ]);
+        Assert.Equal(["ctrl+2", "ctrl+3"], _kit.Keymap.GetDiagnostics().Select(diagnostic => diagnostic.Message.Split(' ')[0]));
+        Assert.All(_kit.Keymap.GetDiagnostics(), diagnostic => Assert.Equal(NotificationSeverity.Information, diagnostic.Severity));
     }
 
     /**

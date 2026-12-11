@@ -16,6 +16,7 @@ using Termde.App.Logging;
 using Termde.Core.Buffers;
 using Termde.Core.Commands;
 using Termde.Core.Configuration;
+using Termde.Core.Editors;
 using Termde.Core.Keymaps;
 using Termde.Core.Platform;
 using Termde.Core.Platform.Clipboard;
@@ -120,9 +121,10 @@ public sealed class TermdeHostTests : IDisposable
     /**
     * <summary>
     * Starting the host puts the default key bindings in the keymap after the commands are
-    * registered, so Ctrl+Q runs the quit command through the key input, and --list-keys
-    * prints them without problems: the application's, the workbench's view, layout, icon
-    * bar, tab, menu, and dialog commands, the key bindings view's, and the editor's.
+    * registered, and the standard preset's in the preset layer, so Ctrl+Q runs the quit
+    * command through the key input, and --list-keys prints them without problems: the
+    * application's, the workbench's view, layout, icon bar, tab, menu, and dialog commands,
+    * the key bindings view's, and the editor's moves and edits.
     * </summary>
     * <returns>A task that completes when the test is done.</returns>
     */
@@ -151,77 +153,110 @@ public sealed class TermdeHostTests : IDisposable
         Assert.Equal(ExitCodes.Success, Program.ListKeys(services, output));
         Assert.Equal(
             """
-            Keys           Command                     Title                                   When                Layer
-            alt+b          menu.open                   Menu: Open Menu { menu = "build" }                          default
-            alt+e          menu.open                   Menu: Open Menu { menu = "edit" }                           default
-            alt+f          menu.open                   Menu: Open Menu { menu = "file" }                           default
-            alt+h          menu.open                   Menu: Open Menu { menu = "help" }                           default
-            alt+r          menu.open                   Menu: Open Menu { menu = "run" }                            default
-            alt+s          menu.open                   Menu: Open Menu { menu = "vcs" }                            default
-            alt+t          menu.open                   Menu: Open Menu { menu = "tools" }                          default
-            alt+v          menu.open                   Menu: Open Menu { menu = "view" }                           default
-            alt+w          menu.open                   Menu: Open Menu { menu = "workspace" }                      default
-            backspace      dialog.deleteLeft           Dialog: Delete Left                     dialogHasInput      default
-            ctrl+b         layout.toggleSidePanel      View: Toggle Side Panel                                     default
-            ctrl+end       editor.cursorBottom         Editor: Cursor to Bottom                editorTextFocus     default
-            ctrl+end       view.scrollToBottom         View: Scroll to Bottom                  textViewFocus       default
-            ctrl+home      editor.cursorTop            Editor: Cursor to Top                   editorTextFocus     default
-            ctrl+home      view.scrollToTop            View: Scroll to Top                     textViewFocus       default
-            ctrl+j         layout.toggleBottomPanel    View: Toggle Bottom Panel                                   default
-            ctrl+k ctrl+s  keys.showBindings           Help: Show Key Bindings                                     default
-            ctrl+k down    layout.shrinkBottomPanel    View: Make Bottom Panel Shorter         bottomPanelVisible  default
-            ctrl+k left    layout.shrinkSidePanel      View: Make Side Panel Narrower          sidePanelVisible    default
-            ctrl+k right   layout.growSidePanel        View: Make Side Panel Wider             sidePanelVisible    default
-            ctrl+k up      layout.growBottomPanel      View: Make Bottom Panel Taller          bottomPanelVisible  default
-            ctrl+left      tabs.previous               Tabs: Previous Tab                      editorFocus         default
-            ctrl+q         app.quit                    File: Quit                                                  default
-            ctrl+right     tabs.next                   Tabs: Next Tab                          editorFocus         default
-            delete         dialog.deleteRight          Dialog: Delete Right                    dialogHasInput      default
-            down           dialog.selectNext           Dialog: Select Next                     dialogOpen          default
-            down           menu.selectNext             Menu: Select Next Menu Item             menuOpen            default
-            down           editor.cursorDown           Editor: Cursor Down                     editorTextFocus     default
-            down           iconBar.selectNext          View: Select Next Icon                  iconBarFocus        default
-            down           view.scrollDown             View: Scroll Down                       textViewFocus       default
-            end            dialog.cursorEnd            Dialog: Cursor to End                   dialogHasInput      default
-            end            editor.cursorEnd            Editor: Cursor End                      editorTextFocus     default
-            end            view.scrollToBottom         View: Scroll to Bottom                  textViewFocus       default
-            enter          dialog.accept               Dialog: Accept                          dialogOpen          default
-            enter          menu.activate               Menu: Run Selected Menu Item            menuOpen            default
-            enter          iconBar.activate            View: Activate Icon                     iconBarFocus        default
-            escape         dialog.cancel               Dialog: Cancel                          dialogOpen          default
-            escape         menu.close                  Menu: Close Menu                        menuOpen            default
-            escape         view.close                  View: Close View                        textViewFocus       default
-            f10            menu.close                  Menu: Close Menu                        menuOpen            default
-            f10            menu.open                   Menu: Open Menu                         !menuOpen           default
-            f6             layout.focusNextRegion      View: Focus Next Region                                     default
-            home           dialog.cursorStart          Dialog: Cursor to Start                 dialogHasInput      default
-            home           editor.cursorHome           Editor: Cursor Home                     editorTextFocus     default
-            home           view.scrollToTop            View: Scroll to Top                     textViewFocus       default
-            left           dialog.cursorLeft           Dialog: Cursor Left                     dialogHasInput      default
-            left           dialog.selectPrevious       Dialog: Select Previous                 dialogHasButtons    default
-            left           menu.previous               Menu: Previous Menu                     menuOpen            default
-            left           editor.cursorLeft           Editor: Cursor Left                     editorTextFocus     default
-            pagedown       dialog.selectNextPage       Dialog: Select Next Page                dialogHasList       default
-            pagedown       editor.cursorPageDown       Editor: Cursor Page Down                editorTextFocus     default
-            pagedown       view.pageDown               View: Page Down                         textViewFocus       default
-            pageup         dialog.selectPreviousPage   Dialog: Select Previous Page            dialogHasList       default
-            pageup         editor.cursorPageUp         Editor: Cursor Page Up                  editorTextFocus     default
-            pageup         view.pageUp                 View: Page Up                           textViewFocus       default
-            right          dialog.cursorRight          Dialog: Cursor Right                    dialogHasInput      default
-            right          dialog.selectNext           Dialog: Select Next                     dialogHasButtons    default
-            right          menu.next                   Menu: Next Menu                         menuOpen            default
-            right          editor.cursorRight          Editor: Cursor Right                    editorTextFocus     default
-            shift+f6       layout.focusPreviousRegion  View: Focus Previous Region                                 default
-            shift+tab      dialog.selectPrevious       Dialog: Select Previous                 dialogOpen          default
-            space          dialog.accept               Dialog: Accept                          dialogHasButtons    default
-            space          menu.activate               Menu: Run Selected Menu Item            menuOpen            default
-            space          iconBar.activate            View: Activate Icon                     iconBarFocus        default
-            tab            dialog.selectNext           Dialog: Select Next                     dialogOpen          default
-            up             dialog.selectPrevious       Dialog: Select Previous                 dialogOpen          default
-            up             menu.selectPrevious         Menu: Select Previous Menu Item         menuOpen            default
-            up             editor.cursorUp             Editor: Cursor Up                       editorTextFocus     default
-            up             iconBar.selectPrevious      View: Select Previous Icon              iconBarFocus        default
-            up             view.scrollUp               View: Scroll Up                         textViewFocus       default
+            Keys              Command                     Title                                        When                Layer
+            alt+b             menu.open                   Menu: Open Menu { menu = "build" }                               default
+            alt+e             menu.open                   Menu: Open Menu { menu = "edit" }                                default
+            alt+f             menu.open                   Menu: Open Menu { menu = "file" }                                default
+            alt+h             menu.open                   Menu: Open Menu { menu = "help" }                                default
+            alt+left          editor.cursorWordLeft       Editor: Cursor Word Left                     editorTextFocus     preset
+            alt+r             menu.open                   Menu: Open Menu { menu = "run" }                                 default
+            alt+right         editor.cursorWordRight      Editor: Cursor Word Right                    editorTextFocus     preset
+            alt+s             menu.open                   Menu: Open Menu { menu = "vcs" }                                 default
+            alt+shift+left    editor.cursorWordLeft       Editor: Cursor Word Left { select = true }   editorTextFocus     preset
+            alt+shift+right   editor.cursorWordRight      Editor: Cursor Word Right { select = true }  editorTextFocus     preset
+            alt+t             menu.open                   Menu: Open Menu { menu = "tools" }                               default
+            alt+v             menu.open                   Menu: Open Menu { menu = "view" }                                default
+            alt+w             menu.open                   Menu: Open Menu { menu = "workspace" }                           default
+            backspace         dialog.deleteLeft           Dialog: Delete Left                          dialogHasInput      default
+            backspace         editor.deleteLeft           Editor: Delete Left                          editorTextFocus     default
+            ctrl+6            editor.toggleSelectionMode  Editor: Toggle Selection Mode                editorTextFocus     preset
+            ctrl+a            editor.selectAll            Editor: Select All                           editorTextFocus     preset
+            ctrl+b            layout.toggleSidePanel      View: Toggle Side Panel                                          default
+            ctrl+down         editor.cursorWordRight      Editor: Cursor Word Right                    editorTextFocus     preset
+            ctrl+end          editor.cursorBottom         Editor: Cursor to Bottom                     editorTextFocus     default
+            ctrl+end          view.scrollToBottom         View: Scroll to Bottom                       textViewFocus       default
+            ctrl+g            editor.goToLine             Editor: Go to Line                           editorTextFocus     preset
+            ctrl+home         editor.cursorTop            Editor: Cursor to Top                        editorTextFocus     default
+            ctrl+home         view.scrollToTop            View: Scroll to Top                          textViewFocus       default
+            ctrl+j            layout.toggleBottomPanel    View: Toggle Bottom Panel                                        default
+            ctrl+k ctrl+s     keys.showBindings           Help: Show Key Bindings                                          default
+            ctrl+k down       layout.shrinkBottomPanel    View: Make Bottom Panel Shorter              bottomPanelVisible  default
+            ctrl+k left       layout.shrinkSidePanel      View: Make Side Panel Narrower               sidePanelVisible    default
+            ctrl+k right      layout.growSidePanel        View: Make Side Panel Wider                  sidePanelVisible    default
+            ctrl+k up         layout.growBottomPanel      View: Make Bottom Panel Taller               bottomPanelVisible  default
+            ctrl+left         tabs.previous               Tabs: Previous Tab                           editorFocus         default
+            ctrl+q            app.quit                    File: Quit                                                       default
+            ctrl+right        tabs.next                   Tabs: Next Tab                               editorFocus         default
+            ctrl+shift+down   editor.cursorWordRight      Editor: Cursor Word Right { select = true }  editorTextFocus     preset
+            ctrl+shift+end    editor.cursorBottom         Editor: Cursor to Bottom { select = true }   editorTextFocus     preset
+            ctrl+shift+home   editor.cursorTop            Editor: Cursor to Top { select = true }      editorTextFocus     preset
+            ctrl+shift+left   editor.cursorWordLeft       Editor: Cursor Word Left { select = true }   editorTextFocus     preset
+            ctrl+shift+right  editor.cursorWordRight      Editor: Cursor Word Right { select = true }  editorTextFocus     preset
+            ctrl+shift+up     editor.cursorWordLeft       Editor: Cursor Word Left { select = true }   editorTextFocus     preset
+            ctrl+up           editor.cursorWordLeft       Editor: Cursor Word Left                     editorTextFocus     preset
+            ctrl+w            tabs.close                  Tabs: Close Tab                              editorFocus         preset
+            ctrl+y            editor.redo                 Editor: Redo                                 editorTextFocus     preset
+            ctrl+z            editor.undo                 Editor: Undo                                 editorTextFocus     preset
+            ctrl+^            editor.toggleSelectionMode  Editor: Toggle Selection Mode                editorTextFocus     preset
+            delete            dialog.deleteRight          Dialog: Delete Right                         dialogHasInput      default
+            delete            editor.deleteRight          Editor: Delete Right                         editorTextFocus     default
+            down              dialog.selectNext           Dialog: Select Next                          dialogOpen          default
+            down              menu.selectNext             Menu: Select Next Menu Item                  menuOpen            default
+            down              editor.cursorDown           Editor: Cursor Down                          editorTextFocus     default
+            down              iconBar.selectNext          View: Select Next Icon                       iconBarFocus        default
+            down              view.scrollDown             View: Scroll Down                            textViewFocus       default
+            end               dialog.cursorEnd            Dialog: Cursor to End                        dialogHasInput      default
+            end               editor.cursorEnd            Editor: Cursor End                           editorTextFocus     default
+            end               view.scrollToBottom         View: Scroll to Bottom                       textViewFocus       default
+            enter             dialog.accept               Dialog: Accept                               dialogOpen          default
+            enter             menu.activate               Menu: Run Selected Menu Item                 menuOpen            default
+            enter             editor.newLine              Editor: New Line                             editorTextFocus     default
+            enter             iconBar.activate            View: Activate Icon                          iconBarFocus        default
+            escape            editor.cancelSelection      Editor: Cancel Selection                     editorTextFocus     preset
+            escape            dialog.cancel               Dialog: Cancel                               dialogOpen          default
+            escape            menu.close                  Menu: Close Menu                             menuOpen            default
+            escape            view.close                  View: Close View                             textViewFocus       default
+            f10               menu.close                  Menu: Close Menu                             menuOpen            default
+            f10               menu.open                   Menu: Open Menu                              !menuOpen           default
+            f6                layout.focusNextRegion      View: Focus Next Region                                          default
+            home              dialog.cursorStart          Dialog: Cursor to Start                      dialogHasInput      default
+            home              editor.cursorHome           Editor: Cursor Home                          editorTextFocus     default
+            home              view.scrollToTop            View: Scroll to Top                          textViewFocus       default
+            left              dialog.cursorLeft           Dialog: Cursor Left                          dialogHasInput      default
+            left              dialog.selectPrevious       Dialog: Select Previous                      dialogHasButtons    default
+            left              menu.previous               Menu: Previous Menu                          menuOpen            default
+            left              editor.cursorLeft           Editor: Cursor Left                          editorTextFocus     default
+            pagedown          dialog.selectNextPage       Dialog: Select Next Page                     dialogHasList       default
+            pagedown          editor.cursorPageDown       Editor: Cursor Page Down                     editorTextFocus     default
+            pagedown          view.pageDown               View: Page Down                              textViewFocus       default
+            pageup            dialog.selectPreviousPage   Dialog: Select Previous Page                 dialogHasList       default
+            pageup            editor.cursorPageUp         Editor: Cursor Page Up                       editorTextFocus     default
+            pageup            view.pageUp                 View: Page Up                                textViewFocus       default
+            right             dialog.cursorRight          Dialog: Cursor Right                         dialogHasInput      default
+            right             dialog.selectNext           Dialog: Select Next                          dialogHasButtons    default
+            right             menu.next                   Menu: Next Menu                              menuOpen            default
+            right             editor.cursorRight          Editor: Cursor Right                         editorTextFocus     default
+            shift+down        editor.cursorDown           Editor: Cursor Down { select = true }        editorTextFocus     preset
+            shift+end         editor.cursorEnd            Editor: Cursor End { select = true }         editorTextFocus     preset
+            shift+f6          layout.focusPreviousRegion  View: Focus Previous Region                                      default
+            shift+home        editor.cursorHome           Editor: Cursor Home { select = true }        editorTextFocus     preset
+            shift+left        editor.cursorLeft           Editor: Cursor Left { select = true }        editorTextFocus     preset
+            shift+pagedown    editor.cursorPageDown       Editor: Cursor Page Down { select = true }   editorTextFocus     preset
+            shift+pageup      editor.cursorPageUp         Editor: Cursor Page Up { select = true }     editorTextFocus     preset
+            shift+right       editor.cursorRight          Editor: Cursor Right { select = true }       editorTextFocus     preset
+            shift+tab         editor.outdent              Editor: Outdent                              editorTextFocus     preset
+            shift+tab         dialog.selectPrevious       Dialog: Select Previous                      dialogOpen          default
+            shift+up          editor.cursorUp             Editor: Cursor Up { select = true }          editorTextFocus     preset
+            space             dialog.accept               Dialog: Accept                               dialogHasButtons    default
+            space             menu.activate               Menu: Run Selected Menu Item                 menuOpen            default
+            space             iconBar.activate            View: Activate Icon                          iconBarFocus        default
+            tab               editor.indent               Editor: Indent                               editorTextFocus     preset
+            tab               dialog.selectNext           Dialog: Select Next                          dialogOpen          default
+            up                dialog.selectPrevious       Dialog: Select Previous                      dialogOpen          default
+            up                menu.selectPrevious         Menu: Select Previous Menu Item              menuOpen            default
+            up                editor.cursorUp             Editor: Cursor Up                            editorTextFocus     default
+            up                iconBar.selectPrevious      View: Select Previous Icon                   iconBarFocus        default
+            up                view.scrollUp               View: Scroll Up                              textViewFocus       default
 
             No problems found.
 
@@ -268,11 +303,16 @@ public sealed class TermdeHostTests : IDisposable
         await StartHostedServicesAsync(services);
         workbench.SetWindowSize(100, 30);
 
-        // No tab is open, so the tab commands do not apply
+        // No tab is open, so the tab commands do not apply, nor do the editing commands; the keys are the standard preset's
         MenuRowView[] file = MenuRows(workbench, Menus.File);
         Assert.Equal(["Close Tab", "", "Quit"], file.Select(row => row.Title));
-        Assert.Equal(["", "", "ctrl+q"], file.Select(row => row.Keys));
+        Assert.Equal(["ctrl+w", "", "ctrl+q"], file.Select(row => row.Keys));
         Assert.Equal([false, false, true], file.Select(row => row.IsEnabled));
+
+        MenuRowView[] edit = MenuRows(workbench, Menus.Edit);
+        Assert.Equal(["Undo", "Redo", "", "Select All", "Toggle Selection Mode", "", "Go to Line"], edit.Select(row => row.Title));
+        Assert.Equal(["ctrl+z", "ctrl+y", "", "ctrl+a", "ctrl+6", "", "ctrl+g"], edit.Select(row => row.Keys));
+        Assert.DoesNotContain(edit, row => row.IsEnabled);
 
         MenuRowView[] view = MenuRows(workbench, Menus.View);
         Assert.Equal(
@@ -284,7 +324,7 @@ public sealed class TermdeHostTests : IDisposable
         Assert.Equal(["Key Bindings"], help.Select(row => row.Title));
         Assert.Equal(["ctrl+k ctrl+s"], help.Select(row => row.Keys));
 
-        foreach (string empty in new[] { Menus.Edit, Menus.Workspace, Menus.Build, Menus.Run, Menus.Vcs, Menus.Tools })
+        foreach (string empty in new[] { Menus.Workspace, Menus.Build, Menus.Run, Menus.Vcs, Menus.Tools })
         {
             Assert.Equal([Workbench.EmptyMenuText], MenuRows(workbench, empty).Select(row => row.Title));
         }
@@ -293,6 +333,41 @@ public sealed class TermdeHostTests : IDisposable
         Assert.True(workbench.OpenMenu(Menus.View));
         Assert.True(workbench.ActivateMenuItem());
         Assert.False(workbench.IsRegionVisible(WorkbenchRegion.SidePanel));
+    }
+
+    /**
+    * <summary>
+    * Every default and preset binding has no problems, and every command they bind, and
+    * every move that selects, can be reached without Alt, Ctrl+Shift, or Super, which window
+    * managers and terminals often take (findings/0011): a move that selects through a key of
+    * its own, or through selection mode and the move's key. Commands bound with other
+    * arguments, such as the menus' Alt+letter keys, may have those keys only as extras.
+    * </summary>
+    * <returns>A task that completes when the test is done.</returns>
+    */
+    [Fact]
+    public async Task TheBuiltInBindingsWorkInEveryTerminal()
+    {
+        using IHost host = BuildHost(new CommandLineOptions(), logProvider: null);
+        IServiceProvider services = host.Services;
+        await StartHostedServicesAsync(services);
+        IKeymap keymap = services.GetRequiredService<IKeymap>();
+
+        Assert.Empty(keymap.GetDiagnostics());
+        KeyBinding[] builtIn = [.. keymap.Bindings.Where(binding => binding.Layer is KeymapLayer.Default or KeymapLayer.Preset)];
+        Assert.Contains(builtIn, binding => binding.Layer == KeymapLayer.Preset);
+        HashSet<(string Command, bool Selects)> reachable =
+        [
+            .. builtIn.Where(binding => !binding.Keys.Chords.Any(KeyChordLimits.IsOftenTaken))
+                .Select(binding => (binding.CommandId, binding.Arguments.GetBoolean(EditorCommands.SelectParameter) ?? false)),
+        ];
+        Assert.Contains((EditorCommands.ToggleSelectionModeId, false), reachable);
+        foreach ((string command, bool selects) in builtIn.Select(binding => (binding.CommandId, binding.Arguments.GetBoolean(EditorCommands.SelectParameter) ?? false)).Distinct())
+        {
+            Assert.True(
+                reachable.Contains((command, selects)) || (selects && reachable.Contains((command, false))),
+                $"{command}{(selects ? " (selecting)" : string.Empty)} is only bound to chords that window managers and terminals often take.");
+        }
     }
 
     /**
@@ -346,7 +421,7 @@ public sealed class TermdeHostTests : IDisposable
         Assert.Same(services.GetRequiredService<ISettings>(), services.GetRequiredService<Settings>());
         await StartHostedServicesAsync(services);
 
-        Assert.Equal(["editor.cursor-blink", "editor.cursor-style", "editor.line-numbers", "editor.scroll-off", "editor.soft-wrap", "editor.tab-size", "editor.undo-limit", "files.editorconfig", "files.encoding", "files.fallback-encoding", "files.large-file-size", "files.line-ending", "input.escape-timeout", "input.kitty-keyboard", "input.mouse", "keys.sequence-timeout", "workbench.icon-style"], services.GetRequiredService<ISettings>().Definitions.Select(setting => setting.Key));
+        Assert.Equal(["editor.cursor-blink", "editor.cursor-style", "editor.insert-spaces", "editor.line-numbers", "editor.scroll-off", "editor.soft-wrap", "editor.tab-size", "editor.undo-limit", "files.editorconfig", "files.encoding", "files.fallback-encoding", "files.large-file-size", "files.line-ending", "input.escape-timeout", "input.kitty-keyboard", "input.mouse", "keys.preset", "keys.sequence-timeout", "workbench.icon-style"], services.GetRequiredService<ISettings>().Definitions.Select(setting => setting.Key));
         Assert.Equal(400L, services.GetRequiredService<ISettings>().GetValue(KeymapSettings.SequenceTimeout));
         int quitRequests = 0;
         using IDisposable subscription = services.GetRequiredService<IEventBus>().Subscribe<QuitRequested>(_ => quitRequests++);

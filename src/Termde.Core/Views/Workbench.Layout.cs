@@ -249,8 +249,7 @@ public sealed partial class Workbench
         CellRectangle content = _layout.Editor.Content;
         if (content.Contains(column, row) && ActiveEditor is { } editor)
         {
-            _selecting = editor;
-            editor.Click(column - content.X, row - content.Y);
+            PressEditor(editor, column - content.X, row - content.Y);
         }
     }
 

@@ -210,6 +210,36 @@ public sealed class UndoHistoryTests
 
     /**
     * <summary>
+    * Typing after an undo or a redo starts a step of its own, even where the cursor is where
+    * the step before ended, so the next undo does not take back more than was typed.
+    * </summary>
+    */
+    [Fact]
+    public void UndoAndRedoStopMerging()
+    {
+        TextBuffer buffer = TextBuffer.FromText("hello");
+        using UndoHistory history = new(buffer);
+        Type(history, 5, "ab");
+        history.Break();
+        Type(history, 7, "cd");
+
+        history.Undo();
+        Type(history, 7, "x");
+
+        Assert.Equal(2, history.UndoCount);
+        history.Undo();
+        Assert.Equal("helloab", buffer.Current.GetText());
+
+        history.Redo();
+        Type(history, 8, "y");
+
+        Assert.Equal(3, history.UndoCount);
+        history.Undo();
+        Assert.Equal("helloabx", buffer.Current.GetText());
+    }
+
+    /**
+    * <summary>
     * A step that undoes the one it merges into leaves no step.
     * </summary>
     */

@@ -44,6 +44,7 @@ The workbench's tokens, with how the default theme draws them:
 | `statusbar` | The status bar: its whole row and the segments in it | reverse |
 | `statusbar.pending-keys` | The keys of a sequence in progress | bold (and reverse, from `statusbar`) |
 | `statusbar.message` | A message, such as a key sequence that is not bound | bold (and reverse) |
+| `statusbar.mode` | The mode the editor is in: `Selecting` in selection mode | bold (and reverse) |
 | `statusbar.file` | The path of the file the editor area shows, with its markers | reverse, from `statusbar` |
 | `statusbar.position` | Where the editor area's view is: the cursor's line and column, or the lines shown | reverse |
 | `statusbar.encoding` | The file's encoding and line ending | reverse |
@@ -59,7 +60,7 @@ The workbench's tokens, with how the default theme draws them:
 | `dialog.selected` | The selected item of a pick list, the whole row, or the selected button of a confirmation | reverse |
 | `dialog.match` | The characters of a pick list item's title that the filter matched | `cyan`, bold |
 
-The tokens are named in `StyleTokens` (`Termde.Sdk/Views`) and defined in `WorkbenchThemeTokens` (`Termde.Core/Views`). Vim mode (Phase 7) adds the modes' tokens in the status bar (`statusbar.mode.normal`, `statusbar.mode.insert`), and version control (Phase 10) the branch's (`statusbar.branch`).
+The tokens are named in `StyleTokens` (`Termde.Sdk/Views`) and defined in `WorkbenchThemeTokens` (`Termde.Core/Views`). Vim mode (Phase 7) adds its modes' tokens under `statusbar.mode` (`statusbar.mode.normal`, `statusbar.mode.insert`), and version control (Phase 10) the branch's (`statusbar.branch`).
 
 A token drawn over another, as a tab's marks are over the tab, also brings what its parents set: `tabs.modified` inherits `tabs`, so a color set on `tabs` would win over `tabs.active` under the marker. The default theme sets nothing on `tabs` for that reason. The same goes for `editor.line-number` over `editor.gutter`, which inherits `editor`. Phase 6 (`colorscheme-system`) settles it before colorschemes can set these tokens (`findings/0030`).
 

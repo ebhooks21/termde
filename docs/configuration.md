@@ -24,6 +24,7 @@ keys.sequence-timeout = 500
 
 | Setting | Type | Default | Meaning |
 |---|---|---|---|
+| `keys.preset` | text: `standard` | `"standard"` | The set of key bindings under your own: `standard` for conventional editing keys (Ctrl+Z to undo, Shift with the arrows to select); Vim mode adds `vim` in Phase 7 ([keymaps.md](keymaps.md#presets)) |
 | `keys.sequence-timeout` | whole number, 0 to 10000 | `1000` | How long a key sequence, such as `ctrl+k ctrl+s`, waits for its next key, in milliseconds; `0` waits until the next key (Vim's `timeoutlen`) |
 | `input.escape-timeout` | whole number, 0 to 1000 | `50` | How long a lone Escape waits for the rest of an escape sequence before it counts as the Escape key, in milliseconds (Vim's `ttimeoutlen`); `0` does not wait, so sequences split between reads arrive as separate keys. Not used with the kitty keyboard protocol, where Escape is unambiguous |
 | `input.mouse` | `true` or `false` | `true` | Whether the terminal sends mouse clicks, drags, and the wheel to termde; while on, most terminals select text with Shift held |
@@ -37,7 +38,8 @@ keys.sequence-timeout = 500
 | `editor.line-numbers` | text: `absolute`, `relative`, or `off` | `"absolute"` | How the gutter numbers lines: each line's number, each line's distance from the cursor's line (which shows its own), or none ([editor.md](editor.md#settings)) |
 | `editor.soft-wrap` | `true` or `false` | `false` | Whether lines too long for the editor wrap onto more rows instead of the editor scrolling sideways |
 | `editor.scroll-off` | whole number, 0 to 100 | `5` | How many rows the editor keeps above and below the cursor when the keyboard moves it; at most half the editor's height counts (Vim's `scrolloff`) |
-| `editor.tab-size` | whole number, 1 to 32 | `4` | How many cells apart tab stops are; a file's `.editorconfig` `tab_width`, or `indent_size`, wins |
+| `editor.tab-size` | whole number, 1 to 32 | `4` | How many cells apart tab stops are, and how many spaces Tab indents by; a file's `.editorconfig` `tab_width`, or `indent_size`, wins |
+| `editor.insert-spaces` | `true` or `false` | `true` | Whether Tab indents with spaces rather than a tab character ([editor.md](editor.md#editing)) |
 | `editor.cursor-style` | text: `bar`, `block`, or `underline` | `"bar"` | The text cursor's shape |
 | `editor.cursor-blink` | `true` or `false` | `true` | Whether the text cursor blinks |
 | `workbench.icon-style` | text: `unicode`, `nerd-font`, or `ascii` | `"unicode"` | How icons are drawn: plain Unicode symbols, which every font has; Nerd Font glyphs, which need a Nerd Font as the terminal's font or its fallback (`findings/0012`); or ASCII letters ([workbench.md](workbench.md#icon-bar)) |
@@ -52,11 +54,11 @@ Key bindings are the list `keys.bindings`. Each binding has `keys` (written as i
 keys = "ctrl+t"
 command = "app.quit"
 
-# editor.goToLine arrives with standard editing (Phase 4)
+# Ctrl+G goes to the first line at once, rather than asking which
 [[keys.bindings]]
 keys = "ctrl+g"
 command = "editor.goToLine"
-when = "editorFocus"
+when = "editorTextFocus"
 args = { line = 1 }
 
 # Remove a default binding
