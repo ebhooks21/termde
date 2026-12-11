@@ -202,7 +202,10 @@ internal static class TermdeHost
         services.AddSingleton<IKeyBindingContributor>(services => services.GetRequiredService<MenuCommands>());
         services.AddSingleton<IKeyBindingContributor>(services => services.GetRequiredService<DialogCommands>());
 
-        // Sets the default layer when the host starts, after CommandRegistration has registered the commands
+        // Each feature adds its bindings for the presets here; the preset chosen fills the preset layer
+        services.AddSingleton<PresetLayer>();
+
+        // Sets the default and preset layers when the host starts, after CommandRegistration has registered the commands
         services.AddHostedService<KeyBindingRegistration>();
     }
 
