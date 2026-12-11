@@ -30,7 +30,7 @@ new CommandDefinition
 - **Ids** are two or more dot-separated words, each starting with a lowercase letter and continuing with letters and digits: `file.save`, `buffer.next`, `view.toggleVimMode`. Plugins prefix their own name: `myPlugin.doThing`.
 - **Handlers** are `ValueTask`-returning delegates; `CommandDefinition.Run` wraps code that finishes at once. Asynchronous handlers take a `CancellationToken`, which is canceled when the user cancels the command.
 - **Dialogs** hold every command back while one is open, except those marked `AvailableInDialogs`, which are the dialogs' own (`dialog.accept`, `dialog.cancel`, and the rest; [workbench.md](workbench.md#dialogs)).
-- **Parameters** have a name (a lowercase letter followed by letters and digits), a type (`Text`, `WholeNumber`, `Boolean`), a description, and whether they are required. Arguments are passed by name; before the handler runs, they are checked against the parameters and converted (text `"42"` becomes 42, `"true"` becomes true, numbers become text for a text parameter), so a handler can rely on the types. Unknown, missing, and badly typed arguments are refused with one message that lists every problem.
+- **Parameters** have a name (a lowercase letter followed by letters and digits), a type (`Text`, `WholeNumber`, `Boolean`), a description, and whether they are required. The command palette asks for the required ones in prompts, showing the description, and leaves the others to their defaults ([workbench.md](workbench.md#command-palette)). Arguments are passed by name; before the handler runs, they are checked against the parameters and converted (text `"42"` becomes 42, `"true"` becomes true, numbers become text for a text parameter), so a handler can rely on the types. Unknown, missing, and badly typed arguments are refused with one message that lists every problem.
 
 A feature provides its commands through an `ICommandContributor` registered in the service container (`TermdeHost.AddCommandSystem`). They are registered when the host starts, and an invalid id, parameter, or condition, or a duplicate id, stops termde at startup with a message that names the command.
 
@@ -51,7 +51,7 @@ CommandResult result = await dispatcher.ExecuteAsync("editor.goToLine", CommandA
 | `Failed` | the handler threw any other exception | error "Title failed: message (details are in the log)", with the stack trace in the log |
 | `Canceled` | the caller's token was canceled | none |
 
-Throw `CommandException` for an expected failure the user should simply read ("Nothing to save."). `ICommandDispatcher.IsEnabled` tells menus and the palette whether a command applies right now: its condition holds, and no dialog is open unless the command is available in dialogs. Every run is announced as a `CommandExecuted` event.
+Throw `CommandException` for an expected failure the user should simply read ("Nothing to save."). `ICommandDispatcher.IsEnabled` tells menus and the command palette whether a command applies right now: its condition holds, and no dialog is open unless the command is available in dialogs. Every run is announced as a `CommandExecuted` event.
 
 ## Conditions
 Enablement conditions and the `when` conditions of key bindings ([keymaps.md](keymaps.md)) are written in a small language over **context keys**: named values that the part of termde owning a piece of state keeps up to date through `IContextKeys` (for example `editorFocus`, `vimMode`, `projectType`).
