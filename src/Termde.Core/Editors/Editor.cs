@@ -151,8 +151,8 @@ public sealed partial class Editor : IDisposable
     */
     public bool IsSelecting { get; private set; }
 
-    /** <summary>The options in effect: the settings, with the tab width of the file's .editorconfig.</summary> */
-    public EditorOptions Options => EditorSettings.Read(_settings, Buffer.File.EditorConfig.TabWidth);
+    /** <summary>The options in effect: the settings, with the file's .editorconfig and its own indentation.</summary> */
+    public EditorOptions Options => EditorSettings.Read(_settings, Buffer.File.EditorConfig, Buffer.File.Indentation);
 
     /**
     * <summary>
@@ -602,13 +602,15 @@ public sealed partial class Editor : IDisposable
 
     /**
     * <summary>
-    * Keeps the scroll position in the edited text and passes the change on.
+    * Keeps the scroll position, and the closing characters the editor added, in the edited
+    * text, and passes the change on.
     * </summary>
     * <param name="sender">The buffer.</param>
     * <param name="changes">The edit.</param>
     */
     private void OnTextChanged(object? sender, TextChangeSet changes)
     {
+        FollowAutoClosed(changes);
         Update(() =>
         {
             ClampScroll();
