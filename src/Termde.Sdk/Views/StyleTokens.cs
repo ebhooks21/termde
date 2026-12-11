@@ -54,6 +54,21 @@ public static class StyleTokens
     /** <summary>A control character in an editor, shown in caret or hexadecimal notation, such as ^A.</summary> */
     public const string EditorControlCharacter = "editor.control-character";
 
+    /** <summary>Text an editor's search matched, other than the selected match, while the find bar is open.</summary> */
+    public const string EditorFindMatch = "editor.find-match";
+
+    /** <summary>The find bar at the bottom of the editor area: its rows, under its labels, fields, and buttons.</summary> */
+    public const string Find = "editor.find";
+
+    /** <summary>A text field of the find bar, across its width.</summary> */
+    public const string FindField = "editor.find.field";
+
+    /** <summary>A toggle of the find bar that is on, such as Match Case.</summary> */
+    public const string FindToggle = "editor.find.toggle";
+
+    /** <summary>The part of the find bar the keyboard is on, a toggle or a button, over its own style.</summary> */
+    public const string FindSelected = "editor.find.selected";
+
     /** <summary>The menu bar.</summary> */
     public const string MenuBar = "menubar";
 

@@ -2,9 +2,10 @@
 * WordMotions.cs
 * Author: Eric Hooks, 2026
 * Purpose: Standard editing's words, as VS Code has them: moving back to a word's start and on
-* to a word's end, and the word a double click selects. A word is a run of letters, digits,
-* and underscores, or a run of other symbols; spaces are passed over, and a line break is a
-* stop of its own. Vim's words (w, b, e, and WORDs) are Phase 7's.
+* to a word's end, the word a double click selects, and which characters make words, for
+* finding whole words. A word is a run of letters, digits, and underscores, or a run of other
+* symbols; spaces are passed over, and a line break is a stop of its own. Vim's words (w, b,
+* e, and WORDs) are Phase 7's.
 */
 
 using System.Globalization;
@@ -204,13 +205,20 @@ public static class WordMotions
             return CharacterClass.Space;
         }
 
-        if (Rune.IsLetterOrDigit(rune))
-        {
-            return CharacterClass.Word;
-        }
+        return IsWordCharacter(rune) ? CharacterClass.Word : CharacterClass.Symbol;
+    }
 
-        return Rune.GetUnicodeCategory(rune) is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark or UnicodeCategory.ConnectorPunctuation
-            ? CharacterClass.Word
-            : CharacterClass.Symbol;
+    /**
+    * <summary>
+    * Whether a character is part of a word: a letter, a digit, a combining mark, or a
+    * connector such as the underscore.
+    * </summary>
+    * <param name="rune">The character.</param>
+    * <returns>True for a word's character.</returns>
+    */
+    public static bool IsWordCharacter(Rune rune)
+    {
+        return Rune.IsLetterOrDigit(rune)
+            || Rune.GetUnicodeCategory(rune) is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark or UnicodeCategory.ConnectorPunctuation;
     }
 }

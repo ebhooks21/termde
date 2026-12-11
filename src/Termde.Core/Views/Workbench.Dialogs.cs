@@ -2,8 +2,9 @@
 * Workbench.Dialogs.cs
 * Author: Eric Hooks, 2026
 * Purpose: The workbench's dialogs: the dialogs asked for, shown one at a time in the order
-* asked, the open one's selection and text field, typing and pasting into it, the mouse on
-* it, answering it, and laying it out in cells in the middle of the window.
+* asked, the open one's selection and text field, typing and pasting into it (or into the
+* find bar, or the editor, while no dialog is open), the mouse on it, answering it, and
+* laying it out in cells in the middle of the window.
 */
 
 using System.Text;
@@ -370,9 +371,10 @@ public sealed partial class Workbench : IDialogService
 
     /**
     * <summary>
-    * Types the text of a key without a binding, at once, into the open dialog's text field
-    * or else the editor that has the focus, so it stays in order with the keys that run
-    * commands (<see cref="KeysNotBound"/> is published on the loop as the key is pressed).
+    * Types the text of a key without a binding, at once, into the open dialog's text field,
+    * the find bar's field the keyboard is in, or else the editor that has the focus, so it
+    * stays in order with the keys that run commands (<see cref="KeysNotBound"/> is published
+    * on the loop as the key is pressed).
     * </summary>
     * <param name="notBound">The keys.</param>
     */
@@ -386,6 +388,12 @@ public sealed partial class Workbench : IDialogService
         if (_dialog is not null)
         {
             TypeInDialog(text);
+            return;
+        }
+
+        if (IsFindFocused)
+        {
+            TypeInFind(text);
             return;
         }
 
@@ -414,8 +422,9 @@ public sealed partial class Workbench : IDialogService
 
     /**
     * <summary>
-    * Puts pasted text in the open dialog's text field (<see cref="PasteIntoDialog"/>), or
-    * else in the editor that has the focus, exactly as pasted.
+    * Puts pasted text in the open dialog's text field (<see cref="PasteIntoDialog"/>), the
+    * find bar's field the keyboard is in (<see cref="PasteIntoFind"/>), or else in the editor
+    * that has the focus, exactly as pasted.
     * </summary>
     * <param name="pasted">The paste.</param>
     */
@@ -424,6 +433,11 @@ public sealed partial class Workbench : IDialogService
         if (_dialog is not null)
         {
             PasteIntoDialog(pasted.Text);
+            return;
+        }
+
+        if (PasteIntoFind(pasted.Text))
+        {
             return;
         }
 

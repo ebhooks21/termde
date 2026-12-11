@@ -180,6 +180,8 @@ internal static class TermdeHost
         services.AddSingleton<ICommandContributor>(services => services.GetRequiredService<MenuCommands>());
         services.AddSingleton<DialogCommands>();
         services.AddSingleton<ICommandContributor>(services => services.GetRequiredService<DialogCommands>());
+        services.AddSingleton<FindCommands>();
+        services.AddSingleton<ICommandContributor>(services => services.GetRequiredService<FindCommands>());
 
         // Registers the contributed commands when the host starts, before the frontend runs
         services.AddHostedService<CommandRegistration>();
@@ -209,11 +211,15 @@ internal static class TermdeHost
         services.AddSingleton<IKeyBindingContributor>(services => services.GetRequiredService<MenuCommands>());
         services.AddSingleton<IKeyBindingContributor>(services => services.GetRequiredService<DialogCommands>());
 
+        // After the menus' and the editor's, so the find bar's keys (Alt+W, Escape) come first where they apply
+        services.AddSingleton<IKeyBindingContributor>(services => services.GetRequiredService<FindCommands>());
+
         // Each feature adds its bindings for the presets here; the preset chosen fills the preset layer
         services.AddSingleton<IPresetKeyBindingContributor>(services => services.GetRequiredService<EditorCommands>());
         services.AddSingleton<IPresetKeyBindingContributor>(services => services.GetRequiredService<EditingCommands>());
         services.AddSingleton<IPresetKeyBindingContributor>(services => services.GetRequiredService<ClipboardCommands>());
         services.AddSingleton<IPresetKeyBindingContributor>(services => services.GetRequiredService<TabCommands>());
+        services.AddSingleton<IPresetKeyBindingContributor>(services => services.GetRequiredService<FindCommands>());
         services.AddSingleton<PresetLayer>();
 
         // Sets the default and preset layers when the host starts, after CommandRegistration has registered the commands
@@ -281,6 +287,7 @@ internal static class TermdeHost
         services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<ApplicationCommands>());
         services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<EditingCommands>());
         services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<ClipboardCommands>());
+        services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<FindCommands>());
         services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<TabCommands>());
         services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<LayoutCommands>());
         services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<SidePanelViews>());

@@ -5,7 +5,8 @@
 * many as a line needs at the editor's width; the gutter of each row (the sign column and
 * the line number); the text of each row in cells, with tabs as spaces, control characters
 * in their notation, characters cut by the edges as spaces, and the selections marked; and
-* where the cursor shows. Rows count from the top row, (TopLine, TopRow).
+* where the cursor shows; with a search, its matches are marked too. Rows count from the top
+* row, (TopLine, TopRow).
 */
 
 using System.Buffers;
@@ -41,9 +42,10 @@ public sealed partial class Editor
     * Builds the snapshot of the editor at its size: the rows from the top row that the
     * buffer fills.
     * </summary>
+    * <param name="search">A search whose matches to mark, as while the find bar is open; null for none.</param>
     * <returns>The snapshot.</returns>
     */
-    public EditorView Build()
+    public EditorView Build(TextSearch? search = null)
     {
         EditorOptions options = Options;
         ITextSnapshot text = Text;
@@ -54,7 +56,9 @@ public sealed partial class Editor
         (int line, int row) = Top(options);
         int left = Left(options);
         int lastLine = (int)Math.Min(text.LineCount - 1L, (long)line + _height);
-        List<TextSpan> selected = SelectedSpans(text, text.GetLineStart(line), text.GetLineStart(lastLine) + text.GetLineLength(lastLine) + 1, options.TabSize);
+        int shownEnd = text.GetLineStart(lastLine) + text.GetLineLength(lastLine) + 1;
+        List<TextSpan> selected = SelectedSpans(text, text.GetLineStart(line), shownEnd, options.TabSize);
+        List<TextSpan> matched = MatchedSpans(search, text.GetLineStart(line), shownEnd);
 
         List<EditorRow> rows = [];
         for (; rows.Count < _height && line < text.LineCount; line++, row = 0)
@@ -74,7 +78,7 @@ public sealed partial class Editor
                     bool lastRow = row == starts.Count - 1;
                     rows.Add(new EditorRow(
                         Gutter(line, row == 0, cursor.Line, options, digits),
-                        RowText(span, start, first, first + textWidth, limit, selected, lastRow && lineBreakSelected, options.TabSize),
+                        RowText(span, start, first, first + textWidth, limit, new RowMarks(selected, matched, lastRow && lineBreakSelected), options.TabSize),
                         line == cursor.Line ? StyleTokens.EditorCurrentLine : StyleTokens.Default));
                 }
             }
@@ -222,12 +226,11 @@ public sealed partial class Editor
     * <param name="first">The row's first cell.</param>
     * <param name="end">The cell after the row's last.</param>
     * <param name="limit">The next row's first cell; clusters from it on belong to that row.</param>
-    * <param name="selected">The selected text, sorted.</param>
-    * <param name="lineBreakSelected">Whether the line break is selected and this is the line's last row.</param>
+    * <param name="marks">The selected text and the matches, and whether the line break is selected and this is the line's last row.</param>
     * <param name="tabSize">The cells between tab stops.</param>
     * <returns>The row's text.</returns>
     */
-    private static StyledLine RowText(ReadOnlySpan<char> line, int lineStart, int first, int end, int limit, List<TextSpan> selected, bool lineBreakSelected, int tabSize)
+    private static StyledLine RowText(ReadOnlySpan<char> line, int lineStart, int first, int end, int limit, RowMarks marks, int tabSize)
     {
         List<StyledSpan> spans = [];
         StringBuilder text = new();
@@ -249,7 +252,8 @@ public sealed partial class Editor
                 continue;
             }
 
-            string clusterToken = IsSelected(selected, lineStart + cluster.Column) ? StyleTokens.EditorSelection
+            string clusterToken = IsSelected(marks.Selected, lineStart + cluster.Column) ? StyleTokens.EditorSelection
+                : IsSelected(marks.Matched, lineStart + cluster.Column) ? StyleTokens.EditorFindMatch
                 : cluster.Kind == CellClusterKind.Control ? StyleTokens.EditorControlCharacter
                 : StyleTokens.Default;
             Append(spans, text, ref token, clusterToken);
@@ -269,7 +273,7 @@ public sealed partial class Editor
             }
         }
 
-        if (lineBreakSelected && lineWidth >= first && lineWidth < end)
+        if (marks.LineBreakSelected && lineWidth >= first && lineWidth < end)
         {
             Append(spans, text, ref token, StyleTokens.EditorSelection);
             text.Append(' ');
@@ -341,9 +345,9 @@ public sealed partial class Editor
 
     /**
     * <summary>
-    * Whether the character at an offset is selected.
+    * Whether a span covers the character at an offset: it is selected, or matched.
     * </summary>
-    * <param name="selected">The selected text.</param>
+    * <param name="selected">The selected text, or the matches, sorted.</param>
     * <param name="offset">The offset.</param>
     * <returns>True when a span covers it.</returns>
     */
@@ -648,4 +652,14 @@ public sealed partial class Editor
     * <param name="Cell">Its first cell in the line.</param>
     */
     private readonly record struct RowStart(int Column, int Cell);
+
+    /**
+    * <summary>
+    * What a row's text marks.
+    * </summary>
+    * <param name="Selected">The selected text, sorted.</param>
+    * <param name="Matched">A search's matches, sorted, drawn under the selections.</param>
+    * <param name="LineBreakSelected">Whether the line break is selected and the row is its line's last.</param>
+    */
+    private readonly record struct RowMarks(List<TextSpan> Selected, List<TextSpan> Matched, bool LineBreakSelected);
 }

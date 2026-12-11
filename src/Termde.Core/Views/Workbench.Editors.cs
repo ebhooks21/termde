@@ -2,10 +2,11 @@
 * Workbench.Editors.cs
 * Author: Eric Hooks, 2026
 * Purpose: The workbench's editors: showing a buffer in the editor area (in the editor it
-* already has, or a new one), closing a buffer's editor, which editor the editor area shows,
-* publishing a snapshot when that editor changes, and where the text cursor shows; typing and
-* pasting into that editor, telling a double click from two clicks, and reporting the mouse
-* selections and middle clicks the primary selection follows.
+* already has, or a new one, with the keyboard in its text), closing a buffer's editor, which
+* editor the editor area shows, publishing a snapshot when that editor changes, and where the
+* text cursor shows (or in the find bar); typing and pasting into that editor, telling a
+* double click from two clicks, and reporting the mouse selections and middle clicks the
+* primary selection follows.
 */
 
 using Termde.Core.Buffers;
@@ -89,7 +90,7 @@ public sealed partial class Workbench
         {
             Editor editor = new(buffer, _settings);
             CellRectangle content = _layout.Editor.Content;
-            editor.SetSize(content.Width, content.Height);
+            editor.SetSize(content.Width, EditorRows(content));
             editor.Changed += OnEditorChanged;
             shown = new EditorOpenView(editor);
             _tabs.Add(shown);
@@ -97,6 +98,7 @@ public sealed partial class Workbench
 
         views.Add(shown);
         _focus = WorkbenchRegion.Editor;
+        _find.HasFocus = false;
         Publish();
         return shown.Editor;
     }
@@ -147,10 +149,11 @@ public sealed partial class Workbench
     /**
     * <summary>
     * The editor that takes typed and pasted text: the one the editor area shows, while the
-    * editor area has the focus and no menu or dialog is open (<see cref="EditorTextFocusKey"/>).
+    * editor area has the focus, the keyboard is not in the find bar, and no menu or dialog is
+    * open (<see cref="EditorTextFocusKey"/>).
     * </summary>
     */
-    private Editor? TypingEditor => !IsMenuOpen && !IsDialogOpen && _focus == WorkbenchRegion.Editor ? ActiveEditor : null;
+    private Editor? TypingEditor => !IsMenuOpen && !IsDialogOpen && _focus == WorkbenchRegion.Editor && !IsFindFocused ? ActiveEditor : null;
 
     /**
     * <summary>
@@ -232,13 +235,19 @@ public sealed partial class Workbench
 
     /**
     * <summary>
-    * Where the text cursor shows: on the primary cursor of the editor the editor area
-    * shows, while the editor area has the focus, no menu is open, and the cursor is in view.
+    * Where the text cursor shows: in the find bar's field, or on its part, while the keyboard
+    * is in the bar; otherwise on the primary cursor of the editor the editor area shows,
+    * while the editor area has the focus, no menu is open, and the cursor is in view.
     * </summary>
     * <returns>The cursor, in the window's cells; null to hide it.</returns>
     */
     private CursorView? BuildCursor()
     {
+        if (IsFindFocused)
+        {
+            return _find.Cursor is { } place ? new CursorView(place.Column, place.Row, CursorShape.Bar, Blinking: true) : null;
+        }
+
         if (IsMenuOpen || _focus != WorkbenchRegion.Editor || ActiveEditor is not { } editor || editor.GetCursorCell() is not { } cell)
         {
             return null;

@@ -2,8 +2,8 @@
 * TextFieldTests.cs
 * Author: Eric Hooks, 2026
 * Purpose: Tests for the one-line text field: typing, moving, and deleting by grapheme
-* cluster, cleaning control characters out of text put in, and the part of the text a
-* narrow field shows around the cursor.
+* cluster, cleaning control characters out of text put in, the part of the text a narrow
+* field shows around the cursor, and the whole text selected so the next edit replaces it.
 */
 
 using Termde.Core.Views;
@@ -133,5 +133,47 @@ public sealed class TextFieldTests
         Assert.True(field.MoveToCell(99));
         Assert.Equal(4, field.Cursor);
         Assert.False(field.MoveToCell(50));
+    }
+
+    /**
+    * <summary>
+    * With the whole text selected, text put in replaces it, a deletion deletes it, and a
+    * move ends the selection at the side it goes to; an empty text is never selected.
+    * </summary>
+    */
+    [Fact]
+    public void TheWholeTextSelectedIsReplaced()
+    {
+        TextField field = new("abc");
+        field.SelectAll();
+        Assert.True(field.IsAllSelected);
+        Assert.True(field.Insert("x"));
+        Assert.Equal(("x", 1, false), (field.Text, field.Cursor, field.IsAllSelected));
+        Assert.True(field.Insert("y"));
+        Assert.Equal("xy", field.Text);
+
+        field.SelectAll();
+        Assert.True(field.Delete(after: true));
+        Assert.Equal((string.Empty, 0, false), (field.Text, field.Cursor, field.IsAllSelected));
+        field.SelectAll();
+        Assert.False(field.IsAllSelected);
+
+        foreach ((Func<TextField, bool> move, int cursor) in new (Func<TextField, bool>, int)[]
+        {
+            (moved => moved.Move(right: false), 0),
+            (moved => moved.Move(right: true), 3),
+            (moved => moved.MoveToEdge(end: true), 3),
+            (moved => moved.MoveToCell(1), 1),
+        })
+        {
+            field.SetText("abc");
+            field.SelectAll();
+            Assert.True(move(field));
+            Assert.Equal((cursor, false, "abc"), (field.Cursor, field.IsAllSelected, field.Text));
+        }
+
+        field.SelectAll();
+        field.SetText("new");
+        Assert.False(field.IsAllSelected);
     }
 }

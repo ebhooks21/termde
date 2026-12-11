@@ -2,11 +2,10 @@
 * IWorkbench.cs
 * Author: Eric Hooks, 2026
 * Purpose: Declares the workbench: the core's model of the whole window (where each region
-* is and what it shows, the editor area's tabs, the icon bar's entries, the menus, the status
-* bar, the notifications on screen, the open dialog, which region has the focus, and where
-* the text cursor is). A
-* frontend reports its window's size and its mouse events, and draws the snapshots; Phase 18
-* carries both across a transport.
+* is and what it shows, the editor area's tabs and find bar, the icon bar's entries, the
+* menus, the status bar, the notifications on screen, the open dialog, which region has the
+* focus, and where the text cursor is). A frontend reports its window's size and its mouse
+* events, and draws the snapshots; Phase 18 carries both across a transport.
 */
 
 using Termde.Sdk.Input;
@@ -96,8 +95,9 @@ public sealed record TextView(string Id, string Title, int LineCount, int TopLin
 * <param name="ActiveView">The view on top, or null when no view is open.</param>
 * <param name="Hints">Shown when no view is open, such as the keys of a few useful commands; each line is meant to be centered.</param>
 * <param name="Tabs">The editor area's tab strip, on its first row, while a view is open there; null for the panels.</param>
+* <param name="Find">The find bar, across the editor area's last rows while it is open and the area shows an editor; null otherwise.</param>
 */
-public sealed record AreaView(ContentView? ActiveView, IReadOnlyList<StyledLine> Hints, TabStripView? Tabs = null)
+public sealed record AreaView(ContentView? ActiveView, IReadOnlyList<StyledLine> Hints, TabStripView? Tabs = null, FindBarView? Find = null)
 {
     /** <summary>A region with no view and no hints.</summary> */
     public static AreaView Empty { get; } = new(null, []);

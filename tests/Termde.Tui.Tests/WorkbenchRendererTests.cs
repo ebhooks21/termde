@@ -3,9 +3,9 @@
 * Author: Eric Hooks, 2026
 * Purpose: Tests for drawing workbench snapshots: the regions where the layout puts them,
 * their borders and the focus, the panels, the hints, a text view, an editor (its gutter,
-* current line, and selections) and the text cursor, the status bar, notification boxes, the
-* menu bar and the open menu, the open dialog, the theme's styles on every part, and screens
-* too small for some parts.
+* current line, and selections) and the text cursor, the find bar, the status bar,
+* notification boxes, the menu bar and the open menu, the open dialog, the theme's styles on
+* every part, and screens too small for some parts.
 */
 
 using Microsoft.Extensions.Logging.Abstractions;
@@ -431,6 +431,56 @@ public sealed class WorkbenchRendererTests
         Assert.Equal(new Style(Color.Default, Color.FromInt32(236), Decoration.None), screen.StyleAt(29, 2));
         Assert.Equal(Style.Plain, screen.StyleAt(29, 1));
         Assert.Equal(new Spectre.Tui.Position(12, 2), screen.Cursor);
+    }
+
+    /**
+    * <summary>
+    * The find bar is drawn where the core laid it out, over the editor's colors: a line with
+    * the status on it, each field's label and its underlined cells with a selected text in
+    * reverse video, a toggle that is on in reverse video and one that is off muted, the part
+    * the keyboard is on in bold and underlined over its own style, and the buttons.
+    * </summary>
+    */
+    [Fact]
+    public void TheFindBarIsDrawnWhereTheCoreLaidItOut()
+    {
+        Theme theme = Themes.CreateTheme("test", new Dictionary<string, ThemeStyle>
+        {
+            [StyleTokens.Editor] = new() { Background = ThemeColor.Indexed(235) },
+        });
+        Color background = Color.FromInt32(235);
+        FindBarView bar = new(
+            new CellRectangle(0, 4, 40, 3),
+            StyledLine.Plain(" 1 of 3 "),
+            [new FindFieldView("query", "Find", 1, 9, 5, 14, "abc", true), new FindFieldView("replacement", "Replace", 1, 9, 6, 14, "x", false)],
+            [
+                new FindButtonView("matchCase", " Aa ", 24, 5, true, false),
+                new FindButtonView("wholeWord", " ab ", 28, 5, false, false),
+                new FindButtonView("regex", " .* ", 32, 5, false, true),
+                new FindButtonView("close", " × ", 36, 5, null, false),
+                new FindButtonView("replace", " Replace ", 24, 6, null, false),
+                new FindButtonView("replaceAll", " All ", 33, 6, null, false),
+            ]);
+        WorkbenchView view = View(active: new TextView("view", "View", 1, 0, [StyledLine.Plain("text")]), theme: theme);
+        view = view with { Editor = view.Editor with { Find = bar } };
+
+        CellTerminal screen = Draw(40, 8, view);
+
+        Assert.Equal("── 1 of 3 " + new string('─', 30), screen.Row(4));
+        Assert.Equal(" Find    abc" + new string(' ', 13) + "Aa  ab  .*  ×", screen.Row(5));
+        Assert.Equal(" Replace x" + new string(' ', 15) + "Replace  All", screen.Row(6));
+        Assert.Equal(new Style(Color.Grey, background, Decoration.None), screen.StyleAt(0, 4));
+        Assert.Equal(new Style(Color.Default, background, Decoration.None), screen.StyleAt(3, 4));
+        Assert.Equal(new Style(Color.Default, background, Decoration.None), screen.StyleAt(1, 5));
+        Assert.Equal(new Style(Color.Default, background, Decoration.Underline | Decoration.Invert), screen.StyleAt(9, 5));
+        Assert.Equal(new Style(Color.Default, background, Decoration.Underline), screen.StyleAt(20, 5));
+        Assert.Equal(new Style(Color.Default, background, Decoration.None), screen.StyleAt(23, 5));
+        Assert.Equal(new Style(Color.Default, background, Decoration.Invert), screen.StyleAt(25, 5));
+        Assert.Equal(new Style(Color.Grey, background, Decoration.None), screen.StyleAt(29, 5));
+        Assert.Equal(new Style(Color.Grey, background, Decoration.Bold | Decoration.Underline), screen.StyleAt(33, 5));
+        Assert.Equal(new Style(Color.Default, background, Decoration.None), screen.StyleAt(37, 5));
+        Assert.Equal(new Style(Color.Default, background, Decoration.Underline), screen.StyleAt(9, 6));
+        Assert.Equal("text", screen.Row(1));
     }
 
     /**

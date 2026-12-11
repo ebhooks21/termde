@@ -26,8 +26,11 @@ its buttons, the keys and clicks that answer it, and the keys it holds back), ed
 the standard keys (typing, deleting, undo and redo, selecting by word in selection mode, a
 double click, Go to Line, and a bracketed paste), typing help (brackets and quotes closed in
 pairs, typed over, and deleted together, and Enter's and a closing bracket's indentation),
-and the clipboard (Ctrl+C, Ctrl+X, and Ctrl+V through OSC 52, and the primary selection
-pasted by a middle click). A small screen
+find and replace (the find bar opened by Ctrl+F with the word at the cursor, the matches
+counted and marked, typing, Alt+W and a click on a toggle, Enter, F3, and Shift+F3, Ctrl+H,
+replacing one match and all of them in one undo step, and Escape, in the bar and in the
+editor), and the clipboard (Ctrl+C, Ctrl+X, and Ctrl+V through OSC 52, and the primary
+selection pasted by a middle click). A small screen
 emulator reads what is on screen, the color each cell's text is drawn in, which cells are
 in reverse video, and the cursor, because frames rewrite only the cells that changed. These are the paths unit tests cannot reach,
 because they need a real terminal. Each run gets its own empty configuration folder
@@ -638,6 +641,73 @@ if started(t, "typing help"):
     t.send(b"\x11")
     report("Ctrl+Q exits with 0", t.wait_exit() == 0)
 
+print("=== find and replace ===")
+t = Termde(cols=80, rows=24, files={"f.txt": "one two one\nthree one\nfour\n"})
+if started(t, "find"):
+    TEXT = EDITOR + 6
+    FIELD = EDITOR + 9  # after a space and the label's column
+    WHOLE_WORD = 69  # the middle of " ab ", the toggles being at the editor area's right
+
+
+    def bar(s, status, query):
+        """Whether the find bar's line says a status, and its field holds a query."""
+        return s.part(21, EDITOR).startswith(f"──{status}──") and s.part(22, EDITOR, 64) == f" Find    {query}"
+
+
+    t.wait_for_screen(lambda s: s.part(2, EDITOR) == "    1 one two one")
+    t.send(b"\x06")  # ctrl+f
+    report("Ctrl+F opens the find bar at the foot of the editor area, with the word at the cursor and the matches counted",
+           t.wait_for_screen(lambda s: bar(s, " 1 of 3 ", "one") and s.part(22, 64) == " Aa  ab  .*  ×" and s.cursor() == (FIELD + 3, 22)))
+    s = t.screen()
+    report("the selected match is in reverse video, and the others are marked",
+           s.is_reversed(TEXT, 2) and not s.is_reversed(TEXT + 8, 2) and s.color(TEXT + 8, 2) == 0 and s.color(TEXT + 6, 3) == 0
+           and s.color(TEXT + 4, 2) is None)
+    t.send(b"on")
+    report("what is typed replaces the word, and the matches follow it",
+           t.wait_for_screen(lambda s: bar(s, " 1 of 3 ", "on") and s.part(2, EDITOR) == "    1 one two one" and s.cursor() == (FIELD + 2, 22)))
+    t.send(b"\x1bw")  # alt+w
+    report("Alt+W in the find bar turns on whole words, rather than opening the Workspace menu",
+           t.wait_for_screen(lambda s: bar(s, " No results ", "on") and s.is_reversed(WHOLE_WORD, 22) and s.part(1, EDITOR) == " f.txt ×"))
+    t.send(b"e")
+    report("a whole word is found",
+           t.wait_for_screen(lambda s: bar(s, " 1 of 3 ", "one")))
+    t.send(mouse(0, WHOLE_WORD, 22) + mouse(0, WHOLE_WORD, 22, release=True))
+    report("a click on a toggle turns it off",
+           t.wait_for_screen(lambda s: not s.is_reversed(WHOLE_WORD, 22) and bar(s, " 1 of 3 ", "one")))
+    t.send(b"\r")
+    report("Enter selects the next match",
+           t.wait_for_screen(lambda s: bar(s, " 2 of 3 ", "one") and s.is_reversed(TEXT + 8, 2) and not s.is_reversed(TEXT, 2)))
+    t.send(b"\x1bOR")  # f3
+    report("F3 selects the next",
+           t.wait_for_screen(lambda s: bar(s, " 3 of 3 ", "one") and s.is_reversed(TEXT + 6, 3)))
+    t.send(b"\x1b[1;2R")  # shift+f3
+    report("Shift+F3 selects the one before",
+           t.wait_for_screen(lambda s: bar(s, " 2 of 3 ", "one") and s.is_reversed(TEXT + 8, 2)))
+    t.send(b"\x08")  # ctrl+h
+    report("Ctrl+H shows the replacement's row, with the keyboard in it",
+           t.wait_for_screen(lambda s: s.part(20, EDITOR).startswith("── 2 of 3 ──") and s.part(21, EDITOR, 64) == " Find    one"
+                             and s.part(22, EDITOR) == " Replace" + " " * 21 + "Replace  All" and s.cursor() == (FIELD, 22)))
+    t.send(b"1\r")
+    report("Enter in the replacement replaces the selected match and selects the next",
+           t.wait_for_screen(lambda s: s.part(2, EDITOR) == "    1 one two 1" and s.part(20, EDITOR).startswith("── 2 of 2 ──") and s.is_reversed(TEXT + 6, 3)))
+    t.send(b"\t\t\r")
+    report("Tab reaches Replace All, which Enter presses",
+           t.wait_for_screen(lambda s: s.part(2, EDITOR) == "    1 1 two 1" and s.part(3, EDITOR) == "    2 three 1" and s.part(20, EDITOR).startswith("── No results ──")))
+    t.send(b"\x1b")
+    report("Escape closes the bar and gives the editor its rows back",
+           t.wait_for_screen(lambda s: "Find" not in s.text() and s.part(22, EDITOR) == "" and s.cursor() is not None and s.cursor()[1] == 3))
+    t.send(b"\x1a")  # ctrl+z
+    report("one Ctrl+Z undoes Replace All",
+           t.wait_for_screen(lambda s: s.part(2, EDITOR) == "    1 one two 1" and s.part(3, EDITOR) == "    2 three one"))
+    t.send(b"\x1b[1;5H\x1bOR")  # ctrl+home, f3
+    report("F3 with the bar closed opens it and selects the match at the cursor, leaving the keyboard in the editor",
+           t.wait_for_screen(lambda s: bar(s, " 1 of 2 ", "one") and s.is_reversed(TEXT, 2) and s.cursor() == (TEXT + 3, 2)))
+    t.send(b"\x1b")
+    report("Escape in the editor closes the bar before it cancels the selection",
+           t.wait_for_screen(lambda s: "Find" not in s.text() and s.is_reversed(TEXT, 2)))
+    t.send(b"\x11")
+    report("Ctrl+Q exits with 0", t.wait_exit() == 0)
+
 print("=== the clipboard ===")
 t = Termde(cols=80, rows=24, files={"c.txt": "one two\nthree\n"})
 if started(t, "clipboard"):
@@ -727,14 +797,16 @@ if started(t, "menu bar"):
                                                                                      "│ Quit        ctrl+q │", "└────────────────────┘"]
                              and not s.is_reversed(2, 0) and s.is_reversed(8, 0) and s.is_reversed(2, 2) and not s.is_reversed(2, 4) and s.cursor() is None))
     t.send(b"\x1b[C")  # right
-    report("Right opens the next menu, Edit, with the editing and clipboard commands and the standard preset's keys",
-           t.wait_for_screen(lambda s: [s.part(r, 6, 40) for r in range(1, 14)] == ["┌────────────────────────────────┐", "│ Undo                    ctrl+z │",
-                                                                                      "│ Redo                    ctrl+y │", "├────────────────────────────────┤",
-                                                                                      "│ Cut                     ctrl+x │", "│ Copy                    ctrl+c │",
-                                                                                      "│ Paste                   ctrl+v │", "├────────────────────────────────┤",
-                                                                                      "│ Select All              ctrl+a │", "│ Toggle Selection Mode   ctrl+6 │",
-                                                                                      "├────────────────────────────────┤", "│ Go to Line              ctrl+g │",
-                                                                                      "└────────────────────────────────┘"]
+    report("Right opens the next menu, Edit, with the editing, clipboard, and find commands and the standard preset's keys",
+           t.wait_for_screen(lambda s: [s.part(r, 6, 42) for r in range(1, 19)] == ["┌──────────────────────────────────┐", "│ Undo                    ctrl+z   │",
+                                                                                      "│ Redo                    ctrl+y   │", "├──────────────────────────────────┤",
+                                                                                      "│ Cut                     ctrl+x   │", "│ Copy                    ctrl+c   │",
+                                                                                      "│ Paste                   ctrl+v   │", "├──────────────────────────────────┤",
+                                                                                      "│ Select All              ctrl+a   │", "│ Toggle Selection Mode   ctrl+6   │",
+                                                                                      "├──────────────────────────────────┤", "│ Find                    ctrl+f   │",
+                                                                                      "│ Replace                 ctrl+h   │", "│ Find Next               f3       │",
+                                                                                      "│ Find Previous           shift+f3 │", "├──────────────────────────────────┤",
+                                                                                      "│ Go to Line              ctrl+g   │", "└──────────────────────────────────┘"]
                              and "Close Tab" not in s.text()))
     t.send(b"\x1b[C\x1b[C")  # right, right
     report("a menu without items yet says so",
