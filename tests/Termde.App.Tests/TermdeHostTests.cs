@@ -22,6 +22,7 @@ using Termde.Core.Platform.Clipboard;
 using Termde.Core.Platform.Processes;
 using Termde.Core.Platform.Trash;
 using Termde.Core.Themes;
+using Termde.Core.Threading;
 using Termde.Core.Views;
 using Termde.Sdk.Commands;
 using Termde.Sdk.Configuration;
@@ -483,6 +484,50 @@ public sealed class TermdeHostTests : IDisposable
 
     /**
     * <summary>
+    * Starting the host makes the workbench the dialog service and starts asking about files
+    * changed on disk: a buffer with unsaved changes whose file changed is asked about in a
+    * dialog, which has the keys, and Enter keeps the changes.
+    * </summary>
+    * <returns>A task that completes when the test is done.</returns>
+    */
+    [Fact]
+    public async Task StartingTheHostAsksAboutFilesChangedOnDisk()
+    {
+        string path = Path.Combine(_folder, "a.txt");
+        File.WriteAllText(path, "one");
+        using IHost host = BuildHost(new CommandLineOptions { Paths = [_folder, path] }, logProvider: null);
+        IServiceProvider services = host.Services;
+        InlineContext loop = new();
+        services.GetRequiredService<EditorLoop>().Attach(loop);
+        await StartHostedServicesAsync(services);
+        Workbench workbench = services.GetRequiredService<Workbench>();
+        Assert.Same(workbench, services.GetRequiredService<IDialogService>());
+        workbench.SetWindowSize(80, 24);
+
+        // The rest runs as on the loop's thread, where the answers arrive through its context
+        SynchronizationContext? previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(loop);
+        try
+        {
+            EditorBuffer buffer = Assert.Single(services.GetRequiredService<BufferManager>().Buffers);
+            buffer.Text.Insert(3, "!");
+            File.WriteAllText(path, "two");
+            services.GetRequiredService<BufferManager>().CheckAll();
+            Assert.Equal("File Changed on Disk", workbench.Current.Dialog?.Title);
+
+            services.GetRequiredService<IKeyInput>().Press(Termde.Sdk.Keys.KeyChord.Parse("enter"));
+            Assert.Null(workbench.Current.Dialog);
+            Assert.Equal(DiskState.InSync, buffer.DiskState);
+            Assert.Equal("one!", buffer.Text.Current.GetText());
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+        }
+    }
+
+    /**
+    * <summary>
     * The parsed command line is available to every service.
     * </summary>
     */
@@ -578,5 +623,20 @@ public sealed class TermdeHostTests : IDisposable
         options = options.Path is null ? options with { Paths = [_folder] } : options;
         XdgBaseDirectories baseDirectories = new(_ => null, _folder);
         return TermdeHost.Build(options, baseDirectories, new XdgAppDirectories(baseDirectories), logProvider, services => services.AddSingleton<ITerminalDevice>(new RecordingTerminalDevice()));
+    }
+
+    /**
+    * <summary>
+    * A synchronization context that runs work posted to it at once, on the caller's thread,
+    * so the editor loop needs no frontend in the tests.
+    * </summary>
+    */
+    private sealed class InlineContext : SynchronizationContext
+    {
+        /** <inheritdoc/> */
+        public override void Post(SendOrPostCallback d, object? state)
+        {
+            d(state);
+        }
     }
 }

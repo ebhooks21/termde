@@ -19,11 +19,12 @@ the focus), tabs (several files in tabs, scrolling in a narrow window, Ctrl+Left
 Ctrl+Right, clicks that show and close tabs, and a middle click), and the status bar (the
 file from the workspace folder, the cursor's line and column, the encoding and line ending,
 a path shortened in a narrow window, and the read-only and modified markers after the
-terminal regains the focus), and the menu bar (its titles, F10, Alt with a letter, the
-arrows, Enter, and Escape, clicks on titles and items, and a click outside a menu). A small
-screen emulator reads what is on screen, the color
-each cell's text is drawn in, which cells are in reverse video, and the cursor, because
-frames rewrite only the cells that changed. These are the paths unit tests cannot reach,
+terminal regains the focus), the menu bar (its titles, F10, Alt with a letter, the arrows,
+Enter, and Escape, clicks on titles and items, and a click outside a menu), and a dialog
+(the question about a file changed on disk while its buffer had unsaved changes: its place,
+its buttons, the keys and clicks that answer it, and the keys it holds back). A small screen
+emulator reads what is on screen, the color each cell's text is drawn in, which cells are
+in reverse video, and the cursor, because frames rewrite only the cells that changed. These are the paths unit tests cannot reach,
 because they need a real terminal. Each run gets its own empty configuration folder
 (XDG_CONFIG_HOME), so the user's own configuration is never read.
 
@@ -627,6 +628,53 @@ if started(t, "menu bar"):
     t.wait_for_screen(lambda s: "│ Close Tab" in s.text())
     t.send(mouse(0, 50, 12) + mouse(0, 50, 12, release=True))
     report("a click outside the open menu closes it", t.wait_for_screen(lambda s: "│ Close Tab" not in s.text()))
+    t.send(b"\x11")
+    report("Ctrl+Q exits with 0", t.wait_exit() == 0)
+
+print("=== dialogs ===")
+t = Termde(cols=80, rows=24, files={"a.txt": "aaa\n"})
+if started(t, "dialogs"):
+    A = os.path.join(t.workspace, "a.txt")
+
+    def conflict(text):
+        """Writes the file over its buffer's unsaved changes, and has termde check the disk."""
+        with open(A, "w") as file:
+            file.write(text)
+        t.send(b"\x1b[O\x1b[I")  # the terminal loses and regains the focus
+
+    def asked(s):
+        """Whether the question is on screen: a 60 by 7 dialog in the middle of the window."""
+        return s.part(8, 10, 70).startswith("┌─ File Changed on Disk ─") and s.part(14, 10, 70) == "└" + "─" * 58 + "┘"
+
+    # Deleting the file leaves its buffer modified, as saving would write it again; writing it back is a conflict
+    os.remove(A)
+    t.send(b"\x1b[O\x1b[I")
+    t.wait_for_screen(lambda s: "(deleted)" in s.line(1))
+    conflict("bbbb\n")
+    report("a file changed on disk while its buffer has unsaved changes is asked about in a dialog in the middle of the window, Keep My Changes selected, and the cursor hidden",
+           t.wait_for_screen(lambda s: asked(s) and s.part(9, 12, 68) == "a.txt changed on disk while it had unsaved changes."
+                             and s.part(13, 12, 68) == " " * 12 + "[ Reload ]  [ Keep My Changes ]" and s.is_reversed(40, 13) and not s.is_reversed(28, 13)
+                             and s.cursor() is None))
+    t.send(b"\x11\x1b[21~\x1b[D")  # ctrl+q, f10, left
+    report("the dialog is modal: Ctrl+Q and F10 do nothing, and Left selects Reload",
+           t.wait_for_screen(lambda s: asked(s) and s.is_reversed(28, 13) and not s.is_reversed(40, 13) and "│ Close Tab" not in s.text())
+           and os.waitpid(t.pid, os.WNOHANG) == (0, 0))
+    t.send(b"\r")
+    report("Enter presses Reload: the dialog closes, and the buffer reads the file again, in sync",
+           t.wait_for_screen(lambda s: not asked(s) and s.part(1, EDITOR) == " a.txt ×" and s.part(2, EDITOR) == "    1 bbbb"))
+    os.remove(A)
+    t.send(b"\x1b[O\x1b[I")
+    t.wait_for_screen(lambda s: "(deleted)" in s.line(1))
+    conflict("cc\n")
+    t.wait_for_screen(asked)
+    t.send(mouse(0, 40, 13) + mouse(0, 40, 13, release=True))
+    report("a click on Keep My Changes keeps the buffer's text, modified, to save over the file",
+           t.wait_for_screen(lambda s: not asked(s) and s.part(1, EDITOR) == " a.txt ●" and s.part(2, EDITOR) == "    1 bbbb"))
+    conflict("dddddd\n")
+    report("a later change on disk is asked about again", t.wait_for_screen(asked))
+    t.send(b"\x1b")
+    report("Escape decides later: the dialog closes, and the tab says the file changed on disk",
+           t.wait_for_screen(lambda s: not asked(s) and s.part(1, EDITOR) == " a.txt (changed on disk) ●" and s.part(2, EDITOR) == "    1 bbbb"))
     t.send(b"\x11")
     report("Ctrl+Q exits with 0", t.wait_exit() == 0)
 

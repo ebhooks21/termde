@@ -288,7 +288,8 @@ internal static class TermdeHost
 
     /**
     * <summary>
-    * Registers the editor service, which shows buffers in the workbench's editors, and the
+    * Registers the editor service, which shows buffers in the workbench's editors, the
+    * question about files changed on disk while their buffers had unsaved changes, and the
     * opening of the files named on the command line.
     * </summary>
     * <param name="services">The services.</param>
@@ -296,6 +297,10 @@ internal static class TermdeHost
     private static void AddEditors(IServiceCollection services)
     {
         services.AddSingleton<EditorService>();
+        services.AddSingleton<DiskChangeConfirmation>();
+
+        // Watches the buffers from the start, before FileOpening opens any
+        services.AddHostedService<DiskChangeWatching>();
 
         // Opens the files when the host starts, after IconBarRegistration, so a file is on top with the focus
         services.AddHostedService<FileOpening>();
