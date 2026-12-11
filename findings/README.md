@@ -46,3 +46,4 @@ Errors and issues found during development, one file per finding, so they can be
 | [0035](0035-pty-checks-reached-the-desktop-clipboard.md) | The pseudo-terminal checks ran with the desktop's display, so copies would reach its clipboard | Resolved |
 | [0036](0036-typing-over-a-bracket-split-the-undo-step.md) | Typing over a closing bracket split the typing's undo step | Resolved |
 | [0037](0037-ctrl-q-fallback-skipped-the-unsaved-question.md) | Ctrl+Q's fallback would have quit past the question about unsaved changes | Resolved |
+| [0038](0038-failed-quit-from-the-menu-left-no-way-out.md) | A quit command that failed from the menu or the palette would have left no way out | Resolved |

@@ -194,6 +194,7 @@ public sealed class TermdeHostTests : IDisposable
             ctrl+left         tabs.previous               Tabs: Previous Tab                           editorFocus                           default
             ctrl+n            file.new                    File: New File                                                                     preset
             ctrl+o            file.open                   File: Open File...                                                                 preset
+            ctrl+p            palette.show                View: Command Palette                                                              default
             ctrl+q            app.quit                    File: Quit                                                                         default
             ctrl+right        tabs.next                   Tabs: Next Tab                               editorFocus                           default
             ctrl+s            file.save                   File: Save                                                                         preset
@@ -327,9 +328,9 @@ public sealed class TermdeHostTests : IDisposable
     /**
     * <summary>
     * Starting the host adds the built-in menu items: the file commands, Close Tab, and Quit
-    * in File, the editing and clipboard commands in Edit, the views, the regions, the focus,
-    * and the tabs in View, and Key Bindings in Help, each with its keys, and disabled where it
-    * does not apply; the other menus have no items yet.
+    * in File, the editing and clipboard commands in Edit, the command palette, the views, the
+    * regions, the focus, and the tabs in View, and Key Bindings in Help, each with its keys,
+    * and disabled where it does not apply; the other menus have no items yet.
     * </summary>
     * <returns>A task that completes when the test is done.</returns>
     */
@@ -355,9 +356,9 @@ public sealed class TermdeHostTests : IDisposable
 
         MenuRowView[] view = MenuRows(workbench, Menus.View);
         Assert.Equal(
-            ["Explorer", "Source Control", "", "Toggle Menu Bar", "Toggle Icon Bar", "Toggle Side Panel", "Toggle Bottom Panel", "", "Focus Next Region", "Focus Previous Region", "", "Next Tab", "Previous Tab"],
+            ["Command Palette...", "", "Explorer", "Source Control", "", "Toggle Menu Bar", "Toggle Icon Bar", "Toggle Side Panel", "Toggle Bottom Panel", "", "Focus Next Region", "Focus Previous Region", "", "Next Tab", "Previous Tab"],
             view.Select(row => row.Title));
-        Assert.Equal(["", "", "", "", "", "ctrl+b", "ctrl+j", "", "f6", "shift+f6", "", "ctrl+right", "ctrl+left"], view.Select(row => row.Keys));
+        Assert.Equal(["ctrl+p", "", "", "", "", "", "", "ctrl+b", "ctrl+j", "", "f6", "shift+f6", "", "ctrl+right", "ctrl+left"], view.Select(row => row.Keys));
 
         MenuRowView[] help = MenuRows(workbench, Menus.Help);
         Assert.Equal(["Key Bindings"], help.Select(row => row.Title));
@@ -368,8 +369,9 @@ public sealed class TermdeHostTests : IDisposable
             Assert.Equal([Workbench.EmptyMenuText], MenuRows(workbench, empty).Select(row => row.Title));
         }
 
-        // Running an item runs its command: Explorer hides the side panel, which shows it
+        // Running an item runs its command: Explorer, after Command Palette, hides the side panel, which shows it
         Assert.True(workbench.OpenMenu(Menus.View));
+        Assert.True(workbench.MoveMenuSelection(1));
         Assert.True(workbench.ActivateMenuItem());
         Assert.False(workbench.IsRegionVisible(WorkbenchRegion.SidePanel));
     }

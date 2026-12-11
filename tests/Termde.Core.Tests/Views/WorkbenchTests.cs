@@ -99,8 +99,8 @@ public sealed class WorkbenchTests : IDisposable
     /**
     * <summary>
     * The workbench starts with the focus in an empty editor area that shows the product
-    * name and, once the commands are bound, their keys in aligned columns; unbound and
-    * unregistered commands are left out.
+    * name and, once the commands are bound, their keys in aligned columns, the command
+    * palette first; unbound and unregistered commands are left out.
     * </summary>
     */
     [Fact]
@@ -114,24 +114,26 @@ public sealed class WorkbenchTests : IDisposable
 
         Register(ApplicationCommands.QuitId, "Quit");
         Register(KeyBindingsView.ShowCommandId, "Show Key Bindings");
+        Register(CommandPalette.ShowId, CommandPalette.Title);
         _keymap.SetLayer(KeymapLayer.Default,
         [
             new KeyBindingDefinition { Keys = "f1", Command = KeyBindingsView.ShowCommandId, When = "textViewFocus" },
             new KeyBindingDefinition { Keys = "ctrl+k ctrl+s", Command = KeyBindingsView.ShowCommandId },
             new KeyBindingDefinition { Keys = "ctrl+q", Command = ApplicationCommands.QuitId },
+            new KeyBindingDefinition { Keys = "ctrl+p", Command = CommandPalette.ShowId },
         ]);
         _loop.RunAll();
 
         IReadOnlyList<StyledLine> hints = _workbench.Current.Editor.Hints;
         Assert.Equal(
-            [product, string.Empty, "Show Key Bindings  ctrl+k ctrl+s", "             Quit  ctrl+q       "],
+            [product, string.Empty, "  Command Palette  ctrl+p       ", "Show Key Bindings  ctrl+k ctrl+s", "             Quit  ctrl+q       "],
             hints.Select(line => line.Text));
         Assert.Equal(StyleTokens.Heading, Assert.Single(hints[0].Spans).Style);
         Assert.Equal([StyleTokens.Muted, StyleTokens.Default, StyleTokens.Keys], hints[2].Spans.Select(span => span.Style));
 
         _keymap.SetLayer(KeymapLayer.User, [new KeyBindingDefinition { Keys = "ctrl+q", Command = "-" + ApplicationCommands.QuitId }]);
         _loop.RunAll();
-        Assert.Equal([product, string.Empty, "Show Key Bindings  ctrl+k ctrl+s"], _workbench.Current.Editor.Hints.Select(line => line.Text));
+        Assert.Equal([product, string.Empty, "  Command Palette  ctrl+p       ", "Show Key Bindings  ctrl+k ctrl+s"], _workbench.Current.Editor.Hints.Select(line => line.Text));
     }
 
     /**

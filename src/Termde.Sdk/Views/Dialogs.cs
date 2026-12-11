@@ -3,8 +3,9 @@
 * Author: Eric Hooks, 2026
 * Purpose: The dialogs' contracts: what a feature asks with (a confirmation with buttons, a
 * text prompt, and a pick list filtered as the user types, whose items can follow the text
-* and complete it, as paths do), the service that shows them one at a time and returns the
-* answers, and what a snapshot of the open dialog holds, laid out in cells.
+* and complete it, as paths do, and show the keys that run them), the service that shows
+* them one at a time and returns the answers, and what a snapshot of the open dialog holds,
+* laid out in cells.
 */
 
 namespace Termde.Sdk.Views;
@@ -80,6 +81,15 @@ public sealed record PickListItem<T>(T Value, string Title)
 {
     /** <summary>Shown after the title, dimmer, such as the folder a file is in; none when null.</summary> */
     public string? Description { get; init; }
+
+    /**
+    * <summary>
+    * Keys shown at the right of the item's row, as a menu shows its items', such as the
+    * keys that run a command in the command palette; none when null. A row too narrow for
+    * them and a few cells of the title leaves them out.
+    * </summary>
+    */
+    public string? Keys { get; init; }
 
     /**
     * <summary>
@@ -267,7 +277,7 @@ public sealed record DialogFieldView(int Column, int Row, int Width, string Text
 * A row of a pick list, where the core laid it out.
 * </summary>
 * <param name="Row">Its row in the window.</param>
-* <param name="Text">The item's title, the characters the filter matched in <see cref="StyleTokens.DialogMatch"/>, and its description in <see cref="StyleTokens.Muted"/>, cut to fit.</param>
+* <param name="Text">The item's title, the characters the filter matched in <see cref="StyleTokens.DialogMatch"/>, and its description in <see cref="StyleTokens.Muted"/>, cut to fit, then its keys at the row's right end in <see cref="StyleTokens.Keys"/>.</param>
 * <param name="IsSelected">True for the selected item.</param>
 */
 public sealed record DialogItemView(int Row, StyledLine Text, bool IsSelected);

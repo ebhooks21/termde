@@ -4,8 +4,8 @@
 * Purpose: The workbench's dialogs: the dialogs asked for, shown one at a time in the order
 * asked, the open one's selection and text field, typing and pasting into it (or into the
 * find bar, or the editor, while no dialog is open), a pick list's items following its text
-* and completing it (as Open File's paths do), the mouse on it, answering it, and laying it
-* out in cells in the middle of the window.
+* and completing it (as Open File's paths do), its rows with their keys at the right, the
+* mouse on it, answering it, and laying it out in cells in the middle of the window.
 */
 
 using System.Text;
@@ -59,6 +59,9 @@ public sealed partial class Workbench : IDialogService
 
     /** <summary>The cells between an item's title and its description.</summary> */
     private const int DescriptionGap = 2;
+
+    /** <summary>The fewest cells a pick list row keeps for its title before it gives room to keys at its right.</summary> */
+    private const int TitleRoomBeforeKeys = 12;
 
     /** <summary>Ends text cut short.</summary> */
     private const string Ellipsis = "…";
@@ -204,7 +207,7 @@ public sealed partial class Workbench : IDialogService
     private static PickEntry[] Entries<T>(IReadOnlyList<PickListItem<T>> items)
     {
         ArgumentNullException.ThrowIfNull(items);
-        return [.. items.Select(item => new PickEntry(Printable(item.Title), item.Description is null ? null : Printable(item.Description), item, item.Completion, item.CompletesOnAccept))];
+        return [.. items.Select(item => new PickEntry(Printable(item.Title), item.Description is null ? null : Printable(item.Description), item.Keys is null ? null : Printable(item.Keys), item, item.Completion, item.CompletesOnAccept))];
     }
 
     /**
@@ -812,7 +815,8 @@ public sealed partial class Workbench : IDialogService
     /**
     * <summary>
     * Makes a pick list item's row: its title, the characters the filter matched in their
-    * token, cut to fit, then its description, dimmer, in the cells left.
+    * token, cut to fit, then its description, dimmer, in the cells left, and its keys at the
+    * row's right end, when the row has room for them and a few cells of the title.
     * </summary>
     * <param name="entry">The item.</param>
     * <param name="positions">The indexes of its title's characters that matched.</param>
@@ -820,6 +824,30 @@ public sealed partial class Workbench : IDialogService
     * <returns>The row's text.</returns>
     */
     private static StyledLine ItemLine(PickEntry entry, IReadOnlyList<int> positions, int width)
+    {
+        int keysWidth = entry.Keys is { Length: > 0 } keys ? Measure(keys) : 0;
+        if (keysWidth == 0 || width - keysWidth - DescriptionGap < TitleRoomBeforeKeys)
+        {
+            return TitleLine(entry, positions, width);
+        }
+
+        StyledLine title = TitleLine(entry, positions, width - keysWidth - DescriptionGap);
+        int used = Measure(title.Text);
+        return new StyledLine([.. title.Spans, new StyledSpan(new string(' ', width - keysWidth - used)), new StyledSpan(entry.Keys!, StyleTokens.Keys)]);
+    }
+
+    /**
+    * <summary>
+    * Makes the part of a pick list item's row before its keys: its title, the characters the
+    * filter matched in their token, cut to fit, then its description, dimmer, in the cells
+    * left.
+    * </summary>
+    * <param name="entry">The item.</param>
+    * <param name="positions">The indexes of its title's characters that matched.</param>
+    * <param name="width">The cells for it.</param>
+    * <returns>Its text.</returns>
+    */
+    private static StyledLine TitleLine(PickEntry entry, IReadOnlyList<int> positions, int width)
     {
         List<StyledSpan> spans = [];
         string title = entry.Title;
@@ -1011,11 +1039,12 @@ public sealed partial class Workbench : IDialogService
     * </summary>
     * <param name="Title">Its title, without control characters.</param>
     * <param name="Description">Its description, without control characters; null for none.</param>
+    * <param name="Keys">The keys shown at its row's right end, without control characters; null for none.</param>
     * <param name="Item">The caller's item, returned when it is chosen.</param>
     * <param name="Completion">What Tab puts in the filter for it; null for nothing.</param>
     * <param name="CompletesOnAccept">Whether Enter puts <paramref name="Completion"/> in the filter rather than choosing it.</param>
     */
-    private sealed record PickEntry(string Title, string? Description, object Item, string? Completion, bool CompletesOnAccept);
+    private sealed record PickEntry(string Title, string? Description, string? Keys, object Item, string? Completion, bool CompletesOnAccept);
 
     /**
     * <summary>

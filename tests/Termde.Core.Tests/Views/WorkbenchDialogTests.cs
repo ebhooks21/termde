@@ -3,8 +3,8 @@
 * Author: Eric Hooks, 2026
 * Purpose: Tests for dialogs: confirmations, text prompts, and pick lists laid out in the
 * window, their keys, typed and pasted text (in order with the keys that run commands), the
-* mouse, the fuzzy filter and the selection it reports, items that follow the text and
-* complete it, as paths, dialogs waiting their turn and taken back, modality (only the
+* mouse, the fuzzy filter and the selection it reports, items' keys at the right of their
+* rows, items that follow the text and complete it, as paths, dialogs waiting their turn and taken back, modality (only the
 * dialogs' commands run for the user), and small windows.
 */
 
@@ -530,6 +530,52 @@ public sealed class WorkbenchDialogTests : IDisposable
         Assert.False(empty.IsCompleted);
         Press("escape");
         Assert.Null(await empty);
+    }
+
+    /**
+    * <summary>
+    * A pick list shows an item's keys at the right end of its row, after its title and
+    * description, and leaves them out of a row too narrow for them and a few cells of the
+    * title.
+    * </summary>
+    * <returns>A task that completes when the test is done.</returns>
+    */
+    [Fact]
+    public async Task APickListShowsItemsKeysAtTheRight()
+    {
+        Task<PickListItem<int>?> answer = _workbench.PickAsync(new PickList<int>
+        {
+            Title = "Commands",
+            Items =
+            [
+                new PickListItem<int>(1, "File: Save") { Description = "the file", Keys = "ctrl+s" },
+                new PickListItem<int>(2, "File: Revert"),
+            ],
+        }, TestContext.Current.CancellationToken);
+        DialogView view = Dialog();
+        Assert.Equal(
+            ["File: Save  the file" + new string(' ', 30) + "ctrl+s", "File: Revert"],
+            view.Items.Select(item => item.Text.Text));
+        Assert.Equal(
+            [("File: Save", StyleTokens.Default), ("  the file", StyleTokens.Muted), (new string(' ', 30), StyleTokens.Default), ("ctrl+s", StyleTokens.Keys)],
+            view.Items[0].Text.Spans.Select(span => (span.Text, span.Style)));
+
+        // The filter's matches are marked in the title, not in the keys
+        Press("s");
+        Assert.Equal(
+            [("File: ", StyleTokens.Default), ("S", StyleTokens.DialogMatch), ("ave", StyleTokens.Default), ("  the file", StyleTokens.Muted), (new string(' ', 30), StyleTokens.Default), ("ctrl+s", StyleTokens.Keys)],
+            Dialog().Items[0].Text.Spans.Select(span => (span.Text, span.Style)));
+
+        // A narrower window cuts the title before the keys, until the row, 20 cells and then 19, has no room for them and 12 cells of it
+        _workbench.SetWindowSize(26, 24);
+        Assert.Equal(["File: Save  t…  ctrl+s"], Dialog().Items.Select(item => item.Text.Text));
+        _workbench.SetWindowSize(24, 24);
+        Assert.Equal(["File: Save    ctrl+s"], Dialog().Items.Select(item => item.Text.Text));
+        _workbench.SetWindowSize(23, 24);
+        Assert.Equal(["File: Save  the fi…"], Dialog().Items.Select(item => item.Text.Text));
+
+        Press("enter");
+        Assert.Equal(1, (await answer)?.Value);
     }
 
     /**
