@@ -394,9 +394,28 @@ public sealed partial class Workbench : IDialogService
 
     /**
     * <summary>
-    * Puts pasted text in the open dialog's text field, without the line break it ends with
-    * and with the others made spaces, or else in the editor that has the focus, exactly as
-    * pasted.
+    * Puts text in the open dialog's text field, as a paste: without the line break it ends
+    * with, and with the others made spaces.
+    * </summary>
+    * <param name="text">The text.</param>
+    * <returns>True when a dialog with a text field is open.</returns>
+    */
+    public bool PasteIntoDialog(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        if (FieldOf(_dialog) is null)
+        {
+            return false;
+        }
+
+        TypeInDialog(text.TrimEnd('\r', '\n'));
+        return true;
+    }
+
+    /**
+    * <summary>
+    * Puts pasted text in the open dialog's text field (<see cref="PasteIntoDialog"/>), or
+    * else in the editor that has the focus, exactly as pasted.
     * </summary>
     * <param name="pasted">The paste.</param>
     */
@@ -404,7 +423,7 @@ public sealed partial class Workbench : IDialogService
     {
         if (_dialog is not null)
         {
-            TypeInDialog(pasted.Text.TrimEnd('\r', '\n'));
+            PasteIntoDialog(pasted.Text);
             return;
         }
 

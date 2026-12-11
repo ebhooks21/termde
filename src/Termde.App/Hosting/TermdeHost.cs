@@ -172,6 +172,8 @@ internal static class TermdeHost
         services.AddSingleton<ICommandContributor>(services => services.GetRequiredService<EditorCommands>());
         services.AddSingleton<EditingCommands>();
         services.AddSingleton<ICommandContributor>(services => services.GetRequiredService<EditingCommands>());
+        services.AddSingleton<ClipboardCommands>();
+        services.AddSingleton<ICommandContributor>(services => services.GetRequiredService<ClipboardCommands>());
         services.AddSingleton<TabCommands>();
         services.AddSingleton<ICommandContributor>(services => services.GetRequiredService<TabCommands>());
         services.AddSingleton<MenuCommands>();
@@ -210,6 +212,7 @@ internal static class TermdeHost
         // Each feature adds its bindings for the presets here; the preset chosen fills the preset layer
         services.AddSingleton<IPresetKeyBindingContributor>(services => services.GetRequiredService<EditorCommands>());
         services.AddSingleton<IPresetKeyBindingContributor>(services => services.GetRequiredService<EditingCommands>());
+        services.AddSingleton<IPresetKeyBindingContributor>(services => services.GetRequiredService<ClipboardCommands>());
         services.AddSingleton<IPresetKeyBindingContributor>(services => services.GetRequiredService<TabCommands>());
         services.AddSingleton<PresetLayer>();
 
@@ -277,6 +280,7 @@ internal static class TermdeHost
         // Each feature adds its menu items here
         services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<ApplicationCommands>());
         services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<EditingCommands>());
+        services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<ClipboardCommands>());
         services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<TabCommands>());
         services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<LayoutCommands>());
         services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<SidePanelViews>());
