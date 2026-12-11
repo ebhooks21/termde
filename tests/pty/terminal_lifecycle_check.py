@@ -25,7 +25,7 @@ Enter, and Escape, clicks on titles and items, and a click outside a menu), and 
 its buttons, the keys and clicks that answer it, and the keys it holds back), editing with
 the standard keys (typing, deleting, undo and redo, selecting by word in selection mode, a
 double click, Go to Line, and a bracketed paste), and the clipboard (Ctrl+C, Ctrl+X, and
-Ctrl+V through OSC 52). A small screen
+Ctrl+V through OSC 52, and the primary selection pasted by a middle click). A small screen
 emulator reads what is on screen, the color each cell's text is drawn in, which cells are
 in reverse video, and the cursor, because frames rewrite only the cells that changed. These are the paths unit tests cannot reach,
 because they need a real terminal. Each run gets its own empty configuration folder
@@ -630,6 +630,9 @@ if started(t, "clipboard"):
     t.send(b"\x1b[1;5H\x16")  # ctrl+home, ctrl+v
     report("Ctrl+V pastes the cut line above the cursor's line",
            t.wait_for_screen(lambda s: s.part(2, EDITOR) == "    1 three" and s.part(3, EDITOR) == "    2 one two" and s.cursor() == (TEXT, 3)))
+    t.send(mouse(0, TEXT + 4, 3) + mouse(32, TEXT + 7, 3) + mouse(0, TEXT + 7, 3, release=True) + mouse(1, TEXT + 5, 2) + mouse(1, TEXT + 5, 2, release=True))
+    report("text selected with the mouse pastes where the middle button is pressed",
+           t.wait_for_screen(lambda s: s.part(2, EDITOR) == "    1 threetwo" and s.cursor() == (TEXT + 8, 2)))
     t.send(b"\x11")
     report("Ctrl+Q exits with 0", t.wait_exit() == 0)
 

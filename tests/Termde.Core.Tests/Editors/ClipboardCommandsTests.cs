@@ -3,7 +3,8 @@
 * Author: Eric Hooks, 2026
 * Purpose: Tests for copying, cutting, and pasting through the clipboard with the standard
 * preset's keys: whole lines pasted back as lines, failures reported, pasting into a dialog,
-* and a paste whose editor closed while the clipboard was read.
+* and a paste whose editor closed while the clipboard was read; and for the primary
+* selection: text selected with the mouse goes to it, and a middle click pastes it.
 */
 
 using Microsoft.Extensions.Logging.Abstractions;
@@ -22,18 +23,20 @@ using Termde.Core.Themes;
 using Termde.Core.Views;
 using Termde.Sdk.Commands;
 using Termde.Sdk.Configuration;
+using Termde.Sdk.Input;
 using Termde.Sdk.Keymaps;
 using Termde.Sdk.Keys;
 using Termde.Sdk.Notifications;
 using Termde.Sdk.Text;
 using Termde.Sdk.Threading;
+using Termde.Sdk.Views;
 
 namespace Termde.Core.Tests.Editors;
 
 /**
 * <summary>
-* Tests for <see cref="ClipboardCommands"/>, with the workbench, its editors, and the
-* standard preset.
+* Tests for <see cref="ClipboardCommands"/> and <see cref="PrimarySelection"/>, with the
+* workbench, its editors, and the standard preset.
 * </summary>
 */
 public sealed class ClipboardCommandsTests : IDisposable
@@ -77,10 +80,14 @@ public sealed class ClipboardCommandsTests : IDisposable
     /** <summary>Fills the preset layer with the standard preset.</summary> */
     private readonly PresetLayer _preset;
 
+    /** <summary>Follows the mouse for the primary selection.</summary> */
+    private readonly PrimarySelection _primarySelection;
+
     /**
     * <summary>
-    * Creates the workbench with the editor, editing, clipboard, and dialog commands, and
-    * their default bindings and the standard preset's, in an 80 by 24 window.
+    * Creates the workbench with the editor, editing, clipboard, and dialog commands, their
+    * default bindings and the standard preset's, and the primary selection, in an 80 by 24
+    * window.
     * </summary>
     */
     public ClipboardCommandsTests()
@@ -115,8 +122,12 @@ public sealed class ClipboardCommandsTests : IDisposable
         keymap.SetLayer(KeymapLayer.Default, contributors.OfType<IKeyBindingContributor>().SelectMany(contributor => contributor.GetKeyBindings()));
         _preset = new PresetLayer(contributors.OfType<IPresetKeyBindingContributor>(), keymap, _settings, _events, NullLogger<PresetLayer>.Instance);
         _preset.Apply();
+        _primarySelection = new PrimarySelection(_workbench, clipboards, _settings, NullLogger<PrimarySelection>.Instance);
         _workbench.SetWindowSize(80, 24);
     }
+
+    /** <summary>The editor area's text, below its title row.</summary> */
+    private CellRectangle Content => _workbench.Current.Layout.Editor.Content;
 
     /**
     * <summary>
@@ -234,11 +245,75 @@ public sealed class ClipboardCommandsTests : IDisposable
 
     /**
     * <summary>
-    * Ends the workbench and the buffers, and deletes the test's folder.
+    * Text selected with the mouse, by a drag or a double click, goes to the primary
+    * selection; a click that selects nothing leaves it alone.
+    * </summary>
+    */
+    [Fact]
+    public void MouseSelectionsGoToThePrimarySelection()
+    {
+        Editor editor = Open("foo bar baz");
+        int text = Content.X + editor.Build().GutterWidth;
+
+        Mouse(MouseAction.Press, MouseButton.Left, text);
+        Mouse(MouseAction.Drag, MouseButton.Left, text + 3);
+        Assert.Equal(string.Empty, _primary.Text);
+        Mouse(MouseAction.Release, MouseButton.Left, text + 3);
+        Assert.Equal(("foo", 1), (_primary.Text, _primary.Writes));
+
+        Mouse(MouseAction.Press, MouseButton.Left, text + 9);
+        Mouse(MouseAction.Release, MouseButton.Left, text + 9);
+        Assert.Equal(1, _primary.Writes);
+        Mouse(MouseAction.Press, MouseButton.Left, text + 9);
+        Mouse(MouseAction.Release, MouseButton.Left, text + 9);
+        Assert.Equal(("baz", 2), (_primary.Text, _primary.Writes));
+
+        Press("shift+home");
+        Assert.Equal(2, _primary.Writes);
+    }
+
+    /**
+    * <summary>
+    * A middle click in an editor places the cursor there and pastes the primary selection,
+    * as one undo step; on a tab it still closes the tab. With editor.primary-selection off,
+    * neither selecting nor a middle click uses the primary selection.
+    * </summary>
+    */
+    [Fact]
+    public void AMiddleClickPastesThePrimarySelection()
+    {
+        Editor editor = Open("foo bar");
+        int text = Content.X + editor.Build().GutterWidth;
+        _primary.Text = "new ";
+        _workbench.Focus(WorkbenchRegion.SidePanel);
+
+        Mouse(MouseAction.Press, MouseButton.Middle, text + 4);
+        Mouse(MouseAction.Release, MouseButton.Middle, text + 4);
+        Assert.Equal(("foo new bar", Selection.Caret(8)), (editor.Text.GetText(), editor.Selections.Primary));
+        Assert.Equal(WorkbenchRegion.Editor, _workbench.Current.Focus);
+        Assert.True(editor.Undo());
+        Assert.Equal("foo bar", editor.Text.GetText());
+
+        _settings.SetLayer(ConfigurationLayer.User, new Dictionary<string, object> { [EditorSettings.PrimarySelection.Key] = false });
+        Mouse(MouseAction.Press, MouseButton.Middle, text);
+        Mouse(MouseAction.Press, MouseButton.Left, text);
+        Mouse(MouseAction.Drag, MouseButton.Left, text + 3);
+        Mouse(MouseAction.Release, MouseButton.Left, text + 3);
+        Assert.Equal(("foo bar", "new ", 0), (editor.Text.GetText(), _primary.Text, _primary.Writes));
+
+        Mouse(MouseAction.Press, MouseButton.Middle, _workbench.Current.Editor.Tabs!.Tabs[0].Column, _workbench.Current.Layout.Editor.Title.Y);
+        Assert.Empty(_workbench.Editors);
+    }
+
+    /**
+    * <summary>
+    * Ends the primary selection's follower, the workbench, and the buffers, and deletes the
+    * test's folder.
     * </summary>
     */
     public void Dispose()
     {
+        _primarySelection.Dispose();
         _preset.Dispose();
         _service.Dispose();
         _workbench.Dispose();
@@ -272,6 +347,20 @@ public sealed class ClipboardCommandsTests : IDisposable
         {
             _keys.Press(KeyChord.Parse(key));
         }
+    }
+
+    /**
+    * <summary>
+    * Sends the workbench a mouse event on the editor's first row of text, or another row.
+    * </summary>
+    * <param name="action">What happened.</param>
+    * <param name="button">The button.</param>
+    * <param name="column">The column.</param>
+    * <param name="row">The row; the editor's first row of text when left out.</param>
+    */
+    private void Mouse(MouseAction action, MouseButton button, int column, int? row = null)
+    {
+        _workbench.HandleMouse(new MouseEvent(action, button, column, row ?? Content.Y, KeyModifiers.None));
     }
 
     /**
