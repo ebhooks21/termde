@@ -3,7 +3,8 @@
 * Author: Eric Hooks, 2026
 * Purpose: Tests for TerminalFrontend's event loop: how each event is handled, how the loop
 * ends, that the terminal is always given back, that keys run their bindings (Ctrl+Q the quit
-* command, and quits even without it, unless a dialog is open), that key sequences time out,
+* command, and quits even without it, unless a dialog is open; without a binding it runs the
+* quit command first, which may ask and stay), that key sequences time out,
 * that asynchronous commands continue on the loop thread, and that frames show the
 * workbench, drawn only when it or the size changed.
 */
@@ -100,7 +101,7 @@ public sealed class TerminalFrontendTests : IDisposable
         _keymap.SetLayer(KeymapLayer.Default, new ApplicationCommands(_events).GetKeyBindings());
         KeyInput keys = new(_keymap, dispatcher, context, _events, _settings, NullLogger<KeyInput>.Instance);
         _workbench = new Workbench(_loop, _events, context, _notifications, _keymap, _registry, dispatcher, new ThemeService([new WorkbenchThemeTokens()], _events), _settings, new ConfigurationFiles("/config.toml", "/workspace", "/home"), _time);
-        _frontend = new TerminalFrontend(_device, session, keys, _events, _loop, _settings, _workbench, new TerminalColors(Spectre.Console.ColorSystem.Standard), _time, NullLogger<TerminalFrontend>.Instance);
+        _frontend = new TerminalFrontend(_device, session, keys, dispatcher, _events, _loop, _settings, _workbench, new TerminalColors(Spectre.Console.ColorSystem.Standard), _time, NullLogger<TerminalFrontend>.Instance);
     }
 
     /**
@@ -173,6 +174,36 @@ public sealed class TerminalFrontendTests : IDisposable
         Task<FrontendExitReason> run = StartAndWaitForFirstFrame(TestContext.Current.CancellationToken);
         _device.Listener!.OnInput([CtrlQ]);
 
+        Assert.Equal(FrontendExitReason.UserQuit, await run.WaitAsync(RunTimeout, TestContext.Current.CancellationToken));
+    }
+
+    /**
+    * <summary>
+    * Ctrl+Q without a binding runs the quit command, as a program would, rather than quitting
+    * at once: a quit command that asks about unsaved changes, and is told to stay, keeps
+    * termde running.
+    * </summary>
+    * <returns>A task that completes when the test is done.</returns>
+    */
+    [Fact]
+    public async Task CtrlQWithoutABindingRunsTheQuitCommand()
+    {
+        List<CommandSource> runs = [];
+        _registry.Register(QuitCommand((invocation, _) =>
+        {
+            runs.Add(invocation.Source);
+            return ValueTask.CompletedTask;
+        }));
+        _keymap.SetLayer(KeymapLayer.User, [new KeyBindingDefinition { Keys = "ctrl+q", Command = "-app.quit" }]);
+        Task<FrontendExitReason> run = StartAndWaitForFirstFrame(TestContext.Current.CancellationToken);
+
+        // Had Ctrl+Q quit at once, the loop would have ended before running the work posted behind it
+        _device.Listener!.OnInput([CtrlQ]);
+        WaitUntilTheLoopHasHandledEverything();
+        Assert.False(run.IsCompleted);
+        Assert.Equal([CommandSource.Program], runs);
+
+        _loop.Post(() => _events.Publish(new QuitRequested()));
         Assert.Equal(FrontendExitReason.UserQuit, await run.WaitAsync(RunTimeout, TestContext.Current.CancellationToken));
     }
 

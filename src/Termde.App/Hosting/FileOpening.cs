@@ -3,7 +3,8 @@
 * Author: Eric Hooks, 2026
 * Purpose: Opens the files named on the command line in editors when the host starts, after
 * the configuration is loaded and the icon bar's first view is shown, so the last file named
-* is the one on screen with the focus. A folder named first is the workspace, not a file.
+* is the one on screen with the focus. A folder named first is the workspace, not a file. A
+* file that looks binary is asked about once the frontend runs.
 */
 
 using Microsoft.Extensions.Hosting;
@@ -15,8 +16,9 @@ namespace Termde.App.Hosting;
 
 /**
 * <summary>
-* Opens the command line's files through the <see cref="EditorService"/>; a file that cannot
-* be opened is reported as a notification, and termde starts anyway.
+* Opens the command line's files through <see cref="FileActions"/>; a file that cannot be
+* opened is reported as a notification, and termde starts anyway. It also creates the
+* <see cref="EditorService"/>, which keeps the buffers and the editors in step from then on.
 * </summary>
 */
 internal sealed partial class FileOpening : IHostedService
@@ -24,8 +26,11 @@ internal sealed partial class FileOpening : IHostedService
     /** <summary>The command line.</summary> */
     private readonly CommandLineOptions _options;
 
-    /** <summary>Opens files in editors.</summary> */
+    /** <summary>Keeps the buffers and the editors in step; created with this service.</summary> */
     private readonly EditorService _editors;
+
+    /** <summary>Opens files in editors, asking about binary ones.</summary> */
+    private readonly FileActions _files;
 
     /** <summary>Records the files opened.</summary> */
     private readonly ILogger<FileOpening> _logger;
@@ -35,13 +40,15 @@ internal sealed partial class FileOpening : IHostedService
     * Creates the service.
     * </summary>
     * <param name="options">The command line.</param>
-    * <param name="editors">Opens files in editors.</param>
+    * <param name="editors">Keeps the buffers and the editors in step.</param>
+    * <param name="files">Opens files in editors, asking about binary ones.</param>
     * <param name="logger">The log.</param>
     */
-    public FileOpening(CommandLineOptions options, EditorService editors, ILogger<FileOpening> logger)
+    public FileOpening(CommandLineOptions options, EditorService editors, FileActions files, ILogger<FileOpening> logger)
     {
         _options = options;
         _editors = editors;
+        _files = files;
         _logger = logger;
     }
 
@@ -64,7 +71,7 @@ internal sealed partial class FileOpening : IHostedService
                 continue;
             }
 
-            if (_editors.Open(path) is not null)
+            if (_files.Open(path) is not null)
             {
                 opened++;
             }

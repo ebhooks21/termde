@@ -339,6 +339,13 @@ EDITOR = 36
 EDITOR_WIDTH = 80 - EDITOR
 BRIGHT_BLACK, CYAN = 8, 6
 MENU_TITLES = " File  Edit  View  Workspace  Build  Run  VCS  Tools  Help"
+# The File menu as it opens from column 0, 36 columns wide
+FILE_MENU = ["┌──────────────────────────────────┐", "│ New File                  ctrl+n │", "│ Open File...              ctrl+o │",
+             "├──────────────────────────────────┤", "│ Save                      ctrl+s │", "│ Save As...                       │",
+             "│ Save All                         │", "├──────────────────────────────────┤", "│ Revert File                      │",
+             "│ Reopen with Encoding...          │", "│ Save with Encoding...            │", "│ Change Line Ending...            │",
+             "├──────────────────────────────────┤", "│ Close Tab                 ctrl+w │", "├──────────────────────────────────┤",
+             "│ Quit                      ctrl+q │", "└──────────────────────────────────┘"]
 
 
 def centered_in(width):
@@ -349,6 +356,14 @@ def centered_in(width):
 def mouse(button, column, row, release=False):
     """An SGR mouse report for a 0-based cell."""
     return f"\x1b[<{button};{column + 1};{row + 1}{'m' if release else 'M'}".encode()
+
+
+def quit_discarding(t):
+    """Ctrl+Q with unsaved changes: whether termde asks first, and exits with 0 once Don't Save is pressed."""
+    t.send(b"\x11")
+    asked = t.wait_for_screen(lambda s: "┌─ Unsaved Changes ─" in s.text() and "[ Don't Save ]" in s.text())
+    t.send(b"\x1b[C\r")  # right, enter
+    return asked and t.wait_exit() == 0
 
 
 def started(t, label):
@@ -610,8 +625,7 @@ if started(t, "editing"):
            t.wait_for_screen(lambda s: "Go to Line" not in s.text() and s.line(23).endswith("Ln 2/2 100% │ 2:1 │ UTF-8 LF")))
     t.send(b"\x1b[200~one\r\ntwo\x1b[201~")
     report("a bracketed paste goes in as pasted", t.wait_for_screen(lambda s: s.part(3, EDITOR) == "    2 one" and s.part(4, EDITOR) == "    3 two"))
-    t.send(b"\x11")
-    report("Ctrl+Q exits with 0", t.wait_exit() == 0)
+    report("Ctrl+Q asks about the unsaved changes, and Don't Save exits with 0", quit_discarding(t))
 
 print("=== typing help ===")
 t = Termde(cols=80, rows=24, files={"h.c": ""})
@@ -638,8 +652,7 @@ if started(t, "typing help"):
     report("a closing bracket typed at the start of a line goes back a level",
            t.wait_for_screen(lambda s: s.part(3, EDITOR) == '    2     return "a";' and s.part(4, EDITOR) == "    3 }" and s.part(5, EDITOR) == "    4 }"
                              and s.cursor() == (TEXT + 1, 4)))
-    t.send(b"\x11")
-    report("Ctrl+Q exits with 0", t.wait_exit() == 0)
+    report("Ctrl+Q asks about the unsaved changes, and Don't Save exits with 0", quit_discarding(t))
 
 print("=== find and replace ===")
 t = Termde(cols=80, rows=24, files={"f.txt": "one two one\nthree one\nfour\n"})
@@ -705,8 +718,7 @@ if started(t, "find"):
     t.send(b"\x1b")
     report("Escape in the editor closes the bar before it cancels the selection",
            t.wait_for_screen(lambda s: "Find" not in s.text() and s.is_reversed(TEXT, 2)))
-    t.send(b"\x11")
-    report("Ctrl+Q exits with 0", t.wait_exit() == 0)
+    report("Ctrl+Q asks about the unsaved changes, and Don't Save exits with 0", quit_discarding(t))
 
 print("=== the clipboard ===")
 t = Termde(cols=80, rows=24, files={"c.txt": "one two\nthree\n"})
@@ -733,8 +745,7 @@ if started(t, "clipboard"):
     t.send(mouse(0, TEXT + 4, 3) + mouse(32, TEXT + 7, 3) + mouse(0, TEXT + 7, 3, release=True) + mouse(1, TEXT + 5, 2) + mouse(1, TEXT + 5, 2, release=True))
     report("text selected with the mouse pastes where the middle button is pressed",
            t.wait_for_screen(lambda s: s.part(2, EDITOR) == "    1 threetwo" and s.cursor() == (TEXT + 8, 2)))
-    t.send(b"\x11")
-    report("Ctrl+Q exits with 0", t.wait_exit() == 0)
+    report("Ctrl+Q asks about the unsaved changes, and Don't Save exits with 0", quit_discarding(t))
 
 print("=== tabs ===")
 t = Termde(cols=80, rows=24, files={"a.txt": "aaa\n", "b.txt": "bbb\n", "c.txt": "ccc\n"})
@@ -782,8 +793,7 @@ if started(t, "status bar"):
     t.send(b"\x1b[O\x1b[I")
     report("a file deleted on disk is marked modified, as saving would write it again",
            t.wait_for_screen(lambda s: s.line(23).startswith(" src/notes/plan.txt ● ")))
-    t.send(b"\x11")
-    report("Ctrl+Q exits with 0", t.wait_exit() == 0)
+    report("Ctrl+Q asks about the unsaved changes, and Don't Save exits with 0", quit_discarding(t))
 
 print("=== the menu bar ===")
 t = Termde(cols=80, rows=24, files={"a.txt": "aaa\n"})
@@ -791,11 +801,10 @@ if started(t, "menu bar"):
     report("the menu bar shows every menu's title in reverse video, and the cursor is in the editor",
            t.wait_for_screen(lambda s: s.line(0) == MENU_TITLES and s.is_reversed(2, 0) and s.is_reversed(70, 0) and s.cursor() is not None))
     t.send(b"\x1b[21~")  # f10
-    # The File menu is 22 columns wide from column 0: Close Tab is selected, as a tab is open
+    # The File menu is 36 columns wide from column 0, the file commands before Close Tab and Quit, New File selected
     report("F10 opens the File menu below its title, its title in the menu's style, the first item selected, and the cursor hidden",
-           t.wait_for_screen(lambda s: [s.part(r, 0, 22) for r in range(1, 6)] == ["┌────────────────────┐", "│ Close Tab   ctrl+w │", "├────────────────────┤",
-                                                                                     "│ Quit        ctrl+q │", "└────────────────────┘"]
-                             and not s.is_reversed(2, 0) and s.is_reversed(8, 0) and s.is_reversed(2, 2) and not s.is_reversed(2, 4) and s.cursor() is None))
+           t.wait_for_screen(lambda s: [s.part(r, 0, 36) for r in range(1, 18)] == FILE_MENU
+                             and not s.is_reversed(2, 0) and s.is_reversed(8, 0) and s.is_reversed(2, 2) and not s.is_reversed(2, 3) and s.cursor() is None))
     t.send(b"\x1b[C")  # right
     report("Right opens the next menu, Edit, with the editing, clipboard, and find commands and the standard preset's keys",
            t.wait_for_screen(lambda s: [s.part(r, 6, 42) for r in range(1, 19)] == ["┌──────────────────────────────────┐", "│ Undo                    ctrl+z   │",
@@ -878,8 +887,61 @@ if started(t, "dialogs"):
     t.send(b"\x1b")
     report("Escape decides later: the dialog closes, and the tab says the file changed on disk",
            t.wait_for_screen(lambda s: not asked(s) and s.part(1, EDITOR) == " a.txt (changed on disk) ●" and s.part(2, EDITOR) == "    1 bbbb"))
+    report("Ctrl+Q asks about the unsaved changes, and Don't Save exits with 0", quit_discarding(t))
+
+print("=== file commands ===")
+t = Termde(cols=80, rows=24, files={"a.txt": "aaa\n"})
+if started(t, "file commands"):
+    os.makedirs(os.path.join(t.workspace, "src"))
+    with open(os.path.join(t.workspace, "src", "b.txt"), "w") as file:
+        file.write("bbb\n")
+
+    def read(name):
+        """A file of the workspace's text, or None when it does not exist."""
+        path = os.path.join(t.workspace, name)
+        if not os.path.exists(path):
+            return None
+        with open(path, newline="") as file:
+            return file.read()
+
+    def tabs(s):
+        """The tab strip's text."""
+        return s.part(1, EDITOR).rstrip()
+
+    t.send(b"x")
+    t.wait_for_screen(lambda s: tabs(s) == " a.txt ●")
+    t.send(b"\x13")  # ctrl+s
+    report("Ctrl+S saves the file shown", t.wait_for_screen(lambda s: tabs(s) == " a.txt ×") and read("a.txt") == "xaaa\n")
+    t.send(b"\x0e")  # ctrl+n
+    report("Ctrl+N opens an untitled buffer in a new tab", t.wait_for_screen(lambda s: tabs(s) == " a.txt ×  Untitled-1 ×"))
+    t.send(b"new\x13")
+    report("Ctrl+S on an untitled buffer asks for its path, the name it would get as a placeholder",
+           t.wait_for_screen(lambda s: "┌─ Save As ─" in s.text() and "> Untitled-1.txt" in s.text()))
+    t.send(b"src/new.txt\r")
+    report("Enter saves it under the path typed, from the workspace folder, and its tab takes the file's name",
+           t.wait_for_screen(lambda s: "Save As" not in s.text() and tabs(s) == " a.txt ×  new.txt ×") and read("src/new.txt") == "new")
+    t.send(b"\x0f")  # ctrl+o
+    report("Ctrl+O lists the folder of the file shown, which the path in the field names",
+           t.wait_for_screen(lambda s: "┌─ Open File ─" in s.text() and "> src/" in s.text() and "│ b.txt" in s.text() and "│ new.txt" in s.text()))
+    t.send(b"\x7f\x7f\x7f\x7fs")  # backspace 4 times, s
+    t.wait_for_screen(lambda s: "> s " in s.text() and "│ src/" in s.text())
+    t.send(b"\t")
+    report("Tab completes the folder selected into the path, and its entries follow",
+           t.wait_for_screen(lambda s: "> src/" in s.text() and "│ b.txt" in s.text()))
+    t.send(b"b\r")
+    report("Enter opens the file chosen, in a new tab", t.wait_for_screen(lambda s: "Open File" not in s.text() and tabs(s) == " a.txt ×  new.txt ×  b.txt ×"))
+    t.send(b"y\x17")  # y, ctrl+w
+    report("Ctrl+W on a tab with unsaved changes asks whether to save them",
+           t.wait_for_screen(lambda s: "┌─ Unsaved Changes ─" in s.text() and "b.txt has unsaved changes. Save them before closing?" in s.text()
+                             and "[ Save ]  [ Don't Save ]  [ Cancel ]" in s.text()))
+    t.send(b"\x1b")
+    report("Escape cancels: the tab stays, with its changes",
+           t.wait_for_screen(lambda s: "Unsaved Changes" not in s.text() and tabs(s) == " a.txt ×  new.txt ×  b.txt ●"))
     t.send(b"\x11")
-    report("Ctrl+Q exits with 0", t.wait_exit() == 0)
+    report("Ctrl+Q with unsaved changes asks before quitting",
+           t.wait_for_screen(lambda s: "b.txt has unsaved changes. Save them before quitting?" in s.text()))
+    t.send(b"\r")
+    report("Save saves them, and termde exits with 0", t.wait_exit() == 0 and read("src/b.txt") == "ybbb\n")
 
 print("=== a notification on screen ===")
 t = Termde(cols=80, rows=24, config="[[keys.bindings]\n")

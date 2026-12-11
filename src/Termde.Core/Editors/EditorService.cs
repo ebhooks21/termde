@@ -5,8 +5,9 @@
 * and shows it in an editor, the buffer an editor shows becomes the most recently used,
 * closing an editor's tab closes its buffer, a buffer's editor closes with it, and its tab
 * and the status bar follow its name, its unsaved changes, and its file on disk and that
-* file's properties. A file that cannot be opened, and a tab that cannot be closed, are
-* reported as notifications.
+* file's properties. Closing the tab of a buffer with unsaved changes asks whether to save
+* them. A file that cannot be opened, and a tab that cannot be closed, are reported as
+* notifications.
 */
 
 using Termde.Core.Buffers;
@@ -33,6 +34,9 @@ public sealed class EditorService : IDisposable
     /** <summary>Reports files that cannot be opened, and tabs that cannot be closed.</summary> */
     private readonly INotificationService _notifications;
 
+    /** <summary>Asks whether to save a buffer's changes before its tab closes; null to refuse with a warning.</summary> */
+    private readonly FileActions? _files;
+
     /**
     * <summary>
     * Starts keeping the buffers and the editors in step.
@@ -40,8 +44,9 @@ public sealed class EditorService : IDisposable
     * <param name="buffers">The buffers.</param>
     * <param name="workbench">The workbench that shows the editors.</param>
     * <param name="notifications">Reports files that cannot be opened, and tabs that cannot be closed.</param>
+    * <param name="files">Asks whether to save a buffer's changes before its tab closes; null to refuse to close it, with a warning.</param>
     */
-    public EditorService(BufferManager buffers, Workbench workbench, INotificationService notifications)
+    public EditorService(BufferManager buffers, Workbench workbench, INotificationService notifications, FileActions? files = null)
     {
         ArgumentNullException.ThrowIfNull(buffers);
         ArgumentNullException.ThrowIfNull(workbench);
@@ -49,6 +54,7 @@ public sealed class EditorService : IDisposable
         _buffers = buffers;
         _workbench = workbench;
         _notifications = notifications;
+        _files = files;
         _buffers.Changed += OnBufferChanged;
         _workbench.ActiveEditorChanged += OnActiveEditorChanged;
         _workbench.EditorCloseRequested += OnEditorCloseRequested;
@@ -132,9 +138,9 @@ public sealed class EditorService : IDisposable
 
     /**
     * <summary>
-    * Closes the buffer of an editor whose tab was closed, which closes the editor. A buffer
-    * with unsaved changes stays open, with a warning, until Phase 4 asks whether to save
-    * them.
+    * Closes the buffer of an editor whose tab was closed, which closes the editor. For a
+    * buffer with unsaved changes, the user is asked whether to save them first (Save, Don't
+    * Save, or Cancel); without anyone to ask, it stays open, with a warning.
     * </summary>
     * <param name="sender">The workbench.</param>
     * <param name="editor">The editor.</param>
@@ -145,6 +151,12 @@ public sealed class EditorService : IDisposable
         if (buffer.IsClosed)
         {
             _workbench.CloseEditor(buffer);
+            return;
+        }
+
+        if (buffer.IsModified && _files is not null)
+        {
+            _ = _files.CloseAsync(buffer);
             return;
         }
 

@@ -3,8 +3,9 @@
 * Author: Eric Hooks, 2026
 * Purpose: The workbench's dialogs: the dialogs asked for, shown one at a time in the order
 * asked, the open one's selection and text field, typing and pasting into it (or into the
-* find bar, or the editor, while no dialog is open), the mouse on it, answering it, and
-* laying it out in cells in the middle of the window.
+* find bar, or the editor, while no dialog is open), a pick list's items following its text
+* and completing it (as Open File's paths do), the mouse on it, answering it, and laying it
+* out in cells in the middle of the window.
 */
 
 using System.Text;
@@ -31,6 +32,9 @@ public sealed partial class Workbench : IDialogService
 
     /** <summary>Context key: true while the open dialog is a pick list.</summary> */
     public const string DialogHasListKey = "dialogHasList";
+
+    /** <summary>Context key: true while the open pick list's selected item has a completion for Tab to put in its filter.</summary> */
+    public const string DialogCanCompleteKey = "dialogCanComplete";
 
     /** <summary>Context key: true while the open dialog has buttons: a confirmation.</summary> */
     public const string DialogHasButtonsKey = "dialogHasButtons";
@@ -97,9 +101,16 @@ public sealed partial class Workbench : IDialogService
     {
         ArgumentNullException.ThrowIfNull(list);
         ArgumentNullException.ThrowIfNull(list.Items);
-        PickEntry[] entries = [.. list.Items.Select(item => new PickEntry(Printable(item.Title), item.Description is null ? null : Printable(item.Description), item))];
         Action<object?>? changed = list.SelectionChanged is { } report ? item => report(item as PickListItem<T>) : null;
-        return AskAsync<PickListItem<T>?>(new PickDialog(list.Title, list.Placeholder, entries, changed), cancellationToken);
+        Func<string, PickSource>? source = list.ItemsFor is { } itemsFor
+            ? text =>
+            {
+                PickListItems<T> found = itemsFor(text) ?? throw new InvalidOperationException("ItemsFor gave no items.");
+                return new PickSource(found.Items, () => Entries(found.Items), found.Filter ?? string.Empty);
+            }
+            : null;
+        PickDialog dialog = new(list.Title, list.Placeholder, list.Text, Entries(list.Items), changed, source) { Items = list.Items };
+        return AskAsync<PickListItem<T>?>(dialog, cancellationToken);
     }
 
     /** <inheritdoc/> */
@@ -107,6 +118,8 @@ public sealed partial class Workbench : IDialogService
     {
         switch (_dialog)
         {
+            case PickDialog pick when pick.Selected >= 0 && pick.SelectedEntry is { CompletesOnAccept: true, Completion: not null }:
+                return CompleteDialogText();
             case ConfirmationDialog confirmation:
                 Answer(confirmation.Confirmation.Buttons[confirmation.Selected].Id);
                 return true;
@@ -165,6 +178,33 @@ public sealed partial class Workbench : IDialogService
         }
 
         return changed;
+    }
+
+    /** <inheritdoc/> */
+    public bool CompleteDialogText()
+    {
+        if (_dialog is not PickDialog { Selected: >= 0, SelectedEntry.Completion: { } completion } pick || completion == pick.Field.Text)
+        {
+            return false;
+        }
+
+        pick.Field.SetText(completion);
+        AfterEdit(textChanged: true);
+        return true;
+    }
+
+    /**
+    * <summary>
+    * Makes a pick list's items into the entries the dialog keeps.
+    * </summary>
+    * <typeparam name="T">The type of the items' values.</typeparam>
+    * <param name="items">The items.</param>
+    * <returns>The entries.</returns>
+    */
+    private static PickEntry[] Entries<T>(IReadOnlyList<PickListItem<T>> items)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        return [.. items.Select(item => new PickEntry(Printable(item.Title), item.Description is null ? null : Printable(item.Description), item, item.Completion, item.CompletesOnAccept))];
     }
 
     /**
@@ -487,13 +527,27 @@ public sealed partial class Workbench : IDialogService
 
     /**
     * <summary>
-    * Filters a pick list's items by its text, with the selection on the best match.
+    * Filters a pick list's items by its text, with the selection on the best match; a list
+    * whose items follow the text gets them first, and is filtered by the part it says.
     * </summary>
     * <param name="pick">The pick list.</param>
     */
     private static void Filter(PickDialog pick)
     {
-        pick.Matches = FuzzyMatcher.Filter(pick.Field.Text, pick.Titles);
+        string filter = pick.Field.Text;
+        if (pick.Source is { } source)
+        {
+            PickSource found = source(pick.Field.Text);
+            if (!ReferenceEquals(found.Items, pick.Items))
+            {
+                pick.Items = found.Items;
+                pick.Entries = found.Entries();
+            }
+
+            filter = found.Filter;
+        }
+
+        pick.Matches = FuzzyMatcher.Filter(filter, pick.Titles);
         pick.Selected = pick.Matches.Count > 0 ? 0 : -1;
         pick.Top = 0;
     }
@@ -958,8 +1012,20 @@ public sealed partial class Workbench : IDialogService
     * <param name="Title">Its title, without control characters.</param>
     * <param name="Description">Its description, without control characters; null for none.</param>
     * <param name="Item">The caller's item, returned when it is chosen.</param>
+    * <param name="Completion">What Tab puts in the filter for it; null for nothing.</param>
+    * <param name="CompletesOnAccept">Whether Enter puts <paramref name="Completion"/> in the filter rather than choosing it.</param>
     */
-    private sealed record PickEntry(string Title, string? Description, object Item);
+    private sealed record PickEntry(string Title, string? Description, object Item, string? Completion, bool CompletesOnAccept);
+
+    /**
+    * <summary>
+    * The items of a pick list whose items follow its text, for one text.
+    * </summary>
+    * <param name="Items">The caller's list of items, compared by reference to tell whether they changed.</param>
+    * <param name="Entries">Makes the entries for the items, when they changed.</param>
+    * <param name="Filter">The part of the text that filters them.</param>
+    */
+    private sealed record PickSource(object Items, Func<PickEntry[]> Entries, string Filter);
 
     /**
     * <summary>
@@ -1015,25 +1081,41 @@ public sealed partial class Workbench : IDialogService
     * </summary>
     * <param name="title">Its title.</param>
     * <param name="placeholder">Shown while the filter is empty; null for none.</param>
+    * <param name="text">The text the filter opens with.</param>
     * <param name="entries">The items.</param>
     * <param name="selectionChanged">Told of each change of the selected item; null for nobody.</param>
+    * <param name="source">Gives the items for the text, for a list whose items follow it; null for a list of fixed items.</param>
     */
-    private sealed class PickDialog(string title, string? placeholder, PickEntry[] entries, Action<object?>? selectionChanged) : OpenDialog(title)
+    private sealed class PickDialog(string title, string? placeholder, string text, PickEntry[] entries, Action<object?>? selectionChanged, Func<string, PickSource>? source) : OpenDialog(title)
     {
         /** <summary>Shown while the filter is empty; null for none.</summary> */
         public string? Placeholder { get; } = placeholder;
 
         /** <summary>The items, in the order given.</summary> */
-        public PickEntry[] Entries { get; } = entries;
+        public PickEntry[] Entries
+        {
+            get;
+            set
+            {
+                field = value;
+                Titles = [.. value.Select(entry => entry.Title)];
+            }
+        } = entries;
 
         /** <summary>The items' titles, which the filter matches.</summary> */
-        public string[] Titles { get; } = [.. entries.Select(entry => entry.Title)];
+        public string[] Titles { get; private set; } = [.. entries.Select(entry => entry.Title)];
+
+        /** <summary>The caller's list the entries were made from, to tell when <see cref="Source"/> gives others.</summary> */
+        public object? Items { get; set; }
+
+        /** <summary>Gives the items for the text, for a list whose items follow it; null for a list of fixed items.</summary> */
+        public Func<string, PickSource>? Source { get; } = source;
 
         /** <summary>Told of each change of the selected item; null for nobody.</summary> */
         public Action<object?>? SelectionChanged { get; } = selectionChanged;
 
         /** <summary>The filter.</summary> */
-        public TextField Field { get; } = new();
+        public TextField Field { get; } = new(text);
 
         /** <summary>The items matching the filter, best first, by their index in <see cref="Entries"/>.</summary> */
         public IReadOnlyList<(int Index, FuzzyMatch Match)> Matches { get; set; } = [];
@@ -1054,6 +1136,9 @@ public sealed partial class Workbench : IDialogService
         public object? Reported { get; set; }
 
         /** <summary>The caller's selected item.</summary> */
-        public object SelectedItem => Entries[Matches[Selected].Index].Item;
+        public object SelectedItem => SelectedEntry.Item;
+
+        /** <summary>The selected entry.</summary> */
+        public PickEntry SelectedEntry => Entries[Matches[Selected].Index];
     }
 }

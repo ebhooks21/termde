@@ -3,10 +3,11 @@
 * Author: Eric Hooks, 2026
 * Purpose: The buffers the editor has open: numbered for good, in most-recently-used order,
 * opened from files or untitled, saved with the save settings in effect, and closed; the
-* queries the close and quit logic asks about unsaved changes; and the files watched, so a
-* change made on disk reloads an unmodified buffer and asks the user about a modified one.
-* Each change to a buffer, down to its file becoming read-only or its encoding or line
-* ending changing, is reported.
+* queries the close and quit logic asks about unsaved changes; reloading, in the encoding
+* found or one the user chose, and changing the encoding or line ending the next save writes;
+* and the files watched, so a change made on disk reloads an unmodified buffer and asks the
+* user about a modified one. Each change to a buffer, down to its file becoming read-only or
+* its encoding or line ending changing, is reported.
 */
 
 using System.Diagnostics.CodeAnalysis;
@@ -362,19 +363,55 @@ public sealed partial class BufferManager : IDisposable
     * it: one edit that can be undone, after which the buffer is saved and in sync.
     * </summary>
     * <param name="buffer">The buffer.</param>
+    * <param name="encoding">An encoding to read it in, over .editorconfig's charset and the settings, as Reopen with Encoding does; null to find it as when it was opened.</param>
     * <exception cref="InvalidOperationException">The buffer is untitled, or being saved.</exception>
     * <exception cref="IOException">The file cannot be read, or no longer exists.</exception>
     * <exception cref="UnauthorizedAccessException">The user may not read the file.</exception>
     */
-    public void Reload(EditorBuffer buffer)
+    public void Reload(EditorBuffer buffer, FileEncoding? encoding = null)
     {
         CheckOpen(buffer);
         FileProperties before = FileProperties.Of(buffer);
-        buffer.File.Reload();
+        buffer.File.Reload(encoding);
         LogReloaded(buffer.Id, buffer.Path!);
         PostWarnings(buffer);
         SetDiskState(buffer, DiskState.InSync);
         RaiseIfChanged(buffer, before);
+    }
+
+    /**
+    * <summary>
+    * Changes the encoding a buffer's next save writes, as Save with Encoding does before it
+    * saves. The text is not changed, so the buffer is not marked modified.
+    * </summary>
+    * <param name="buffer">The buffer.</param>
+    * <param name="encoding">The encoding, with whether it has a byte order mark.</param>
+    */
+    public void ChangeEncoding(EditorBuffer buffer, FileEncoding encoding)
+    {
+        CheckOpen(buffer);
+        ArgumentNullException.ThrowIfNull(encoding);
+        FileProperties before = FileProperties.Of(buffer);
+        buffer.File.Encoding = encoding;
+        RaiseIfChanged(buffer, before);
+    }
+
+    /**
+    * <summary>
+    * Changes the line ending a buffer's next save writes. The buffer is modified until it is
+    * saved (<see cref="TextFile.ChangeLineEnding"/>).
+    * </summary>
+    * <param name="buffer">The buffer.</param>
+    * <param name="lineEnding">The line ending.</param>
+    * <returns>False when the buffer already has that line ending.</returns>
+    */
+    public bool ChangeLineEnding(EditorBuffer buffer, LineEnding lineEnding)
+    {
+        CheckOpen(buffer);
+        FileProperties before = FileProperties.Of(buffer);
+        bool changed = buffer.File.ChangeLineEnding(lineEnding);
+        RaiseIfChanged(buffer, before);
+        return changed;
     }
 
     /**

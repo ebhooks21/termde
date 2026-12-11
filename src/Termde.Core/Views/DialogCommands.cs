@@ -2,8 +2,9 @@
 * DialogCommands.cs
 * Author: Eric Hooks, 2026
 * Purpose: The commands that work the open dialog (answering it, closing it, moving its
-* selection, and moving the cursor in and deleting from its text field) and their default
-* keys. They are the only commands the user can run while a dialog is open.
+* selection, completing a pick list's filter from its selected item, as a path, and moving
+* the cursor in and deleting from its text field) and their default keys. They are the only
+* commands the user can run while a dialog is open.
 */
 
 using Termde.Sdk.Commands;
@@ -57,6 +58,9 @@ public sealed class DialogCommands(IWorkbench workbench) : ICommandContributor, 
     /** <summary>Deletes the character after the text field's cursor.</summary> */
     public const string DeleteRightId = "dialog.deleteRight";
 
+    /** <summary>The id of the command that puts the selected item's completion in a pick list's filter.</summary> */
+    public const string CompleteId = "dialog.complete";
+
     /** <summary>The commands' category.</summary> */
     private const string Category = "Dialog";
 
@@ -87,6 +91,7 @@ public sealed class DialogCommands(IWorkbench workbench) : ICommandContributor, 
         yield return Command(CursorEndId, "Cursor to End", HasInput, () => workbench.EditDialogText(TextFieldEdit.CursorEnd));
         yield return Command(DeleteLeftId, "Delete Left", HasInput, () => workbench.EditDialogText(TextFieldEdit.DeleteLeft));
         yield return Command(DeleteRightId, "Delete Right", HasInput, () => workbench.EditDialogText(TextFieldEdit.DeleteRight));
+        yield return Command(CompleteId, "Complete", Workbench.DialogCanCompleteKey, () => workbench.CompleteDialogText());
     }
 
     /** <inheritdoc/> */
@@ -113,6 +118,9 @@ public sealed class DialogCommands(IWorkbench workbench) : ICommandContributor, 
         yield return Binding("end", CursorEndId, HasInput);
         yield return Binding("backspace", DeleteLeftId, HasInput);
         yield return Binding("delete", DeleteRightId, HasInput);
+
+        // Tab completes a path in a pick list that offers it, before moving the selection, as a shell does
+        yield return Binding("tab", CompleteId, HasList);
     }
 
     /**

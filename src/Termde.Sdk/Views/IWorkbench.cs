@@ -5,7 +5,8 @@
 * is and what it shows, the editor area's tabs and find bar, the icon bar's entries, the
 * menus, the status bar, the notifications on screen, the open dialog, which region has the
 * focus, and where the text cursor is). A frontend reports its window's size and its mouse
-* events, and draws the snapshots; Phase 18 carries both across a transport.
+* events, and draws the snapshots; Phase 18 carries both across a transport. The dialog
+* commands work the open dialog through it, completing a pick list's text included.
 */
 
 using Termde.Sdk.Input;
@@ -495,4 +496,13 @@ public interface IWorkbench
     * <returns>False when no dialog with a text field is open, or nothing changed.</returns>
     */
     bool EditDialogText(TextFieldEdit edit);
+
+    /**
+    * <summary>
+    * Puts the open pick list's selected item's completion in its filter, such as a folder's
+    * path, which lists the folder's items (<see cref="PickListItem{T}.Completion"/>).
+    * </summary>
+    * <returns>False when no pick list is open, or its selected item has no completion.</returns>
+    */
+    bool CompleteDialogText();
 }

@@ -42,9 +42,10 @@ The standard preset binds:
 | `ctrl+z`, `ctrl+y`, `ctrl+a`, `ctrl+g` | Undo, redo, select all, go to line ([editor.md](editor.md#editing)) |
 | `ctrl+x`, `ctrl+c`, `ctrl+v` | Cut, copy, and paste with the clipboard; `ctrl+v` pastes into a dialog's text field and the find bar's too ([editor.md](editor.md#the-clipboard)) |
 | `ctrl+f`, `ctrl+h`, `f3`, `shift+f3` | Find, find and replace, find next, and find previous; `escape` closes the find bar, before it cancels the selection ([editor.md](editor.md#find-and-replace)) |
-| `ctrl+w` | Close the tab shown ([workbench.md](workbench.md#tabs)) |
+| `ctrl+n`, `ctrl+o`, `ctrl+s` | New file, open a file, and save the file shown ([editor.md](editor.md#file-commands)) |
+| `ctrl+w` | Close the tab shown, asking first when its file has unsaved changes ([workbench.md](workbench.md#tabs)) |
 
-Enter, Backspace, and Delete are default bindings, as the arrows are, since every way of editing has them. Ctrl+S, Ctrl+N, and Ctrl+O come with `file-commands`, in the standard preset. Ctrl+H reaches termde as the byte many terminals also send for Ctrl+Backspace (`findings/0011`), so in those terminals Ctrl+Backspace opens Replace too; with the kitty keyboard protocol the two keys are told apart. Ctrl+C reaches termde as a key, since the terminal is in raw mode, so it copies rather than interrupting; the terminal's own copy and paste keys, such as Ctrl+Shift+C and Ctrl+Shift+V, stay the terminal's.
+Enter, Backspace, and Delete are default bindings, as the arrows are, since every way of editing has them. Ctrl+S reaches termde rather than pausing the terminal's output, as Ctrl+Q does rather than resuming it, since raw mode turns the terminal's flow control off. Ctrl+H reaches termde as the byte many terminals also send for Ctrl+Backspace (`findings/0011`), so in those terminals Ctrl+Backspace opens Replace too; with the kitty keyboard protocol the two keys are told apart. Ctrl+C reaches termde as a key, since the terminal is in raw mode, so it copies rather than interrupting; the terminal's own copy and paste keys, such as Ctrl+Shift+C and Ctrl+Shift+V, stay the terminal's.
 
 ## Sequences
 A key that begins a longer bound sequence waits for the next key (the status bar will show the keys so far). The sequence then:
@@ -86,4 +87,4 @@ termde reads the terminal's input itself (`TerminalInputParser` in `Termde.Tui/I
 
 Pasted text (bracketed paste) never runs bindings: it is published as `TextPasted` after the sequence in progress ends; an open dialog's text field takes it, its line breaks made spaces, or else the editor that has the focus inserts it as pasted. Focus changes are published as `TerminalFocusChanged`. Mouse clicks, drags, and the wheel are read (unless `input.mouse` is false) and handed to the workbench, which works the menus, focuses regions, resizes panels, and scrolls views with them ([workbench.md](workbench.md#the-mouse)); while mouse reports are on, most terminals select text with Shift held.
 
-Ctrl+Q quits even when no binding for it can run, because until the command palette (Phase 4) it is the only way out; but not while a dialog is open, which holds the quit command back like every other, and whose Escape is the way out ([workbench.md](workbench.md#dialogs)).
+Ctrl+Q quits even when no binding for it can run, because until the command palette (Phase 4) it is the only way out. It runs the quit command first, as a program would, so unsaved changes are still asked about ([editor.md](editor.md#file-commands)), and quits at once only when that command is missing or disabled; but not while a dialog is open, which holds the quit command back like every other, and whose Escape is the way out ([workbench.md](workbench.md#dialogs)).

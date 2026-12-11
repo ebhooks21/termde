@@ -16,12 +16,14 @@ Use the manager and its buffers on the editor loop. Changes it finds on disk, th
 | `Find(path)` | The buffer open for a file, or null |
 | `SaveAsync(buffer, overwrite)` | Saves the buffer's file (see [files.md](files.md), "Saving") and marks it in sync with the disk |
 | `SaveAsAsync(buffer, path)` | Saves under another path, which becomes the buffer's file; refused when another buffer has that file open |
+| `Reload(buffer, encoding)` | Reads the buffer's file again, as one edit Undo takes back, optionally in an encoding chosen ([Files changed on disk](#files-changed-on-disk)) |
+| `ChangeEncoding(buffer, encoding)`, `ChangeLineEnding(buffer, lineEnding)` | Change what the next save writes: the encoding leaves the buffer as it is, and a new line ending marks it modified |
 | `Close(buffer, discardChanges)` | Closes a buffer and disposes its file; a buffer with unsaved changes needs `discardChanges` (Vim's `:bd!`), and one being saved cannot close |
 
 `Changed` reports what happens to buffers (`BufferChange`): `Opened`, `Closed`, `Activated`, `PathChanged` (saved under another name), `ModifiedChanged`, `DiskStateChanged`, and `PropertiesChanged` (the file became read-only or writable, or a reload or save changed its encoding or line ending; the status bar shows all three). Its handlers must not edit buffers, since it can be raised while a buffer reports an edit.
 
 ## Unsaved changes
-`HasUnsavedChanges` tells whether quitting must ask, and `GetUnsaved()` lists the buffers with unsaved changes, by number, for the question (Phase 4 `file-commands`). A buffer is modified when its undo history is not at the step that was saved (`UndoHistory.IsModified`), which includes an untitled buffer with text and a buffer whose file was deleted on disk.
+`HasUnsavedChanges` tells whether quitting must ask, and `GetUnsaved()` lists the buffers with unsaved changes, by number, for the question ([editor.md](editor.md#file-commands)): closing a tab and quitting ask whether to save them, then close with `discardChanges` or save first. A buffer is modified when its undo history is not at the step that was saved (`UndoHistory.IsModified`), which includes an untitled buffer with text and a buffer whose file was deleted on disk.
 
 Each buffer's undo history keeps `editor.undo-limit` steps (1,000 by default, Vim's `undolevels`); changing the setting applies to the open buffers at once.
 
@@ -50,8 +52,8 @@ The question is a dialog ([workbench.md](workbench.md#dialogs)), asked once for 
 └──────────────────────────────────────────────────────────┘
 ```
 
-Reload calls `Reload`, and Keep My Changes, selected when the dialog opens since it loses nothing, `KeepChanges`. Escape decides later: the buffer stays marked, its tab says `(changed on disk)`, and it is not asked about again while it stays marked; saving it asks whether to overwrite the file, and Revert reloads it (both Phase 4 `file-commands`). A reload that fails leaves the buffer marked, with an error that says why. The question is taken back when the buffer closes, or when its file stops being in conflict before it is answered (deleted, or put back as it was).
+Reload calls `Reload`, and Keep My Changes, selected when the dialog opens since it loses nothing, `KeepChanges`. Escape decides later: the buffer stays marked, its tab says `(changed on disk)`, and it is not asked about again while it stays marked; saving it asks whether to overwrite the file or reload it, and Revert File reloads it ([editor.md](editor.md#file-commands)). A reload that fails leaves the buffer marked, with an error that says why. The question is taken back when the buffer closes, or when its file stops being in conflict before it is answered (deleted, or put back as it was).
 
-A file that cannot be read again (it became binary, or unreadable) leaves the buffer's text as it is, marked `Changed`, with a warning. `Reload` is also Revert (Phase 4) and Vim's `:e!`.
+A file that cannot be read again (it became binary, or unreadable) leaves the buffer's text as it is, marked `Changed`, with a warning. `Reload` is also Revert File, Reopen with Encoding (with the encoding chosen), and Vim's `:e!` (Phase 8).
 
 **Watching.** On Linux every `FileSystemWatcher` takes one of the user's inotify instances, often limited to 128 (`findings/0027`), so the files of one folder share one watcher of that folder (`FileSetWatcher`), whatever their number. A watcher sees a file written, replaced by a rename (as safe saves do), or deleted, and the checks run once the folder has been quiet for 150 ms, so a burst of writes is checked once. termde's own saves are not mistaken for changes: a check skips a buffer while it is being saved, and a save records the file as it wrote it, so the check after it finds nothing.
