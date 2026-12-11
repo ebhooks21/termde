@@ -539,13 +539,15 @@ public sealed partial class TerminalFrontend : ITerminalDeviceListener, IDisposa
     * <summary>
     * Quits when Ctrl+Q has no binding that can run: until the command palette exists
     * (Phase 4), it is the only way out, so it must work even if the user removed its binding
-    * or the quit command is missing.
+    * or the quit command is missing. Not while a dialog is open, though, which holds the
+    * quit command back as it does every other: the dialog is the way out, with Escape, and
+    * pressing Ctrl+Q again at a question about unsaved changes must not lose them.
     * </summary>
     * <param name="notBound">The keys without a binding.</param>
     */
     private void OnKeysNotBound(KeysNotBound notBound)
     {
-        if (notBound.Keys == QuitKeys)
+        if (notBound.Keys == QuitKeys && _workbench.Current.Dialog is null)
         {
             LogQuittingAnyway("ctrl+q has no binding that can run");
             Post(new FrontendEvent.QuitRequested());
