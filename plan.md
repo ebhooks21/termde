@@ -354,6 +354,11 @@ Every feature follows the Rules section:
     - A workspace is a root directory containing `.termde/workspace.toml`, similar to a VS Code workspace: one or more folders, workspace settings, and (in Phase 12) run configurations.
     - Workspace settings and key bindings live in `.termde/settings.toml` since `configuration-system`, which reads it from whatever folder termde opens; this feature reads it from the workspace root instead. It also decides how a workspace's files are trusted before they apply (they can bind keys, and from Phase 12 a key can run a task), for example by asking the first time a workspace is opened, as VS Code's workspace trust does.
     - "Initialize Workspace" command and menu item, recent workspaces list, and detection of the workspace when `termde` starts in or is given its root.
+- `file-finder`
+    - A floating file finder in the style of fzf and telescope.nvim: a box over the workbench with a filter typed at the top, the workspace's files ranked by fuzzy match (the pick list's matching, `dialog-framework`), git-ignored files left out as in `file-tree`, and a preview of the selected file beside the list where the window is wide enough.
+    - Enter opens the chosen file in the current tab, in place of the buffer it shows (that buffer stays open, as Vim's `:e` keeps it); Ctrl+T opens it in a new tab, as telescope.nvim does. Escape closes the finder.
+    - Opened by Ctrl+F (see Open, File finder key). Ctrl+T is free in the standard preset; in Vim mode both keys apply only while the finder is open.
+    - Built as an extension: a built-in extension, enabled by default, written only against `Termde.Sdk` contracts (a command, its key bindings, a floating view, and the workspace's file list), as the language extensions are (see Decisions). The setting `extensions.file-finder.enabled` turns it off, which removes its command and bindings, and another extension can replace it by contributing its own command for the same keys. Phase 17 `plugin-loader` loads it like any other plugin, and `plugin-manager-view` lists, disables, and replaces it.
 - `session-persistence`
     - On exit, save open buffers, tab order, active buffer, cursor and scroll positions, side panel width and view, and expanded tree nodes (undo history optional) to `.termde/state/`, which gets its own generated `.gitignore` so it is never committed.
     - Restored on the next start in that workspace root. Only workspaces get this, as the design requires.
@@ -673,6 +678,7 @@ The phases assume the recommendations below. Confirm or change each before the p
 1. **Syntax highlighting engine** (Phase 6): TextMateSharp (recommended: mature .NET library, large set of existing grammars) or tree-sitter (structural parsing, but native parser libraries for every language and platform).
 2. **Git access** (Phase 10): the git CLI (recommended) or LibGit2Sharp.
 3. **Plugin model** (Phase 17): in-process .NET assemblies first (recommended), with out-of-process plugins over the Phase 18 protocol later.
+4. **File finder key** (Phase 5 `file-finder`): Ctrl+F already opens the find bar for the current file (`find-replace`). Recommended: Ctrl+F opens the find bar as now, and a second Ctrl+F while the keyboard is in the find bar opens the file finder instead; with no editor open, or with the focus outside the editor area, Ctrl+F opens the file finder at once. The alternatives are Ctrl+F for the file finder alone, with find in the file moved to another key, or a two-key sequence starting with Ctrl+F, which would delay the find bar by the sequence timeout.
 
 # Risks
 - Spectre.Tui is pre-1.0 and explicitly unstable: keep it inside `Termde.Tui`, pin its version, and record breaking changes in `findings/`. termde depends only on its rendering core (renderer, layout, widgets), not on Spectre.Tui.App, which limits what an upgrade can break.
@@ -685,7 +691,7 @@ The phases assume the recommendations below. Confirm or change each before the p
 
 # Candidate Additions
 Common IDE features that are not in the design above and are not scheduled; listed for consideration later:
-- Fuzzy "go to file" (could be a mode of the command palette) and workspace-wide search and replace.
+- Workspace-wide search and replace.
 - Split editor panes (Vim `:sp`, `:vs`, `Ctrl-w` commands).
 - Debugging through the Debug Adapter Protocol, building on run configurations.
 - Snippets, multiple cursors, and code folding.
