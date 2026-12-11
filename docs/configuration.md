@@ -40,6 +40,7 @@ keys.sequence-timeout = 500
 | `editor.scroll-off` | whole number, 0 to 100 | `5` | How many rows the editor keeps above and below the cursor when the keyboard moves it; at most half the editor's height counts (Vim's `scrolloff`) |
 | `editor.tab-size` | whole number, 1 to 32 | `4` | How many cells apart tab stops are, and how many spaces Tab indents by; a file's `.editorconfig` `tab_width`, or `indent_size`, wins |
 | `editor.insert-spaces` | `true` or `false` | `true` | Whether Tab indents with spaces rather than a tab character ([editor.md](editor.md#editing)) |
+| `editor.primary-selection` | `true` or `false` | `true` | Whether text selected with the mouse goes to the primary selection, and a middle click pastes it, as in other X11 and Wayland programs ([editor.md](editor.md#the-clipboard)) |
 | `editor.cursor-style` | text: `bar`, `block`, or `underline` | `"bar"` | The text cursor's shape |
 | `editor.cursor-blink` | `true` or `false` | `true` | Whether the text cursor blinks |
 | `workbench.icon-style` | text: `unicode`, `nerd-font`, or `ascii` | `"unicode"` | How icons are drawn: plain Unicode symbols, which every font has; Nerd Font glyphs, which need a Nerd Font as the terminal's font or its fallback (`findings/0012`); or ASCII letters ([workbench.md](workbench.md#icon-bar)) |
