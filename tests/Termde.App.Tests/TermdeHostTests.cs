@@ -192,8 +192,11 @@ public sealed class TermdeHostTests : IDisposable
             ctrl+k right      layout.growSidePanel        View: Make Side Panel Wider                  sidePanelVisible                      default
             ctrl+k up         layout.growBottomPanel      View: Make Bottom Panel Taller               bottomPanelVisible                    default
             ctrl+left         tabs.previous               Tabs: Previous Tab                           editorFocus                           default
+            ctrl+n            file.new                    File: New File                                                                     preset
+            ctrl+o            file.open                   File: Open File...                                                                 preset
             ctrl+q            app.quit                    File: Quit                                                                         default
             ctrl+right        tabs.next                   Tabs: Next Tab                               editorFocus                           default
+            ctrl+s            file.save                   File: Save                                                                         preset
             ctrl+shift+down   editor.cursorWordRight      Editor: Cursor Word Right { select = true }  editorTextFocus                       preset
             ctrl+shift+end    editor.cursorBottom         Editor: Cursor to Bottom { select = true }   editorTextFocus                       preset
             ctrl+shift+home   editor.cursorTop            Editor: Cursor to Top { select = true }      editorTextFocus                       preset
@@ -323,10 +326,10 @@ public sealed class TermdeHostTests : IDisposable
 
     /**
     * <summary>
-    * Starting the host adds the built-in menu items: Close Tab and Quit in File, the editing
-    * and clipboard commands in Edit, the views, the regions, the focus, and the tabs in View,
-    * and Key Bindings in Help, each with its keys, and disabled where it does not apply; the
-    * other menus have no items yet.
+    * Starting the host adds the built-in menu items: the file commands, Close Tab, and Quit
+    * in File, the editing and clipboard commands in Edit, the views, the regions, the focus,
+    * and the tabs in View, and Key Bindings in Help, each with its keys, and disabled where it
+    * does not apply; the other menus have no items yet.
     * </summary>
     * <returns>A task that completes when the test is done.</returns>
     */
@@ -339,11 +342,11 @@ public sealed class TermdeHostTests : IDisposable
         await StartHostedServicesAsync(services);
         workbench.SetWindowSize(100, 30);
 
-        // No tab is open, so the tab commands do not apply, nor do the editing commands; the keys are the standard preset's
+        // No tab is open, so the commands on a file, the tab commands, and the editing commands do not apply; the keys are the standard preset's
         MenuRowView[] file = MenuRows(workbench, Menus.File);
-        Assert.Equal(["Close Tab", "", "Quit"], file.Select(row => row.Title));
-        Assert.Equal(["ctrl+w", "", "ctrl+q"], file.Select(row => row.Keys));
-        Assert.Equal([false, false, true], file.Select(row => row.IsEnabled));
+        Assert.Equal(["New File", "Open File...", "", "Save", "Save As...", "Save All", "", "Revert File", "Reopen with Encoding...", "Save with Encoding...", "Change Line Ending...", "", "Close Tab", "", "Quit"], file.Select(row => row.Title));
+        Assert.Equal(["ctrl+n", "ctrl+o", "", "ctrl+s", "", "", "", "", "", "", "", "", "ctrl+w", "", "ctrl+q"], file.Select(row => row.Keys));
+        Assert.Equal([true, true, false, false, false, true, false, false, false, false, false, false, false, false, true], file.Select(row => row.IsEnabled));
 
         MenuRowView[] edit = MenuRows(workbench, Menus.Edit);
         Assert.Equal(["Undo", "Redo", "", "Cut", "Copy", "Paste", "", "Select All", "Toggle Selection Mode", "", "Find", "Replace", "Find Next", "Find Previous", "", "Go to Line"], edit.Select(row => row.Title));

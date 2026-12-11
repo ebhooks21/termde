@@ -60,6 +60,9 @@ public sealed partial class Workbench : IWorkbench, IDisposable
     /** <summary>Context key: true while the editor area has a tab open.</summary> */
     public const string EditorHasTabsKey = "editorHasTabs";
 
+    /** <summary>Context key: true while the editor area shows an editor on top, wherever the focus is, so the file commands apply to it.</summary> */
+    public const string ActiveEditorKey = "activeEditor";
+
     /** <summary>How many notifications are on screen at most; a newer one pushes out the oldest.</summary> */
     public const int MaxNotifications = 3;
 
@@ -497,6 +500,7 @@ public sealed partial class Workbench : IWorkbench, IDisposable
         _context.SetValue(FindPartKey, findFocus ? FindBar.PartIds[_find.Part] : string.Empty);
         _context.SetValue(FindFieldFocusKey, findFocus && _find.FocusedField is not null);
         _context.SetValue(EditorHasTabsKey, _views[WorkbenchRegion.Editor].Count > 0);
+        _context.SetValue(ActiveEditorKey, ActiveEditor is not null);
         _context.SetValue(SidePanelVisibleKey, _preferences.SidePanel);
         _context.SetValue(BottomPanelVisibleKey, _preferences.BottomPanel);
     }

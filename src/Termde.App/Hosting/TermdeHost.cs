@@ -182,6 +182,8 @@ internal static class TermdeHost
         services.AddSingleton<ICommandContributor>(services => services.GetRequiredService<DialogCommands>());
         services.AddSingleton<FindCommands>();
         services.AddSingleton<ICommandContributor>(services => services.GetRequiredService<FindCommands>());
+        services.AddSingleton<FileCommands>();
+        services.AddSingleton<ICommandContributor>(services => services.GetRequiredService<FileCommands>());
 
         // Registers the contributed commands when the host starts, before the frontend runs
         services.AddHostedService<CommandRegistration>();
@@ -220,6 +222,7 @@ internal static class TermdeHost
         services.AddSingleton<IPresetKeyBindingContributor>(services => services.GetRequiredService<ClipboardCommands>());
         services.AddSingleton<IPresetKeyBindingContributor>(services => services.GetRequiredService<TabCommands>());
         services.AddSingleton<IPresetKeyBindingContributor>(services => services.GetRequiredService<FindCommands>());
+        services.AddSingleton<IPresetKeyBindingContributor>(services => services.GetRequiredService<FileCommands>());
         services.AddSingleton<PresetLayer>();
 
         // Sets the default and preset layers when the host starts, after CommandRegistration has registered the commands
@@ -284,6 +287,7 @@ internal static class TermdeHost
         services.AddHostedService<IconBarRegistration>();
 
         // Each feature adds its menu items here
+        services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<FileCommands>());
         services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<ApplicationCommands>());
         services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<EditingCommands>());
         services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<ClipboardCommands>());
@@ -311,7 +315,8 @@ internal static class TermdeHost
 
     /**
     * <summary>
-    * Registers the editor service, which shows buffers in the workbench's editors, the
+    * Registers the editor service, which shows buffers in the workbench's editors, the file
+    * actions, which open, save, and close files and ask the user's questions about them, the
     * question about files changed on disk while their buffers had unsaved changes, the
     * primary selection, and the opening of the files named on the command line.
     * </summary>
@@ -320,6 +325,7 @@ internal static class TermdeHost
     private static void AddEditors(IServiceCollection services)
     {
         services.AddSingleton<EditorService>();
+        services.AddSingleton<FileActions>();
         services.AddSingleton<DiskChangeConfirmation>();
 
         // Watches the buffers from the start, before FileOpening opens any
