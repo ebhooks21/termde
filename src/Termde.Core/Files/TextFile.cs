@@ -5,8 +5,9 @@
 * (encoding, byte order mark, line ending), so saving writes it back as it was, and how its
 * text is indented. Saves are atomic, run off the editor loop, refuse read-only files and
 * files changed on disk since, apply the whitespace edits .editorconfig or the options ask
-* for, and mark the history saved; reloading a file changed on disk is an edit that can be
-* undone.
+* for, and mark the history saved; reloading a file changed on disk, or reopening it in
+* another encoding, is an edit that can be undone, and changing its line ending leaves it
+* modified until it is saved.
 */
 
 using Termde.Core.Text;
@@ -223,6 +224,24 @@ public sealed class TextFile : IDisposable
     */
     public void Reload()
     {
+        Reload(encoding: null);
+    }
+
+    /**
+    * <summary>
+    * Reads the file again in an encoding the user chose, as Reopen with Encoding does, over
+    * .editorconfig's charset and the settings; a byte order mark still decides, and bytes not
+    * valid in the encoding are read in the fallback one, with a warning. Otherwise as
+    * <see cref="Reload()"/>: one edit that can be undone, after which the file is saved.
+    * </summary>
+    * <param name="encoding">The encoding; null to find it as when the file was opened.</param>
+    * <exception cref="InvalidOperationException">The file has no path, or a save is under way.</exception>
+    * <exception cref="NotTextFileException">The file looks binary now.</exception>
+    * <exception cref="IOException">The file cannot be read, or no longer exists.</exception>
+    * <exception cref="UnauthorizedAccessException">The user may not read the file.</exception>
+    */
+    public void Reload(FileEncoding? encoding)
+    {
         ObjectDisposedException.ThrowIf(_disposed, this);
         string path = Path ?? throw new InvalidOperationException("The file has no path, so there is nothing to reload.");
         if (IsSaving)
@@ -231,7 +250,7 @@ public sealed class TextFile : IDisposable
         }
 
         EditorConfigProperties editorConfig = Options.UseEditorConfig ? Files.EditorConfig.Resolve(path) : EditorConfigProperties.Empty;
-        FileRead read = Read(path, Options, editorConfig);
+        FileRead read = Read(path, Options, editorConfig, encoding);
         TextSnapshot incoming = read.Result.Buffer.Current;
         List<ChangeRange> ranges = ChangeRanges.Between(Buffer.Current, incoming);
         Buffer.LineEnding = read.Result.Buffer.LineEnding;
@@ -246,6 +265,28 @@ public sealed class TextFile : IDisposable
                 Buffer.Restore(incoming, [.. ranges.Select(range => new RestoreRange(range.OldStart, range.OldEnd, range.NewStart, range.NewEnd))]);
             }
         });
+    }
+
+    /**
+    * <summary>
+    * Changes the line ending the next save writes. The text then differs from the file, so
+    * it counts as modified until it is saved, even after undoing back to the last save; the
+    * change itself is not a step of the history.
+    * </summary>
+    * <param name="lineEnding">The line ending.</param>
+    * <returns>False when the file already has that line ending.</returns>
+    */
+    public bool ChangeLineEnding(LineEnding lineEnding)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (Buffer.LineEnding == lineEnding)
+        {
+            return false;
+        }
+
+        Buffer.LineEnding = lineEnding;
+        History.ClearSavePoint();
+        return true;
     }
 
     /**
@@ -283,16 +324,17 @@ public sealed class TextFile : IDisposable
     * <param name="path">The file's full path.</param>
     * <param name="options">How files are opened.</param>
     * <param name="editorConfig">The file's .editorconfig properties.</param>
+    * <param name="chosen">An encoding the user chose, over .editorconfig's charset and the options'; null for none.</param>
     * <returns>What was read.</returns>
     */
-    private static FileRead Read(string path, TextFileOptions options, EditorConfigProperties editorConfig)
+    private static FileRead Read(string path, TextFileOptions options, EditorConfigProperties editorConfig, FileEncoding? chosen = null)
     {
         // The stamp is taken first, so a write while reading shows as a change afterwards
         FileStamp stamp = FileStamp.Read(path) ?? throw new FileNotFoundException($"{path} does not exist.", path);
         using FileStream stream = new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         TextFileReadResult result = TextFileReader.Read(stream, new TextFileReadOptions
         {
-            Encoding = editorConfig.Charset ?? options.Encoding,
+            Encoding = chosen ?? editorConfig.Charset ?? options.Encoding,
             FallbackEncoding = options.FallbackEncoding,
             FallbackLineEnding = options.LineEnding,
             AllowBinary = options.AllowBinary,
@@ -305,7 +347,7 @@ public sealed class TextFile : IDisposable
             result.Buffer.LineEnding = lineEnding;
         }
 
-        FileEncoding saveEncoding = result.UsedFallbackEncoding ? result.Encoding : editorConfig.Charset ?? result.Encoding;
+        FileEncoding saveEncoding = result.UsedFallbackEncoding || chosen is not null ? result.Encoding : editorConfig.Charset ?? result.Encoding;
         return new FileRead(result, saveEncoding, stamp, stream.Length, DetectedIndentation.Detect(result.Buffer.Current));
     }
 

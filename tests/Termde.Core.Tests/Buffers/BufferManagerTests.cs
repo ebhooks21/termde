@@ -6,7 +6,8 @@
 * warnings), unsaved-changes queries and closing, the modified flag, the undo limit setting,
 * saving and saving under another name (with the save settings in effect), files changed or
 * deleted on disk, found by checks, by the terminal regaining focus, and by the file watcher,
-* and changes to a file's properties (read-only, encoding, line ending).
+* and changes to a file's properties (read-only, encoding, line ending, by the disk or by
+* the user, and reopening in an encoding).
 */
 
 using Microsoft.Extensions.Logging.Abstractions;
@@ -394,6 +395,37 @@ public sealed class BufferManagerTests : IDisposable
         _manager.CheckAll();
         Assert.True(buffer.File.IsReadOnly);
         Assert.Equal(["1 PropertiesChanged"], _changes);
+    }
+
+    /**
+    * <summary>
+    * Changing the encoding or the line ending the next save writes, and reopening in an
+    * encoding, are reported as changes to the file's properties; a new line ending marks the
+    * buffer modified, and the same one changes nothing.
+    * </summary>
+    */
+    [Fact]
+    public void EncodingsAndLineEndingsChosenAreReported()
+    {
+        string path = Write("a.txt", "café\n");
+        EditorBuffer buffer = _manager.Open(path);
+        _changes.Clear();
+
+        _manager.ChangeEncoding(buffer, FileEncoding.Utf8Bom);
+        _manager.ChangeEncoding(buffer, FileEncoding.Utf8Bom);
+        Assert.Equal(["1 PropertiesChanged"], _changes);
+        Assert.False(buffer.IsModified);
+
+        _changes.Clear();
+        Assert.True(_manager.ChangeLineEnding(buffer, LineEnding.CrLf));
+        Assert.False(_manager.ChangeLineEnding(buffer, LineEnding.CrLf));
+        Assert.Equal(["1 ModifiedChanged", "1 PropertiesChanged"], _changes);
+
+        _changes.Clear();
+        _manager.Reload(buffer, FileEncoding.Latin1);
+        Assert.Equal(("cafÃ©\n", FileEncoding.Latin1, LineEnding.Lf), (buffer.Text.Current.GetText(), buffer.File.Encoding, buffer.Text.LineEnding));
+        Assert.Contains("1 PropertiesChanged", _changes);
+        Assert.False(buffer.IsModified);
     }
 
     /**

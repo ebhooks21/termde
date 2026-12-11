@@ -4,8 +4,9 @@
 * Purpose: Tests for open files: opening and saving back byte for byte, warnings, binary
 * and large files, .editorconfig on open and save, the save options where it does not say,
 * the indentation found on reading, saving while editing goes on, changes made on disk,
-* reloading as an edit that can be undone, read-only files, characters the encoding cannot
-* hold, new files, and saving under another name.
+* reloading as an edit that can be undone, reopening in an encoding chosen, changing the
+* line ending, read-only files, characters the encoding cannot hold, new files, and saving
+* under another name.
 */
 
 using System.Text;
@@ -338,6 +339,57 @@ public sealed class TextFileTests : IDisposable
         Assert.Equal(FileEncoding.Utf16LE, file.Encoding);
         Assert.Equal(LineEnding.CrLf, file.Buffer.LineEnding);
         Assert.False(file.History.CanUndo);
+        Assert.False(file.IsModified);
+    }
+
+    /**
+    * <summary>
+    * Reopening in an encoding the user chose reads the bytes in it, as an edit that can be
+    * undone, and saving writes it; a byte order mark still decides, and reopening without
+    * one finds the encoding again.
+    * </summary>
+    */
+    [Fact]
+    public void ReopeningReadsTheFileInTheEncodingChosen()
+    {
+        string path = WriteText("a.txt", "café");
+        using TextFile file = TextFile.Open(path, _options);
+
+        file.Reload(FileEncoding.Latin1);
+        Assert.Equal(("cafÃ©", FileEncoding.Latin1, false), (file.Buffer.Current.GetText(), file.Encoding, file.IsModified));
+        Assert.NotNull(file.History.Undo());
+        Assert.Equal("café", file.Buffer.Current.GetText());
+
+        file.Reload(encoding: null);
+        Assert.Equal(("café", FileEncoding.Utf8), (file.Buffer.Current.GetText(), file.Encoding));
+
+        WriteBytes("a.txt", [0xEF, 0xBB, 0xBF, .. "café"u8]);
+        file.Reload(FileEncoding.Latin1);
+        Assert.Equal(("café", FileEncoding.Utf8Bom), (file.Buffer.Current.GetText(), file.Encoding));
+    }
+
+    /**
+    * <summary>
+    * Changing the line ending leaves the file modified, even after undoing back to the save,
+    * until a save writes it.
+    * </summary>
+    * <returns>A task that completes when the test is done.</returns>
+    */
+    [Fact]
+    public async Task ChangingTheLineEndingIsSavedNext()
+    {
+        string path = WriteText("a.txt", "a\nb");
+        using TextFile file = TextFile.Open(path, _options);
+
+        Assert.True(file.ChangeLineEnding(LineEnding.CrLf));
+        Assert.False(file.ChangeLineEnding(LineEnding.CrLf));
+        Assert.True(file.IsModified);
+        file.Buffer.Insert(0, "x");
+        file.History.Undo();
+        Assert.True(file.IsModified);
+
+        await file.SaveAsync(cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal("a\r\nb"u8.ToArray(), File.ReadAllBytes(path));
         Assert.False(file.IsModified);
     }
 
