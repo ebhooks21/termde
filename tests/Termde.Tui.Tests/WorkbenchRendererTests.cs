@@ -4,8 +4,8 @@
 * Purpose: Tests for drawing workbench snapshots: the regions where the layout puts them,
 * their borders and the focus, the panels, the hints, a text view, an editor (its gutter,
 * current line, and selections) and the text cursor, the status bar, notification boxes, the
-* menu bar and the open menu, the theme's styles on every part, and screens too small for
-* some parts.
+* menu bar and the open menu, the open dialog, the theme's styles on every part, and screens
+* too small for some parts.
 */
 
 using Microsoft.Extensions.Logging.Abstractions;
@@ -191,6 +191,103 @@ public sealed class WorkbenchRendererTests
         Assert.Equal(new Style(Color.Grey, Color.Default, Decoration.None), screen.StyleAt(8, 4));
         Assert.Equal(new Style(Color.Grey, Color.Default, Decoration.None), screen.StyleAt(17, 4));
         Assert.Equal(Style.Plain, screen.StyleAt(8, 5));
+    }
+
+    /**
+    * <summary>
+    * The open dialog is a box over everything, notifications included: its border, title,
+    * and lines across in the border's style, its text field after its mark, and its items,
+    * the selected one from border to border in the selection's style with the matched
+    * characters and the description in theirs. The cursor shows in its field, though a
+    * notification is under it.
+    * </summary>
+    */
+    [Fact]
+    public void TheDialogIsDrawnOverEverything()
+    {
+        Notification[] notifications = [new Notification(NotificationSeverity.Information, string.Concat(Enumerable.Repeat("covered ", 30)), null, Posted)];
+        DialogView dialog = new(
+            DialogKind.PickList,
+            new CellRectangle(5, 3, 30, 7),
+            "Open",
+            [new DialogLineView(4, StyledLine.Plain("> ", StyleTokens.DialogBorder))],
+            new DialogFieldView(9, 4, 24, "rea", IsPlaceholder: false),
+            [
+                new DialogItemView(6, new StyledLine([new StyledSpan("READ", StyleTokens.DialogMatch), new StyledSpan("ME.md"), new StyledSpan("  docs", StyleTokens.Muted)]), IsSelected: true),
+                new DialogItemView(7, StyledLine.Plain("thread.md"), IsSelected: false),
+            ],
+            [],
+            [5]);
+        WorkbenchView view = View(
+            hints: [.. Enumerable.Range(0, 12).Select(_ => StyledLine.Plain(new string('#', 40)))],
+            notifications: notifications,
+            cursor: new CursorView(12, 4, CursorShape.Bar, Blinking: true)) with { Dialog = dialog };
+
+        CellTerminal screen = Draw(40, 12, view);
+
+        Assert.Equal(
+            [
+                "┌─ Open ─────────────────────┐",
+                "│ > rea                      │",
+                "├────────────────────────────┤",
+                "│ README.md  docs            │",
+                "│ thread.md                  │",
+                "│                            │",
+                "└────────────────────────────┘",
+            ],
+            Enumerable.Range(3, 7).Select(row => screen.Row(row).Substring(5, 30)));
+        Assert.Equal(new string('#', 40), screen.Row(2));
+        Assert.StartsWith("#╭", screen.Row(3), StringComparison.Ordinal);
+
+        // The border and the field's mark in the border's style, the field in the dialog's
+        Assert.Equal(Color.Teal, screen.StyleAt(5, 3).Foreground);
+        Assert.Equal(Color.Teal, screen.StyleAt(8, 3).Foreground);
+        Assert.Equal(Color.Teal, screen.StyleAt(7, 4).Foreground);
+        Assert.Equal(Style.Plain, screen.StyleAt(9, 4));
+
+        // The selected row from border to border, its matches and description in their styles
+        Assert.All(Enumerable.Range(6, 28), column => Assert.True(screen.StyleAt(column, 6).Decoration.HasFlag(Decoration.Invert)));
+        Assert.Equal(new Style(Color.Teal, Color.Default, Decoration.Invert | Decoration.Bold), screen.StyleAt(7, 6));
+        Assert.Equal(new Style(Color.Default, Color.Default, Decoration.Invert), screen.StyleAt(11, 6));
+        Assert.Equal(new Style(Color.Grey, Color.Default, Decoration.Invert), screen.StyleAt(18, 6));
+        Assert.Equal(Style.Plain, screen.StyleAt(7, 7));
+        Assert.Equal(new Spectre.Tui.Position(12, 4), screen.Cursor);
+    }
+
+    /**
+    * <summary>
+    * A confirmation's buttons are drawn where the core put them, the selected one in the
+    * selection's style, and its message in the dialog's.
+    * </summary>
+    */
+    [Fact]
+    public void AConfirmationDrawsItsButtons()
+    {
+        DialogView dialog = new(
+            DialogKind.Confirmation,
+            new CellRectangle(2, 1, 26, 5),
+            "Sure?",
+            [new DialogLineView(2, StyledLine.Plain("Quit now?"))],
+            null,
+            [],
+            [new DialogButtonView("yes", "[ Yes ]", 6, 4, 7, IsSelected: true), new DialogButtonView("no", "[ No ]", 15, 4, 6, IsSelected: false)],
+            []);
+
+        CellTerminal screen = Draw(30, 8, View() with { Dialog = dialog });
+
+        Assert.Equal(
+            [
+                "┌─ Sure? ────────────────┐",
+                "│ Quit now?              │",
+                "│                        │",
+                "│   [ Yes ]  [ No ]      │",
+                "└────────────────────────┘",
+            ],
+            Enumerable.Range(1, 5).Select(row => screen.Row(row).Substring(2, 26)));
+        Assert.All(Enumerable.Range(6, 7), column => Assert.Equal(Decoration.Invert, screen.StyleAt(column, 4).Decoration));
+        Assert.Equal(Style.Plain, screen.StyleAt(15, 4));
+        Assert.Equal(Style.Plain, screen.StyleAt(4, 2));
+        Assert.Null(screen.Cursor);
     }
 
     /**

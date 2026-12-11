@@ -30,13 +30,27 @@ The manager watches the files of the open buffers, and checks them all when the 
 
 | On disk | The buffer has no unsaved changes | The buffer has unsaved changes |
 |---|---|---|
-| The file changed | Reloaded, as one edit that can be undone; nothing is posted | `DiskState.Changed`, with a warning: the user chooses (the dialog comes with Phase 3 `dialog-framework`) |
+| The file changed | Reloaded, as one edit that can be undone; nothing is posted | `DiskState.Changed`, and the user is asked what to do |
 | The file was deleted | `DiskState.Deleted`, with a warning; the buffer stays open and becomes modified, so closing it asks, and saving writes the file again | The same |
 
 For a buffer in `DiskState.Changed`, the user's choices are:
 - `Reload(buffer)` reads the file again: one edit that can be undone, after which the buffer is saved.
 - `KeepChanges(buffer)` keeps the buffer's text; the buffer stays modified, and the next save overwrites the file without asking again. A later change on disk is noticed again.
 - Saving without choosing fails with `FileChangedOnDiskException`, so the save command asks whether to overwrite.
+
+The question is a dialog ([workbench.md](workbench.md#dialogs)), asked once for each buffer that comes into conflict with its file (`DiskChangeConfirmation`, in `Termde.Core/Editors`):
+
+```
+┌─ File Changed on Disk ───────────────────────────────────┐
+│ a.txt changed on disk while it had unsaved changes.      │
+│ Reload it from the disk, or keep your changes and save   │
+│ over it?                                                 │
+│                                                          │
+│             [ Reload ]  [ Keep My Changes ]              │
+└──────────────────────────────────────────────────────────┘
+```
+
+Reload calls `Reload`, and Keep My Changes, selected when the dialog opens since it loses nothing, `KeepChanges`. Escape decides later: the buffer stays marked, its tab says `(changed on disk)`, and it is not asked about again while it stays marked; saving it asks whether to overwrite the file, and Revert reloads it (both Phase 4 `file-commands`). A reload that fails leaves the buffer marked, with an error that says why. The question is taken back when the buffer closes, or when its file stops being in conflict before it is answered (deleted, or put back as it was).
 
 A file that cannot be read again (it became binary, or unreadable) leaves the buffer's text as it is, marked `Changed`, with a warning. `Reload` is also Revert (Phase 4) and Vim's `:e!`.
 

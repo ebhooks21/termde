@@ -146,6 +146,14 @@ public sealed partial class Workbench
     public void HandleMouse(MouseEvent mouse)
     {
         ArgumentNullException.ThrowIfNull(mouse);
+
+        // An open dialog has the mouse
+        if (IsDialogOpen)
+        {
+            HandleDialogMouse(mouse);
+            return;
+        }
+
         if (mouse.Action == MouseAction.Press && PressMenu(mouse))
         {
             return;

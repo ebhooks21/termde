@@ -2,8 +2,9 @@
 * WorkbenchThemeTokens.cs
 * Author: Eric Hooks, 2026
 * Purpose: The theme tokens of the workbench (its regions and the borders between them, the
-* icon bar's entries, the editor area, its tabs, and its editors' gutter, current line, and
-* selections, styled text, the status bar, and notifications) and how the default theme draws
+* menus, the icon bar's entries, the editor area, its tabs, and its editors' gutter, current
+* line, and selections, styled text, the status bar, notifications, and dialogs) and how the
+* default theme draws
 * them: in the terminal's own colors, so termde matches the user's terminal theme until they
 * choose a colorscheme.
 */
@@ -127,6 +128,30 @@ public sealed class WorkbenchThemeTokens : IThemeTokenContributor
         StyleTokens.MenuKeys,
         "The keys bound to a menu item's command, such as \"ctrl+q\".",
         new ThemeStyle { Bold = true });
+
+    /** <summary>An open dialog.</summary> */
+    public static readonly ThemeToken Dialog = new(
+        StyleTokens.Dialog,
+        "An open dialog: its box and the text in it, under its border and the rows drawn in it.",
+        ThemeStyle.Empty);
+
+    /** <summary>An open dialog's border.</summary> */
+    public static readonly ThemeToken DialogBorder = new(
+        StyleTokens.DialogBorder,
+        "An open dialog's border and title, the lines across it, and the mark before its text field, over the dialog.",
+        new ThemeStyle { Foreground = ThemeColor.Cyan });
+
+    /** <summary>The selection in a dialog.</summary> */
+    public static readonly ThemeToken DialogSelected = new(
+        StyleTokens.DialogSelected,
+        "The selected item of a pick list, the whole row, or the selected button of a confirmation.",
+        new ThemeStyle { Reverse = true });
+
+    /** <summary>The characters a pick list's filter matched.</summary> */
+    public static readonly ThemeToken DialogMatch = new(
+        StyleTokens.DialogMatch,
+        "The characters of a pick list item's title that the filter matched.",
+        new ThemeStyle { Foreground = ThemeColor.Cyan, Bold = true });
 
     /** <summary>The icon bar.</summary> */
     public static readonly ThemeToken IconBar = new(
@@ -300,6 +325,7 @@ public sealed class WorkbenchThemeTokens : IThemeTokenContributor
             Text, TextHeading, TextMuted, TextKeys, TextError, TextWarning,
             StatusBar, StatusBarPendingKeys, StatusBarMessage, StatusBarFile, StatusBarPosition, StatusBarEncoding,
             Notification, NotificationInfo, NotificationWarning, NotificationError,
+            Dialog, DialogBorder, DialogSelected, DialogMatch,
         ];
     }
 }

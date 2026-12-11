@@ -1,8 +1,9 @@
 /**
 * CommandDispatcher.cs
 * Author: Eric Hooks, 2026
-* Purpose: Runs commands by id: checks that they exist and apply, binds their arguments,
-* runs their handlers, and turns every failure into a notification instead of a crash.
+* Purpose: Runs commands by id: checks that they exist and apply (while a dialog is open,
+* only the dialogs' own commands apply for the user), binds their arguments, runs their
+* handlers, and turns every failure into a notification instead of a crash.
 */
 
 using System.Diagnostics;
@@ -27,6 +28,14 @@ namespace Termde.Core.Commands;
 */
 public sealed partial class CommandDispatcher : ICommandDispatcher
 {
+    /**
+    * <summary>
+    * Context key: true while a dialog is open. The workbench sets it; while it holds, the
+    * user can run only the commands available in dialogs.
+    * </summary>
+    */
+    public const string DialogOpenKey = "dialogOpen";
+
     /** <summary>Finds commands and their enablement conditions.</summary> */
     private readonly CommandRegistry _registry;
 
@@ -66,7 +75,8 @@ public sealed partial class CommandDispatcher : ICommandDispatcher
     {
         return !string.IsNullOrEmpty(commandId)
             && _registry.TryGetRegistered(commandId, out RegisteredCommand? command)
-            && command.Enablement.Evaluate(_context);
+            && command.Enablement.Evaluate(_context)
+            && !WaitsForDialog(command.Definition);
     }
 
     /** <inheritdoc/> */
@@ -79,6 +89,18 @@ public sealed partial class CommandDispatcher : ICommandDispatcher
         CommandResult result = await RunAsync(commandId ?? string.Empty, arguments ?? CommandArguments.Empty, source, cancellationToken);
         _events.Publish(new CommandExecuted(commandId ?? string.Empty, source, result.Outcome));
         return result;
+    }
+
+    /**
+    * <summary>
+    * Whether a command must wait for the open dialog to close before the user can run it.
+    * </summary>
+    * <param name="definition">The command.</param>
+    * <returns>True while a dialog is open and the command is not available in dialogs.</returns>
+    */
+    private bool WaitsForDialog(CommandDefinition definition)
+    {
+        return !definition.AvailableInDialogs && _context.GetValue(DialogOpenKey) is true;
     }
 
     /**
@@ -99,7 +121,7 @@ public sealed partial class CommandDispatcher : ICommandDispatcher
         }
 
         CommandDefinition definition = command.Definition;
-        if (!command.Enablement.Evaluate(_context))
+        if (!command.Enablement.Evaluate(_context) || (source != CommandSource.Program && WaitsForDialog(definition)))
         {
             return Refuse(CommandOutcome.Disabled, NotificationSeverity.Information, $"{definition.DisplayName} is not available here.", definition.DisplayName);
         }

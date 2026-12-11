@@ -72,6 +72,18 @@ public static class StyleTokens
     /** <summary>The keys bound to an item's command.</summary> */
     public const string MenuKeys = "menu.keys";
 
+    /** <summary>An open dialog: its box and the text in it.</summary> */
+    public const string Dialog = "dialog";
+
+    /** <summary>An open dialog's border and title, and the lines across it.</summary> */
+    public const string DialogBorder = "dialog.border";
+
+    /** <summary>The selected item of a pick list, or the selected button of a confirmation.</summary> */
+    public const string DialogSelected = "dialog.selected";
+
+    /** <summary>The characters of a pick list item that the filter matched.</summary> */
+    public const string DialogMatch = "dialog.match";
+
     /** <summary>The icon bar.</summary> */
     public const string IconBar = "iconbar";
 

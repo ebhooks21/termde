@@ -589,9 +589,9 @@ public sealed partial class BufferManager : IDisposable
             case DiskChange.Changed when buffer.DiskState != DiskState.Changed:
                 if (buffer.IsModified)
                 {
+                    // The user is asked what to do (DiskChangeConfirmation), so nothing is posted
                     SetDiskState(buffer, DiskState.Changed);
                     LogConflict(buffer.Id, buffer.Path);
-                    _notifications.Post(NotificationSeverity.Warning, $"{buffer.Name} changed on disk, and it has unsaved changes here: reload it, or keep your changes and save over it.", buffer.Path);
                 }
                 else
                 {

@@ -339,7 +339,7 @@ public sealed class BufferManagerTests : IDisposable
     /**
     * <summary>
     * A buffer with unsaved changes whose file changed on disk waits for the user, who can
-    * reload it.
+    * reload it; nothing is posted, since the user is asked (DiskChangeConfirmation).
     * </summary>
     */
     [Fact]
@@ -357,8 +357,7 @@ public sealed class BufferManagerTests : IDisposable
         Assert.Equal("one!", buffer.Text.Current.GetText());
         Assert.Equal(DiskState.Changed, buffer.DiskState);
         Assert.Equal(["1 DiskStateChanged"], _changes);
-        Notification notice = Assert.Single(_notifications.Recent);
-        Assert.Equal("a.txt changed on disk, and it has unsaved changes here: reload it, or keep your changes and save over it.", notice.Message);
+        Assert.Empty(_notifications.Recent);
 
         _manager.Reload(buffer);
 

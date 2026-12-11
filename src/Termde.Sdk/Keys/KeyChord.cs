@@ -102,6 +102,21 @@ public readonly record struct KeyChord
     /** <summary>True when the key is a named key rather than a character.</summary> */
     public bool IsNamedKey => Key is not null && KeyNames.ContainsKey(Key);
 
+    /**
+    * <summary>
+    * The text the key types: its character when no modifier is held (a letter's case
+    * carries Shift), or a space for the space key alone or with Shift; null for the other
+    * named keys and for chords with a modifier, which are commands rather than text.
+    * </summary>
+    */
+    public string? Text => Key switch
+    {
+        null => null,
+        "space" when (Modifiers & ~KeyModifiers.Shift) == KeyModifiers.None => " ",
+        _ when Modifiers != KeyModifiers.None || IsNamedKey => null,
+        _ => Key,
+    };
+
     /** <summary>The canonical names of the named keys.</summary> */
     public static IEnumerable<string> NamedKeys => KeyNames.Values.Where(name => name.Length > 1).Distinct(StringComparer.Ordinal);
 

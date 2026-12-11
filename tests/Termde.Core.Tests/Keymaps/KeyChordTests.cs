@@ -2,7 +2,7 @@
 * KeyChordTests.cs
 * Author: Eric Hooks, 2026
 * Purpose: Tests for key chords and sequences: parsing, the canonical form, letter case and
-* Shift, the plus key, error messages, and equality.
+* Shift, the plus key, the text a key types, error messages, and equality.
 */
 
 using Termde.Sdk.Keys;
@@ -88,6 +88,36 @@ public sealed class KeyChordTests
         Assert.True(new KeyChord("enter").IsNamedKey);
         Assert.False(new KeyChord("+").IsNamedKey);
         Assert.False(new KeyChord("e").IsNamedKey);
+    }
+
+    /**
+    * <summary>
+    * A key types its character alone (a capital letter carries Shift), and the space key a
+    * space alone or with Shift; other named keys and chords with modifiers type nothing.
+    * </summary>
+    * <param name="text">The chord.</param>
+    * <param name="expected">The text it types; null for none.</param>
+    */
+    [Theory]
+    [InlineData("a", "a")]
+    [InlineData("G", "G")]
+    [InlineData("shift+g", "G")]
+    [InlineData("é", "é")]
+    [InlineData("!", "!")]
+    [InlineData("+", "+")]
+    [InlineData("space", " ")]
+    [InlineData("shift+space", " ")]
+    [InlineData("ctrl+space", null)]
+    [InlineData("ctrl+a", null)]
+    [InlineData("alt+a", null)]
+    [InlineData("shift+1", null)]
+    [InlineData("enter", null)]
+    [InlineData("tab", null)]
+    [InlineData("f1", null)]
+    public void KeysTypeTheirText(string text, string? expected)
+    {
+        Assert.Equal(expected, KeyChord.Parse(text).Text);
+        Assert.Null(default(KeyChord).Text);
     }
 
     /**

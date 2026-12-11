@@ -2,7 +2,8 @@
 * CommandDefinition.cs
 * Author: Eric Hooks, 2026
 * Purpose: Describes a command: its id, the title shown in the command palette and menus,
-* its category, when it applies, the arguments it takes, and the code that runs it.
+* its category, when it applies (and whether the user can run it while a dialog is open),
+* the arguments it takes, and the code that runs it.
 */
 
 namespace Termde.Sdk.Commands;
@@ -66,6 +67,16 @@ public sealed record CommandDefinition
     * </summary>
     */
     public string? Enablement { get; init; }
+
+    /**
+    * <summary>
+    * Whether the user can run the command while a dialog is open. A dialog is modal: while
+    * one is open (the context key "dialogOpen"), the user can run only its own commands, so
+    * the others are disabled for keys, menus, and the mouse; a program can still run them.
+    * The dialogs' commands set it.
+    * </summary>
+    */
+    public bool AvailableInDialogs { get; init; }
 
     /**
     * <summary>

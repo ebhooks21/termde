@@ -6,8 +6,8 @@
 * is, and the notifications on screen until they expire. Every change makes a new immutable
 * snapshot for the frontend to draw. Workbench.Layout.cs has the regions' layout, the focus,
 * and the mouse, Workbench.IconBar.cs the icon bar, Workbench.Editors.cs the editors and the
-* cursor, Workbench.Tabs.cs the editor area's tabs, Workbench.Status.cs the status bar, and
-* Workbench.Menus.cs the menu bar and its menus.
+* cursor, Workbench.Tabs.cs the editor area's tabs, Workbench.Status.cs the status bar,
+* Workbench.Menus.cs the menu bar and its menus, and Workbench.Dialogs.cs the dialogs.
 */
 
 using Termde.Core.Commands;
@@ -18,6 +18,7 @@ using Termde.Sdk.Commands;
 using Termde.Sdk.Configuration;
 using Termde.Sdk.Context;
 using Termde.Sdk.Events;
+using Termde.Sdk.Input;
 using Termde.Sdk.Keymaps;
 using Termde.Sdk.Notifications;
 using Termde.Sdk.Themes;
@@ -169,7 +170,15 @@ public sealed partial class Workbench : IWorkbench, IDisposable
         [
             _events.Subscribe<NotificationPosted>(posted => _loop.Post(() => AddNotification(posted.Notification))),
             _events.Subscribe<PendingKeysChanged>(changed => _loop.Post(() => ShowPendingKeys(changed.Pending))),
-            _events.Subscribe<KeysNotBound>(notBound => _loop.Post(() => ReportNotBound(notBound))),
+            _events.Subscribe<KeysNotBound>(notBound =>
+            {
+                // Published on the loop as the key is pressed: typed text goes in at once, in order with the other keys
+                TypeKeys(notBound);
+                _loop.Post(() => ReportNotBound(notBound));
+            }),
+
+            // Published on the loop, like typed keys
+            _events.Subscribe<TextPasted>(PasteIntoDialog),
             _events.Subscribe<KeymapChanged>(_ => _loop.Post(Publish)),
             _events.Subscribe<ThemeChanged>(_ => _loop.Post(Publish)),
             _events.Subscribe<ConfigurationChanged>(changed =>
@@ -335,11 +344,13 @@ public sealed partial class Workbench : IWorkbench, IDisposable
 
     /**
     * <summary>
-    * Ends the event subscriptions and the expiry timer, and disposes the editors.
+    * Ends the event subscriptions and the expiry timer, disposes the editors, and cancels
+    * the dialogs, so nobody waits for their answers.
     * </summary>
     */
     public void Dispose()
     {
+        CancelDialogs();
         foreach (IDisposable subscription in _subscriptions)
         {
             subscription.Dispose();
@@ -457,15 +468,19 @@ public sealed partial class Workbench : IWorkbench, IDisposable
 
     /**
     * <summary>
-    * Sets the context keys of the focus, of the open menu, and of the panels wanted on
-    * screen.
+    * Sets the context keys of the focus, of the open menu and dialog, and of the panels
+    * wanted on screen.
     * </summary>
     */
     private void UpdateContextKeys()
     {
-        // While a menu is open it has the keyboard, so the bindings of the region with the focus do not apply
-        WorkbenchRegion? focus = IsMenuOpen ? null : _focus;
+        // While a menu or a dialog is open it has the keyboard, so the bindings of the region with the focus do not apply
+        WorkbenchRegion? focus = IsMenuOpen || IsDialogOpen ? null : _focus;
         _context.SetValue(MenuOpenKey, IsMenuOpen);
+        _context.SetValue(DialogOpenKey, IsDialogOpen);
+        _context.SetValue(DialogHasInputKey, FieldOf(_dialog) is not null);
+        _context.SetValue(DialogHasListKey, _dialog is PickDialog);
+        _context.SetValue(DialogHasButtonsKey, _dialog is ConfirmationDialog);
         _context.SetValue(IconBarFocusKey, focus == WorkbenchRegion.IconBar);
         _context.SetValue(EditorFocusKey, focus == WorkbenchRegion.Editor);
         _context.SetValue(SidePanelFocusKey, focus == WorkbenchRegion.SidePanel);
@@ -488,6 +503,7 @@ public sealed partial class Workbench : IWorkbench, IDisposable
     {
         IconBarView iconBar = BuildIconBar();
         AreaView editor = BuildArea(WorkbenchRegion.Editor);
+        (DialogView? dialog, CursorView? dialogCursor) = BuildDialog();
         return new WorkbenchView(
             version,
             _focus,
@@ -500,7 +516,8 @@ public sealed partial class Workbench : IWorkbench, IDisposable
             BuildStatus(iconBar, editor.ActiveView),
             [.. _notifications.Select(shown => shown.Notification)],
             _themes.Current,
-            BuildCursor());
+            dialog is null ? BuildCursor() : dialogCursor,
+            dialog);
     }
 
     /**

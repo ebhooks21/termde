@@ -2,9 +2,11 @@
 * CommandDispatcherTests.cs
 * Author: Eric Hooks, 2026
 * Purpose: Tests for running commands: every outcome, the notification each failure posts,
-* enablement, argument checking and conversion, cancellation, and asynchronous handlers.
+* enablement and the hold an open dialog has on commands, argument checking and conversion,
+* cancellation, and asynchronous handlers.
 */
 
+using Termde.Core.Commands;
 using Termde.Sdk.Commands;
 using Termde.Sdk.Notifications;
 
@@ -97,6 +99,36 @@ public sealed class CommandDispatcherTests : IDisposable
         Assert.True(allowed.Succeeded);
         Assert.True(_kit.Dispatcher.IsEnabled("test.edit"));
         Assert.Equal(1, runs);
+    }
+
+    /**
+    * <summary>
+    * While a dialog is open, a command that is not one of its own is disabled and refused,
+    * unless code runs it; the dialog's own commands run.
+    * </summary>
+    * <returns>A task that completes when the test is done.</returns>
+    */
+    [Fact]
+    public async Task CommandsWaitForAnOpenDialog()
+    {
+        List<string> ran = [];
+        _kit.Registry.Register(CommandTestKit.Command("test.other", CommandDefinition.Run(_ => ran.Add("other"))));
+        _kit.Registry.Register(CommandTestKit.Command("test.dialog", CommandDefinition.Run(_ => ran.Add("dialog"))) with { AvailableInDialogs = true });
+        _kit.Context.SetValue(CommandDispatcher.DialogOpenKey, true);
+
+        Assert.False(_kit.Dispatcher.IsEnabled("test.other"));
+        Assert.True(_kit.Dispatcher.IsEnabled("test.dialog"));
+        CommandResult refused = await _kit.Dispatcher.ExecuteAsync("test.other", source: CommandSource.KeyBinding, cancellationToken: Cancellation);
+        CommandResult fromCode = await _kit.Dispatcher.ExecuteAsync("test.other", source: CommandSource.Program, cancellationToken: Cancellation);
+        CommandResult own = await _kit.Dispatcher.ExecuteAsync("test.dialog", source: CommandSource.KeyBinding, cancellationToken: Cancellation);
+
+        Assert.Equal(CommandOutcome.Disabled, refused.Outcome);
+        Assert.True(fromCode.Succeeded);
+        Assert.True(own.Succeeded);
+        Assert.Equal(["other", "dialog"], ran);
+
+        _kit.Context.SetValue(CommandDispatcher.DialogOpenKey, false);
+        Assert.True(_kit.Dispatcher.IsEnabled("test.other"));
     }
 
     /**

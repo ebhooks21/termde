@@ -3,9 +3,9 @@
 * Author: Eric Hooks, 2026
 * Purpose: Tests for TerminalFrontend's event loop: how each event is handled, how the loop
 * ends, that the terminal is always given back, that keys run their bindings (Ctrl+Q the quit
-* command, and quits even without it), that key sequences time out, that asynchronous
-* commands continue on the loop thread, and that frames show the workbench, drawn only when
-* it or the size changed.
+* command, and quits even without it, unless a dialog is open), that key sequences time out,
+* that asynchronous commands continue on the loop thread, and that frames show the
+* workbench, drawn only when it or the size changed.
 */
 
 using Microsoft.Extensions.Logging.Abstractions;
@@ -25,6 +25,7 @@ using Termde.Sdk.Events;
 using Termde.Sdk.Input;
 using Termde.Sdk.Keymaps;
 using Termde.Sdk.Notifications;
+using Termde.Sdk.Views;
 using Termde.Tui.Input;
 using Termde.Tui.Rendering;
 using Termde.Tui.Terminal;
@@ -172,6 +173,40 @@ public sealed class TerminalFrontendTests : IDisposable
         Task<FrontendExitReason> run = StartAndWaitForFirstFrame(TestContext.Current.CancellationToken);
         _device.Listener!.OnInput([CtrlQ]);
 
+        Assert.Equal(FrontendExitReason.UserQuit, await run.WaitAsync(RunTimeout, TestContext.Current.CancellationToken));
+    }
+
+    /**
+    * <summary>
+    * While a dialog is open, Ctrl+Q waits like every other command, and does not fall back
+    * on quitting anyway; once the dialog is answered, it quits.
+    * </summary>
+    * <returns>A task that completes when the test is done.</returns>
+    */
+    [Fact]
+    public async Task CtrlQWaitsForAnOpenDialog()
+    {
+        RegisterApplicationCommands();
+        DialogCommands dialogs = new(_workbench);
+        foreach (CommandDefinition command in dialogs.GetCommands())
+        {
+            _registry.Register(command);
+        }
+
+        _keymap.SetLayer(KeymapLayer.Default, [.. new ApplicationCommands(_events).GetKeyBindings(), .. dialogs.GetKeyBindings()]);
+        Task<FrontendExitReason> run = StartAndWaitForFirstFrame(TestContext.Current.CancellationToken);
+        Task<string?> answer = _workbench.ConfirmAsync(new Confirmation { Title = "Question", Message = "Go on?", Buttons = [new DialogButton("yes", "Yes")] }, TestContext.Current.CancellationToken);
+        WaitUntilTheLoopHasHandledEverything();
+        Assert.NotNull(_workbench.Current.Dialog);
+
+        // Had Ctrl+Q fallen back on quitting, the loop would have ended before running the work posted behind it
+        _device.Listener!.OnInput([CtrlQ]);
+        WaitUntilTheLoopHasHandledEverything();
+        Assert.False(run.IsCompleted);
+
+        _device.Listener!.OnInput("\r"u8);
+        Assert.Equal("yes", await answer.WaitAsync(RunTimeout, TestContext.Current.CancellationToken));
+        _device.Listener!.OnInput([CtrlQ]);
         Assert.Equal(FrontendExitReason.UserQuit, await run.WaitAsync(RunTimeout, TestContext.Current.CancellationToken));
     }
 

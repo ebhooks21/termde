@@ -54,8 +54,12 @@ The workbench's tokens, with how the default theme draws them:
 | `notification.info` | The border and title of an information notification | `cyan` |
 | `notification.warning` | The border and title of a warning | `yellow` |
 | `notification.error` | The border and title of an error | `red` |
+| `dialog` | An open dialog: its box and the text in it, under its border and the rows drawn in it | the terminal's colors |
+| `dialog.border` | An open dialog's border and title, the lines across it, and the `>` before its text field, over `dialog` | `cyan` |
+| `dialog.selected` | The selected item of a pick list, the whole row, or the selected button of a confirmation | reverse |
+| `dialog.match` | The characters of a pick list item's title that the filter matched | `cyan`, bold |
 
-The tokens are named in `StyleTokens` (`Termde.Sdk/Views`) and defined in `WorkbenchThemeTokens` (`Termde.Core/Views`). The features of Phase 3 add their own: dialogs (`dialog-framework`) is the last. Vim mode (Phase 7) adds the modes' tokens in the status bar (`statusbar.mode.normal`, `statusbar.mode.insert`), and version control (Phase 10) the branch's (`statusbar.branch`).
+The tokens are named in `StyleTokens` (`Termde.Sdk/Views`) and defined in `WorkbenchThemeTokens` (`Termde.Core/Views`). Vim mode (Phase 7) adds the modes' tokens in the status bar (`statusbar.mode.normal`, `statusbar.mode.insert`), and version control (Phase 10) the branch's (`statusbar.branch`).
 
 A token drawn over another, as a tab's marks are over the tab, also brings what its parents set: `tabs.modified` inherits `tabs`, so a color set on `tabs` would win over `tabs.active` under the marker. The default theme sets nothing on `tabs` for that reason. The same goes for `editor.line-number` over `editor.gutter`, which inherits `editor`. Phase 6 (`colorscheme-system`) settles it before colorschemes can set these tokens (`findings/0030`).
 

@@ -1,0 +1,281 @@
+/**
+* Dialogs.cs
+* Author: Eric Hooks, 2026
+* Purpose: The dialogs' contracts: what a feature asks with (a confirmation with buttons, a
+* text prompt, and a pick list filtered as the user types), the service that shows them one
+* at a time and returns the answers, and what a snapshot of the open dialog holds, laid out
+* in cells.
+*/
+
+namespace Termde.Sdk.Views;
+
+/**
+* <summary>
+* A button of a <see cref="Confirmation"/>.
+* </summary>
+* <param name="Id">What <see cref="IDialogService.ConfirmAsync"/> returns when it is pressed, such as "reload".</param>
+* <param name="Title">What it says, such as "Reload".</param>
+*/
+public sealed record DialogButton(string Id, string Title);
+
+/**
+* <summary>
+* A question answered with one of a few buttons, such as Save, Don't Save, or Cancel.
+* Escape answers none of them.
+* </summary>
+*/
+public sealed record Confirmation
+{
+    /** <summary>The title, in the dialog's top border, such as "File Changed on Disk".</summary> */
+    public required string Title { get; init; }
+
+    /** <summary>The question, as one or more complete sentences; wrapped to the dialog's width.</summary> */
+    public required string Message { get; init; }
+
+    /** <summary>The buttons, in order from left to right; at least one.</summary> */
+    public required IReadOnlyList<DialogButton> Buttons { get; init; }
+
+    /** <summary>The index of the button selected when the dialog opens, which Enter presses.</summary> */
+    public int DefaultButton { get; init; }
+}
+
+/**
+* <summary>
+* A request for a line of text, such as a file name.
+* </summary>
+*/
+public sealed record TextPrompt
+{
+    /** <summary>The title, in the dialog's top border, such as "Save As".</summary> */
+    public required string Title { get; init; }
+
+    /** <summary>What to enter, above the text, such as "The file's name, from the workspace folder:"; none when null.</summary> */
+    public string? Message { get; init; }
+
+    /** <summary>The text the dialog opens with, the cursor at its end.</summary> */
+    public string Text { get; init; } = string.Empty;
+
+    /** <summary>Shown in place of the text while it is empty, such as "untitled.txt"; none when null.</summary> */
+    public string? Placeholder { get; init; }
+
+    /**
+    * <summary>
+    * Checks the text as it changes: returns what is wrong with it, shown below it, or null
+    * (or empty) when it is fine. Enter does nothing while something is wrong. Runs on the editor's
+    * loop thread. Every text is accepted when null.
+    * </summary>
+    */
+    public Func<string, string?>? Validate { get; init; }
+}
+
+/**
+* <summary>
+* An item of a <see cref="PickList{T}"/>.
+* </summary>
+* <typeparam name="T">The type of the value it stands for.</typeparam>
+* <param name="Value">The value it stands for, such as a file's path.</param>
+* <param name="Title">What it says, which the filter matches, such as "Program.cs".</param>
+*/
+public sealed record PickListItem<T>(T Value, string Title)
+{
+    /** <summary>Shown after the title, dimmer, such as the folder a file is in; none when null.</summary> */
+    public string? Description { get; init; }
+}
+
+/**
+* <summary>
+* A list to choose one item from, filtered as the user types: an item stays when every word
+* typed matches its title, in order but not necessarily together (fuzzy), and the best
+* matches come first. With nothing typed, the items keep their order, so put the likeliest
+* first, such as the most recently used.
+* </summary>
+* <typeparam name="T">The type of the items' values.</typeparam>
+*/
+public sealed record PickList<T>
+{
+    /** <summary>The title, in the dialog's top border, such as "Open File".</summary> */
+    public required string Title { get; init; }
+
+    /** <summary>The items, in the order shown while nothing is typed.</summary> */
+    public required IReadOnlyList<PickListItem<T>> Items { get; init; }
+
+    /** <summary>Shown in place of the filter while it is empty, such as "Type to search files"; none when null.</summary> */
+    public string? Placeholder { get; init; }
+
+    /**
+    * <summary>
+    * Told of each change of the selected item as the user moves through the list or types,
+    * and of the item selected when the dialog opens: the item, or null when nothing
+    * matches. For a preview, such as a colorscheme shown while its item is selected. Runs
+    * on the editor's loop thread. Nobody is told when null.
+    * </summary>
+    */
+    public Action<PickListItem<T>?>? SelectionChanged { get; init; }
+}
+
+/**
+* <summary>
+* Shows dialogs and returns their answers. A dialog is modal: while it is open it has the
+* keyboard and the mouse, and the user can run only its commands. One dialog shows at a time;
+* one asked for while another is open waits for it to close, in the order asked. Safe to
+* use from any thread: the dialogs open on the editor's loop thread, and the answers
+* arrive there when the caller awaits on it.
+* </summary>
+*/
+public interface IDialogService
+{
+    /**
+    * <summary>
+    * Asks a question answered with a button.
+    * </summary>
+    * <param name="confirmation">The question and its buttons.</param>
+    * <param name="cancellationToken">Takes the question back: it closes, or never opens, and the task is canceled.</param>
+    * <returns>The id of the button pressed; null when the user closed the dialog with Escape.</returns>
+    */
+    Task<string?> ConfirmAsync(Confirmation confirmation, CancellationToken cancellationToken = default);
+
+    /**
+    * <summary>
+    * Asks for a line of text.
+    * </summary>
+    * <param name="prompt">What to ask.</param>
+    * <param name="cancellationToken">Takes the question back: it closes, or never opens, and the task is canceled.</param>
+    * <returns>The text entered; null when the user closed the dialog with Escape.</returns>
+    */
+    Task<string?> PromptAsync(TextPrompt prompt, CancellationToken cancellationToken = default);
+
+    /**
+    * <summary>
+    * Asks for one item of a list.
+    * </summary>
+    * <typeparam name="T">The type of the items' values.</typeparam>
+    * <param name="list">The list.</param>
+    * <param name="cancellationToken">Takes the question back: it closes, or never opens, and the task is canceled.</param>
+    * <returns>The item chosen; null when the user closed the dialog with Escape.</returns>
+    */
+    Task<PickListItem<T>?> PickAsync<T>(PickList<T> list, CancellationToken cancellationToken = default);
+}
+
+/**
+* <summary>
+* A change to a dialog's text field that a key makes.
+* </summary>
+*/
+public enum TextFieldEdit
+{
+    /** <summary>Moves the cursor one character left.</summary> */
+    CursorLeft,
+
+    /** <summary>Moves the cursor one character right.</summary> */
+    CursorRight,
+
+    /** <summary>Moves the cursor to the start of the text.</summary> */
+    CursorStart,
+
+    /** <summary>Moves the cursor to the end of the text.</summary> */
+    CursorEnd,
+
+    /** <summary>Deletes the character before the cursor (Backspace).</summary> */
+    DeleteLeft,
+
+    /** <summary>Deletes the character after the cursor (Delete).</summary> */
+    DeleteRight,
+}
+
+/**
+* <summary>
+* The kinds of dialog.
+* </summary>
+*/
+public enum DialogKind
+{
+    /** <summary>A question with buttons (<see cref="Confirmation"/>).</summary> */
+    Confirmation,
+
+    /** <summary>A line of text to enter (<see cref="TextPrompt"/>).</summary> */
+    TextPrompt,
+
+    /** <summary>A list filtered as the user types (<see cref="PickList{T}"/>).</summary> */
+    PickList,
+}
+
+/**
+* <summary>
+* A line of text in a dialog, where the core laid it out.
+* </summary>
+* <param name="Row">Its row in the window.</param>
+* <param name="Text">What it says, with its styles, cut to fit the dialog.</param>
+*/
+public sealed record DialogLineView(int Row, StyledLine Text);
+
+/**
+* <summary>
+* The text field of a prompt or a pick list, where the core laid it out. The window's text
+* cursor shows in it (<see cref="WorkbenchView.Cursor"/>).
+* </summary>
+* <param name="Column">The column of its first cell.</param>
+* <param name="Row">Its row.</param>
+* <param name="Width">Its width in cells.</param>
+* <param name="Text">The part of the text that fits, around the cursor; or the placeholder.</param>
+* <param name="IsPlaceholder">True when the text is empty and <paramref name="Text"/> is the placeholder.</param>
+*/
+public sealed record DialogFieldView(int Column, int Row, int Width, string Text, bool IsPlaceholder);
+
+/**
+* <summary>
+* A row of a pick list, where the core laid it out.
+* </summary>
+* <param name="Row">Its row in the window.</param>
+* <param name="Text">The item's title, the characters the filter matched in <see cref="StyleTokens.DialogMatch"/>, and its description in <see cref="StyleTokens.Muted"/>, cut to fit.</param>
+* <param name="IsSelected">True for the selected item.</param>
+*/
+public sealed record DialogItemView(int Row, StyledLine Text, bool IsSelected);
+
+/**
+* <summary>
+* A button of a confirmation, where the core laid it out.
+* </summary>
+* <param name="Id">The button's id.</param>
+* <param name="Text">What it shows, such as "[ Reload ]".</param>
+* <param name="Column">The column of its first cell.</param>
+* <param name="Row">Its row.</param>
+* <param name="Width">Its width in cells.</param>
+* <param name="IsSelected">True for the button Enter presses.</param>
+*/
+public sealed record DialogButtonView(string Id, string Text, int Column, int Row, int Width, bool IsSelected)
+{
+    /** <summary>The column after its last cell.</summary> */
+    public int Right => Column + Width;
+}
+
+/**
+* <summary>
+* The open dialog, laid out in cells: a box with its title in the top border, its lines, a
+* text field, a pick list's rows, and a confirmation's buttons, each where it goes. The
+* frontend draws it over everything else.
+* </summary>
+* <param name="Kind">What kind of dialog it is.</param>
+* <param name="Bounds">The box, border included.</param>
+* <param name="Title">The title, cut to fit the top border.</param>
+* <param name="Lines">The lines of text, from <see cref="ContentColumn"/>: the message, the mark before a text field in <see cref="StyleTokens.DialogBorder"/>, and what is wrong with a prompt's text in <see cref="StyleTokens.Error"/>.</param>
+* <param name="Field">The text field of a prompt or a pick list; null for a confirmation.</param>
+* <param name="Items">The pick list's rows that fit, around the selection; one muted row when nothing matches.</param>
+* <param name="Buttons">The confirmation's buttons.</param>
+* <param name="Separators">The rows with a line across the box, as between a pick list's filter and its items.</param>
+*/
+public sealed record DialogView(
+    DialogKind Kind,
+    CellRectangle Bounds,
+    string Title,
+    IReadOnlyList<DialogLineView> Lines,
+    DialogFieldView? Field,
+    IReadOnlyList<DialogItemView> Items,
+    IReadOnlyList<DialogButtonView> Buttons,
+    IReadOnlyList<int> Separators)
+{
+    /** <summary>The first column inside the border, with a space before it.</summary> */
+    public int ContentColumn => Bounds.X + 2;
+
+    /** <summary>The cells inside the border, less a space either side.</summary> */
+    public int ContentWidth => Math.Max(0, Bounds.Width - 4);
+}
