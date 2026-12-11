@@ -4,7 +4,8 @@
 * Purpose: Tests for the workbench's editors: opening files in editors through the editor
 * service (again, several, and files that cannot be opened), the most recently used buffer,
 * the editor's keys and context keys, a text view over an editor, the mouse in an editor, the
-* text cursor in the snapshot, resizing, settings changes, and closing buffers.
+* text cursor in the snapshot, resizing, settings changes, and closing buffers; typing and
+* pasting into the editor with the focus, and double clicks.
 */
 
 using Microsoft.Extensions.Logging.Abstractions;
@@ -55,6 +56,9 @@ public sealed class WorkbenchEditorTests : IDisposable
     /** <summary>The commands.</summary> */
     private readonly CommandRegistry _registry = new();
 
+    /** <summary>The clock, which only the tests move.</summary> */
+    private readonly FakeTimeProvider _time = new();
+
     /** <summary>The key bindings.</summary> */
     private readonly Keymap _keymap;
 
@@ -82,20 +86,19 @@ public sealed class WorkbenchEditorTests : IDisposable
     public WorkbenchEditorTests()
     {
         File.WriteAllText(Path.Combine(_folder, ".editorconfig"), "root = true\n");
-        FakeTimeProvider time = new();
         _context = new ContextKeys(_events);
         foreach (SettingDefinition setting in new FileSettings().GetSettings().Concat(new BufferSettings().GetSettings()).Concat(new EditorSettings().GetSettings()))
         {
             _settings.Register(setting);
         }
 
-        _notifications = new NotificationService(_events, time, NullLogger<NotificationService>.Instance);
+        _notifications = new NotificationService(_events, _time, NullLogger<NotificationService>.Instance);
         _keymap = new Keymap(_registry, _events, NullLogger<Keymap>.Instance);
         CommandDispatcher dispatcher = new(_registry, _context, _notifications, _events, NullLogger<CommandDispatcher>.Instance);
         _keys = new KeyInput(_keymap, dispatcher, _context, _events, _settings, NullLogger<KeyInput>.Instance);
         ImmediateLoop loop = new();
-        _workbench = new Workbench(loop, _events, _context, _notifications, _keymap, _registry, dispatcher, new ThemeService([new WorkbenchThemeTokens()], _events), _settings, new ConfigurationFiles(Path.Combine(_folder, "config.toml"), _folder, "/home"), time);
-        _buffers = new BufferManager(_settings, _notifications, _events, loop, time, NullLogger<BufferManager>.Instance);
+        _workbench = new Workbench(loop, _events, _context, _notifications, _keymap, _registry, dispatcher, new ThemeService([new WorkbenchThemeTokens()], _events), _settings, new ConfigurationFiles(Path.Combine(_folder, "config.toml"), _folder, "/home"), _time);
+        _buffers = new BufferManager(_settings, _notifications, _events, loop, _time, NullLogger<BufferManager>.Instance);
         _service = new EditorService(_buffers, _workbench, _notifications);
 
         List<KeyBindingDefinition> bindings = [];
@@ -327,6 +330,62 @@ public sealed class WorkbenchEditorTests : IDisposable
 
     /**
     * <summary>
+    * Keys without a binding type their text into the editor with the focus, at once, and
+    * pasted text goes in as pasted; while another region has the focus or a menu is open,
+    * neither reaches the editor.
+    * </summary>
+    */
+    [Fact]
+    public void TypingAndPastingGoToTheEditorWithTheFocus()
+    {
+        Editor editor = _service.Open(Write("a.txt", "ab"))!;
+
+        Press("x", "space", "y");
+        Assert.Equal("x yab", editor.Text.GetText());
+        _events.Publish(new TextPasted("1\r\n2"));
+        Assert.Equal(("x y1\n2ab", Selection.Caret(6)), (editor.Text.GetText(), editor.Selections.Primary));
+        Assert.True(editor.Buffer.IsModified);
+
+        _workbench.Focus(WorkbenchRegion.SidePanel);
+        Press("z");
+        _events.Publish(new TextPasted("z"));
+        _workbench.Focus(WorkbenchRegion.Editor);
+        Assert.True(_workbench.OpenMenu(Menus.File));
+        Press("z");
+        _events.Publish(new TextPasted("z"));
+        _workbench.CloseMenu();
+        Assert.Equal("x y1\n2ab", editor.Text.GetText());
+    }
+
+    /**
+    * <summary>
+    * A second click on the same cell soon after the first selects the word there; a third
+    * click, a click elsewhere, or one later, places the cursor.
+    * </summary>
+    */
+    [Fact]
+    public void DoubleClicksSelectAWord()
+    {
+        Editor editor = _service.Open(Write("a.txt", "foo bar baz"))!;
+        int text = Content.X + editor.Build().GutterWidth;
+
+        Click(text + 5);
+        Assert.Equal(Selection.Caret(5), editor.Selections.Primary);
+        _time.Advance(Workbench.DoubleClickTime);
+        Click(text + 5);
+        Assert.Equal(new Selection(4, 7), editor.Selections.Primary);
+        Click(text + 5);
+        Assert.Equal(Selection.Caret(5), editor.Selections.Primary);
+
+        Click(text + 9);
+        Assert.Equal(Selection.Caret(9), editor.Selections.Primary);
+        _time.Advance(Workbench.DoubleClickTime + TimeSpan.FromMilliseconds(1));
+        Click(text + 9);
+        Assert.Equal(Selection.Caret(9), editor.Selections.Primary);
+    }
+
+    /**
+    * <summary>
     * Ends the service, the workbench, and the buffers, and deletes the test's folder.
     * </summary>
     */
@@ -365,6 +424,18 @@ public sealed class WorkbenchEditorTests : IDisposable
         {
             _keys.Press(KeyChord.Parse(key));
         }
+    }
+
+    /**
+    * <summary>
+    * Clicks the left button on the editor's first row of text.
+    * </summary>
+    * <param name="column">The column.</param>
+    */
+    private void Click(int column)
+    {
+        Mouse(MouseAction.Press, MouseButton.Left, column, Content.Y);
+        Mouse(MouseAction.Release, MouseButton.Left, column, Content.Y);
     }
 
     /**

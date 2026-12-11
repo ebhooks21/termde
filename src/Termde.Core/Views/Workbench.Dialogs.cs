@@ -370,33 +370,45 @@ public sealed partial class Workbench : IDialogService
 
     /**
     * <summary>
-    * Types the text of a key without a binding into the open dialog's text field, at once,
-    * so it stays in order with the keys that run commands (<see cref="KeysNotBound"/> is
-    * published on the loop as the key is pressed).
+    * Types the text of a key without a binding, at once, into the open dialog's text field
+    * or else the editor that has the focus, so it stays in order with the keys that run
+    * commands (<see cref="KeysNotBound"/> is published on the loop as the key is pressed).
     * </summary>
     * <param name="notBound">The keys.</param>
     */
     private void TypeKeys(KeysNotBound notBound)
     {
-        if (_dialog is not null && notBound.Keys.Count == 1 && notBound.Keys.Chords[0].Text is { } text)
+        if (notBound.Keys.Count != 1 || notBound.Keys.Chords[0].Text is not { } text)
+        {
+            return;
+        }
+
+        if (_dialog is not null)
         {
             TypeInDialog(text);
+            return;
         }
+
+        TypeInEditor(text);
     }
 
     /**
     * <summary>
     * Puts pasted text in the open dialog's text field, without the line break it ends with
-    * and with the others made spaces.
+    * and with the others made spaces, or else in the editor that has the focus, exactly as
+    * pasted.
     * </summary>
     * <param name="pasted">The paste.</param>
     */
-    private void PasteIntoDialog(TextPasted pasted)
+    private void Paste(TextPasted pasted)
     {
         if (_dialog is not null)
         {
             TypeInDialog(pasted.Text.TrimEnd('\r', '\n'));
+            return;
         }
+
+        PasteInEditor(pasted.Text);
     }
 
     /**

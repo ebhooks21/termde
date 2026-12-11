@@ -3,7 +3,8 @@
 * Author: Eric Hooks, 2026
 * Purpose: The workbench's editors: showing a buffer in the editor area (in the editor it
 * already has, or a new one), closing a buffer's editor, which editor the editor area shows,
-* publishing a snapshot when that editor changes, and where the text cursor shows.
+* publishing a snapshot when that editor changes, and where the text cursor shows; typing and
+* pasting into that editor, and telling a double click from two clicks.
 */
 
 using Termde.Core.Buffers;
@@ -19,8 +20,14 @@ namespace Termde.Core.Views;
 */
 public sealed partial class Workbench
 {
+    /** <summary>The longest time between the presses of a double click, as most desktops have it.</summary> */
+    public static readonly TimeSpan DoubleClickTime = TimeSpan.FromMilliseconds(500);
+
     /** <summary>The editor a mouse drag is selecting in; null when none is.</summary> */
     private Editor? _selecting;
+
+    /** <summary>The last single click in an editor: the editor, the cell, and when; null after a double click.</summary> */
+    private (Editor Editor, int Column, int Row, DateTimeOffset Time)? _lastClick;
 
     /** <summary>Whether editor changes wait for the caller to publish, as while laying out.</summary> */
     private bool _quiet;
@@ -113,6 +120,65 @@ public sealed partial class Workbench
         {
             _selecting = null;
         }
+
+        if (_lastClick?.Editor == editor)
+        {
+            _lastClick = null;
+        }
+    }
+
+    /**
+    * <summary>
+    * The editor that takes typed and pasted text: the one the editor area shows, while the
+    * editor area has the focus and no menu or dialog is open (<see cref="EditorTextFocusKey"/>).
+    * </summary>
+    */
+    private Editor? TypingEditor => !IsMenuOpen && !IsDialogOpen && _focus == WorkbenchRegion.Editor ? ActiveEditor : null;
+
+    /**
+    * <summary>
+    * Types the text of a key without a binding into the editor that takes it.
+    * </summary>
+    * <param name="text">The text.</param>
+    */
+    private void TypeInEditor(string text)
+    {
+        TypingEditor?.Type(text);
+    }
+
+    /**
+    * <summary>
+    * Inserts pasted text into the editor that takes it, exactly as pasted, as one undo step.
+    * </summary>
+    * <param name="text">The text.</param>
+    */
+    private void PasteInEditor(string text)
+    {
+        TypingEditor?.InsertText(text);
+    }
+
+    /**
+    * <summary>
+    * Answers a left press in an editor's text: a second press on the same cell soon after the
+    * first selects the word there, and any other places the cursor and starts a drag.
+    * </summary>
+    * <param name="editor">The editor.</param>
+    * <param name="column">The cell's column, from the editor's left edge.</param>
+    * <param name="row">The cell's row, from the editor's top.</param>
+    */
+    private void PressEditor(Editor editor, int column, int row)
+    {
+        DateTimeOffset now = _time.GetUtcNow();
+        _selecting = editor;
+        if (_lastClick is { } last && last.Editor == editor && last.Column == column && last.Row == row && now - last.Time <= DoubleClickTime)
+        {
+            _lastClick = null;
+            editor.SelectWordAt(column, row);
+            return;
+        }
+
+        _lastClick = (editor, column, row, now);
+        editor.Click(column, row);
     }
 
     /**
