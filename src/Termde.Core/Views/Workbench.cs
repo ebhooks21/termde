@@ -7,7 +7,8 @@
 * snapshot for the frontend to draw. Workbench.Layout.cs has the regions' layout, the focus,
 * and the mouse, Workbench.IconBar.cs the icon bar, Workbench.Editors.cs the editors and the
 * cursor, Workbench.Tabs.cs the editor area's tabs, Workbench.Status.cs the status bar,
-* Workbench.Menus.cs the menu bar and its menus, and Workbench.Dialogs.cs the dialogs.
+* Workbench.Menus.cs the menu bar and its menus, Workbench.Dialogs.cs the dialogs, and
+* Workbench.Find.cs the editor area's find bar.
 */
 
 using Termde.Core.Commands;
@@ -486,7 +487,14 @@ public sealed partial class Workbench : IWorkbench, IDisposable
         _context.SetValue(SidePanelFocusKey, focus == WorkbenchRegion.SidePanel);
         _context.SetValue(BottomPanelFocusKey, focus == WorkbenchRegion.BottomPanel);
         _context.SetValue(TextViewFocusKey, focus is { } region && _views.TryGetValue(region, out List<OpenView>? views) && views.Count > 0 && views[^1] is TextOpenView);
-        _context.SetValue(EditorTextFocusKey, focus == WorkbenchRegion.Editor && ActiveEditor is not null);
+
+        // While the keyboard is in the find bar, the editor's text does not have it
+        bool findFocus = IsFindFocused;
+        _context.SetValue(EditorTextFocusKey, focus == WorkbenchRegion.Editor && ActiveEditor is not null && !findFocus);
+        _context.SetValue(FindOpenKey, IsFindShown);
+        _context.SetValue(FindFocusKey, findFocus);
+        _context.SetValue(FindPartKey, findFocus ? FindBar.PartIds[_find.Part] : string.Empty);
+        _context.SetValue(FindFieldFocusKey, findFocus && _find.FocusedField is not null);
         _context.SetValue(EditorHasTabsKey, _views[WorkbenchRegion.Editor].Count > 0);
         _context.SetValue(SidePanelVisibleKey, _preferences.SidePanel);
         _context.SetValue(BottomPanelVisibleKey, _preferences.BottomPanel);
@@ -536,7 +544,9 @@ public sealed partial class Workbench : IWorkbench, IDisposable
         switch (views.Count > 0 ? views[^1] : null)
         {
             case EditorOpenView editor:
-                return new AreaView(editor.Editor.Build(), [], tabs);
+                return _find.IsOpen
+                    ? new AreaView(editor.Editor.Build(_find.Search), [], tabs, BuildFindBar(editor.Editor))
+                    : new AreaView(editor.Editor.Build(), [], tabs);
             case TextOpenView view:
                 StyledLine[] visible = [.. view.Lines.Skip(view.TopLine).Take(VisibleRows(region))];
                 return new AreaView(new TextView(view.Id, view.Title, view.Lines.Count, view.TopLine, visible), [], tabs);
@@ -616,6 +626,12 @@ public sealed partial class Workbench : IWorkbench, IDisposable
 
         _tabs.Remove(views[index]);
         views.RemoveAt(index);
+
+        // The find bar closes with the last editor, rather than coming back with the next file
+        if (_find.IsOpen && Editors.Count == 0)
+        {
+            _find.Close();
+        }
     }
 
     /**

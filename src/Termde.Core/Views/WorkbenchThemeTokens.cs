@@ -3,9 +3,9 @@
 * Author: Eric Hooks, 2026
 * Purpose: The theme tokens of the workbench (its regions and the borders between them, the
 * menus, the icon bar's entries, the editor area, its tabs, and its editors' gutter, current
-* line, selections, and search matches, styled text, the status bar, notifications, and
-* dialogs) and how the default theme draws them: in the terminal's own colors, so termde
-* matches the user's terminal theme until they choose a colorscheme.
+* line, selections, and search matches, the find bar, styled text, the status bar,
+* notifications, and dialogs) and how the default theme draws them: in the terminal's own
+* colors, so termde matches the user's terminal theme until they choose a colorscheme.
 */
 
 using Termde.Sdk.Themes;
@@ -97,6 +97,30 @@ public sealed class WorkbenchThemeTokens : IThemeTokenContributor
         StyleTokens.EditorFindMatch,
         "Text an editor's search matched while the find bar is open, over the current line; the match selected is drawn as a selection.",
         new ThemeStyle { Foreground = ThemeColor.Black, Background = ThemeColor.Yellow });
+
+    /** <summary>The find bar.</summary> */
+    public static readonly ThemeToken Find = new(
+        StyleTokens.Find,
+        "The find bar at the bottom of the editor area, over the editor: under its line, labels, fields, toggles, and buttons.",
+        ThemeStyle.Empty);
+
+    /** <summary>The find bar's fields.</summary> */
+    public static readonly ThemeToken FindField = new(
+        StyleTokens.FindField,
+        "A text field of the find bar, across its width, over the bar; its text, when all selected, is in editor.selection over it.",
+        new ThemeStyle { Underline = true });
+
+    /** <summary>A find bar toggle that is on.</summary> */
+    public static readonly ThemeToken FindToggle = new(
+        StyleTokens.FindToggle,
+        "A toggle of the find bar that is on (Aa, ab, .*), over the bar; toggles that are off are in text.muted.",
+        new ThemeStyle { Reverse = true });
+
+    /** <summary>The find bar part the keyboard is on.</summary> */
+    public static readonly ThemeToken FindSelected = new(
+        StyleTokens.FindSelected,
+        "The toggle or button of the find bar the keyboard is on, over its own style.",
+        new ThemeStyle { Bold = true, Underline = true });
 
     /** <summary>The menu bar.</summary> */
     public static readonly ThemeToken MenuBar = new(
@@ -333,6 +357,7 @@ public sealed class WorkbenchThemeTokens : IThemeTokenContributor
         [
             MenuBar, MenuBarMnemonic, Menu, MenuSelected, MenuDisabled, MenuKeys, IconBar, IconBarItem, IconBarItemActive, IconBarSelected, SidePanel, SidePanelTitle, BottomPanel, BottomPanelTitle, CommandLine, Border, BorderFocused,
             Editor, Tabs, TabsActive, TabsModified, TabsDiskChanged, EditorGutter, EditorLineNumber, EditorLineNumberCurrent, EditorCurrentLine, EditorSelection, EditorControlCharacter, EditorFindMatch,
+            Find, FindField, FindToggle, FindSelected,
             Text, TextHeading, TextMuted, TextKeys, TextError, TextWarning,
             StatusBar, StatusBarPendingKeys, StatusBarMessage, StatusBarMode, StatusBarFile, StatusBarPosition, StatusBarEncoding,
             Notification, NotificationInfo, NotificationWarning, NotificationError,

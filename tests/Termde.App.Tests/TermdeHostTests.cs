@@ -123,8 +123,8 @@ public sealed class TermdeHostTests : IDisposable
     * Starting the host puts the default key bindings in the keymap after the commands are
     * registered, and the standard preset's in the preset layer, so Ctrl+Q runs the quit
     * command through the key input, and --list-keys prints them without problems: the
-    * application's, the workbench's view, layout, icon bar, tab, menu, and dialog commands,
-    * the key bindings view's, and the editor's moves and edits.
+    * application's, the workbench's view, layout, icon bar, tab, menu, dialog, and find
+    * commands, the key bindings view's, and the editor's moves and edits.
     * </summary>
     * <returns>A task that completes when the test is done.</returns>
     */
@@ -153,114 +153,144 @@ public sealed class TermdeHostTests : IDisposable
         Assert.Equal(ExitCodes.Success, Program.ListKeys(services, output));
         Assert.Equal(
             """
-            Keys              Command                     Title                                        When                Layer
-            alt+b             menu.open                   Menu: Open Menu { menu = "build" }                               default
-            alt+e             menu.open                   Menu: Open Menu { menu = "edit" }                                default
-            alt+f             menu.open                   Menu: Open Menu { menu = "file" }                                default
-            alt+h             menu.open                   Menu: Open Menu { menu = "help" }                                default
-            alt+left          editor.cursorWordLeft       Editor: Cursor Word Left                     editorTextFocus     preset
-            alt+r             menu.open                   Menu: Open Menu { menu = "run" }                                 default
-            alt+right         editor.cursorWordRight      Editor: Cursor Word Right                    editorTextFocus     preset
-            alt+s             menu.open                   Menu: Open Menu { menu = "vcs" }                                 default
-            alt+shift+left    editor.cursorWordLeft       Editor: Cursor Word Left { select = true }   editorTextFocus     preset
-            alt+shift+right   editor.cursorWordRight      Editor: Cursor Word Right { select = true }  editorTextFocus     preset
-            alt+t             menu.open                   Menu: Open Menu { menu = "tools" }                               default
-            alt+v             menu.open                   Menu: Open Menu { menu = "view" }                                default
-            alt+w             menu.open                   Menu: Open Menu { menu = "workspace" }                           default
-            backspace         dialog.deleteLeft           Dialog: Delete Left                          dialogHasInput      default
-            backspace         editor.deleteLeft           Editor: Delete Left                          editorTextFocus     default
-            ctrl+6            editor.toggleSelectionMode  Editor: Toggle Selection Mode                editorTextFocus     preset
-            ctrl+a            editor.selectAll            Editor: Select All                           editorTextFocus     preset
-            ctrl+b            layout.toggleSidePanel      View: Toggle Side Panel                                          default
-            ctrl+c            editor.copy                 Editor: Copy                                 editorTextFocus     preset
-            ctrl+down         editor.cursorWordRight      Editor: Cursor Word Right                    editorTextFocus     preset
-            ctrl+end          editor.cursorBottom         Editor: Cursor to Bottom                     editorTextFocus     default
-            ctrl+end          view.scrollToBottom         View: Scroll to Bottom                       textViewFocus       default
-            ctrl+g            editor.goToLine             Editor: Go to Line                           editorTextFocus     preset
-            ctrl+home         editor.cursorTop            Editor: Cursor to Top                        editorTextFocus     default
-            ctrl+home         view.scrollToTop            View: Scroll to Top                          textViewFocus       default
-            ctrl+j            layout.toggleBottomPanel    View: Toggle Bottom Panel                                        default
-            ctrl+k ctrl+s     keys.showBindings           Help: Show Key Bindings                                          default
-            ctrl+k down       layout.shrinkBottomPanel    View: Make Bottom Panel Shorter              bottomPanelVisible  default
-            ctrl+k left       layout.shrinkSidePanel      View: Make Side Panel Narrower               sidePanelVisible    default
-            ctrl+k right      layout.growSidePanel        View: Make Side Panel Wider                  sidePanelVisible    default
-            ctrl+k up         layout.growBottomPanel      View: Make Bottom Panel Taller               bottomPanelVisible  default
-            ctrl+left         tabs.previous               Tabs: Previous Tab                           editorFocus         default
-            ctrl+q            app.quit                    File: Quit                                                       default
-            ctrl+right        tabs.next                   Tabs: Next Tab                               editorFocus         default
-            ctrl+shift+down   editor.cursorWordRight      Editor: Cursor Word Right { select = true }  editorTextFocus     preset
-            ctrl+shift+end    editor.cursorBottom         Editor: Cursor to Bottom { select = true }   editorTextFocus     preset
-            ctrl+shift+home   editor.cursorTop            Editor: Cursor to Top { select = true }      editorTextFocus     preset
-            ctrl+shift+left   editor.cursorWordLeft       Editor: Cursor Word Left { select = true }   editorTextFocus     preset
-            ctrl+shift+right  editor.cursorWordRight      Editor: Cursor Word Right { select = true }  editorTextFocus     preset
-            ctrl+shift+up     editor.cursorWordLeft       Editor: Cursor Word Left { select = true }   editorTextFocus     preset
-            ctrl+up           editor.cursorWordLeft       Editor: Cursor Word Left                     editorTextFocus     preset
-            ctrl+v            dialog.paste                Dialog: Paste                                dialogHasInput      preset
-            ctrl+v            editor.paste                Editor: Paste                                editorTextFocus     preset
-            ctrl+w            tabs.close                  Tabs: Close Tab                              editorFocus         preset
-            ctrl+x            editor.cut                  Editor: Cut                                  editorTextFocus     preset
-            ctrl+y            editor.redo                 Editor: Redo                                 editorTextFocus     preset
-            ctrl+z            editor.undo                 Editor: Undo                                 editorTextFocus     preset
-            ctrl+^            editor.toggleSelectionMode  Editor: Toggle Selection Mode                editorTextFocus     preset
-            delete            dialog.deleteRight          Dialog: Delete Right                         dialogHasInput      default
-            delete            editor.deleteRight          Editor: Delete Right                         editorTextFocus     default
-            down              dialog.selectNext           Dialog: Select Next                          dialogOpen          default
-            down              menu.selectNext             Menu: Select Next Menu Item                  menuOpen            default
-            down              editor.cursorDown           Editor: Cursor Down                          editorTextFocus     default
-            down              iconBar.selectNext          View: Select Next Icon                       iconBarFocus        default
-            down              view.scrollDown             View: Scroll Down                            textViewFocus       default
-            end               dialog.cursorEnd            Dialog: Cursor to End                        dialogHasInput      default
-            end               editor.cursorEnd            Editor: Cursor End                           editorTextFocus     default
-            end               view.scrollToBottom         View: Scroll to Bottom                       textViewFocus       default
-            enter             dialog.accept               Dialog: Accept                               dialogOpen          default
-            enter             menu.activate               Menu: Run Selected Menu Item                 menuOpen            default
-            enter             editor.newLine              Editor: New Line                             editorTextFocus     default
-            enter             iconBar.activate            View: Activate Icon                          iconBarFocus        default
-            escape            editor.cancelSelection      Editor: Cancel Selection                     editorTextFocus     preset
-            escape            dialog.cancel               Dialog: Cancel                               dialogOpen          default
-            escape            menu.close                  Menu: Close Menu                             menuOpen            default
-            escape            view.close                  View: Close View                             textViewFocus       default
-            f10               menu.close                  Menu: Close Menu                             menuOpen            default
-            f10               menu.open                   Menu: Open Menu                              !menuOpen           default
-            f6                layout.focusNextRegion      View: Focus Next Region                                          default
-            home              dialog.cursorStart          Dialog: Cursor to Start                      dialogHasInput      default
-            home              editor.cursorHome           Editor: Cursor Home                          editorTextFocus     default
-            home              view.scrollToTop            View: Scroll to Top                          textViewFocus       default
-            left              dialog.cursorLeft           Dialog: Cursor Left                          dialogHasInput      default
-            left              dialog.selectPrevious       Dialog: Select Previous                      dialogHasButtons    default
-            left              menu.previous               Menu: Previous Menu                          menuOpen            default
-            left              editor.cursorLeft           Editor: Cursor Left                          editorTextFocus     default
-            pagedown          dialog.selectNextPage       Dialog: Select Next Page                     dialogHasList       default
-            pagedown          editor.cursorPageDown       Editor: Cursor Page Down                     editorTextFocus     default
-            pagedown          view.pageDown               View: Page Down                              textViewFocus       default
-            pageup            dialog.selectPreviousPage   Dialog: Select Previous Page                 dialogHasList       default
-            pageup            editor.cursorPageUp         Editor: Cursor Page Up                       editorTextFocus     default
-            pageup            view.pageUp                 View: Page Up                                textViewFocus       default
-            right             dialog.cursorRight          Dialog: Cursor Right                         dialogHasInput      default
-            right             dialog.selectNext           Dialog: Select Next                          dialogHasButtons    default
-            right             menu.next                   Menu: Next Menu                              menuOpen            default
-            right             editor.cursorRight          Editor: Cursor Right                         editorTextFocus     default
-            shift+down        editor.cursorDown           Editor: Cursor Down { select = true }        editorTextFocus     preset
-            shift+end         editor.cursorEnd            Editor: Cursor End { select = true }         editorTextFocus     preset
-            shift+f6          layout.focusPreviousRegion  View: Focus Previous Region                                      default
-            shift+home        editor.cursorHome           Editor: Cursor Home { select = true }        editorTextFocus     preset
-            shift+left        editor.cursorLeft           Editor: Cursor Left { select = true }        editorTextFocus     preset
-            shift+pagedown    editor.cursorPageDown       Editor: Cursor Page Down { select = true }   editorTextFocus     preset
-            shift+pageup      editor.cursorPageUp         Editor: Cursor Page Up { select = true }     editorTextFocus     preset
-            shift+right       editor.cursorRight          Editor: Cursor Right { select = true }       editorTextFocus     preset
-            shift+tab         editor.outdent              Editor: Outdent                              editorTextFocus     preset
-            shift+tab         dialog.selectPrevious       Dialog: Select Previous                      dialogOpen          default
-            shift+up          editor.cursorUp             Editor: Cursor Up { select = true }          editorTextFocus     preset
-            space             dialog.accept               Dialog: Accept                               dialogHasButtons    default
-            space             menu.activate               Menu: Run Selected Menu Item                 menuOpen            default
-            space             iconBar.activate            View: Activate Icon                          iconBarFocus        default
-            tab               editor.indent               Editor: Indent                               editorTextFocus     preset
-            tab               dialog.selectNext           Dialog: Select Next                          dialogOpen          default
-            up                dialog.selectPrevious       Dialog: Select Previous                      dialogOpen          default
-            up                menu.selectPrevious         Menu: Select Previous Menu Item              menuOpen            default
-            up                editor.cursorUp             Editor: Cursor Up                            editorTextFocus     default
-            up                iconBar.selectPrevious      View: Select Previous Icon                   iconBarFocus        default
-            up                view.scrollUp               View: Scroll Up                              textViewFocus       default
+            Keys              Command                     Title                                        When                                  Layer
+            alt+b             menu.open                   Menu: Open Menu { menu = "build" }                                                 default
+            alt+c             find.toggleMatchCase        Find: Toggle Match Case                      findFocus                             default
+            alt+e             menu.open                   Menu: Open Menu { menu = "edit" }                                                  default
+            alt+f             menu.open                   Menu: Open Menu { menu = "file" }                                                  default
+            alt+h             menu.open                   Menu: Open Menu { menu = "help" }                                                  default
+            alt+left          editor.cursorWordLeft       Editor: Cursor Word Left                     editorTextFocus                       preset
+            alt+r             find.toggleRegex            Find: Toggle Regular Expression              findFocus                             default
+            alt+r             menu.open                   Menu: Open Menu { menu = "run" }                                                   default
+            alt+right         editor.cursorWordRight      Editor: Cursor Word Right                    editorTextFocus                       preset
+            alt+s             menu.open                   Menu: Open Menu { menu = "vcs" }                                                   default
+            alt+shift+left    editor.cursorWordLeft       Editor: Cursor Word Left { select = true }   editorTextFocus                       preset
+            alt+shift+right   editor.cursorWordRight      Editor: Cursor Word Right { select = true }  editorTextFocus                       preset
+            alt+t             menu.open                   Menu: Open Menu { menu = "tools" }                                                 default
+            alt+v             menu.open                   Menu: Open Menu { menu = "view" }                                                  default
+            alt+w             find.toggleWholeWord        Find: Toggle Whole Word                      findFocus                             default
+            alt+w             menu.open                   Menu: Open Menu { menu = "workspace" }                                             default
+            backspace         find.deleteLeft             Find: Delete Left                            findFieldFocus                        default
+            backspace         dialog.deleteLeft           Dialog: Delete Left                          dialogHasInput                        default
+            backspace         editor.deleteLeft           Editor: Delete Left                          editorTextFocus                       default
+            ctrl+6            editor.toggleSelectionMode  Editor: Toggle Selection Mode                editorTextFocus                       preset
+            ctrl+a            editor.selectAll            Editor: Select All                           editorTextFocus                       preset
+            ctrl+b            layout.toggleSidePanel      View: Toggle Side Panel                                                            default
+            ctrl+c            editor.copy                 Editor: Copy                                 editorTextFocus                       preset
+            ctrl+down         editor.cursorWordRight      Editor: Cursor Word Right                    editorTextFocus                       preset
+            ctrl+end          editor.cursorBottom         Editor: Cursor to Bottom                     editorTextFocus                       default
+            ctrl+end          view.scrollToBottom         View: Scroll to Bottom                       textViewFocus                         default
+            ctrl+f            find.open                   Find: Find                                   editorTextFocus || findFocus          preset
+            ctrl+g            editor.goToLine             Editor: Go to Line                           editorTextFocus                       preset
+            ctrl+h            find.openReplace            Find: Replace                                editorTextFocus || findFocus          preset
+            ctrl+home         editor.cursorTop            Editor: Cursor to Top                        editorTextFocus                       default
+            ctrl+home         view.scrollToTop            View: Scroll to Top                          textViewFocus                         default
+            ctrl+j            layout.toggleBottomPanel    View: Toggle Bottom Panel                                                          default
+            ctrl+k ctrl+s     keys.showBindings           Help: Show Key Bindings                                                            default
+            ctrl+k down       layout.shrinkBottomPanel    View: Make Bottom Panel Shorter              bottomPanelVisible                    default
+            ctrl+k left       layout.shrinkSidePanel      View: Make Side Panel Narrower               sidePanelVisible                      default
+            ctrl+k right      layout.growSidePanel        View: Make Side Panel Wider                  sidePanelVisible                      default
+            ctrl+k up         layout.growBottomPanel      View: Make Bottom Panel Taller               bottomPanelVisible                    default
+            ctrl+left         tabs.previous               Tabs: Previous Tab                           editorFocus                           default
+            ctrl+q            app.quit                    File: Quit                                                                         default
+            ctrl+right        tabs.next                   Tabs: Next Tab                               editorFocus                           default
+            ctrl+shift+down   editor.cursorWordRight      Editor: Cursor Word Right { select = true }  editorTextFocus                       preset
+            ctrl+shift+end    editor.cursorBottom         Editor: Cursor to Bottom { select = true }   editorTextFocus                       preset
+            ctrl+shift+home   editor.cursorTop            Editor: Cursor to Top { select = true }      editorTextFocus                       preset
+            ctrl+shift+left   editor.cursorWordLeft       Editor: Cursor Word Left { select = true }   editorTextFocus                       preset
+            ctrl+shift+right  editor.cursorWordRight      Editor: Cursor Word Right { select = true }  editorTextFocus                       preset
+            ctrl+shift+up     editor.cursorWordLeft       Editor: Cursor Word Left { select = true }   editorTextFocus                       preset
+            ctrl+up           editor.cursorWordLeft       Editor: Cursor Word Left                     editorTextFocus                       preset
+            ctrl+v            find.paste                  Find: Paste                                  findFieldFocus                        preset
+            ctrl+v            dialog.paste                Dialog: Paste                                dialogHasInput                        preset
+            ctrl+v            editor.paste                Editor: Paste                                editorTextFocus                       preset
+            ctrl+w            tabs.close                  Tabs: Close Tab                              editorFocus                           preset
+            ctrl+x            editor.cut                  Editor: Cut                                  editorTextFocus                       preset
+            ctrl+y            editor.redo                 Editor: Redo                                 editorTextFocus                       preset
+            ctrl+z            editor.undo                 Editor: Undo                                 editorTextFocus                       preset
+            ctrl+^            editor.toggleSelectionMode  Editor: Toggle Selection Mode                editorTextFocus                       preset
+            delete            find.deleteRight            Find: Delete Right                           findFieldFocus                        default
+            delete            dialog.deleteRight          Dialog: Delete Right                         dialogHasInput                        default
+            delete            editor.deleteRight          Editor: Delete Right                         editorTextFocus                       default
+            down              dialog.selectNext           Dialog: Select Next                          dialogOpen                            default
+            down              menu.selectNext             Menu: Select Next Menu Item                  menuOpen                              default
+            down              editor.cursorDown           Editor: Cursor Down                          editorTextFocus                       default
+            down              iconBar.selectNext          View: Select Next Icon                       iconBarFocus                          default
+            down              view.scrollDown             View: Scroll Down                            textViewFocus                         default
+            end               find.cursorEnd              Find: Cursor to End                          findFieldFocus                        default
+            end               dialog.cursorEnd            Dialog: Cursor to End                        dialogHasInput                        default
+            end               editor.cursorEnd            Editor: Cursor End                           editorTextFocus                       default
+            end               view.scrollToBottom         View: Scroll to Bottom                       textViewFocus                         default
+            enter             find.replaceAll             Find: Replace All                            findFocus && findPart == replaceAll   default
+            enter             find.replace                Find: Replace Match                          findFocus && findPart == replace      default
+            enter             find.toggleRegex            Find: Toggle Regular Expression              findFocus && findPart == regex        default
+            enter             find.toggleWholeWord        Find: Toggle Whole Word                      findFocus && findPart == wholeWord    default
+            enter             find.toggleMatchCase        Find: Toggle Match Case                      findFocus && findPart == matchCase    default
+            enter             find.replace                Find: Replace Match                          findFocus && findPart == replacement  default
+            enter             find.next                   Find: Find Next                              findFocus && findPart == query        default
+            enter             dialog.accept               Dialog: Accept                               dialogOpen                            default
+            enter             menu.activate               Menu: Run Selected Menu Item                 menuOpen                              default
+            enter             editor.newLine              Editor: New Line                             editorTextFocus                       default
+            enter             iconBar.activate            View: Activate Icon                          iconBarFocus                          default
+            escape            find.close                  Find: Close Find                             editorTextFocus && findOpen           preset
+            escape            editor.cancelSelection      Editor: Cancel Selection                     editorTextFocus                       preset
+            escape            find.close                  Find: Close Find                             findFocus                             default
+            escape            dialog.cancel               Dialog: Cancel                               dialogOpen                            default
+            escape            menu.close                  Menu: Close Menu                             menuOpen                              default
+            escape            view.close                  View: Close View                             textViewFocus                         default
+            f10               menu.close                  Menu: Close Menu                             menuOpen                              default
+            f10               menu.open                   Menu: Open Menu                              !menuOpen                             default
+            f3                find.next                   Find: Find Next                              editorTextFocus || findFocus          preset
+            f6                layout.focusNextRegion      View: Focus Next Region                                                            default
+            home              find.cursorStart            Find: Cursor to Start                        findFieldFocus                        default
+            home              dialog.cursorStart          Dialog: Cursor to Start                      dialogHasInput                        default
+            home              editor.cursorHome           Editor: Cursor Home                          editorTextFocus                       default
+            home              view.scrollToTop            View: Scroll to Top                          textViewFocus                         default
+            left              find.cursorLeft             Find: Cursor Left                            findFieldFocus                        default
+            left              dialog.cursorLeft           Dialog: Cursor Left                          dialogHasInput                        default
+            left              dialog.selectPrevious       Dialog: Select Previous                      dialogHasButtons                      default
+            left              menu.previous               Menu: Previous Menu                          menuOpen                              default
+            left              editor.cursorLeft           Editor: Cursor Left                          editorTextFocus                       default
+            pagedown          dialog.selectNextPage       Dialog: Select Next Page                     dialogHasList                         default
+            pagedown          editor.cursorPageDown       Editor: Cursor Page Down                     editorTextFocus                       default
+            pagedown          view.pageDown               View: Page Down                              textViewFocus                         default
+            pageup            dialog.selectPreviousPage   Dialog: Select Previous Page                 dialogHasList                         default
+            pageup            editor.cursorPageUp         Editor: Cursor Page Up                       editorTextFocus                       default
+            pageup            view.pageUp                 View: Page Up                                textViewFocus                         default
+            right             find.cursorRight            Find: Cursor Right                           findFieldFocus                        default
+            right             dialog.cursorRight          Dialog: Cursor Right                         dialogHasInput                        default
+            right             dialog.selectNext           Dialog: Select Next                          dialogHasButtons                      default
+            right             menu.next                   Menu: Next Menu                              menuOpen                              default
+            right             editor.cursorRight          Editor: Cursor Right                         editorTextFocus                       default
+            shift+down        editor.cursorDown           Editor: Cursor Down { select = true }        editorTextFocus                       preset
+            shift+end         editor.cursorEnd            Editor: Cursor End { select = true }         editorTextFocus                       preset
+            shift+f3          find.previous               Find: Find Previous                          editorTextFocus || findFocus          preset
+            shift+f6          layout.focusPreviousRegion  View: Focus Previous Region                                                        default
+            shift+home        editor.cursorHome           Editor: Cursor Home { select = true }        editorTextFocus                       preset
+            shift+left        editor.cursorLeft           Editor: Cursor Left { select = true }        editorTextFocus                       preset
+            shift+pagedown    editor.cursorPageDown       Editor: Cursor Page Down { select = true }   editorTextFocus                       preset
+            shift+pageup      editor.cursorPageUp         Editor: Cursor Page Up { select = true }     editorTextFocus                       preset
+            shift+right       editor.cursorRight          Editor: Cursor Right { select = true }       editorTextFocus                       preset
+            shift+tab         editor.outdent              Editor: Outdent                              editorTextFocus                       preset
+            shift+tab         find.focusPrevious          Find: Focus Previous Part                    findFocus                             default
+            shift+tab         dialog.selectPrevious       Dialog: Select Previous                      dialogOpen                            default
+            shift+up          editor.cursorUp             Editor: Cursor Up { select = true }          editorTextFocus                       preset
+            space             find.replaceAll             Find: Replace All                            findFocus && findPart == replaceAll   default
+            space             find.replace                Find: Replace Match                          findFocus && findPart == replace      default
+            space             find.toggleRegex            Find: Toggle Regular Expression              findFocus && findPart == regex        default
+            space             find.toggleWholeWord        Find: Toggle Whole Word                      findFocus && findPart == wholeWord    default
+            space             find.toggleMatchCase        Find: Toggle Match Case                      findFocus && findPart == matchCase    default
+            space             dialog.accept               Dialog: Accept                               dialogHasButtons                      default
+            space             menu.activate               Menu: Run Selected Menu Item                 menuOpen                              default
+            space             iconBar.activate            View: Activate Icon                          iconBarFocus                          default
+            tab               editor.indent               Editor: Indent                               editorTextFocus                       preset
+            tab               find.focusNext              Find: Focus Next Part                        findFocus                             default
+            tab               dialog.selectNext           Dialog: Select Next                          dialogOpen                            default
+            up                dialog.selectPrevious       Dialog: Select Previous                      dialogOpen                            default
+            up                menu.selectPrevious         Menu: Select Previous Menu Item              menuOpen                              default
+            up                editor.cursorUp             Editor: Cursor Up                            editorTextFocus                       default
+            up                iconBar.selectPrevious      View: Select Previous Icon                   iconBarFocus                          default
+            up                view.scrollUp               View: Scroll Up                              textViewFocus                         default
 
             No problems found.
 
@@ -315,8 +345,8 @@ public sealed class TermdeHostTests : IDisposable
         Assert.Equal([false, false, true], file.Select(row => row.IsEnabled));
 
         MenuRowView[] edit = MenuRows(workbench, Menus.Edit);
-        Assert.Equal(["Undo", "Redo", "", "Cut", "Copy", "Paste", "", "Select All", "Toggle Selection Mode", "", "Go to Line"], edit.Select(row => row.Title));
-        Assert.Equal(["ctrl+z", "ctrl+y", "", "ctrl+x", "ctrl+c", "ctrl+v", "", "ctrl+a", "ctrl+6", "", "ctrl+g"], edit.Select(row => row.Keys));
+        Assert.Equal(["Undo", "Redo", "", "Cut", "Copy", "Paste", "", "Select All", "Toggle Selection Mode", "", "Find", "Replace", "Find Next", "Find Previous", "", "Go to Line"], edit.Select(row => row.Title));
+        Assert.Equal(["ctrl+z", "ctrl+y", "", "ctrl+x", "ctrl+c", "ctrl+v", "", "ctrl+a", "ctrl+6", "", "ctrl+f", "ctrl+h", "f3", "shift+f3", "", "ctrl+g"], edit.Select(row => row.Keys));
         Assert.DoesNotContain(edit, row => row.IsEnabled);
 
         MenuRowView[] view = MenuRows(workbench, Menus.View);

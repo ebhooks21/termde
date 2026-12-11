@@ -3,9 +3,10 @@
 * Author: Eric Hooks, 2026
 * Purpose: The workbench's regions: the window's size and its layout, the regions shown and
 * the panels' sizes, which region has the focus, and the mouse (a click activates the icon
-* bar entry or focuses the region under it, on the tab strip shows or closes a tab, and in an
-* editor places the cursor; a middle click closes a tab; dragging a panel's border resizes
-* the panel, and dragging in an editor selects; the wheel scrolls the view or the strip).
+* bar entry or focuses the region under it, on the tab strip shows or closes a tab, on the
+* find bar works it, and in an editor places the cursor; a middle click closes a tab;
+* dragging a panel's border resizes the panel, and dragging in an editor selects; the wheel
+* scrolls the view or the strip).
 */
 
 using Termde.Core.Editors;
@@ -170,7 +171,7 @@ public sealed partial class Workbench
                 {
                     CloseTab(tab.Id);
                 }
-                else if (_layout.Editor.Content is CellRectangle area && area.Contains(mouse.Column, mouse.Row) && ActiveEditor is { } clicked)
+                else if (_layout.Editor.Content is CellRectangle area && area.Contains(mouse.Column, mouse.Row) && OnFindBar(mouse.Column, mouse.Row) is null && ActiveEditor is { } clicked)
                 {
                     EditorMiddleClicked?.Invoke(this, new EditorClick(clicked, mouse.Column - area.X, mouse.Row - area.Y));
                 }
@@ -259,9 +260,17 @@ public sealed partial class Workbench
             return;
         }
 
+        // The find bar as drawn, over the editor's last rows
+        if (OnFindBar(column, row) is { } bar)
+        {
+            PressFind(bar, column, row);
+            return;
+        }
+
         CellRectangle content = _layout.Editor.Content;
         if (content.Contains(column, row) && ActiveEditor is { } editor)
         {
+            _find.HasFocus = false;
             PressEditor(editor, column - content.X, row - content.Y);
         }
     }
@@ -356,7 +365,7 @@ public sealed partial class Workbench
                             text.TopLine = ClampTop(text, text.TopLine, rows);
                             break;
                         case EditorOpenView editor:
-                            editor.Editor.SetSize(content.Width, content.Height);
+                            editor.Editor.SetSize(content.Width, EditorRows(content));
                             break;
                     }
                 }

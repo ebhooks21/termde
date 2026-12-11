@@ -2,7 +2,8 @@
 * ClipboardCommands.cs
 * Author: Eric Hooks, 2026
 * Purpose: The commands that copy, cut, and paste in the editor the editor area shows, through
-* the clipboard the session uses, and paste into an open dialog's text field. The standard
+* the clipboard the session uses, and paste into an open dialog's text field or the find bar's
+* field. The standard
 * preset binds Ctrl+C, Ctrl+X, and Ctrl+V; Cut, Copy, and Paste are in the Edit menu. A copy
 * of whole lines, made without a selection, pastes back as lines, as in VS Code.
 */
@@ -36,6 +37,9 @@ public sealed class ClipboardCommands(Workbench workbench, Clipboards clipboards
     /** <summary>The command that pastes the clipboard's text into the open dialog's text field.</summary> */
     public const string DialogPasteId = "dialog.paste";
 
+    /** <summary>The command that pastes the clipboard's text into the find bar's field the keyboard is in.</summary> */
+    public const string FindPasteId = "find.paste";
+
     /** <summary>When the editor commands and their keys apply: an editor has the focus.</summary> */
     private const string EditorTextFocus = Workbench.EditorTextFocusKey;
 
@@ -63,6 +67,14 @@ public sealed class ClipboardCommands(Workbench workbench, Clipboards clipboards
             AvailableInDialogs = true,
             Handler = PasteIntoDialogAsync,
         };
+        yield return new CommandDefinition
+        {
+            Id = FindPasteId,
+            Title = "Paste",
+            Category = "Find",
+            Enablement = Workbench.FindFieldFocusKey,
+            Handler = PasteIntoFindAsync,
+        };
     }
 
     /** <inheritdoc/> */
@@ -77,6 +89,7 @@ public sealed class ClipboardCommands(Workbench workbench, Clipboards clipboards
         yield return new KeyBindingDefinition { Keys = "ctrl+c", Command = CopyId, When = EditorTextFocus };
         yield return new KeyBindingDefinition { Keys = "ctrl+v", Command = PasteId, When = EditorTextFocus };
         yield return new KeyBindingDefinition { Keys = "ctrl+v", Command = DialogPasteId, When = Workbench.DialogHasInputKey };
+        yield return new KeyBindingDefinition { Keys = "ctrl+v", Command = FindPasteId, When = Workbench.FindFieldFocusKey };
     }
 
     /** <inheritdoc/> */
@@ -182,6 +195,22 @@ public sealed class ClipboardCommands(Workbench workbench, Clipboards clipboards
     {
         string text = await GetClipboardAsync(cancellationToken);
         workbench.PasteIntoDialog(text);
+    }
+
+    /**
+    * <summary>
+    * Pastes the clipboard's text into the find bar's field the keyboard is in, if it is
+    * still there.
+    * </summary>
+    * <param name="invocation">The invocation.</param>
+    * <param name="cancellationToken">Stops waiting for the clipboard.</param>
+    * <returns>A task that completes when the text is pasted.</returns>
+    * <exception cref="CommandException">The clipboard could not be read.</exception>
+    */
+    private async ValueTask PasteIntoFindAsync(CommandInvocation invocation, CancellationToken cancellationToken)
+    {
+        string text = await GetClipboardAsync(cancellationToken);
+        workbench.PasteIntoFind(text);
     }
 
     /**

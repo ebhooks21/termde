@@ -34,6 +34,10 @@ The workbench's tokens, with how the default theme draws them:
 | `editor.selection` | Selected text, over the current line | reverse |
 | `editor.control-character` | A control character, shown as `^A` or `<85>` | `cyan` |
 | `editor.find-match` | A match of the find bar's query, other than the one selected, which is drawn as selected text | `black` on `yellow` |
+| `editor.find` | The find bar at the foot of the editor area: its background, labels, and status, under its line (in `border`), fields, and buttons | nothing of its own: the editor's style |
+| `editor.find.field` | The cells of the find bar's query and replacement, under their text (selected text in `editor.selection`) | underlined |
+| `editor.find.toggle` | A find toggle (`Aa`, `ab`, `.*`) that is on; one that is off is in `text.muted` | reverse |
+| `editor.find.selected` | The toggle or button of the find bar that the keyboard is on, over its own style | bold, underlined |
 | `bottompanel` | The bottom panel: its text and background, under the hints, views, and text drawn in it | the terminal's colors |
 | `bottompanel.title` | The title of the bottom panel's view, in its top border | bold |
 | `text` | Styled text, the base of the text tokens | nothing of its own |

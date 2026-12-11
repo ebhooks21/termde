@@ -2,9 +2,10 @@
 * ClipboardCommandsTests.cs
 * Author: Eric Hooks, 2026
 * Purpose: Tests for copying, cutting, and pasting through the clipboard with the standard
-* preset's keys: whole lines pasted back as lines, failures reported, pasting into a dialog,
-* and a paste whose editor closed while the clipboard was read; and for the primary
-* selection: text selected with the mouse goes to it, and a middle click pastes it.
+* preset's keys: whole lines pasted back as lines, failures reported, pasting into a dialog
+* and the find bar, and a paste whose editor closed while the clipboard was read; and for
+* the primary selection: text selected with the mouse goes to it, and a middle click pastes
+* it.
 */
 
 using Microsoft.Extensions.Logging.Abstractions;
@@ -110,7 +111,7 @@ public sealed class ClipboardCommandsTests : IDisposable
         _service = new EditorService(_buffers, _workbench, _notifications);
         Clipboards clipboards = new(_clipboard, _primary);
 
-        object[] contributors = [new EditorCommands(_workbench), new EditingCommands(_workbench), new ClipboardCommands(_workbench, clipboards), new DialogCommands(_workbench)];
+        object[] contributors = [new EditorCommands(_workbench), new EditingCommands(_workbench), new ClipboardCommands(_workbench, clipboards), new DialogCommands(_workbench), new FindCommands(_workbench)];
         foreach (ICommandContributor contributor in contributors.OfType<ICommandContributor>())
         {
             foreach (CommandDefinition command in contributor.GetCommands())
@@ -219,6 +220,24 @@ public sealed class ClipboardCommandsTests : IDisposable
         Assert.True(_workbench.CancelDialog());
 
         Assert.False(_workbench.PasteIntoDialog("12"));
+    }
+
+    /**
+    * <summary>
+    * Ctrl+V in the find bar's field pastes the clipboard's text there, without its last line
+    * break, and finds it; the editor's text is left alone.
+    * </summary>
+    */
+    [Fact]
+    public void CtrlVPastesIntoTheFindBar()
+    {
+        Editor editor = Open("one two\nthree");
+        _clipboard.Text = "two\n";
+
+        Press("ctrl+f", "ctrl+v");
+        Assert.Equal("two", _workbench.FindBar.Query.Text);
+        Assert.Equal(new Selection(4, 7), editor.Selections.Primary);
+        Assert.Equal("one two\nthree", editor.Text.GetText());
     }
 
     /**

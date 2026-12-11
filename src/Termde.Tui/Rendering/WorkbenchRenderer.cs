@@ -4,8 +4,8 @@
 * Purpose: Draws a workbench snapshot with Spectre.Tui, in its theme, where its layout puts
 * each region: the menu bar and its menus' titles, the icon bar and its entries, the side
 * panel, the editor area (the hints, or the tab strip and the view on top: a text view's
-* visible lines, or an editor's gutter and text with its current line and selections), the
-* bottom panel, the status bar (its segments where the core laid them out, with separators
+* visible lines, or an editor's gutter and text with its current line, selections, and search
+* matches, and the find bar under it), the bottom panel, the status bar (its segments where the core laid them out, with separators
 * between them), and the command line, then the notifications as boxes at the bottom right
 * of the editor area, the open menu over them, and the open dialog over everything, and puts
 * the text cursor where the snapshot says.
@@ -401,8 +401,9 @@ internal static class WorkbenchRenderer
 
     /**
     * <summary>
-    * Draws the editor area: the tab strip on the first row and the view on top below it, or
-    * the hints in the middle when no view is open.
+    * Draws the editor area: the tab strip on the first row and the view on top below it, with
+    * the find bar across its last rows while it is open, or the hints in the middle when no
+    * view is open.
     * </summary>
     * <param name="context">The frame.</param>
     * <param name="theme">The theme.</param>
@@ -431,6 +432,65 @@ internal static class WorkbenchRenderer
             case TextView text:
                 RenderLines(context, theme, region.Content, text.Lines, StyleTokens.Editor);
                 break;
+        }
+
+        if (area.Find is { } find)
+        {
+            RenderFindBar(context, theme, find);
+        }
+    }
+
+    /**
+    * <summary>
+    * Draws the find bar where the core laid it out: filled with its token, a line across its
+    * first row with the status on it, each field's label and its cells in the field's token
+    * (its text selected in the selection's token), and each toggle and button: a toggle on or
+    * off in its token, the part the keyboard is on in the selected token over that.
+    * </summary>
+    * <param name="context">The frame.</param>
+    * <param name="theme">The theme.</param>
+    * <param name="bar">The find bar.</param>
+    */
+    private static void RenderFindBar(RenderContext context, TuiTheme theme, FindBarView bar)
+    {
+        CellRectangle box = bar.Bounds;
+        if (box.IsEmpty)
+        {
+            return;
+        }
+
+        // The bar's tokens are the editor's (editor.find), so they inherit its colors
+        Fill(context, box, theme.Get(StyleTokens.Find));
+        context.SetString(box.X, box.Y, new string('─', box.Width), theme.Get(StyleTokens.Border, StyleTokens.Find), box.Width);
+        if (box.Width > 4)
+        {
+            context.SetLine(box.X + 2, box.Y, theme.ToTextLine(bar.Status, StyleTokens.Find), box.Width - 4);
+        }
+
+        int right = box.Right;
+        foreach (FindFieldView field in bar.Fields.Where(field => field.Row > box.Y && field.Row < box.Bottom))
+        {
+            if (field.Label.Length > 0)
+            {
+                context.SetString(field.LabelColumn, field.Row, field.Label, theme.Get(StyleTokens.Find), Math.Max(0, Math.Min(field.Label.Length, right - field.LabelColumn)));
+            }
+
+            int width = Math.Max(0, Math.Min(field.Width, right - field.Column));
+            Fill(context, new CellRectangle(field.Column, field.Row, width, 1), theme.Get(StyleTokens.FindField));
+            string textToken = field.IsSelected ? StyleTokens.EditorSelection : StyleTokens.Default;
+            context.SetString(field.Column, field.Row, field.Text, theme.Get(textToken, StyleTokens.FindField), width);
+        }
+
+        foreach (FindButtonView button in bar.Buttons.Where(button => button.Row > box.Y && button.Row < box.Bottom && button.Column < right))
+        {
+            string own = button.IsOn switch
+            {
+                true => StyleTokens.FindToggle,
+                false => StyleTokens.Muted,
+                null => StyleTokens.Default,
+            };
+            string token = button.IsSelected ? StyleTokens.FindSelected : StyleTokens.Default;
+            context.SetString(button.Column, button.Row, button.Text, theme.Get(token, own, StyleTokens.Find), Math.Min(button.Width, right - button.Column));
         }
     }
 
