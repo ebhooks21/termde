@@ -126,11 +126,23 @@ The menu bar across the top shows nine menus, always all of them and in this ord
 
 ```
  File  Edit  View  Workspace  Build  Run  VCS  Tools  Help
-┌────────────────────┐
-│ Close Tab   ctrl+w │
-├────────────────────┤
-│ Quit        ctrl+q │
-└────────────────────┘
+┌──────────────────────────────────┐
+│ New File                  ctrl+n │
+│ Open File...              ctrl+o │
+├──────────────────────────────────┤
+│ Save                      ctrl+s │
+│ Save As...                       │
+│ Save All                         │
+├──────────────────────────────────┤
+│ Revert File                      │
+│ Reopen with Encoding...          │
+│ Save with Encoding...            │
+│ Change Line Ending...            │
+├──────────────────────────────────┤
+│ Close Tab                 ctrl+w │
+├──────────────────────────────────┤
+│ Quit                      ctrl+q │
+└──────────────────────────────────┘
 ```
 
 | Command | Default keys | What it does |
@@ -153,12 +165,12 @@ The built-in items:
 
 | Menu | Items |
 |---|---|
-| File | Close Tab (while a tab is open); Quit |
+| File | New File, Open File; Save, Save As, Save All; Revert File, Reopen with Encoding, Save with Encoding, Change Line Ending (those on the file shown while the editor area shows an editor; [editor.md](editor.md#file-commands)); Close Tab (while a tab is open); Quit |
 | Edit | Undo, Redo; Cut, Copy, Paste; Select All, Toggle Selection Mode; Find, Replace, Find Next, Find Previous; Go to Line (while an editor has the focus; [editor.md](editor.md#editing), [Find and replace](editor.md#find-and-replace)) |
 | View | Explorer and Source Control, which do what a click on their icons does; Toggle Menu Bar, Toggle Icon Bar, Toggle Side Panel, Toggle Bottom Panel; Focus Next Region, Focus Previous Region; Next Tab, Previous Tab (while a tab is open) |
 | Help | Key Bindings |
 
-Workspace, Build, Run, VCS, and Tools have no items yet, and say `No items`: workspaces (Phase 5), version control (Phase 10), and builds and run configurations (Phase 12) add theirs, and Vim mode adds View > Vim Mode (Phase 7). The rest of Phase 4 adds the file commands to File (`file-commands`).
+Workspace, Build, Run, VCS, and Tools have no items yet, and say `No items`: workspaces (Phase 5), version control (Phase 10), and builds and run configurations (Phase 12) add theirs, and Vim mode adds View > Vim Mode (Phase 7).
 
 **In code**, a feature adds items through an `IMenuContributor` (in `Termde.Sdk/Views`), registered in `TermdeHost`; the host adds every contributor's items when it starts (`MenuRegistration`). An item names its menu (one of `Menus`), its command, and optionally the command's arguments, a title of its own (the command's title otherwise), a group, and an order:
 
@@ -168,12 +180,12 @@ public sealed class FileCommands : ICommandContributor, IMenuContributor
     public IEnumerable<MenuItemDefinition> GetMenuItems()
     {
         yield return new MenuItemDefinition { Menu = Menus.File, Command = "file.save", Group = 20, Order = 100 };
-        yield return new MenuItemDefinition { Menu = Menus.File, Command = "file.saveAll", Group = 20, Order = 200 };
+        yield return new MenuItemDefinition { Menu = Menus.File, Command = "file.saveAll", Group = 20, Order = 300 };
     }
 }
 ```
 
-Groups are shown lowest first, with a line between them, and items by order within their group, those with the same order as they were added. The built-in groups leave room between them: in File, 80 for closing and 90 for quitting; in View, 10 for the views, 20 for the regions, 30 for the focus, and 40 for the tabs; in Help, 10. An item shows the keys of the binding that runs its command with the same arguments, one without a condition first, and only while its command is registered. `IWorkbench` has `AddMenuItem` (which refuses an item that names no menu of `Menus`, or no command), `OpenMenu`, `CloseMenu`, `MoveMenu`, `MoveMenuSelection`, and `ActivateMenuItem`.
+Groups are shown lowest first, with a line between them, and items by order within their group, those with the same order as they were added. The built-in groups leave room between them: in File, 10 for new and open, 20 for saving, 30 for reverting, encodings, and line endings, 80 for closing, and 90 for quitting; in View, 10 for the views, 20 for the regions, 30 for the focus, and 40 for the tabs; in Help, 10. An item shows the keys of the binding that runs its command with the same arguments, one without a condition first, and only while its command is registered. `IWorkbench` has `AddMenuItem` (which refuses an item that names no menu of `Menus`, or no command), `OpenMenu`, `CloseMenu`, `MoveMenu`, `MoveMenuSelection`, and `ActivateMenuItem`.
 
 ## Dialogs
 A dialog asks the user something, in a box in the middle of the window, and holds everything else back until it is answered. There are three kinds, all in `IDialogService` (`Termde.Sdk/Views`):
@@ -194,13 +206,14 @@ A dialog asks the user something, in a box in the middle of the window, and hold
 └──────────────────────────────────────────────────────────┘
 ```
 
-Every kind answers null when the user closes it with Escape. The first is the question about a file changed on disk while its buffer had unsaved changes ([buffers.md](buffers.md#files-changed-on-disk)); the pick list is made for opening files (Phase 5), branches (Phase 10), colorschemes (Phase 6), and package versions (Phase 13). Notifications ([Notifications](#notifications)) are the short-lived messages that ask nothing.
+Every kind answers null when the user closes it with Escape. The first was the question about a file changed on disk while its buffer had unsaved changes ([buffers.md](buffers.md#files-changed-on-disk)); the file commands ask about unsaved changes on close and quit, ask for Save As's path, and open files from a pick list that completes paths ([editor.md](editor.md#file-commands)). The pick list is also made for branches (Phase 10), colorschemes (Phase 6), and package versions (Phase 13). Notifications ([Notifications](#notifications)) are the short-lived messages that ask nothing.
 
 | Command | Default keys | What it does |
 |---|---|---|
 | `dialog.accept` | `enter`; `space` on a confirmation | Presses the selected button, takes the text, or chooses the selected item |
 | `dialog.cancel` | `escape` | Closes the dialog, answering null |
 | `dialog.selectNext`, `dialog.selectPrevious` | `down`, `tab`; `up`, `shift+tab`; and `right`, `left` on a confirmation | Moves the selection along the buttons or the items, going around at either end |
+| `dialog.complete` | `tab`, while the selected item of a pick list completes the text (`dialogCanComplete`) | Puts the item's completion in the field, such as a folder's path in Open File, and lists what follows; Tab selects the next item otherwise |
 | `dialog.selectNextPage`, `dialog.selectPreviousPage` | `pagedown`, `pageup`, on a pick list | Moves the selection by the items shown, stopping at either end |
 | `dialog.cursorLeft`, `dialog.cursorRight`, `dialog.cursorStart`, `dialog.cursorEnd` | `left`, `right`, `home`, `end`, on a prompt or pick list | Moves the cursor in the text field |
 | `dialog.deleteLeft`, `dialog.deleteRight` | `backspace`, `delete`, on a prompt or pick list | Deletes the character before or after the cursor |
@@ -241,7 +254,9 @@ PickListItem<string>? picked = await dialogs.PickAsync(new PickList<string>
 });
 ```
 
-`Validate` returns what is wrong with the text, or null; `SelectionChanged` is told each time the selected item changes, and of the item selected when the list opens (null when nothing matches), for a preview. Both run on the loop thread. Each method takes a `CancellationToken` that takes the question back: the dialog closes, or never opens, and the task is canceled; closing the workbench cancels them all. `IWorkbench` has `AcceptDialog`, `CancelDialog`, `MoveDialogSelection`, and `EditDialogText`, which the commands run.
+`Validate` returns what is wrong with the text, or null; `SelectionChanged` is told each time the selected item changes, and of the item selected when the list opens (null when nothing matches), for a preview. Both run on the loop thread.
+
+**A list that follows its text.** A pick list may open with text (`Text`), and may give its items for the text as it changes (`ItemsFor`), as Open File lists the folder its path names so far (`PathCompletion`, in `Termde.Core/Editors`). `ItemsFor` returns a `PickListItems`: the items, and the part of the text that filters them, such as the name after the path's last slash; returning the same list again keeps it, so the list is read again only when it changes. An item with a `Completion` is one Tab completes the text to (`dialog.complete`), and with `CompletesOnAccept` Enter does the same instead of choosing it, as for a folder. `ItemsFor` runs on the loop thread, each time the text changes, so it must be quick and must not throw. Each method takes a `CancellationToken` that takes the question back: the dialog closes, or never opens, and the task is canceled; closing the workbench cancels them all. `IWorkbench` has `AcceptDialog`, `CancelDialog`, `MoveDialogSelection`, `EditDialogText`, and `CompleteDialogText`, which the commands run.
 
 ## The mouse
 While the setting `input.mouse` is on (the default), the frontend hands every click, drag, and wheel turn to the workbench (`HandleMouse`, with a `MouseEvent` from `Termde.Sdk/Input` whose cells count from 0). While a dialog is open, the mouse works it and nothing else ([Dialogs](#dialogs)). A click on a menu's title opens the menu, and while a menu is open the mouse works it ([Menu bar](#menu-bar)). A click on an icon bar entry, its icon or the row below it, activates the entry; a click elsewhere gives the focus to the region under it, on the tab strip also shows or closes a tab ([Tabs](#tabs)), on the find bar puts the keyboard in a field at the cell clicked, flips a toggle, presses a button, or closes the bar ([editor.md](editor.md#find-and-replace)), and in an editor places the cursor, taking the keyboard back from the find bar, which dragging extends into a selection, and a second click on the same cell within half a second selects a word ([editor.md](editor.md#the-mouse)). A middle click on a tab closes it, and in an editor pastes the primary selection there ([editor.md](editor.md#the-clipboard)): the workbench raises `EditorMiddleClicked` for it, and `MouseSelectionEnded` when a drag or a double click leaves text selected. Pressing on a panel's border (the side panel's right column, the bottom panel's top row) and dragging resizes the panel, as far as the editor area keeps its least size, until the button is released. The wheel scrolls the view under the pointer by three lines, or an editor by three rows, without moving the focus or the cursor; over the tab strip, it scrolls the strip by a tab. While mouse reports are on, most terminals select text, and paste with the middle button, with Shift held.
@@ -274,13 +289,13 @@ Every view open in the editor area, an editor or a text view, has a tab on the a
 | Command | Default keys | What it does |
 |---|---|---|
 | `tabs.next`, `tabs.previous` | `ctrl+right`, `ctrl+left`, while the editor area has the focus (`editorFocus`) | Shows the next or the previous tab, going around at either end, and gives the editor area the focus |
-| `tabs.close` | `ctrl+w` (standard preset), while the editor area has the focus | Closes the tab shown |
+| `tabs.close` | `ctrl+w` (standard preset), while the editor area has the focus | Closes the tab shown, asking first when its file has unsaved changes |
 
 The three apply while a tab is open (`editorHasTabs`), and are in the menus: Close Tab in File, Next Tab and Previous Tab in View.
 
 Ctrl+Left and Ctrl+Right cycle tabs, as the design asks, so moving by word is on Ctrl+Up and Ctrl+Down ([editor.md](editor.md#moving-the-cursor)). Any of them can be bound to other keys ([keymaps.md](keymaps.md)).
 
-**Closing a tab** closes a text view at once. An editor's tab closes its buffer (`BufferManager.Close`), and the editor with it; a buffer with unsaved changes stays open, with a warning (`Cannot close the tab: a.txt has unsaved changes.`), until Phase 4 (`file-commands`) asks whether to save them. Then the editor area shows the view shown before: the workbench keeps the views in the order they were last shown, which for buffers is also `BufferManager.RecentlyUsed`'s.
+**Closing a tab** closes a text view at once. An editor's tab closes its buffer (`BufferManager.Close`), and the editor with it; for a buffer with unsaved changes it asks first whether to save them: Save, Don't Save, or Cancel ([editor.md](editor.md#file-commands)). Then the editor area shows the view shown before: the workbench keeps the views in the order they were last shown, which for buffers is also `BufferManager.RecentlyUsed`'s.
 
 **With the mouse**, a click on a tab shows it, a click on its button (or the cell after it) closes it, and a middle click anywhere on it closes it.
 
@@ -294,7 +309,7 @@ The glyphs follow `workbench.icon-style`:
 | Unsaved changes | `●` | U+F111 | `*` |
 | Scroll buttons | `‹`, `›` | U+F104, U+F105 | `<`, `>` |
 
-**In code**, `Workbench` (in `Termde.Core/Views`) has `TabIds`, `NextTab(backward)`, `ShowTab(id)`, `CloseTab(id)`, `CloseActiveTab()`, and `ScrollTabs(count)`; closing an editor's tab raises `EditorCloseRequested`, which `EditorService` answers by closing the buffer. `IWorkbench.CloseActiveView` closes the tab shown while the editor area has the focus. The snapshot's `AreaView.Tabs` is a `TabStripView`: the tabs shown, each a `TabView` laid out in window cells (id, title, mark, button, whether its buffer has unsaved changes, whether it is shown, column, and width), how many tabs are hidden on each side, and the scroll buttons' glyphs. The core lays the strip out and the frontend only draws it, so a click lands on the tab drawn.
+**In code**, `Workbench` (in `Termde.Core/Views`) has `TabIds`, `NextTab(backward)`, `ShowTab(id)`, `CloseTab(id)`, `CloseActiveTab()`, and `ScrollTabs(count)`; closing an editor's tab raises `EditorCloseRequested`, which `EditorService` answers by closing the buffer, through `FileActions.CloseAsync` when it has unsaved changes (without `FileActions`, as in some tests, such a buffer stays open with a warning). `IWorkbench.CloseActiveView` closes the tab shown while the editor area has the focus. The snapshot's `AreaView.Tabs` is a `TabStripView`: the tabs shown, each a `TabView` laid out in window cells (id, title, mark, button, whether its buffer has unsaved changes, whether it is shown, column, and width), how many tabs are hidden on each side, and the scroll buttons' glyphs. The core lays the strip out and the frontend only draws it, so a click lands on the tab drawn.
 
 ## Context keys
 | Key | True when |
@@ -304,6 +319,7 @@ The glyphs follow `workbench.icon-style`:
 | `dialogHasInput` | the open dialog has a text field: a prompt or a pick list |
 | `dialogHasList` | the open dialog is a pick list |
 | `dialogHasButtons` | the open dialog has buttons: a confirmation |
+| `dialogCanComplete` | the item selected in the open pick list completes its text, as a folder in Open File does |
 | `iconBarFocus` | the icon bar has the focus |
 | `editorFocus` | the editor area has the focus |
 | `sidePanelFocus` | the side panel has the focus |
@@ -315,6 +331,7 @@ The glyphs follow `workbench.icon-style`:
 | `findPart` | the part of the find bar the keyboard is on, while it is: `query`, `matchCase`, `wholeWord`, `regex`, `replacement`, `replace`, or `replaceAll` |
 | `findFieldFocus` | the keyboard is in one of the find bar's text fields |
 | `editorHasTabs` | the editor area has a tab open |
+| `activeEditor` | the editor area shows an editor on top, wherever the focus is: the file commands act on its file ([editor.md](editor.md#file-commands)) |
 | `sidePanelVisible` | the side panel is turned on (a window too small for it may still hide it) |
 | `bottomPanelVisible` | the bottom panel is turned on |
 

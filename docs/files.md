@@ -27,7 +27,7 @@ What `Open` also finds:
 | `Indentation` | How the text is indented, as far as its first 10,000 lines tell (`DetectedIndentation`: `Style`, tabs or spaces, and `Size`, the cells of a level of spaces), or null; found again on reload, and used by editors with `editor.detect-indentation` ([editor.md](editor.md#typing-help)) |
 | `History` | The buffer's `UndoHistory`; `IsModified` reads it |
 
-**Binary files.** A file with zero bytes that are not UTF-16 text looks binary, and `Open` throws `NotTextFileException`. With `TextFileOptions.AllowBinary`, it opens in the fallback encoding, which keeps every byte, with a warning; the frontend will ask before doing that.
+**Binary files.** A file with zero bytes that are not UTF-16 text looks binary, and `Open` throws `NotTextFileException`. With `TextFileOptions.AllowBinary`, it opens in the fallback encoding, which keeps every byte, with a warning; Open File and the command line ask before doing that ([editor.md](editor.md#file-commands)).
 
 **Large files.** `IsLarge` is for features that read the whole text as it changes: syntax highlighting (Phase 6), language servers (Phase 9), and similar features leave large files alone. Editing, undo, and saving work the same at any size; the buffer holds up to 2³¹ − 1 characters, and a longer file throws `TextTooLongException`.
 
@@ -45,18 +45,18 @@ What `Open` also finds:
 | `latin1` | ISO-8859-1 |
 | Any code page .NET knows, such as `windows-1252`, `iso-8859-15`, `shift_jis`, `gb18030` | That code page |
 
-Names that leave the byte order open (`utf-16`, `unicode`) are refused. `DisplayName` gives what the status bar will show: `UTF-8`, `UTF-8 with BOM`, `UTF-16 LE without BOM`, `Windows-1252`. Setting `TextFile.Encoding` changes what the next save writes; it does not mark the file modified, so a "save with encoding" command sets it and saves.
+Names that leave the byte order open (`utf-16`, `unicode`) are refused. `DisplayName` gives what the status bar will show: `UTF-8`, `UTF-8 with BOM`, `UTF-16 LE without BOM`, `Windows-1252`. Setting `TextFile.Encoding` changes what the next save writes; it does not mark the file modified, so Save with Encoding sets it and saves. `Reload(encoding)` reads the file again in an encoding chosen, as Reopen with Encoding does; a byte order mark still decides, as it does on opening, and the encoding chosen is the one saves write afterward. `ChangeLineEnding(lineEnding)` sets the line ending saves write, as Change Line Ending does, and marks the file modified (`UndoHistory.ClearSavePoint`), since the next save changes the file's bytes ([editor.md](editor.md#file-commands)).
 
 ## Saving
 `await file.SaveAsync()` saves the file. In order:
 
 1. **Changes on disk.** If the file changed on disk since it was opened, reloaded, or saved, the save fails with `FileChangedOnDiskException`, so changes made outside termde are never lost without asking. `SaveAsync(overwrite: true)` saves anyway. A file deleted on disk is written again.
 2. **Whitespace edits.** With `.editorconfig`'s `trim_trailing_whitespace = true`, spaces and tabs at the ends of lines are removed; with `insert_final_newline = true`, text that is not empty gets a final line break (`SaveEdits`). Where `.editorconfig` does not say, the options decide (`TextFileOptions.TrimTrailingWhitespace` and `InsertFinalNewline`, from the settings `files.trim-trailing-whitespace` and `files.insert-final-newline`, both off); its `false` wins over them. They are made as edits of the buffer, as one step of the history, so they show and can be undone.
-3. **Encoding check.** If the encoding cannot hold a character, such as "€" in Latin-1 or half of a surrogate pair in any encoding, the save fails with `UnencodableTextException` before anything is written; its message names the character, its line and column, and suggests UTF-8.
+3. **Encoding check.** If the encoding cannot hold a character, such as "€" in Latin-1 or half of a surrogate pair in any encoding, the save fails with `UnencodableTextException` before anything is written; its message names the character, its line and column, and suggests UTF-8, which Save offers to switch to ([editor.md](editor.md#file-commands)).
 4. **The write**, on a thread-pool thread, so the editor loop never waits for the disk: the byte order mark, then the text with every line break written as the line ending (`TextFileWriter`).
 5. **The save point.** Back on the caller's thread, `History.MarkSaved` records the snapshot that was written. Editing that went on during the write is not in that snapshot, so the file stays modified until it is undone or saved.
 
-One save runs at a time; a second waits for the first. `SaveAsAsync(path)` saves under a new name, which becomes the file's path; that path's `.editorconfig` charset and line ending apply, and an existing file there is replaced (the frontend asks first).
+One save runs at a time; a second waits for the first. `SaveAsAsync(path)` saves under a new name, which becomes the file's path; that path's `.editorconfig` charset and line ending apply, and an existing file there is replaced (Save As asks first).
 
 **Writing safely** (`SafeFileWriter`). A save never leaves half a file:
 - The contents go to a temporary file beside the old one (`.name.termde-1a2b3c4d.tmp`), flushed to the disk, which then replaces the old file in one rename. A crash, a full disk, or a failed write leaves the old file as it was, and the temporary file is deleted.
