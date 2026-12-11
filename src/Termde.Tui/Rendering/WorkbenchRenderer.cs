@@ -7,8 +7,8 @@
 * visible lines, or an editor's gutter and text with its current line and selections), the
 * bottom panel, the status bar (its segments where the core laid them out, with separators
 * between them), and the command line, then the notifications as boxes at the bottom right
-* of the editor area and the open menu over everything, and puts the text cursor where the
-* snapshot says.
+* of the editor area, the open menu over them, and the open dialog over everything, and puts
+* the text cursor where the snapshot says.
 */
 
 using System.Globalization;
@@ -63,15 +63,20 @@ internal static class WorkbenchRenderer
         RenderStatus(context, theme, ToRectangle(layout.StatusBar.Bounds), view.StatusBar);
         List<Rectangle> boxes = RenderNotifications(context, theme, ToRectangle(layout.Editor.Bounds), view.Notifications);
 
-        // The open menu is on top of everything
+        // The open menu is over the regions, and the open dialog over everything
         if (view.MenuBar.Menu is { } menu)
         {
             RenderMenu(context, theme, menu);
         }
 
+        if (view.Dialog is { } dialog)
+        {
+            RenderDialog(context, theme, dialog);
+        }
 
-        // The cursor stays hidden under a notification, which covers its cell
-        if (view.Cursor is { } cursor && !boxes.Exists(box => box.Contains(cursor.Column, cursor.Row)))
+        // The cursor stays hidden under a notification, which covers its cell, unless the dialog over it has it
+        if (view.Cursor is { } cursor
+            && (view.Dialog?.Bounds.Contains(cursor.Column, cursor.Row) == true || !boxes.Exists(box => box.Contains(cursor.Column, cursor.Row))))
         {
             context.SetCursorPosition(cursor.Column, cursor.Row);
         }
@@ -160,6 +165,79 @@ internal static class WorkbenchRenderer
                 string keysToken = item.IsEnabled ? StyleTokens.MenuKeys : StyleTokens.MenuDisabled;
                 context.SetString(menu.KeysColumn, row, item.Keys, theme.Get(keysToken, layer, StyleTokens.Menu), box.Right - 1 - menu.KeysColumn);
             }
+        }
+    }
+
+    /**
+    * <summary>
+    * Draws the open dialog: its box, covering what is behind it, with its border, its title
+    * in the top border, and its lines across in the border's style; its lines of text, its
+    * text field (or the placeholder, muted), a pick list's rows (the selected one from border
+    * to border in the selection's style), and a confirmation's buttons (the selected one in
+    * the selection's style), each where the core laid it out.
+    * </summary>
+    * <param name="context">The frame.</param>
+    * <param name="theme">The theme.</param>
+    * <param name="dialog">The dialog, laid out.</param>
+    */
+    private static void RenderDialog(RenderContext context, TuiTheme theme, DialogView dialog)
+    {
+        CellRectangle box = dialog.Bounds;
+        if (box.Width < 2 || box.Height < 2)
+        {
+            return;
+        }
+
+        Fill(context, box, theme.Get(StyleTokens.Dialog));
+        Style border = theme.Get(StyleTokens.DialogBorder, StyleTokens.Dialog);
+        int inner = box.Width - 2;
+        string line = new('─', inner);
+        context.SetString(box.X, box.Y, $"┌{line}┐", border, box.Width);
+        for (int row = box.Y + 1; row < box.Bottom - 1; row++)
+        {
+            context.SetString(box.X, row, "│", border, 1);
+            context.SetString(box.Right - 1, row, "│", border, 1);
+        }
+
+        context.SetString(box.X, box.Bottom - 1, $"└{line}┘", border, box.Width);
+        if (dialog.Title.Length > 0 && box.Width >= 6)
+        {
+            context.SetString(box.X + 2, box.Y, $" {dialog.Title} ", border, box.Width - 3);
+        }
+
+        foreach (int row in dialog.Separators.Where(row => row > box.Y && row < box.Bottom - 1))
+        {
+            context.SetString(box.X, row, $"├{line}┤", border, box.Width);
+        }
+
+        int column = dialog.ContentColumn;
+        int width = dialog.ContentWidth;
+        foreach (DialogLineView text in dialog.Lines.Where(text => text.Row > box.Y && text.Row < box.Bottom - 1))
+        {
+            context.SetLine(column, text.Row, theme.ToTextLine(text.Text, StyleTokens.Dialog), width);
+        }
+
+        if (dialog.Field is { } field && field.Row > box.Y && field.Row < box.Bottom - 1)
+        {
+            string token = field.IsPlaceholder ? StyleTokens.Muted : StyleTokens.Default;
+            context.SetString(field.Column, field.Row, field.Text, theme.Get(token, StyleTokens.Dialog), Math.Max(0, Math.Min(field.Width, box.Right - 1 - field.Column)));
+        }
+
+        foreach (DialogItemView item in dialog.Items.Where(item => item.Row > box.Y && item.Row < box.Bottom - 1))
+        {
+            string layer = item.IsSelected ? StyleTokens.DialogSelected : StyleTokens.Default;
+            if (item.IsSelected)
+            {
+                Fill(context, new CellRectangle(box.X + 1, item.Row, inner, 1), theme.Get(string.Empty, layer, StyleTokens.Dialog));
+            }
+
+            context.SetLine(column, item.Row, theme.ToTextLine(item.Text, layer, StyleTokens.Dialog), width);
+        }
+
+        foreach (DialogButtonView button in dialog.Buttons.Where(button => button.Row > box.Y && button.Row < box.Bottom - 1 && button.Column < box.Right - 1))
+        {
+            string layer = button.IsSelected ? StyleTokens.DialogSelected : StyleTokens.Default;
+            context.SetString(button.Column, button.Row, button.Text, theme.Get(string.Empty, layer, StyleTokens.Dialog), Math.Min(button.Width, box.Right - 1 - button.Column));
         }
     }
 
