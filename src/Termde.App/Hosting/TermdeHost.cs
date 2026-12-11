@@ -135,7 +135,9 @@ internal static class TermdeHost
             Environment.GetEnvironmentVariable,
             services.GetRequiredService<IExecutableLocator>(),
             services.GetRequiredService<IProcessRunner>(),
+            services.GetRequiredService<IEventBus>(),
             services.GetRequiredService<ILoggerFactory>()));
+        services.AddSingleton(services => services.GetRequiredService<Clipboards>().Clipboard);
         services.AddSingleton<ITrash>(CreateTrash);
     }
 
@@ -170,6 +172,8 @@ internal static class TermdeHost
         services.AddSingleton<ICommandContributor>(services => services.GetRequiredService<EditorCommands>());
         services.AddSingleton<EditingCommands>();
         services.AddSingleton<ICommandContributor>(services => services.GetRequiredService<EditingCommands>());
+        services.AddSingleton<ClipboardCommands>();
+        services.AddSingleton<ICommandContributor>(services => services.GetRequiredService<ClipboardCommands>());
         services.AddSingleton<TabCommands>();
         services.AddSingleton<ICommandContributor>(services => services.GetRequiredService<TabCommands>());
         services.AddSingleton<MenuCommands>();
@@ -208,6 +212,7 @@ internal static class TermdeHost
         // Each feature adds its bindings for the presets here; the preset chosen fills the preset layer
         services.AddSingleton<IPresetKeyBindingContributor>(services => services.GetRequiredService<EditorCommands>());
         services.AddSingleton<IPresetKeyBindingContributor>(services => services.GetRequiredService<EditingCommands>());
+        services.AddSingleton<IPresetKeyBindingContributor>(services => services.GetRequiredService<ClipboardCommands>());
         services.AddSingleton<IPresetKeyBindingContributor>(services => services.GetRequiredService<TabCommands>());
         services.AddSingleton<PresetLayer>();
 
@@ -275,6 +280,7 @@ internal static class TermdeHost
         // Each feature adds its menu items here
         services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<ApplicationCommands>());
         services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<EditingCommands>());
+        services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<ClipboardCommands>());
         services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<TabCommands>());
         services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<LayoutCommands>());
         services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<SidePanelViews>());
@@ -299,8 +305,8 @@ internal static class TermdeHost
     /**
     * <summary>
     * Registers the editor service, which shows buffers in the workbench's editors, the
-    * question about files changed on disk while their buffers had unsaved changes, and the
-    * opening of the files named on the command line.
+    * question about files changed on disk while their buffers had unsaved changes, the
+    * primary selection, and the opening of the files named on the command line.
     * </summary>
     * <param name="services">The services.</param>
     */
@@ -311,6 +317,10 @@ internal static class TermdeHost
 
         // Watches the buffers from the start, before FileOpening opens any
         services.AddHostedService<DiskChangeWatching>();
+
+        // Follows the mouse for the primary selection from the start
+        services.AddSingleton<PrimarySelection>();
+        services.AddHostedService<PrimarySelectionWatching>();
 
         // Opens the files when the host starts, after IconBarRegistration, so a file is on top with the focus
         services.AddHostedService<FileOpening>();

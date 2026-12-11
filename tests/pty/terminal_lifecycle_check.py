@@ -22,17 +22,22 @@ a path shortened in a narrow window, and the read-only and modified markers afte
 terminal regains the focus), the menu bar (its titles, F10, Alt with a letter, the arrows,
 Enter, and Escape, clicks on titles and items, and a click outside a menu), and a dialog
 (the question about a file changed on disk while its buffer had unsaved changes: its place,
-its buttons, the keys and clicks that answer it, and the keys it holds back). A small screen
+its buttons, the keys and clicks that answer it, and the keys it holds back), editing with
+the standard keys (typing, deleting, undo and redo, selecting by word in selection mode, a
+double click, Go to Line, and a bracketed paste), and the clipboard (Ctrl+C, Ctrl+X, and
+Ctrl+V through OSC 52, and the primary selection pasted by a middle click). A small screen
 emulator reads what is on screen, the color each cell's text is drawn in, which cells are
 in reverse video, and the cursor, because frames rewrite only the cells that changed. These are the paths unit tests cannot reach,
 because they need a real terminal. Each run gets its own empty configuration folder
-(XDG_CONFIG_HOME), so the user's own configuration is never read.
+(XDG_CONFIG_HOME), so the user's own configuration is never read, and runs without DISPLAY
+and WAYLAND_DISPLAY, so the desktop's clipboard is never touched.
 
 Linux only; Python 3.11 or later; no third-party packages. Run from the repository root:
     dotnet build
     python3 tests/pty/terminal_lifecycle_check.py src/Termde.App/bin/Debug/net10.0/termde
 """
 
+import base64
 import fcntl
 import glob
 import os
@@ -67,9 +72,11 @@ state_dirs = []
 
 class Screen:
     """The characters on screen after some output, their foreground colors and reverse video, and the cursor: text,
-    cursor positions, clears, colors and reverse video set by SGR, the cursor shown and hidden, and its shape (DECSCUSR)."""
+    cursor positions, clears, colors and reverse video set by SGR, the cursor shown and hidden, and its shape (DECSCUSR).
+    Control strings, such as OSC 52, are passed over, as terminals that do not use them pass over them."""
 
     CSI = re.compile(r"\x1b\[([0-9;?<>=]*)([ -/]*)([@-~])")
+    CONTROL_STRING = re.compile(r"\x1b[\]P_^X][^\x07\x1b]*(\x07|\x1b\\)")
 
     def __init__(self, cols, rows, output=b""):
         self.cols, self.rows = cols, rows
@@ -121,6 +128,9 @@ class Screen:
         while i < len(text):
             ch = text[i]
             if ch == "\x1b":
+                if control := self.CONTROL_STRING.match(text, i):
+                    i = control.end()
+                    continue
                 m = self.CSI.match(text, i)
                 if m is None:
                     i += 2
@@ -198,6 +208,11 @@ class Termde:
         if config is not None:
             self.write_config(config)
         env = dict(os.environ, TERM="xterm-256color", XDG_STATE_HOME=self.state, XDG_CONFIG_HOME=self.config_home)
+
+        # Without a display termde uses no clipboard tool, so no check touches the desktop's
+        # clipboard, and copies come out as OSC 52, which the checks can see
+        env.pop("DISPLAY", None)
+        env.pop("WAYLAND_DISPLAY", None)
 
         # The workspace comes first, and the files to open, written in it, after it
         paths = []
@@ -593,6 +608,34 @@ if started(t, "editing"):
     t.send(b"\x11")
     report("Ctrl+Q exits with 0", t.wait_exit() == 0)
 
+print("=== the clipboard ===")
+t = Termde(cols=80, rows=24, files={"c.txt": "one two\nthree\n"})
+if started(t, "clipboard"):
+    TEXT = EDITOR + 6
+
+
+    def osc52(text):
+        return b"\x1b]52;c;" + base64.b64encode(text.encode()) + b"\x1b\\"
+
+
+    t.wait_for_screen(lambda s: s.part(2, EDITOR) == "    1 one two")
+    mark = len(t.output)
+    t.send(b"\x1b[1;2F\x03")  # shift+end, ctrl+c
+    report("Ctrl+C copies the selection, to the terminal's clipboard with OSC 52 when there is no clipboard tool",
+           t.wait_for(osc52("one two"), start=mark))
+    mark = len(t.output)
+    t.send(b"\x1b[B\x18")  # down, ctrl+x
+    report("Ctrl+X without a selection cuts the line",
+           t.wait_for(osc52("three\n"), start=mark) and t.wait_for_screen(lambda s: s.part(2, EDITOR) == "    1 one two" and s.part(3, EDITOR) == "    2"))
+    t.send(b"\x1b[1;5H\x16")  # ctrl+home, ctrl+v
+    report("Ctrl+V pastes the cut line above the cursor's line",
+           t.wait_for_screen(lambda s: s.part(2, EDITOR) == "    1 three" and s.part(3, EDITOR) == "    2 one two" and s.cursor() == (TEXT, 3)))
+    t.send(mouse(0, TEXT + 4, 3) + mouse(32, TEXT + 7, 3) + mouse(0, TEXT + 7, 3, release=True) + mouse(1, TEXT + 5, 2) + mouse(1, TEXT + 5, 2, release=True))
+    report("text selected with the mouse pastes where the middle button is pressed",
+           t.wait_for_screen(lambda s: s.part(2, EDITOR) == "    1 threetwo" and s.cursor() == (TEXT + 8, 2)))
+    t.send(b"\x11")
+    report("Ctrl+Q exits with 0", t.wait_exit() == 0)
+
 print("=== tabs ===")
 t = Termde(cols=80, rows=24, files={"a.txt": "aaa\n", "b.txt": "bbb\n", "c.txt": "ccc\n"})
 if started(t, "tabs"):
@@ -654,9 +697,11 @@ if started(t, "menu bar"):
                                                                                      "│ Quit        ctrl+q │", "└────────────────────┘"]
                              and not s.is_reversed(2, 0) and s.is_reversed(8, 0) and s.is_reversed(2, 2) and not s.is_reversed(2, 4) and s.cursor() is None))
     t.send(b"\x1b[C")  # right
-    report("Right opens the next menu, Edit, with the editing commands and the standard preset's keys",
-           t.wait_for_screen(lambda s: [s.part(r, 6, 40) for r in range(1, 10)] == ["┌────────────────────────────────┐", "│ Undo                    ctrl+z │",
+    report("Right opens the next menu, Edit, with the editing and clipboard commands and the standard preset's keys",
+           t.wait_for_screen(lambda s: [s.part(r, 6, 40) for r in range(1, 14)] == ["┌────────────────────────────────┐", "│ Undo                    ctrl+z │",
                                                                                       "│ Redo                    ctrl+y │", "├────────────────────────────────┤",
+                                                                                      "│ Cut                     ctrl+x │", "│ Copy                    ctrl+c │",
+                                                                                      "│ Paste                   ctrl+v │", "├────────────────────────────────┤",
                                                                                       "│ Select All              ctrl+a │", "│ Toggle Selection Mode   ctrl+6 │",
                                                                                       "├────────────────────────────────┤", "│ Go to Line              ctrl+g │",
                                                                                       "└────────────────────────────────┘"]

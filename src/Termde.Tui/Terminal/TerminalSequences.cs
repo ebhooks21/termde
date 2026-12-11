@@ -3,10 +3,11 @@
 * Author: Eric Hooks, 2026
 * Purpose: The escape sequences termde writes to switch the terminal into its full-screen
 * state and back, to turn the input reports on and off, to query and use the kitty keyboard
-* protocol, and to clear and position the screen.
+* protocol, to clear and position the screen, and to put text on the terminal's clipboard.
 */
 
 using System.Globalization;
+using System.Text;
 using Termde.Sdk.Views;
 
 namespace Termde.Tui.Terminal;
@@ -126,5 +127,20 @@ public static class TerminalSequences
             _ => 5,
         };
         return string.Create(CultureInfo.InvariantCulture, $"\e[{(blinking ? style : style + 1)} q");
+    }
+
+    /**
+    * <summary>
+    * Puts text on the clipboard of the machine the terminal runs on (OSC 52, for the
+    * clipboard "c"), as UTF-8 in base64, ended by ST. Terminals without OSC 52 ignore it, and
+    * tmux passes it on with its set-clipboard option on.
+    * </summary>
+    * <param name="text">The text.</param>
+    * <returns>The sequence.</returns>
+    */
+    public static string SetClipboard(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        return $"\e]52;c;{Convert.ToBase64String(Encoding.UTF8.GetBytes(text))}\e\\";
     }
 }

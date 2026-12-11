@@ -4,7 +4,8 @@
 * Purpose: The workbench's editors: showing a buffer in the editor area (in the editor it
 * already has, or a new one), closing a buffer's editor, which editor the editor area shows,
 * publishing a snapshot when that editor changes, and where the text cursor shows; typing and
-* pasting into that editor, and telling a double click from two clicks.
+* pasting into that editor, telling a double click from two clicks, and reporting the mouse
+* selections and middle clicks the primary selection follows.
 */
 
 using Termde.Core.Buffers;
@@ -42,6 +43,22 @@ public sealed partial class Workbench
     * </summary>
     */
     public event EventHandler<Editor?>? ActiveEditorChanged;
+
+    /**
+    * <summary>
+    * Raised when the left button is released after it selected text in an editor, by a drag
+    * or a double click: the editor, whose primary selection holds the text.
+    * </summary>
+    */
+    public event EventHandler<Editor>? MouseSelectionEnded;
+
+    /**
+    * <summary>
+    * Raised when the middle button is pressed in an editor's text or gutter, where X11 and
+    * Wayland applications paste the primary selection.
+    * </summary>
+    */
+    public event EventHandler<EditorClick>? EditorMiddleClicked;
 
     /** <summary>The editor the editor area shows: its view on top, when that is an editor; null otherwise.</summary> */
     public Editor? ActiveEditor => _views[WorkbenchRegion.Editor] is [.., EditorOpenView top] ? top.Editor : null;

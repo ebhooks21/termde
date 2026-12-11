@@ -8,6 +8,7 @@
 * the panel, and dragging in an editor selects; the wheel scrolls the view or the strip).
 */
 
+using Termde.Core.Editors;
 using Termde.Sdk.Input;
 using Termde.Sdk.Views;
 
@@ -169,6 +170,10 @@ public sealed partial class Workbench
                 {
                     CloseTab(tab.Id);
                 }
+                else if (_layout.Editor.Content is CellRectangle area && area.Contains(mouse.Column, mouse.Row) && ActiveEditor is { } clicked)
+                {
+                    EditorMiddleClicked?.Invoke(this, new EditorClick(clicked, mouse.Column - area.X, mouse.Row - area.Y));
+                }
 
                 break;
             case MouseAction.Press when mouse.Button is MouseButton.WheelUp or MouseButton.WheelDown:
@@ -191,7 +196,15 @@ public sealed partial class Workbench
                 break;
             case MouseAction.Release:
                 _resizing = null;
+                Editor? selected = _selecting;
                 _selecting = null;
+
+                // A drag or a double click that left text selected hands it to the primary selection
+                if (selected is not null && Editors.Contains(selected) && !selected.Selections.Primary.IsCaret)
+                {
+                    MouseSelectionEnded?.Invoke(this, selected);
+                }
+
                 break;
         }
     }

@@ -1,12 +1,15 @@
 /**
 * CommandClipboard.cs
 * Author: Eric Hooks, 2026
-* Purpose: Reaches the system clipboard through a command-line tool (wl-copy and wl-paste,
-* xclip, or xsel) run by the process runner, and chooses the tool for the current desktop.
+* Purpose: Reaches the system clipboard, or the primary selection, through a command-line
+* tool (wl-copy and wl-paste, xclip, or xsel) run by the process runner, and chooses the
+* clipboards for the current session: the tool for the desktop, or else OSC 52 through the
+* terminal and a primary selection inside termde.
 */
 
 using Microsoft.Extensions.Logging;
 using Termde.Core.Platform.Processes;
+using Termde.Sdk.Events;
 
 namespace Termde.Core.Platform.Clipboard;
 
@@ -42,7 +45,7 @@ public sealed partial class CommandClipboard : IClipboard
     * <summary>
     * Creates the clipboard.
     * </summary>
-    * <param name="name">The tool's name, such as "xclip".</param>
+    * <param name="name">The tool's name, such as "xclip", or "xclip primary" for its primary selection.</param>
     * <param name="copy">The command that reads the text from its standard input onto the clipboard.</param>
     * <param name="paste">The command that writes the clipboard's text to its standard output.</param>
     * <param name="runner">Runs the commands.</param>
@@ -62,25 +65,30 @@ public sealed partial class CommandClipboard : IClipboard
 
     /**
     * <summary>
-    * Chooses the clipboard for the current desktop session: wl-clipboard under Wayland,
-    * then xclip or xsel under X11; the internal clipboard when none of them can be used.
+    * Chooses the clipboards for the current session: wl-clipboard under Wayland, then xclip
+    * or xsel under X11, for both the clipboard and the primary selection. When none of them
+    * can be used, as over SSH or on a console, copied text goes to the terminal's clipboard
+    * with OSC 52 (<see cref="Osc52Clipboard"/>), and the primary selection is kept inside
+    * termde.
     * </summary>
     * <param name="getEnvironmentVariable">Reads WAYLAND_DISPLAY and DISPLAY.</param>
     * <param name="locator">Finds the tools.</param>
     * <param name="runner">Runs them.</param>
-    * <param name="loggerFactory">Creates the clipboard's log.</param>
-    * <returns>The clipboard to use.</returns>
+    * <param name="events">Where OSC 52 copies are published for the frontend.</param>
+    * <param name="loggerFactory">Creates the clipboards' log.</param>
+    * <returns>The clipboards to use.</returns>
     */
-    public static IClipboard Detect(Func<string, string?> getEnvironmentVariable, IExecutableLocator locator, IProcessRunner runner, ILoggerFactory loggerFactory)
+    public static Clipboards Detect(Func<string, string?> getEnvironmentVariable, IExecutableLocator locator, IProcessRunner runner, IEventBus events, ILoggerFactory loggerFactory)
     {
         ArgumentNullException.ThrowIfNull(getEnvironmentVariable);
         ArgumentNullException.ThrowIfNull(locator);
+        ArgumentNullException.ThrowIfNull(events);
         ArgumentNullException.ThrowIfNull(loggerFactory);
 
         ILogger<CommandClipboard> logger = loggerFactory.CreateLogger<CommandClipboard>();
-        IClipboard clipboard = Choose(getEnvironmentVariable, locator, runner, logger);
-        LogChosen(logger, clipboard.Name);
-        return clipboard;
+        Clipboards clipboards = Choose(getEnvironmentVariable, locator, runner, logger) ?? new Clipboards(new Osc52Clipboard(events), new InMemoryClipboard());
+        LogChosen(logger, clipboards.Clipboard.Name, clipboards.PrimarySelection.Name);
+        return clipboards;
     }
 
     /**
@@ -90,20 +98,20 @@ public sealed partial class CommandClipboard : IClipboard
     * <param name="getEnvironmentVariable">Reads WAYLAND_DISPLAY and DISPLAY.</param>
     * <param name="locator">Finds the tools.</param>
     * <param name="runner">Runs them.</param>
-    * <param name="logger">The clipboard's log.</param>
-    * <returns>The clipboard to use.</returns>
+    * <param name="logger">The clipboards' log.</param>
+    * <returns>The clipboard and the primary selection through the tool; null when no tool can be used.</returns>
     */
-    private static IClipboard Choose(Func<string, string?> getEnvironmentVariable, IExecutableLocator locator, IProcessRunner runner, ILogger<CommandClipboard> logger)
+    private static Clipboards? Choose(Func<string, string?> getEnvironmentVariable, IExecutableLocator locator, IProcessRunner runner, ILogger<CommandClipboard> logger)
     {
         bool wayland = !string.IsNullOrEmpty(getEnvironmentVariable("WAYLAND_DISPLAY"));
         bool x11 = !string.IsNullOrEmpty(getEnvironmentVariable("DISPLAY"));
 
         if (wayland && locator.Find("wl-copy") is not null && locator.Find("wl-paste") is not null)
         {
-            return new CommandClipboard(
+            return Pair(
                 "wl-clipboard",
-                new ProcessRequest { FileName = "wl-copy", Arguments = ["--type", "text/plain;charset=utf-8"] },
-                new ProcessRequest { FileName = "wl-paste", Arguments = ["--no-newline", "--type", "text"] },
+                primary => new ProcessRequest { FileName = "wl-copy", Arguments = primary ? ["--primary", "--type", "text/plain;charset=utf-8"] : ["--type", "text/plain;charset=utf-8"] },
+                primary => new ProcessRequest { FileName = "wl-paste", Arguments = primary ? ["--primary", "--no-newline", "--type", "text"] : ["--no-newline", "--type", "text"] },
                 runner,
                 logger);
         }
@@ -111,25 +119,43 @@ public sealed partial class CommandClipboard : IClipboard
         // Under XWayland, DISPLAY is set too, so these also work in a Wayland session
         if (x11 && locator.Find("xclip") is not null)
         {
-            return new CommandClipboard(
+            return Pair(
                 "xclip",
-                new ProcessRequest { FileName = "xclip", Arguments = ["-selection", "clipboard", "-in"] },
-                new ProcessRequest { FileName = "xclip", Arguments = ["-selection", "clipboard", "-out"] },
+                primary => new ProcessRequest { FileName = "xclip", Arguments = ["-selection", primary ? "primary" : "clipboard", "-in"] },
+                primary => new ProcessRequest { FileName = "xclip", Arguments = ["-selection", primary ? "primary" : "clipboard", "-out"] },
                 runner,
                 logger);
         }
 
         if (x11 && locator.Find("xsel") is not null)
         {
-            return new CommandClipboard(
+            return Pair(
                 "xsel",
-                new ProcessRequest { FileName = "xsel", Arguments = ["--clipboard", "--input"] },
-                new ProcessRequest { FileName = "xsel", Arguments = ["--clipboard", "--output"] },
+                primary => new ProcessRequest { FileName = "xsel", Arguments = [primary ? "--primary" : "--clipboard", "--input"] },
+                primary => new ProcessRequest { FileName = "xsel", Arguments = [primary ? "--primary" : "--clipboard", "--output"] },
                 runner,
                 logger);
         }
 
-        return new InMemoryClipboard();
+        return null;
+    }
+
+    /**
+    * <summary>
+    * Makes the clipboard and the primary selection of one tool.
+    * </summary>
+    * <param name="name">The tool's name.</param>
+    * <param name="copy">The command that copies, given true for the primary selection.</param>
+    * <param name="paste">The command that pastes, given true for the primary selection.</param>
+    * <param name="runner">Runs the commands.</param>
+    * <param name="logger">The clipboards' log.</param>
+    * <returns>The clipboards.</returns>
+    */
+    private static Clipboards Pair(string name, Func<bool, ProcessRequest> copy, Func<bool, ProcessRequest> paste, IProcessRunner runner, ILogger<CommandClipboard> logger)
+    {
+        return new Clipboards(
+            new CommandClipboard(name, copy(false), paste(false), runner, logger),
+            new CommandClipboard(name + " primary", copy(true), paste(true), runner, logger));
     }
 
     /** <inheritdoc/> */
@@ -178,12 +204,13 @@ public sealed partial class CommandClipboard : IClipboard
     }
 
     /**
-    * <summary>Logs the clipboard chosen for the session.</summary>
+    * <summary>Logs the clipboards chosen for the session.</summary>
     * <param name="logger">The log.</param>
     * <param name="clipboard">The clipboard's name.</param>
+    * <param name="primary">The primary selection's name.</param>
     */
-    [LoggerMessage(Level = LogLevel.Information, Message = "Clipboard: {Clipboard}")]
-    private static partial void LogChosen(ILogger logger, string clipboard);
+    [LoggerMessage(Level = LogLevel.Information, Message = "Clipboard: {Clipboard}; primary selection: {Primary}")]
+    private static partial void LogChosen(ILogger logger, string clipboard, string primary);
 
     /**
     * <summary>Logs a paste that returned nothing.</summary>

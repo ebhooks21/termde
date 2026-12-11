@@ -2,8 +2,8 @@
 * EditorSettings.cs
 * Author: Eric Hooks, 2026
 * Purpose: The settings of editors (line numbers, soft wrap, the lines kept around the
-* cursor, the tab size, whether to indent with spaces, and the cursor's shape), and the
-* options an editor reads from them.
+* cursor, the tab size, whether to indent with spaces, the cursor's shape, and whether the
+* mouse uses the primary selection), and the options an editor reads from them.
 */
 
 using Termde.Sdk.Configuration;
@@ -114,10 +114,16 @@ public sealed class EditorSettings : ISettingContributor
         true,
         "Whether Tab indents with spaces, as many as the tab size, rather than with a tab character.");
 
+    /** <summary>Whether text selected with the mouse goes to the primary selection, which a middle click pastes.</summary> */
+    public static readonly Setting<bool> PrimarySelection = new(
+        "editor.primary-selection",
+        true,
+        "Whether text selected with the mouse goes to the primary selection, and a middle click pastes it, as in other X11 and Wayland programs.");
+
     /** <summary>The keys of every editor setting, to tell when a change affects editors.</summary> */
     public static readonly IReadOnlySet<string> Keys = new HashSet<string>(StringComparer.Ordinal)
     {
-        LineNumbersSetting.Key, SoftWrap.Key, ScrollOff.Key, TabSize.Key, CursorStyle.Key, CursorBlink.Key, InsertSpaces.Key,
+        LineNumbersSetting.Key, SoftWrap.Key, ScrollOff.Key, TabSize.Key, CursorStyle.Key, CursorBlink.Key, InsertSpaces.Key, PrimarySelection.Key,
     };
 
     /**
@@ -158,6 +164,6 @@ public sealed class EditorSettings : ISettingContributor
     /** <inheritdoc/> */
     public IEnumerable<SettingDefinition> GetSettings()
     {
-        return [LineNumbersSetting, SoftWrap, ScrollOff, TabSize, CursorStyle, CursorBlink, InsertSpaces];
+        return [LineNumbersSetting, SoftWrap, ScrollOff, TabSize, CursorStyle, CursorBlink, InsertSpaces, PrimarySelection];
     }
 }

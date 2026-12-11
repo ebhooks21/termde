@@ -172,6 +172,7 @@ public sealed class TermdeHostTests : IDisposable
             ctrl+6            editor.toggleSelectionMode  Editor: Toggle Selection Mode                editorTextFocus     preset
             ctrl+a            editor.selectAll            Editor: Select All                           editorTextFocus     preset
             ctrl+b            layout.toggleSidePanel      View: Toggle Side Panel                                          default
+            ctrl+c            editor.copy                 Editor: Copy                                 editorTextFocus     preset
             ctrl+down         editor.cursorWordRight      Editor: Cursor Word Right                    editorTextFocus     preset
             ctrl+end          editor.cursorBottom         Editor: Cursor to Bottom                     editorTextFocus     default
             ctrl+end          view.scrollToBottom         View: Scroll to Bottom                       textViewFocus       default
@@ -194,7 +195,10 @@ public sealed class TermdeHostTests : IDisposable
             ctrl+shift+right  editor.cursorWordRight      Editor: Cursor Word Right { select = true }  editorTextFocus     preset
             ctrl+shift+up     editor.cursorWordLeft       Editor: Cursor Word Left { select = true }   editorTextFocus     preset
             ctrl+up           editor.cursorWordLeft       Editor: Cursor Word Left                     editorTextFocus     preset
+            ctrl+v            dialog.paste                Dialog: Paste                                dialogHasInput      preset
+            ctrl+v            editor.paste                Editor: Paste                                editorTextFocus     preset
             ctrl+w            tabs.close                  Tabs: Close Tab                              editorFocus         preset
+            ctrl+x            editor.cut                  Editor: Cut                                  editorTextFocus     preset
             ctrl+y            editor.redo                 Editor: Redo                                 editorTextFocus     preset
             ctrl+z            editor.undo                 Editor: Undo                                 editorTextFocus     preset
             ctrl+^            editor.toggleSelectionMode  Editor: Toggle Selection Mode                editorTextFocus     preset
@@ -288,9 +292,10 @@ public sealed class TermdeHostTests : IDisposable
 
     /**
     * <summary>
-    * Starting the host adds the built-in menu items: Close Tab and Quit in File, the views,
-    * the regions, the focus, and the tabs in View, and Key Bindings in Help, each with its
-    * keys, and disabled where it does not apply; the other menus have no items yet.
+    * Starting the host adds the built-in menu items: Close Tab and Quit in File, the editing
+    * and clipboard commands in Edit, the views, the regions, the focus, and the tabs in View,
+    * and Key Bindings in Help, each with its keys, and disabled where it does not apply; the
+    * other menus have no items yet.
     * </summary>
     * <returns>A task that completes when the test is done.</returns>
     */
@@ -310,8 +315,8 @@ public sealed class TermdeHostTests : IDisposable
         Assert.Equal([false, false, true], file.Select(row => row.IsEnabled));
 
         MenuRowView[] edit = MenuRows(workbench, Menus.Edit);
-        Assert.Equal(["Undo", "Redo", "", "Select All", "Toggle Selection Mode", "", "Go to Line"], edit.Select(row => row.Title));
-        Assert.Equal(["ctrl+z", "ctrl+y", "", "ctrl+a", "ctrl+6", "", "ctrl+g"], edit.Select(row => row.Keys));
+        Assert.Equal(["Undo", "Redo", "", "Cut", "Copy", "Paste", "", "Select All", "Toggle Selection Mode", "", "Go to Line"], edit.Select(row => row.Title));
+        Assert.Equal(["ctrl+z", "ctrl+y", "", "ctrl+x", "ctrl+c", "ctrl+v", "", "ctrl+a", "ctrl+6", "", "ctrl+g"], edit.Select(row => row.Keys));
         Assert.DoesNotContain(edit, row => row.IsEnabled);
 
         MenuRowView[] view = MenuRows(workbench, Menus.View);
@@ -421,7 +426,7 @@ public sealed class TermdeHostTests : IDisposable
         Assert.Same(services.GetRequiredService<ISettings>(), services.GetRequiredService<Settings>());
         await StartHostedServicesAsync(services);
 
-        Assert.Equal(["editor.cursor-blink", "editor.cursor-style", "editor.insert-spaces", "editor.line-numbers", "editor.scroll-off", "editor.soft-wrap", "editor.tab-size", "editor.undo-limit", "files.editorconfig", "files.encoding", "files.fallback-encoding", "files.large-file-size", "files.line-ending", "input.escape-timeout", "input.kitty-keyboard", "input.mouse", "keys.preset", "keys.sequence-timeout", "workbench.icon-style"], services.GetRequiredService<ISettings>().Definitions.Select(setting => setting.Key));
+        Assert.Equal(["editor.cursor-blink", "editor.cursor-style", "editor.insert-spaces", "editor.line-numbers", "editor.primary-selection", "editor.scroll-off", "editor.soft-wrap", "editor.tab-size", "editor.undo-limit", "files.editorconfig", "files.encoding", "files.fallback-encoding", "files.large-file-size", "files.line-ending", "input.escape-timeout", "input.kitty-keyboard", "input.mouse", "keys.preset", "keys.sequence-timeout", "workbench.icon-style"], services.GetRequiredService<ISettings>().Definitions.Select(setting => setting.Key));
         Assert.Equal(400L, services.GetRequiredService<ISettings>().GetValue(KeymapSettings.SequenceTimeout));
         int quitRequests = 0;
         using IDisposable subscription = services.GetRequiredService<IEventBus>().Subscribe<QuitRequested>(_ => quitRequests++);
@@ -496,7 +501,8 @@ public sealed class TermdeHostTests : IDisposable
     /**
     * <summary>
     * The platform services resolve as singletons, with the implementation for the system:
-    * on Linux the freedesktop trash in the user's data directory and the Unix shells.
+    * the clipboard of the clipboards chosen for the session, and on Linux the freedesktop
+    * trash in the user's data directory and the Unix shells.
     * </summary>
     * <returns>A task that completes when the test is done.</returns>
     */
@@ -507,7 +513,7 @@ public sealed class TermdeHostTests : IDisposable
 
         Assert.IsType<PathExecutableLocator>(host.Services.GetRequiredService<IExecutableLocator>());
         Assert.Same(host.Services.GetRequiredService<IProcessRunner>(), host.Services.GetRequiredService<IProcessRunner>());
-        Assert.Same(host.Services.GetRequiredService<IClipboard>(), host.Services.GetRequiredService<IClipboard>());
+        Assert.Same(host.Services.GetRequiredService<Clipboards>().Clipboard, host.Services.GetRequiredService<IClipboard>());
         ITrash trash = host.Services.GetRequiredService<ITrash>();
         if (OperatingSystem.IsWindows())
         {
