@@ -521,6 +521,26 @@ public sealed class TerminalFrontendTests : IDisposable
 
     /**
     * <summary>
+    * Text the core copies without a clipboard tool goes to the terminal's clipboard with
+    * OSC 52, as UTF-8 in base64, even when the copy is published from another thread.
+    * </summary>
+    * <returns>A task that completes when the test is done.</returns>
+    */
+    [Fact]
+    public async Task CopiesGoToTheTerminalsClipboard()
+    {
+        Task<FrontendExitReason> run = StartAndWaitForFirstFrame(TestContext.Current.CancellationToken);
+
+        await Task.Run(() => _events.Publish(new TerminalCopyRequested("héllo\n")), TestContext.Current.CancellationToken);
+
+        Assert.True(_device.WaitForOutput("\e]52;c;aMOpbGxvCg==\e\\"));
+        Assert.Equal("\e]52;c;aMOpbGxvCg==\e\\", TerminalSequences.SetClipboard("héllo\n"));
+        _events.Publish(new QuitRequested());
+        Assert.Equal(FrontendExitReason.UserQuit, await run.WaitAsync(RunTimeout, TestContext.Current.CancellationToken));
+    }
+
+    /**
+    * <summary>
     * A command started from the loop runs on the loop thread, continues on it after an
     * await, and the loop's synchronization context is removed when the loop ends.
     * </summary>

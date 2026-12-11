@@ -7,7 +7,8 @@
 * ends. Input is parsed into keys, which go to the key bindings, mouse reports, which go to
 * the workbench, and pasted text, focus reports, and the terminal's replies; a lone Escape
 * waits for the escape timeout and a key sequence in progress for its own timeout. It turns
-* on the kitty keyboard protocol when the terminal supports it. When the events waiting are
+* on the kitty keyboard protocol when the terminal supports it, and puts copied text on the
+* terminal's clipboard (OSC 52) when the core asks. When the events waiting are
 * handled, it tells the workbench the window's size and draws it with Spectre.Tui, if the
 * workbench or the terminal size changed.
 */
@@ -161,6 +162,7 @@ public sealed partial class TerminalFrontend : ITerminalDeviceListener, IDisposa
         using IDisposable notBoundSubscription = _coreEvents.Subscribe<KeysNotBound>(OnKeysNotBound);
         using IDisposable executedSubscription = _coreEvents.Subscribe<CommandExecuted>(OnCommandExecuted);
         using IDisposable configurationSubscription = _coreEvents.Subscribe<ConfigurationChanged>(OnConfigurationChanged);
+        using IDisposable copySubscription = _coreEvents.Subscribe<TerminalCopyRequested>(copy => Post(new FrontendEvent.Callback(_ => CopyToTerminal(copy.Text), null)));
 
         // The device registers its signal handlers here, before raw mode (findings/0006)
         _device.StartListening(this);
@@ -474,6 +476,26 @@ public sealed partial class TerminalFrontend : ITerminalDeviceListener, IDisposa
         if (changed.Keys.Contains(InputSettings.KittyKeyboard.Key) && _keyboardProtocolSupported)
         {
             TrySetKeyboardProtocol(_settings.GetValue(InputSettings.KittyKeyboard));
+        }
+    }
+
+    /**
+    * <summary>
+    * Puts copied text on the terminal's clipboard with OSC 52, between frames, for a session
+    * without a clipboard tool (<see cref="TerminalCopyRequested"/>).
+    * </summary>
+    * <param name="text">The text.</param>
+    */
+    private void CopyToTerminal(string text)
+    {
+        try
+        {
+            _session.Write(TerminalSequences.SetClipboard(text));
+        }
+        catch (IOException exception)
+        {
+            // The next frame finds the terminal gone and ends the loop
+            LogTerminalGone(exception);
         }
     }
 

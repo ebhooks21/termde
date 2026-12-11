@@ -135,7 +135,9 @@ internal static class TermdeHost
             Environment.GetEnvironmentVariable,
             services.GetRequiredService<IExecutableLocator>(),
             services.GetRequiredService<IProcessRunner>(),
+            services.GetRequiredService<IEventBus>(),
             services.GetRequiredService<ILoggerFactory>()));
+        services.AddSingleton(services => services.GetRequiredService<Clipboards>().Clipboard);
         services.AddSingleton<ITrash>(CreateTrash);
     }
 

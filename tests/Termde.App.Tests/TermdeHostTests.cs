@@ -496,7 +496,8 @@ public sealed class TermdeHostTests : IDisposable
     /**
     * <summary>
     * The platform services resolve as singletons, with the implementation for the system:
-    * on Linux the freedesktop trash in the user's data directory and the Unix shells.
+    * the clipboard of the clipboards chosen for the session, and on Linux the freedesktop
+    * trash in the user's data directory and the Unix shells.
     * </summary>
     * <returns>A task that completes when the test is done.</returns>
     */
@@ -507,7 +508,7 @@ public sealed class TermdeHostTests : IDisposable
 
         Assert.IsType<PathExecutableLocator>(host.Services.GetRequiredService<IExecutableLocator>());
         Assert.Same(host.Services.GetRequiredService<IProcessRunner>(), host.Services.GetRequiredService<IProcessRunner>());
-        Assert.Same(host.Services.GetRequiredService<IClipboard>(), host.Services.GetRequiredService<IClipboard>());
+        Assert.Same(host.Services.GetRequiredService<Clipboards>().Clipboard, host.Services.GetRequiredService<IClipboard>());
         ITrash trash = host.Services.GetRequiredService<ITrash>();
         if (OperatingSystem.IsWindows())
         {

@@ -1,8 +1,9 @@
 /**
 * InMemoryClipboard.cs
 * Author: Eric Hooks, 2026
-* Purpose: A clipboard inside termde, used when no system clipboard can be reached (no
-* desktop session, or no clipboard tool installed). Copy and paste still work within termde.
+* Purpose: A clipboard inside termde: the primary selection when no clipboard tool can reach
+* the desktop's (no desktop session, or no tool installed), so selecting with the mouse and
+* pasting with a middle click still work within termde.
 */
 
 namespace Termde.Core.Platform.Clipboard;
