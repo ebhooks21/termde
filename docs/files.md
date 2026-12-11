@@ -24,6 +24,7 @@ What `Open` also finds:
 | `IsReadOnly` | The user may not write the file (its permissions, a read-only file system, or Windows's read-only attribute) |
 | `IsLarge` | The file is at least `files.large-file-size` megabytes (20 by default) |
 | `EditorConfig` | The file's `.editorconfig` properties (see below) |
+| `Indentation` | How the text is indented, as far as its first 10,000 lines tell (`DetectedIndentation`: `Style`, tabs or spaces, and `Size`, the cells of a level of spaces), or null; found again on reload, and used by editors with `editor.detect-indentation` ([editor.md](editor.md#typing-help)) |
 | `History` | The buffer's `UndoHistory`; `IsModified` reads it |
 
 **Binary files.** A file with zero bytes that are not UTF-16 text looks binary, and `Open` throws `NotTextFileException`. With `TextFileOptions.AllowBinary`, it opens in the fallback encoding, which keeps every byte, with a warning; the frontend will ask before doing that.
@@ -50,7 +51,7 @@ Names that leave the byte order open (`utf-16`, `unicode`) are refused. `Display
 `await file.SaveAsync()` saves the file. In order:
 
 1. **Changes on disk.** If the file changed on disk since it was opened, reloaded, or saved, the save fails with `FileChangedOnDiskException`, so changes made outside termde are never lost without asking. `SaveAsync(overwrite: true)` saves anyway. A file deleted on disk is written again.
-2. **`.editorconfig`'s edits.** With `trim_trailing_whitespace = true`, spaces and tabs at the ends of lines are removed; with `insert_final_newline = true`, text that is not empty gets a final line break (`SaveEdits`). They are made as edits of the buffer, as one step of the history, so they show and can be undone.
+2. **Whitespace edits.** With `.editorconfig`'s `trim_trailing_whitespace = true`, spaces and tabs at the ends of lines are removed; with `insert_final_newline = true`, text that is not empty gets a final line break (`SaveEdits`). Where `.editorconfig` does not say, the options decide (`TextFileOptions.TrimTrailingWhitespace` and `InsertFinalNewline`, from the settings `files.trim-trailing-whitespace` and `files.insert-final-newline`, both off); its `false` wins over them. They are made as edits of the buffer, as one step of the history, so they show and can be undone.
 3. **Encoding check.** If the encoding cannot hold a character, such as "€" in Latin-1 or half of a surrogate pair in any encoding, the save fails with `UnencodableTextException` before anything is written; its message names the character, its line and column, and suggests UTF-8.
 4. **The write**, on a thread-pool thread, so the editor loop never waits for the disk: the byte order mark, then the text with every line break written as the line ending (`TextFileWriter`).
 5. **The save point.** Back on the caller's thread, `History.MarkSaved` records the snapshot that was written. Editing that went on during the write is not in that snapshot, so the file stays modified until it is undone or saved.
@@ -97,7 +98,7 @@ A glob without a `/` matches files in any folder below the `.editorconfig` (`*.c
 | `end_of_line` | The line ending of saves (`lf`, `crlf`, `cr`) |
 | `trim_trailing_whitespace` | `true` removes spaces and tabs at the ends of lines on save |
 | `insert_final_newline` | `true` ends the text with a line break on save; `false` leaves the text as it is (the specification asks for no final line break, but plugins differ, and termde does not remove one the file has) |
-| `indent_style`, `indent_size`, `tab_width` | Read now (`IndentStyle`, `IndentSize`, `TabWidth`); `tab_width`, or `indent_size`, sets editors' tab stops and how far Tab indents ([editor.md](editor.md#editing)); Phase 4 `editing-behaviors` applies `indent_style` and `indent_size` |
+| `indent_style`, `indent_size`, `tab_width` | How editors indent, tabs or spaces and the cells of a level, over the file's own indentation and the settings; `tab_width`, or `indent_size`, sets the tab stops ([editor.md](editor.md#typing-help)) |
 
 As the specification says, `indent_style = tab` makes `indent_size` the tab width, `indent_size = tab` is the tab width, and a numeric `indent_size` is the tab width when `tab_width` is not set. `EditorConfigProperties.Values` holds every property that applies, including those termde does not use (`max_line_length`, or other tools' properties).
 
@@ -109,8 +110,10 @@ As the specification says, `indent_style = tab` makes `indent_size` the tab widt
 | `files.line-ending` | `auto`, `lf`, `crlf`, `cr` | `auto` | The line ending of new files and files without line breaks; `auto` is CRLF on Windows and LF elsewhere. Files with line breaks keep theirs |
 | `files.large-file-size` | 1 to 1024 | `20` | The size from which a file opens in large-file mode, in megabytes |
 | `files.editorconfig` | `true` or `false` | `true` | Whether `.editorconfig` files apply |
+| `files.trim-trailing-whitespace` | `true` or `false` | `false` | Whether saving removes spaces and tabs at the ends of lines (keep it off for Markdown, where two spaces end a line, or set it in `.editorconfig` for the files that want it) |
+| `files.insert-final-newline` | `true` or `false` | `false` | Whether saving ends text that does not end with a line break with one |
 
-`TextFileOptions.FromSettings(settings)` turns them into the options `Open` and `CreateNew` take. `.editorconfig` wins over the settings, being the project's choice.
+`TextFileOptions.FromSettings(settings)` turns them into the options `Open` and `CreateNew` take. `.editorconfig` wins over the settings, being the project's choice. A file keeps the options it was opened with, in `TextFile.Options`, except that `BufferManager` gives it the two save settings in effect each time it saves it, so a change of them applies to files already open.
 
 ## Using it from code
 ```csharp

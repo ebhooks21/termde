@@ -61,8 +61,8 @@ Keys that type a character, Space included, type it at every cursor, replacing a
 | Command | Keys | Does |
 |---|---|---|
 | `editor.type` | (typed keys) | Types its argument `text` at every cursor |
-| `editor.newLine` | `enter` | Breaks the line at every cursor |
-| `editor.deleteLeft` | `backspace` | Deletes the selected text, or the character before each cursor (a whole grapheme cluster, such as an emoji with its skin tone) |
+| `editor.newLine` | `enter` | Breaks the line at every cursor, indenting the new line ([Typing help](#typing-help)) |
+| `editor.deleteLeft` | `backspace` | Deletes the selected text, or the character before each cursor (a whole grapheme cluster, such as an emoji with its skin tone); between an empty pair the editor added, both; in indentation of spaces, back to the tab stop before |
 | `editor.deleteRight` | `delete` | Deletes the selected text, or the character after each cursor |
 | `editor.indent` | `tab` (standard preset) | Indents the lines a selection spans by one level; at a cursor, inserts spaces to the next tab stop (or a tab), and a selection within a line is replaced by them |
 | `editor.outdent` | `shift+tab` (standard preset) | Takes one level off each line the selections span, or the cursor's line: a tab, or the spaces back to the tab stop before |
@@ -71,11 +71,43 @@ Keys that type a character, Space included, type it at every cursor, replacing a
 | `editor.goToLine` | `ctrl+g` (standard preset) | Asks for a line, and a column after a colon (`42` or `42:8`), and puts the cursor there; with the arguments `line` and `column` it goes at once |
 | `editor.toggleSelectionMode`, `editor.cancelSelection` | `ctrl+6` and `ctrl+^`, `escape` (standard preset) | Start or end selection mode, and cancel the selection ([Selecting](#selecting)) |
 
-Indenting with a selection over several lines leaves out empty lines and a last line the selection only reaches the start of; a selection that starts at a line's start grows to take in the indentation added there. A level is `editor.tab-size` spaces, or a tab with `editor.insert-spaces = false`; `.editorconfig`'s `indent_style` and `indent_size` arrive with `editing-behaviors`.
+Indenting with a selection over several lines leaves out empty lines and a last line the selection only reaches the start of; a selection that starts at a line's start grows to take in the indentation added there. A level is spaces or a tab, as the file's indentation says ([Typing help](#typing-help)).
 
 Each edit is one undo step, which records the selections before and after it. As in VS Code, a run of typing is one step: it ends when the cursor moves (even back to where it was), before a space typed after a word, so undo takes back a word at a time, and at any other kind of edit; a run of Backspace or of Delete is one step too.
 
 Go to Line's question shows how many lines there are and where the cursor is; a line past the last is refused with what the last is, and an empty answer, like Escape, goes nowhere. A line out of view comes to the middle of the editor, as near as the last line allows. Undo, Redo, Select All, Toggle Selection Mode, and Go to Line are in the Edit menu ([workbench.md](workbench.md#menu-bar)).
+
+## Typing help
+As in VS Code, typing gets help with indentation and with pairs of brackets and quotes. Pasted text never does: it goes in as it was copied.
+
+**Indentation.** Whether an editor indents with tabs or spaces, and how many cells a level is, comes from, in order:
+
+1. the file's `.editorconfig` (`indent_style`, `indent_size`, `tab_width`; [files.md](files.md#editorconfig)), for what it says;
+2. with `editor.detect-indentation` on (the default), how the file is already indented, found when it is read: tabs when more of its indented lines start with a tab than with spaces; for spaces, the step between neighboring lines that comes up most (2, 4, 6, 8, 3, 5, or 7, and 2 rather than 4 when steps of 2 are at least half as common). Only the first 10,000 lines are read, and a single space (the middle of a `/** */` comment) does not count, so a file without indented lines tells nothing;
+3. the settings `editor.insert-spaces` and `editor.tab-size`.
+
+Tab, Shift+Tab, Enter, and a closing bracket all indent this way, so a Makefile indented with tabs keeps getting tabs.
+
+**Enter**, with `editor.auto-indent` set to `brackets` (the default):
+
+- The new line gets the indentation of the line it breaks, and the blanks right after the cursor go, so the text moved down starts there.
+- With only blanks before the cursor, they move down with it, so the line left is empty rather than holding trailing blanks.
+- After an opening bracket (`(`, `[`, or `{`, maybe followed by blanks), the new line is one level deeper. When the matching closing bracket follows the cursor, it goes on the line after, back at the first line's indentation: Enter in `{}` makes three lines, with the cursor on the middle one.
+- A closing bracket typed with only blanks before it goes back a level from the nearest line above with text, or to that line's indentation when it ends with an opening bracket. It never indents more.
+
+`keep` keeps the indentation, adding no level after an opening bracket and taking none off for a closing one; `none` only breaks the line.
+
+**Pairs**, with `editor.auto-close-brackets` and `editor.auto-close-quotes` (both on):
+
+- Typing `(`, `[`, or `{` adds the closing bracket after the cursor, and `"`, `'`, or `` ` `` the same quote, when the cursor is at the end of a line or before a blank or one of `;:.,=}])>`. A quote is not paired right after a letter, a digit, `_`, or the same quote, so `don't` comes out as typed.
+- Typing the closing character the editor added goes over it rather than doubling it, until the cursor is moved (by a key, a click, or undo); a closing character that was already there is typed as usual.
+- Backspace between an empty pair the editor added deletes both.
+- With text selected, a bracket or quote goes around the text, which stays selected, so the next goes inside: `(` and then `"` make `("text")`.
+- All of it is part of the typing's undo step.
+
+**Backspace** in indentation that ends in spaces deletes back to the tab stop before, so spaces come out a level at a time (VS Code's `editor.useTabStops`).
+
+What each language adds (its own pairs, such as `<>`; strings and comments, where pairs should not close; and its indentation rules, such as after Python's `:`) comes with Phase 6, from the languages' `language-configuration.json`.
 
 ## The clipboard
 | Command | Keys | Does |
@@ -111,8 +143,12 @@ A click in the text places a single cursor before the character clicked (on a ta
 | `editor.line-numbers` | text: `absolute`, `relative`, or `off` | `"absolute"` | How the gutter numbers lines |
 | `editor.soft-wrap` | `true` or `false` | `false` | Whether long lines wrap onto more rows instead of the editor scrolling sideways |
 | `editor.scroll-off` | whole number, 0 to 100 | `5` | The rows kept above and below the cursor when the keyboard moves it; at most half the editor's height counts |
-| `editor.tab-size` | whole number, 1 to 32 | `4` | How many cells apart tab stops are, and how many spaces Tab indents by; a file's `.editorconfig` `tab_width`, or `indent_size`, wins |
-| `editor.insert-spaces` | `true` or `false` | `true` | Whether Tab indents with spaces rather than a tab character |
+| `editor.tab-size` | whole number, 1 to 32 | `4` | How many cells apart tab stops are, and how many spaces a level of indentation is; a file's `.editorconfig` `tab_width`, or `indent_size`, wins, and for the level, the file's own indentation |
+| `editor.insert-spaces` | `true` or `false` | `true` | Whether Tab and Enter indent with spaces rather than tab characters; a file's `.editorconfig` `indent_style`, or its own indentation, wins |
+| `editor.detect-indentation` | `true` or `false` | `true` | Whether a file's own indentation wins over the two settings above ([Typing help](#typing-help)) |
+| `editor.auto-indent` | text: `none`, `keep`, or `brackets` | `"brackets"` | How Enter indents the new line, and whether a closing bracket goes back a level |
+| `editor.auto-close-brackets` | `true` or `false` | `true` | Whether an opening bracket adds its closing one, and goes around selected text |
+| `editor.auto-close-quotes` | `true` or `false` | `true` | Whether a quote adds the one that ends it, and goes around selected text |
 | `editor.primary-selection` | `true` or `false` | `true` | Whether text selected with the mouse goes to the primary selection, and a middle click pastes it |
 | `editor.cursor-style` | text: `bar`, `block`, or `underline` | `"bar"` | The text cursor's shape |
 | `editor.cursor-blink` | `true` or `false` | `true` | Whether the text cursor blinks |
@@ -122,7 +158,7 @@ A change in the configuration file applies at once to every editor.
 ## For features
 `Workbench` (in `Termde.Core/Views`) shows buffers: `ShowBuffer` puts a buffer's editor on top, making it the first time, in a new tab, and gives the editor area the focus; `CloseEditor`, `ActiveEditor` (the editor the editor area shows, or null), `Editors`, and the event `ActiveEditorChanged`. `EditorService` (in `Termde.Core/Editors`) opens files in editors and keeps them in step with the buffers: it closes a buffer whose tab is closed (`Workbench.EditorCloseRequested`), and refreshes a buffer's tab when its name, unsaved changes, or file on disk change (`Workbench.RefreshTab`).
 
-An `Editor` keeps its selections in a `SelectionTracker`, so they follow every edit of its buffer, and its own scroll position: `MoveCursor(move, select)`, `SetSelections`, `Click`, `DragTo`, and `SelectWordAt` (in cells from the editor's top left, gutter included), `ScrollRows`, `SelectAll`, `GoTo(line, cell)`, `IsSelecting` with `ToggleSelecting` and `CancelSelection`, and `Changed`. Its edits (`Type`, `InsertText`, `NewLine`, `DeleteLeft`, `DeleteRight`, `Indent`, `Outdent`, in `Editor.Editing.cs`) make one edit of the buffer for all the cursors (`TextBuffer.Edit`), in an undo transaction with the selections before and after it (merge keys `Editor.TypeMergeKey`, `DeleteLeftMergeKey`, `DeleteRightMergeKey`); `Undo` and `Redo` set the selections the history returns. `Copy`, `Cut`, and `Paste` (in `Editor.Clipboard.cs`) make and take the clipboard's text, which `ClipboardCommands` reads and writes through `Clipboards` (`Termde.Core/Platform/Clipboard`: the session's `IClipboard` and its primary selection, chosen by `CommandClipboard.Detect`); `PrimarySelection` follows the workbench's `MouseSelectionEnded` and `EditorMiddleClicked`. Without a tool, `Osc52Clipboard` publishes `TerminalCopyRequested`, which the terminal frontend writes as OSC 52. Every move the user makes calls `UndoHistory.Break`, so a run of typing ends there. `WordMotions` (in `Termde.Core/Text`) finds standard editing's words; Vim's are Phase 7's. `Build` makes its snapshot: an `EditorView` (in `Termde.Sdk/Views`, a `ContentView` like `TextView`) with the gutter's width, the cursor's position and cell, and the rows that fit, each an `EditorRow` of the gutter's cells, the text's cells, and the token laid under the row (`Highlight`). The workbench sizes each editor to the editor area and puts the cursor in its snapshot as a `CursorView`.
+An `Editor` keeps its selections in a `SelectionTracker`, so they follow every edit of its buffer, and its own scroll position: `MoveCursor(move, select)`, `SetSelections`, `Click`, `DragTo`, and `SelectWordAt` (in cells from the editor's top left, gutter included), `ScrollRows`, `SelectAll`, `GoTo(line, cell)`, `IsSelecting` with `ToggleSelecting` and `CancelSelection`, and `Changed`. Its edits (`Type`, `InsertText`, `NewLine`, `DeleteLeft`, `DeleteRight`, `Indent`, `Outdent`, in `Editor.Editing.cs`) make one edit of the buffer for all the cursors (`TextBuffer.Edit`), in an undo transaction with the selections before and after it (merge keys `Editor.TypeMergeKey`, `DeleteLeftMergeKey`, `DeleteRightMergeKey`); `Undo` and `Redo` set the selections the history returns. Typing help is in `Editor.Pairs.cs` (the closing characters it added, kept through every edit of the buffer and forgotten when the cursors move) and `Editor.AutoIndent.cs`; `Options` reads `EditorSettings.Read(settings, editorConfig, detected)` with the file's `.editorconfig` and `TextFile.Indentation`. A closing character typed over only moves the cursors, and `UndoHistory.MoveSelectionsAfter` keeps the typing one step. `Copy`, `Cut`, and `Paste` (in `Editor.Clipboard.cs`) make and take the clipboard's text, which `ClipboardCommands` reads and writes through `Clipboards` (`Termde.Core/Platform/Clipboard`: the session's `IClipboard` and its primary selection, chosen by `CommandClipboard.Detect`); `PrimarySelection` follows the workbench's `MouseSelectionEnded` and `EditorMiddleClicked`. Without a tool, `Osc52Clipboard` publishes `TerminalCopyRequested`, which the terminal frontend writes as OSC 52. Every move the user makes calls `UndoHistory.Break`, so a run of typing ends there. `WordMotions` (in `Termde.Core/Text`) finds standard editing's words; Vim's are Phase 7's. `Build` makes its snapshot: an `EditorView` (in `Termde.Sdk/Views`, a `ContentView` like `TextView`) with the gutter's width, the cursor's position and cell, and the rows that fit, each an `EditorRow` of the gutter's cells, the text's cells, and the token laid under the row (`Highlight`). The workbench sizes each editor to the editor area and puts the cursor in its snapshot as a `CursorView`.
 
 ## What comes later
-The rest of Phase 4 adds auto-indent, bracket pairing, and indentation from `.editorconfig` and file types (`editing-behaviors`), find and replace with Ctrl+F (`find-replace`), and Ctrl+S, Ctrl+N, and Ctrl+O (`file-commands`). The file type in the status bar comes with Phase 6 (`filetype-detection`). Syntax colors arrive in Phase 6, signs in the gutter in Phases 9 and 10, and Vim's cursor shapes in Phase 7. Each visible line is laid out whole, so a line of megabytes, as in a minified file, is slow to draw.
+The rest of Phase 4 adds find and replace with Ctrl+F (`find-replace`), and Ctrl+S, Ctrl+N, and Ctrl+O (`file-commands`). The file type in the status bar comes with Phase 6 (`filetype-detection`), and with it settings for each file type and each language's pairs and indentation rules. Syntax colors arrive in Phase 6, signs in the gutter in Phases 9 and 10, and Vim's cursor shapes in Phase 7. Each visible line is laid out whole, so a line of megabytes, as in a minified file, is slow to draw.
