@@ -3,8 +3,9 @@
 * Author: Eric Hooks, 2026
 * Purpose: Tests for dialogs: confirmations, text prompts, and pick lists laid out in the
 * window, their keys, typed and pasted text (in order with the keys that run commands), the
-* mouse, the fuzzy filter and the selection it reports, dialogs waiting their turn and taken
-* back, modality (only the dialogs' commands run for the user), and small windows.
+* mouse, the fuzzy filter and the selection it reports, items that follow the text and
+* complete it, as paths, dialogs waiting their turn and taken back, modality (only the
+* dialogs' commands run for the user), and small windows.
 */
 
 using Microsoft.Extensions.Logging.Abstractions;
@@ -418,6 +419,71 @@ public sealed class WorkbenchDialogTests : IDisposable
 
     /**
     * <summary>
+    * A pick list whose items follow its text opens with its text, gets new items when the
+    * text names another folder, and filters them by the part after it. Tab puts the selected
+    * item's completion in the filter, and moves the selection for an item without one; Enter
+    * on a folder goes into it rather than choosing it, and chooses a file.
+    * </summary>
+    * <returns>A task that completes when the test is done.</returns>
+    */
+    [Fact]
+    public async Task APickListCanCompletePaths()
+    {
+        Dictionary<string, PickListItem<string>[]> folders = new()
+        {
+            [""] = [Folder("src/"), FileItem("README.md"), FileItem("plan.md")],
+            ["src/"] = [Folder("src/core/"), FileItem("src/main.cs")],
+            ["src/core/"] = [FileItem("src/core/a.cs")],
+        };
+        List<string> asked = [];
+        Task<PickListItem<string>?> answer = _workbench.PickAsync(new PickList<string>
+        {
+            Title = "Open File",
+            Items = [],
+            Text = "r",
+            ItemsFor = text =>
+            {
+                asked.Add(text);
+                string folder = text[..(text.LastIndexOf('/') + 1)];
+                return new PickListItems<string>(folders.GetValueOrDefault(folder, []), text[folder.Length..]);
+            },
+        }, TestContext.Current.CancellationToken);
+
+        Assert.Equal("r", FieldText());
+        Assert.Equal(["README.md", "src/"], Dialog().Items.Select(item => item.Text.Text));
+        Assert.Equal(false, _context.GetValue(Workbench.DialogCanCompleteKey));
+
+        // Tab completes the folder, whose items follow; Enter on a folder goes into it
+        Press("backspace");
+        Assert.Equal(true, _context.GetValue(Workbench.DialogCanCompleteKey));
+        Press("tab");
+        Assert.Equal("src/", FieldText());
+        Assert.Equal(["src/core/", "src/main.cs"], Dialog().Items.Select(item => item.Text.Text));
+        Press("enter");
+        Assert.Equal("src/core/", FieldText());
+        Assert.False(answer.IsCompleted);
+        Assert.Equal(["src/core/a.cs"], Dialog().Items.Select(item => item.Text.Text));
+
+        // Without a completion, Tab moves the selection
+        Press("backspace");
+        Press("backspace");
+        Press("backspace");
+        Press("backspace");
+        Press("backspace");
+        Assert.Equal("src/", FieldText());
+        Press("down");
+        Assert.Equal(false, _context.GetValue(Workbench.DialogCanCompleteKey));
+        Press("tab");
+        Assert.Equal("src/core/", SelectedItem());
+        Press("down");
+        Press("enter");
+        PickListItem<string>? chosen = await answer;
+        Assert.Equal("src/main.cs", chosen?.Value);
+        Assert.Equal(["r", "", "src/", "src/core/", "src/core", "src/cor", "src/co", "src/c", "src/"], asked);
+    }
+
+    /**
+    * <summary>
     * A long pick list shows ten items around the selection: Page Down and Page Up move a
     * page and stop at the ends, Down and Up wrap around, the wheel moves one item, and a
     * click on an item chooses it. A pick list with no items says so.
@@ -642,6 +708,30 @@ public sealed class WorkbenchDialogTests : IDisposable
     {
         DialogFieldView field = Assert.IsType<DialogFieldView>(Dialog().Field);
         return field.IsPlaceholder ? string.Empty : field.Text;
+    }
+
+    /**
+    * <summary>
+    * A folder's item for the path completion test: Tab and Enter go into it.
+    * </summary>
+    * <param name="path">Its path, with a slash after it.</param>
+    * <returns>The item.</returns>
+    */
+    private static PickListItem<string> Folder(string path)
+    {
+        return new PickListItem<string>(path, path) { Completion = path, CompletesOnAccept = true };
+    }
+
+    /**
+    * <summary>
+    * A file's item for the path completion test: Enter chooses it.
+    * </summary>
+    * <param name="path">Its path.</param>
+    * <returns>The item.</returns>
+    */
+    private static PickListItem<string> FileItem(string path)
+    {
+        return new PickListItem<string>(path, path);
     }
 
     /**

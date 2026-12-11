@@ -285,6 +285,7 @@ public sealed class TermdeHostTests : IDisposable
             space             iconBar.activate            View: Activate Icon                          iconBarFocus                          default
             tab               editor.indent               Editor: Indent                               editorTextFocus                       preset
             tab               find.focusNext              Find: Focus Next Part                        findFocus                             default
+            tab               dialog.complete             Dialog: Complete                             dialogHasList                         default
             tab               dialog.selectNext           Dialog: Select Next                          dialogOpen                            default
             up                dialog.selectPrevious       Dialog: Select Previous                      dialogOpen                            default
             up                menu.selectPrevious         Menu: Select Previous Menu Item              menuOpen                              default

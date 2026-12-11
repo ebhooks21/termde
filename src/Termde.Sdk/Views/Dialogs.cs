@@ -2,9 +2,9 @@
 * Dialogs.cs
 * Author: Eric Hooks, 2026
 * Purpose: The dialogs' contracts: what a feature asks with (a confirmation with buttons, a
-* text prompt, and a pick list filtered as the user types), the service that shows them one
-* at a time and returns the answers, and what a snapshot of the open dialog holds, laid out
-* in cells.
+* text prompt, and a pick list filtered as the user types, whose items can follow the text
+* and complete it, as paths do), the service that shows them one at a time and returns the
+* answers, and what a snapshot of the open dialog holds, laid out in cells.
 */
 
 namespace Termde.Sdk.Views;
@@ -80,7 +80,34 @@ public sealed record PickListItem<T>(T Value, string Title)
 {
     /** <summary>Shown after the title, dimmer, such as the folder a file is in; none when null.</summary> */
     public string? Description { get; init; }
+
+    /**
+    * <summary>
+    * The text Tab puts in the filter for this item, to go on from it, such as a folder's
+    * path with a slash after it; Tab moves the selection instead when null.
+    * </summary>
+    */
+    public string? Completion { get; init; }
+
+    /**
+    * <summary>
+    * Whether Enter puts <see cref="Completion"/> in the filter rather than choosing the item,
+    * for an item that is a step on the way to an answer, such as a folder.
+    * </summary>
+    */
+    public bool CompletesOnAccept { get; init; }
 }
+
+/**
+* <summary>
+* The items of a <see cref="PickList{T}"/> for the text typed, and the part of the text that
+* filters them, as <see cref="PickList{T}.ItemsFor"/> gives them.
+* </summary>
+* <typeparam name="T">The type of the items' values.</typeparam>
+* <param name="Items">The items. Return the same list again for text that does not change them, and the dialog keeps them.</param>
+* <param name="Filter">The part of the text the items are filtered by, such as a file name after the folder typed.</param>
+*/
+public sealed record PickListItems<T>(IReadOnlyList<PickListItem<T>> Items, string Filter);
 
 /**
 * <summary>
@@ -101,6 +128,20 @@ public sealed record PickList<T>
 
     /** <summary>Shown in place of the filter while it is empty, such as "Type to search files"; none when null.</summary> */
     public string? Placeholder { get; init; }
+
+    /** <summary>The text the filter opens with, the cursor at its end.</summary> */
+    public string Text { get; init; } = string.Empty;
+
+    /**
+    * <summary>
+    * Gives the items for the text typed, for a list whose items depend on it, such as the
+    * files of the folder a path names: asked when the dialog opens and after each change of
+    * the text, on the editor's loop thread; its items replace <see cref="Items"/>, and are
+    * filtered by the part of the text it says. When null, <see cref="Items"/> are filtered
+    * by the whole text.
+    * </summary>
+    */
+    public Func<string, PickListItems<T>>? ItemsFor { get; init; }
 
     /**
     * <summary>
