@@ -1,5 +1,5 @@
 # The workbench
-The workbench is what termde shows: the regions of the window (the menu bar, icon bar, side panel, editor area, bottom panel, status bar, and command line), the views in them, the menus and the icon bar's entries, and notifications. The core keeps it as a model (`IWorkbench`, implemented by `Workbench` in `Termde.Core/Views`), lays the window out, and hands the frontend immutable snapshots of it; the terminal frontend (`Termde.Tui`) only draws them, and reports back the window's size and what the mouse does. Nothing in the model knows about terminals or Spectre.Tui, and it names no colors, only theme tokens ([themes.md](themes.md)), so in Phase 18 the same snapshots can cross a connection to a frontend in another process.
+The workbench is what termde shows: the regions of the window (the menu bar, icon bar, side panel, editor area, bottom panel, status bar, and command line), the views in them, the menus and the icon bar's entries, dialogs, and notifications. The core keeps it as a model (`IWorkbench`, implemented by `Workbench` in `Termde.Core/Views`), lays the window out, and hands the frontend immutable snapshots of it; the terminal frontend (`Termde.Tui`) only draws them, and reports back the window's size and what the mouse does. Nothing in the model knows about terminals or Spectre.Tui, and it names no colors, only theme tokens ([themes.md](themes.md)), so in Phase 18 the same snapshots can cross a connection to a frontend in another process.
 
 ## Snapshots
 `IWorkbench.Current` is a `WorkbenchView`, a record that never changes once made:
@@ -16,7 +16,8 @@ The workbench is what termde shows: the regions of the window (the menu bar, ico
 | `StatusBar` | The status bar, laid out: the segments that fit, each with its text, token, column, and width, and the separators between them (see [Status bar](#status-bar)) |
 | `Notifications` | The notifications on screen, newest last |
 | `Theme` | The theme to draw it in; a new theme makes a new snapshot |
-| `Cursor` | Where the text cursor shows, in the window's cells, its shape, and whether it blinks; null while it is hidden, as it is unless the editor area has the focus and shows an editor's cursor ([editor.md](editor.md#the-cursor)) |
+| `Cursor` | Where the text cursor shows, in the window's cells, its shape, and whether it blinks; null while it is hidden, as it is unless the editor area has the focus and shows an editor's cursor ([editor.md](editor.md#the-cursor)), or a dialog with a text field is open, whose field has it |
+| `Dialog` | The open dialog, laid out in cells: its kind, box, and title, its message's lines, its text field, the items of a pick list shown, the buttons, and the rows of the lines across it (see [Dialogs](#dialogs)); null while none is open |
 
 A view is a `ContentView`: a `TextView` carries its id, title, total line count, the first visible line, and only the lines that fit, and an `EditorView` an editor's rows that fit, laid out in cells ([editor.md](editor.md#for-features)). The frontend tells the model the window's size with `SetWindowSize`, the model lays the window out, and each view is cut to its region's rows, so a snapshot never copies a whole document.
 
@@ -173,13 +174,81 @@ public sealed class FileCommands : ICommandContributor, IMenuContributor
 
 Groups are shown lowest first, with a line between them, and items by order within their group, those with the same order as they were added. The built-in groups leave room between them: in File, 80 for closing and 90 for quitting; in View, 10 for the views, 20 for the regions, 30 for the focus, and 40 for the tabs; in Help, 10. An item shows the keys of the binding that runs its command with the same arguments, one without a condition first, and only while its command is registered. `IWorkbench` has `AddMenuItem` (which refuses an item that names no menu of `Menus`, or no command), `OpenMenu`, `CloseMenu`, `MoveMenu`, `MoveMenuSelection`, and `ActivateMenuItem`.
 
+## Dialogs
+A dialog asks the user something, in a box in the middle of the window, and holds everything else back until it is answered. There are three kinds, all in `IDialogService` (`Termde.Sdk/Views`):
+
+| Kind | Asks | Answer |
+|---|---|---|
+| Confirmation (`ConfirmAsync`) | A question with buttons, such as Save, Don't Save, and Cancel | The id of the button pressed |
+| Text prompt (`PromptAsync`) | A line of text, optionally starting with some, with a placeholder shown while it is empty, and a check of the text as it changes | The text |
+| Pick list (`PickAsync`) | One item of a list, filtered as the user types | The item |
+
+```
+┌─ File Changed on Disk ───────────────────────────────────┐
+│ a.txt changed on disk while it had unsaved changes.      │
+│ Reload it from the disk, or keep your changes and save   │
+│ over it?                                                 │
+│                                                          │
+│             [ Reload ]  [ Keep My Changes ]              │
+└──────────────────────────────────────────────────────────┘
+```
+
+Every kind answers null when the user closes it with Escape. The first is the question about a file changed on disk while its buffer had unsaved changes ([buffers.md](buffers.md#files-changed-on-disk)); the pick list is made for opening files (Phase 5), branches (Phase 10), colorschemes (Phase 6), and package versions (Phase 13). Notifications ([Notifications](#notifications)) are the short-lived messages that ask nothing.
+
+| Command | Default keys | What it does |
+|---|---|---|
+| `dialog.accept` | `enter`; `space` on a confirmation | Presses the selected button, takes the text, or chooses the selected item |
+| `dialog.cancel` | `escape` | Closes the dialog, answering null |
+| `dialog.selectNext`, `dialog.selectPrevious` | `down`, `tab`; `up`, `shift+tab`; and `right`, `left` on a confirmation | Moves the selection along the buttons or the items, going around at either end |
+| `dialog.selectNextPage`, `dialog.selectPreviousPage` | `pagedown`, `pageup`, on a pick list | Moves the selection by the items shown, stopping at either end |
+| `dialog.cursorLeft`, `dialog.cursorRight`, `dialog.cursorStart`, `dialog.cursorEnd` | `left`, `right`, `home`, `end`, on a prompt or pick list | Moves the cursor in the text field |
+| `dialog.deleteLeft`, `dialog.deleteRight` | `backspace`, `delete`, on a prompt or pick list | Deletes the character before or after the cursor |
+
+They apply while a dialog is open (`dialogOpen`); those of a kind under `dialogHasButtons`, `dialogHasInput`, or `dialogHasList`. Keys that are not bound and type text, a character alone or with Shift, are typed into the field (`KeyChord.Text`), and pasted text goes there too, its line breaks made spaces. A text too long for its field scrolls to keep the cursor in view.
+
+**While a dialog is open** it has the keyboard and the mouse: the context keys of the focus are false, the commands that are not the dialog's own (`CommandDefinition.AvailableInDialogs`) are disabled, so their keys do nothing, and no menu opens; opening a dialog closes the open menu. Ctrl+Q waits too, rather than falling back on quitting ([keymaps.md](keymaps.md#what-the-terminal-sends)): Escape is the way out, and pressing Ctrl+Q again at a question about unsaved changes must not lose them. Code may still run any command (`CommandSource.Program`). A dialog asked for while another is open waits its turn, and they open one at a time, in the order asked.
+
+**With the mouse**, a click on a button presses it, a click on an item chooses it, and a click in the text field moves the cursor there; any other click does nothing, and does not close the dialog. The wheel moves a pick list's selection by an item.
+
+**The layout.** A dialog is at most 60 columns wide and centered in the window. A confirmation is as wide as its message and buttons need, its message wrapped at word boundaries, its buttons centered on its last row, and the default button selected when it opens. A prompt shows its message, then the field after `> `, and, when it has a check, the row for what is wrong with the text, in `text.error`; Enter does nothing while something is. A pick list shows the field, a line, and at most 10 items, each its title then its description in `text.muted`, scrolling to keep the selection in view; its top stays where the full list would put it, so it does not jump as the filter narrows it. When nothing matches it says `No matching items`, and a list without items `No items`. In a narrow window a dialog is as wide as the window leaves room for, its message wrapped to that width; in a short one it shows its message's first lines, and a pick list the items that fit. A title too long for the box is cut with `…`.
+
+**The filter** matches the typed letters in order, not necessarily side by side, ignoring case, as fzf and VS Code's Quick Open do: `wbd` matches `WorkbenchDialogs`. Words separated by spaces must each match, in any order. Items rank by how well they match: letters at the start of the title, of a word, or of a part of a camelCase name, letters side by side, and the same case score higher, and gaps lower; the shorter title wins a tie, then the earlier. The letters matched are drawn in `dialog.match`. An empty filter shows every item in the order given.
+
+**In code**, a feature asks through `IDialogService`, registered in the container (the workbench implements it), from any thread. A dialog's records are in `Termde.Sdk/Views/Dialogs.cs`:
+
+```csharp
+string? answer = await dialogs.ConfirmAsync(new Confirmation
+{
+    Title = "Unsaved Changes",
+    Message = "Save the changes to a.txt?",
+    Buttons = [new DialogButton("save", "Save"), new DialogButton("discard", "Don't Save"), new DialogButton("cancel", "Cancel")],
+});
+
+string? name = await dialogs.PromptAsync(new TextPrompt
+{
+    Title = "New File",
+    Placeholder = "file name",
+    Validate = text => text.Contains('/') ? "A name cannot contain '/'." : null,
+});
+
+PickListItem<string>? picked = await dialogs.PickAsync(new PickList<string>
+{
+    Title = "Colorscheme",
+    Placeholder = "colorscheme name",
+    Items = [.. names.Select(name => new PickListItem<string>(name, name) { Description = DescribeScheme(name) })],
+    SelectionChanged = item => Preview(item?.Value),
+});
+```
+
+`Validate` returns what is wrong with the text, or null; `SelectionChanged` is told each time the selected item changes, and of the item selected when the list opens (null when nothing matches), for a preview. Both run on the loop thread. Each method takes a `CancellationToken` that takes the question back: the dialog closes, or never opens, and the task is canceled; closing the workbench cancels them all. `IWorkbench` has `AcceptDialog`, `CancelDialog`, `MoveDialogSelection`, and `EditDialogText`, which the commands run.
+
 ## The mouse
-While the setting `input.mouse` is on (the default), the frontend hands every click, drag, and wheel turn to the workbench (`HandleMouse`, with a `MouseEvent` from `Termde.Sdk/Input` whose cells count from 0). A click on a menu's title opens the menu, and while a menu is open the mouse works it ([Menu bar](#menu-bar)). A click on an icon bar entry, its icon or the row below it, activates the entry; a click elsewhere gives the focus to the region under it, on the tab strip also shows or closes a tab ([Tabs](#tabs)), and in an editor places the cursor, which dragging extends into a selection ([editor.md](editor.md#the-mouse)). A middle click on a tab closes it. Pressing on a panel's border (the side panel's right column, the bottom panel's top row) and dragging resizes the panel, as far as the editor area keeps its least size, until the button is released. The wheel scrolls the view under the pointer by three lines, or an editor by three rows, without moving the focus or the cursor; over the tab strip, it scrolls the strip by a tab. While mouse reports are on, most terminals select text with Shift held.
+While the setting `input.mouse` is on (the default), the frontend hands every click, drag, and wheel turn to the workbench (`HandleMouse`, with a `MouseEvent` from `Termde.Sdk/Input` whose cells count from 0). While a dialog is open, the mouse works it and nothing else ([Dialogs](#dialogs)). A click on a menu's title opens the menu, and while a menu is open the mouse works it ([Menu bar](#menu-bar)). A click on an icon bar entry, its icon or the row below it, activates the entry; a click elsewhere gives the focus to the region under it, on the tab strip also shows or closes a tab ([Tabs](#tabs)), and in an editor places the cursor, which dragging extends into a selection ([editor.md](editor.md#the-mouse)). A middle click on a tab closes it. Pressing on a panel's border (the side panel's right column, the bottom panel's top row) and dragging resizes the panel, as far as the editor area keeps its least size, until the button is released. The wheel scrolls the view under the pointer by three lines, or an editor by three rows, without moving the focus or the cursor; over the tab strip, it scrolls the strip by a tab. While mouse reports are on, most terminals select text with Shift held.
 
 ## Drawing
 The terminal frontend draws a frame after each batch of events (keys, the mouse, a resize, posted work, a timer), and only when the snapshot's version or the terminal's size changed, so an idle termde writes nothing. Spectre.Tui's renderer then writes only the cells that differ from the last frame. After a resize or a resume the screen is cleared and painted in full, because the renderer assumes the screen still shows its last frame (`findings/0021`).
 
-Each region shown is filled with its token (`menubar`, `iconbar`, `sidepanel`, `editor`, `bottompanel`, `statusbar`, `commandline`) and its border drawn over it. The menus' titles go where the core laid them out, each mnemonic in `menubar.mnemonic`, and the open menu's title in `menu`, as the top of the menu below it. The icon bar's entries go one every two rows from its top while they fit, each icon centered, its row in the entry's token and the selected entry's in `iconbar.selected` over it. The editor area's first row is the tab strip, in `tabs`: each tab where the core laid it out, the tab shown in `tabs.active`, a disk mark in `tabs.disk-changed`, and the modified marker in `tabs.modified`. A panel's view has its title on its first row: in the side panel in `sidepanel.title`; in the bottom panel in its top border, in `bottompanel.title`. An editor's rows show their gutter, in `editor.gutter` down the editor's left side, and their text over the row's highlight, such as `editor.current-line`, which reaches the editor's right edge; [editor.md](editor.md#what-an-editor-shows) has the rest. Hints are centered in their region. Notifications are boxes at the bottom right of the editor area, at most 60 columns wide and six lines of wrapped text, the newest lowest; in an editor area narrower than 18 columns they are not drawn. The open menu is drawn over everything: a box filled with `menu`, its border and the lines between groups in `border` over `menu`, each item's title and keys (`menu.keys`) in their columns, the selected item's row from border to border in `menu.selected`, and disabled items in `menu.disabled`. Last, the cursor is put where the snapshot says, unless a notification covers its cell.
+Each region shown is filled with its token (`menubar`, `iconbar`, `sidepanel`, `editor`, `bottompanel`, `statusbar`, `commandline`) and its border drawn over it. The menus' titles go where the core laid them out, each mnemonic in `menubar.mnemonic`, and the open menu's title in `menu`, as the top of the menu below it. The icon bar's entries go one every two rows from its top while they fit, each icon centered, its row in the entry's token and the selected entry's in `iconbar.selected` over it. The editor area's first row is the tab strip, in `tabs`: each tab where the core laid it out, the tab shown in `tabs.active`, a disk mark in `tabs.disk-changed`, and the modified marker in `tabs.modified`. A panel's view has its title on its first row: in the side panel in `sidepanel.title`; in the bottom panel in its top border, in `bottompanel.title`. An editor's rows show their gutter, in `editor.gutter` down the editor's left side, and their text over the row's highlight, such as `editor.current-line`, which reaches the editor's right edge; [editor.md](editor.md#what-an-editor-shows) has the rest. Hints are centered in their region. Notifications are boxes at the bottom right of the editor area, at most 60 columns wide and six lines of wrapped text, the newest lowest; in an editor area narrower than 18 columns they are not drawn. The open menu is drawn over everything: a box filled with `menu`, its border and the lines between groups in `border` over `menu`, each item's title and keys (`menu.keys`) in their columns, the selected item's row from border to border in `menu.selected`, and disabled items in `menu.disabled`. The open dialog is drawn over everything, notifications included: a box filled with `dialog`, its border, title, and lines in `dialog.border`, its message's lines and the text field's text, a placeholder in `text.muted`, each item's title with the letters the filter matched in `dialog.match`, the selected item's row from border to border in `dialog.selected`, and the buttons, the selected one in `dialog.selected`. Last, the cursor is put where the snapshot says, unless a notification covers its cell outside the dialog.
 
 ## Text views
 A feature shows read-only text with `OpenTextView(id, title, lines)` in the editor area, or `OpenTextView(region, id, title, lines)` in the side or bottom panel. Each region keeps its views in the order they were last shown: opening one puts it on top (in the editor area, in a new tab), and opening an id that is already open there brings it back to the top where it was scrolled to, keeping its tab's place. `UpdateTextView(region, id, lines)` replaces an open view's text without showing it. The key bindings view (`keys.showBindings`, Ctrl+K Ctrl+S) is the first: it opens in the editor area, shows what `termde --list-keys` prints, with headings and problems styled, and refreshes when the bindings change while it is open, shown or not. Editors open in the editor area too, each in a tab beside the text views ([editor.md](editor.md)), and the icon bar's entries open their views in the side panel ([Icon bar](#icon-bar)).
@@ -230,6 +299,10 @@ The glyphs follow `workbench.icon-style`:
 | Key | True when |
 |---|---|
 | `menuOpen` | a menu is open; the keys of the focus below are all false meanwhile |
+| `dialogOpen` | a dialog is open; the keys of the focus below are all false meanwhile |
+| `dialogHasInput` | the open dialog has a text field: a prompt or a pick list |
+| `dialogHasList` | the open dialog is a pick list |
+| `dialogHasButtons` | the open dialog has buttons: a confirmation |
 | `iconBarFocus` | the icon bar has the focus |
 | `editorFocus` | the editor area has the focus |
 | `sidePanelFocus` | the side panel has the focus |
@@ -287,7 +360,7 @@ The mode (Vim mode, Phase 7) and the branch (version control, Phase 10) will be 
 Every notification (`NotificationPosted`, and those posted before the frontend started) is shown, at most three at a time, for 5 seconds (information), 10 seconds (warnings), or 15 seconds (errors). All of them stay in the log and in `INotificationService.Recent`.
 
 ## Threads
-`Current` can be read from any thread. Everything else, like the rest of the editor's state, belongs to the loop thread, including `SetWindowSize` and `HandleMouse`, which the frontend calls from its loop: code on another thread hands its change to the loop with `IEditorLoop.Post` ([commands.md](commands.md#threads)). The workbench does so itself for the events it follows, so they may be published from any thread.
+`Current` can be read from any thread. Everything else, like the rest of the editor's state, belongs to the loop thread, including `SetWindowSize` and `HandleMouse`, which the frontend calls from its loop: code on another thread hands its change to the loop with `IEditorLoop.Post` ([commands.md](commands.md#threads)). The workbench does so itself for the events it follows, so they may be published from any thread, and for dialogs, which may be asked for from any thread; code that asks on the loop thread continues there with the answer.
 
 ## What comes later
-Dialogs (`dialog-framework`) join the model with the last Phase 3 feature, and the command line with Vim mode (Phase 8). Each phase adds its commands to the menus as it adds them. The file tree replaces Explorer's view in Phase 5 (`file-tree`), and version control Source Control's in Phase 10.
+The command line joins the model with Vim mode (Phase 8). Each phase adds its commands to the menus as it adds them. The file tree replaces Explorer's view in Phase 5 (`file-tree`), and version control Source Control's in Phase 10.
