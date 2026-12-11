@@ -105,7 +105,7 @@ public sealed partial class Keymap : IKeymap
         {
             KeyBinding binding = snapshot.Active[index].Binding;
             CheckCommand(binding, diagnostics);
-            CheckChords(binding, diagnostics);
+            CheckChords(snapshot, binding, diagnostics);
             CheckDuplicate(snapshot, index, diagnostics);
             CheckPrefix(snapshot, index, reportedPrefixes, diagnostics);
         }
@@ -217,17 +217,20 @@ public sealed partial class Keymap : IKeymap
 
     /**
     * <summary>
-    * Reports chords that terminals send as other chords, or never send.
+    * Reports chords that terminals send as other chords, or never send, unless the layer
+    * also binds the command to the chord sent instead, as ctrl+6 and ctrl+^ are bound
+    * together so the key works with and without the kitty keyboard protocol.
     * </summary>
+    * <param name="snapshot">The bindings in effect.</param>
     * <param name="binding">The binding.</param>
     * <param name="diagnostics">Where to add the problems.</param>
     */
-    private static void CheckChords(KeyBinding binding, List<KeymapDiagnostic> diagnostics)
+    private static void CheckChords(Snapshot snapshot, KeyBinding binding, List<KeymapDiagnostic> diagnostics)
     {
         foreach (KeyChord chord in binding.Keys.Chords.Distinct())
         {
             string? limit = KeyChordLimits.DescribeTerminalLimit(chord, out bool neverArrives);
-            if (limit is not null)
+            if (limit is not null && !(KeyChordLimits.SentInstead(chord) is { } instead && HasPartner(snapshot, binding, chord, instead)))
             {
                 string message = neverArrives
                     ? $"{binding.Keys} ({binding.CommandId}) can never be pressed: {limit}"
@@ -235,6 +238,29 @@ public sealed partial class Keymap : IKeymap
                 diagnostics.Add(new KeymapDiagnostic(neverArrives ? NotificationSeverity.Warning : NotificationSeverity.Information, message, binding.Layer, binding.Origin));
             }
         }
+    }
+
+    /**
+    * <summary>
+    * Whether a layer binds the same command, condition, and arguments to the same keys with
+    * one chord replaced by another.
+    * </summary>
+    * <param name="snapshot">The bindings in effect.</param>
+    * <param name="binding">The binding.</param>
+    * <param name="chord">The chord to replace.</param>
+    * <param name="instead">The chord in its place.</param>
+    * <returns>True when there is such a binding.</returns>
+    */
+    private static bool HasPartner(Snapshot snapshot, KeyBinding binding, KeyChord chord, KeyChord instead)
+    {
+        KeySequence keys = new(binding.Keys.Chords.Select(each => each == chord ? instead : each));
+        return snapshot.Active.Any(active => active.Binding is { } other
+            && other.Layer == binding.Layer
+            && other.Keys.Equals(keys)
+            && other.CommandId == binding.CommandId
+            && other.When == binding.When
+            && other.Arguments.Count == binding.Arguments.Count
+            && other.Arguments.Names.All(name => binding.Arguments.TryGetValue(name, out object? value) && other.Arguments.TryGetValue(name, out object? otherValue) && value.Equals(otherValue)));
     }
 
     /**
