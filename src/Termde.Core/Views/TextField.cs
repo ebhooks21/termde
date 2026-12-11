@@ -1,9 +1,10 @@
 /**
 * TextField.cs
 * Author: Eric Hooks, 2026
-* Purpose: A one-line text field, as in a dialog: its text and cursor, editing by grapheme
-* cluster (what the user sees as one character), and the part of the text a field of a
-* given width shows, scrolled so the cursor stays in it.
+* Purpose: A one-line text field, as in a dialog or the find bar: its text and cursor, editing
+* by grapheme cluster (what the user sees as one character), the whole text selected so the
+* next edit replaces it, and the part of the text a field of a given width shows, scrolled so
+* the cursor stays in it.
 */
 
 using System.Text;
@@ -26,6 +27,9 @@ public sealed class TextField
     /** <summary>Where the part shown starts, in UTF-16 code units: a cluster's start.</summary> */
     private int _scroll;
 
+    /** <summary>Whether <see cref="SelectAll"/> selected the text and nothing has ended it.</summary> */
+    private bool _allSelected;
+
     /**
     * <summary>
     * Creates a field holding text, with the cursor at its end.
@@ -46,7 +50,27 @@ public sealed class TextField
 
     /**
     * <summary>
-    * Puts text in at the cursor, which moves past it.
+    * Whether the whole text is selected, as the find bar's field is when it opens: text put
+    * in replaces it, a deletion deletes it, and a move ends the selection at the side it
+    * moves to. False for an empty text.
+    * </summary>
+    */
+    public bool IsAllSelected => _allSelected && _text.Length > 0;
+
+    /**
+    * <summary>
+    * Selects the whole text, with the cursor at its end.
+    * </summary>
+    */
+    public void SelectAll()
+    {
+        _allSelected = true;
+        Cursor = _text.Length;
+    }
+
+    /**
+    * <summary>
+    * Puts text in at the cursor, which moves past it; with the whole text selected, in its place.
     * </summary>
     * <param name="text">The text; line breaks and tabs become spaces, and other control characters are left out.</param>
     * <returns>True when the text changed.</returns>
@@ -59,6 +83,14 @@ public sealed class TextField
             return false;
         }
 
+        if (IsAllSelected)
+        {
+            _text = string.Empty;
+            Cursor = 0;
+            _scroll = 0;
+        }
+
+        _allSelected = false;
         _text = _text.Insert(Cursor, clean);
 
         // A combining mark joins the cluster before it, so the cursor goes to the end of the cluster it is in
@@ -68,13 +100,22 @@ public sealed class TextField
 
     /**
     * <summary>
-    * Moves the cursor one cluster left or right.
+    * Moves the cursor one cluster left or right; with the whole text selected, ends the
+    * selection at that side.
     * </summary>
     * <param name="right">True to move right.</param>
-    * <returns>True when it moved.</returns>
+    * <returns>True when it moved, or a selection ended.</returns>
     */
     public bool Move(bool right)
     {
+        if (IsAllSelected)
+        {
+            // As in other fields, an arrow ends the selection at its side
+            _allSelected = false;
+            Cursor = right ? _text.Length : 0;
+            return true;
+        }
+
         int next = right ? NextBoundary(Cursor) : PreviousBoundary(Cursor);
         if (next == Cursor)
         {
@@ -87,17 +128,19 @@ public sealed class TextField
 
     /**
     * <summary>
-    * Moves the cursor to the start or the end of the text.
+    * Moves the cursor to the start or the end of the text, ending a selection.
     * </summary>
     * <param name="end">True for the end.</param>
-    * <returns>True when it moved.</returns>
+    * <returns>True when it moved, or a selection ended.</returns>
     */
     public bool MoveToEdge(bool end)
     {
+        bool wasSelected = IsAllSelected;
+        _allSelected = false;
         int next = end ? _text.Length : 0;
         if (next == Cursor)
         {
-            return false;
+            return wasSelected;
         }
 
         Cursor = next;
@@ -106,13 +149,19 @@ public sealed class TextField
 
     /**
     * <summary>
-    * Deletes the cluster before or after the cursor.
+    * Deletes the cluster before or after the cursor, or the whole text when it is selected.
     * </summary>
     * <param name="after">True for the one after it (Delete), false for the one before it (Backspace).</param>
     * <returns>True when the text changed.</returns>
     */
     public bool Delete(bool after)
     {
+        if (IsAllSelected)
+        {
+            SetText(string.Empty);
+            return true;
+        }
+
         int start = after ? Cursor : PreviousBoundary(Cursor);
         int end = after ? NextBoundary(Cursor) : Cursor;
         if (start == end)
@@ -127,12 +176,13 @@ public sealed class TextField
 
     /**
     * <summary>
-    * Replaces the text, with the cursor at its end.
+    * Replaces the text, with the cursor at its end and nothing selected.
     * </summary>
     * <param name="text">The text; cleaned of control characters.</param>
     */
     public void SetText(string text)
     {
+        _allSelected = false;
         _text = Clean(text);
         Cursor = _text.Length;
         _scroll = 0;
@@ -184,13 +234,15 @@ public sealed class TextField
     /**
     * <summary>
     * Puts the cursor at a cell of the part shown, as for a click: before the cluster in that
-    * cell, or at the end of the text past it.
+    * cell, or at the end of the text past it. A selection ends.
     * </summary>
     * <param name="cell">The cell, counted from the field's first.</param>
-    * <returns>True when the cursor moved.</returns>
+    * <returns>True when the cursor moved, or a selection ended.</returns>
     */
     public bool MoveToCell(int cell)
     {
+        bool wasSelected = IsAllSelected;
+        _allSelected = false;
         int next = _text.Length;
         foreach (CellCluster cluster in TextCells.Enumerate(_text.AsSpan(_scroll), 1))
         {
@@ -203,7 +255,7 @@ public sealed class TextField
 
         if (next == Cursor)
         {
-            return false;
+            return wasSelected;
         }
 
         Cursor = next;
