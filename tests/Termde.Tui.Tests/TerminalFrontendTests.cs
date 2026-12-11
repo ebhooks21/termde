@@ -3,10 +3,10 @@
 * Author: Eric Hooks, 2026
 * Purpose: Tests for TerminalFrontend's event loop: how each event is handled, how the loop
 * ends, that the terminal is always given back, that keys run their bindings (Ctrl+Q the quit
-* command, and quits even without it, unless a dialog is open; without a binding it runs the
-* quit command first, which may ask and stay), that key sequences time out,
-* that asynchronous commands continue on the loop thread, and that frames show the
-* workbench, drawn only when it or the size changed.
+* command, which quits even when it fails, as from the menu or the palette, but not without a
+* binding or while a dialog is open), that key sequences time out, that asynchronous commands
+* continue on the loop thread, and that frames show the workbench, drawn only when it or the
+* size changed.
 */
 
 using Microsoft.Extensions.Logging.Abstractions;
@@ -101,7 +101,7 @@ public sealed class TerminalFrontendTests : IDisposable
         _keymap.SetLayer(KeymapLayer.Default, new ApplicationCommands(_events).GetKeyBindings());
         KeyInput keys = new(_keymap, dispatcher, context, _events, _settings, NullLogger<KeyInput>.Instance);
         _workbench = new Workbench(_loop, _events, context, _notifications, _keymap, _registry, dispatcher, new ThemeService([new WorkbenchThemeTokens()], _events), _settings, new ConfigurationFiles("/config.toml", "/workspace", "/home"), _time);
-        _frontend = new TerminalFrontend(_device, session, keys, dispatcher, _events, _loop, _settings, _workbench, new TerminalColors(Spectre.Console.ColorSystem.Standard), _time, NullLogger<TerminalFrontend>.Instance);
+        _frontend = new TerminalFrontend(_device, session, keys, _events, _loop, _settings, _workbench, new TerminalColors(Spectre.Console.ColorSystem.Standard), _time, NullLogger<TerminalFrontend>.Instance);
     }
 
     /**
@@ -139,32 +139,75 @@ public sealed class TerminalFrontendTests : IDisposable
 
     /**
     * <summary>
-    * Ctrl+Q quits even when the quit command is missing, fails, or its binding was removed,
-    * because until the command palette exists it is the only way out.
+    * A quit command run from Ctrl+Q that fails still quits, since every way out runs that
+    * command.
     * </summary>
-    * <param name="problem">What is wrong: "missing", "failing", "unbound", or "disabled".</param>
+    * <returns>A task that completes when the test is done.</returns>
+    */
+    [Fact]
+    public async Task CtrlQQuitsWhenTheQuitCommandFails()
+    {
+        _registry.Register(QuitCommand(CommandDefinition.Run(_ => throw new InvalidOperationException("broken quit"))));
+        Task<FrontendExitReason> run = StartAndWaitForFirstFrame(TestContext.Current.CancellationToken);
+        _device.Listener!.OnInput([CtrlQ]);
+
+        Assert.Equal(FrontendExitReason.UserQuit, await run.WaitAsync(RunTimeout, TestContext.Current.CancellationToken));
+    }
+
+    /**
+    * <summary>
+    * A quit command that fails run from the menu or the command palette quits too, as from a
+    * key; run by code, it does not, since its failure is the code's to handle.
+    * </summary>
+    * <param name="source">Where the quit command was run from.</param>
+    * <param name="quits">Whether termde quits.</param>
+    * <returns>A task that completes when the test is done.</returns>
+    */
+    [Theory]
+    [InlineData(CommandSource.Menu, true)]
+    [InlineData(CommandSource.Palette, true)]
+    [InlineData(CommandSource.Program, false)]
+    public async Task AFailedQuitCommandQuitsWhenTheUserRanIt(CommandSource source, bool quits)
+    {
+        Task<FrontendExitReason> run = StartAndWaitForFirstFrame(TestContext.Current.CancellationToken);
+        _loop.Post(() => _events.Publish(new CommandExecuted(ApplicationCommands.QuitId, source, CommandOutcome.Failed)));
+
+        if (!quits)
+        {
+            // Had it quit, the loop would have ended before running the work posted behind it
+            WaitUntilTheLoopHasHandledEverything();
+            Assert.False(run.IsCompleted);
+            _loop.Post(() => _events.Publish(new QuitRequested()));
+        }
+
+        Assert.Equal(FrontendExitReason.UserQuit, await run.WaitAsync(RunTimeout, TestContext.Current.CancellationToken));
+    }
+
+    /**
+    * <summary>
+    * Ctrl+Q without a binding that can run does nothing, as any such key does, now that the
+    * menus and the command palette reach Quit: when the quit command is missing, disabled, or
+    * its binding was removed, termde keeps running.
+    * </summary>
+    * <param name="problem">What is wrong: "missing", "unbound", or "disabled".</param>
     * <returns>A task that completes when the test is done.</returns>
     */
     [Theory]
     [InlineData("missing")]
-    [InlineData("failing")]
     [InlineData("unbound")]
     [InlineData("disabled")]
-    public async Task CtrlQQuitsWithoutAWorkingQuitCommand(string problem)
+    public async Task CtrlQWithoutABindingDoesNothing(string problem)
     {
+        int runs = 0;
         switch (problem)
         {
-            case "failing":
-                _registry.Register(QuitCommand(CommandDefinition.Run(_ => throw new InvalidOperationException("broken quit"))));
-                break;
-
             case "unbound":
-                RegisterApplicationCommands();
+                _registry.Register(QuitCommand(CommandDefinition.Run(_ => runs++)));
                 _keymap.SetLayer(KeymapLayer.User, [new KeyBindingDefinition { Keys = "ctrl+q", Command = "-app.quit" }]);
                 break;
 
             case "disabled":
-                _registry.Register(QuitCommand(CommandDefinition.Run(_ => { })) with { Enablement = "false" });
+                _registry.Register(QuitCommand(CommandDefinition.Run(_ => runs++)) with { Enablement = "false" });
                 break;
 
             default:
@@ -172,36 +215,12 @@ public sealed class TerminalFrontendTests : IDisposable
         }
 
         Task<FrontendExitReason> run = StartAndWaitForFirstFrame(TestContext.Current.CancellationToken);
-        _device.Listener!.OnInput([CtrlQ]);
 
-        Assert.Equal(FrontendExitReason.UserQuit, await run.WaitAsync(RunTimeout, TestContext.Current.CancellationToken));
-    }
-
-    /**
-    * <summary>
-    * Ctrl+Q without a binding runs the quit command, as a program would, rather than quitting
-    * at once: a quit command that asks about unsaved changes, and is told to stay, keeps
-    * termde running.
-    * </summary>
-    * <returns>A task that completes when the test is done.</returns>
-    */
-    [Fact]
-    public async Task CtrlQWithoutABindingRunsTheQuitCommand()
-    {
-        List<CommandSource> runs = [];
-        _registry.Register(QuitCommand((invocation, _) =>
-        {
-            runs.Add(invocation.Source);
-            return ValueTask.CompletedTask;
-        }));
-        _keymap.SetLayer(KeymapLayer.User, [new KeyBindingDefinition { Keys = "ctrl+q", Command = "-app.quit" }]);
-        Task<FrontendExitReason> run = StartAndWaitForFirstFrame(TestContext.Current.CancellationToken);
-
-        // Had Ctrl+Q quit at once, the loop would have ended before running the work posted behind it
+        // Had Ctrl+Q quit, the loop would have ended before running the work posted behind it
         _device.Listener!.OnInput([CtrlQ]);
         WaitUntilTheLoopHasHandledEverything();
         Assert.False(run.IsCompleted);
-        Assert.Equal([CommandSource.Program], runs);
+        Assert.Equal(0, runs);
 
         _loop.Post(() => _events.Publish(new QuitRequested()));
         Assert.Equal(FrontendExitReason.UserQuit, await run.WaitAsync(RunTimeout, TestContext.Current.CancellationToken));
@@ -209,8 +228,8 @@ public sealed class TerminalFrontendTests : IDisposable
 
     /**
     * <summary>
-    * While a dialog is open, Ctrl+Q waits like every other command, and does not fall back
-    * on quitting anyway; once the dialog is answered, it quits.
+    * While a dialog is open, Ctrl+Q waits like every other command; once the dialog is
+    * answered, it quits.
     * </summary>
     * <returns>A task that completes when the test is done.</returns>
     */
@@ -230,7 +249,7 @@ public sealed class TerminalFrontendTests : IDisposable
         WaitUntilTheLoopHasHandledEverything();
         Assert.NotNull(_workbench.Current.Dialog);
 
-        // Had Ctrl+Q fallen back on quitting, the loop would have ended before running the work posted behind it
+        // Had Ctrl+Q quit, the loop would have ended before running the work posted behind it
         _device.Listener!.OnInput([CtrlQ]);
         WaitUntilTheLoopHasHandledEverything();
         Assert.False(run.IsCompleted);
@@ -817,7 +836,9 @@ public sealed class TerminalFrontendTests : IDisposable
         // commands registered, the hints are the product line alone, in row 4
         Assert.True(_device.WaitForOutput(TerminalSequences.ClearScreen, mark));
         AssertScreenSince(mark, 40, 10, screen => From(screen.Row(4), 20) == new string(' ', (20 - ProductLine.Length) / 2) + ProductLine);
-        _device.Listener!.OnInput([CtrlQ]);
+
+        // No commands are registered, so the test quits for the user
+        _loop.Post(() => _events.Publish(new QuitRequested()));
         await run.WaitAsync(RunTimeout, TestContext.Current.CancellationToken);
     }
 
@@ -838,7 +859,9 @@ public sealed class TerminalFrontendTests : IDisposable
 
         Assert.True(_device.WaitForOutput(TerminalSequences.Enter + TerminalSequences.EnableMouse + TerminalSequences.ClearScreen, mark));
         AssertScreenSince(mark, 80, 24, screen => screen.Contains(ProductLine));
-        _device.Listener!.OnInput([CtrlQ]);
+
+        // No commands are registered, so the test quits for the user
+        _loop.Post(() => _events.Publish(new QuitRequested()));
         await run.WaitAsync(RunTimeout, TestContext.Current.CancellationToken);
     }
 

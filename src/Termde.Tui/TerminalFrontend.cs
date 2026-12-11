@@ -6,13 +6,12 @@
 * continuations of commands started on it, and always gives the terminal back when the loop
 * ends. Input is parsed into keys, which go to the key bindings, mouse reports, which go to
 * the workbench, and pasted text, focus reports, and the terminal's replies; a lone Escape
-* waits for the escape timeout and a key sequence in progress for its own timeout. Ctrl+Q
-* quits even when no binding for it can run, through the quit command where it can, so
-* unsaved changes are still asked about. It turns
-* on the kitty keyboard protocol when the terminal supports it, and puts copied text on the
-* terminal's clipboard (OSC 52) when the core asks. When the events waiting are
-* handled, it tells the workbench the window's size and draws it with Spectre.Tui, if the
-* workbench or the terminal size changed.
+* waits for the escape timeout and a key sequence in progress for its own timeout. A quit
+* command run by the user that fails still quits, since every way out runs that command. It
+* turns on the kitty keyboard protocol when the terminal supports it, and puts copied text on
+* the terminal's clipboard (OSC 52) when the core asks. When the events waiting are handled,
+* it tells the workbench the window's size and draws it with Spectre.Tui, if the workbench or
+* the terminal size changed.
 */
 
 using System.Collections.Concurrent;
@@ -44,9 +43,6 @@ namespace Termde.Tui;
 */
 public sealed partial class TerminalFrontend : ITerminalDeviceListener, IDisposable
 {
-    /** <summary>The keys that quit even when no binding for them can run, while there is no other way to quit.</summary> */
-    private static readonly KeySequence QuitKeys = KeySequence.Parse("ctrl+q");
-
     /** <summary>The operating system terminal.</summary> */
     private readonly ITerminalDevice _device;
 
@@ -55,9 +51,6 @@ public sealed partial class TerminalFrontend : ITerminalDeviceListener, IDisposa
 
     /** <summary>Turns key presses into commands.</summary> */
     private readonly IKeyInput _keys;
-
-    /** <summary>Runs the quit command when Ctrl+Q has no binding that can run.</summary> */
-    private readonly ICommandDispatcher _commands;
 
     /** <summary>Delivers the core's events, such as a quit request.</summary> */
     private readonly IEventBus _coreEvents;
@@ -129,7 +122,6 @@ public sealed partial class TerminalFrontend : ITerminalDeviceListener, IDisposa
     * <param name="device">The operating system terminal.</param>
     * <param name="session">The full-screen lifecycle built on the device.</param>
     * <param name="keys">Turns key presses into commands.</param>
-    * <param name="commands">Runs the quit command when Ctrl+Q has no binding that can run.</param>
     * <param name="coreEvents">Delivers the core's events.</param>
     * <param name="loop">Hands the work posted from other threads to this loop while it runs.</param>
     * <param name="settings">Holds the input settings (<see cref="InputSettings"/>).</param>
@@ -138,12 +130,11 @@ public sealed partial class TerminalFrontend : ITerminalDeviceListener, IDisposa
     * <param name="time">Creates the key sequence and escape timers.</param>
     * <param name="logger">The log.</param>
     */
-    public TerminalFrontend(ITerminalDevice device, TerminalSession session, IKeyInput keys, ICommandDispatcher commands, IEventBus coreEvents, EditorLoop loop, ISettings settings, IWorkbench workbench, TerminalColors colors, TimeProvider time, ILogger<TerminalFrontend> logger)
+    public TerminalFrontend(ITerminalDevice device, TerminalSession session, IKeyInput keys, IEventBus coreEvents, EditorLoop loop, ISettings settings, IWorkbench workbench, TerminalColors colors, TimeProvider time, ILogger<TerminalFrontend> logger)
     {
         _device = device;
         _session = session;
         _keys = keys;
-        _commands = commands;
         _coreEvents = coreEvents;
         _loop = loop;
         _settings = settings;
@@ -166,7 +157,6 @@ public sealed partial class TerminalFrontend : ITerminalDeviceListener, IDisposa
     {
         SynchronizationContext? previousContext = SynchronizationContext.Current;
         using IDisposable quitSubscription = _coreEvents.Subscribe<QuitRequested>(_ => Post(new FrontendEvent.QuitRequested()));
-        using IDisposable notBoundSubscription = _coreEvents.Subscribe<KeysNotBound>(OnKeysNotBound);
         using IDisposable executedSubscription = _coreEvents.Subscribe<CommandExecuted>(OnCommandExecuted);
         using IDisposable configurationSubscription = _coreEvents.Subscribe<ConfigurationChanged>(OnConfigurationChanged);
         using IDisposable copySubscription = _coreEvents.Subscribe<TerminalCopyRequested>(copy => Post(new FrontendEvent.Callback(_ => CopyToTerminal(copy.Text), null)));
@@ -566,52 +556,18 @@ public sealed partial class TerminalFrontend : ITerminalDeviceListener, IDisposa
 
     /**
     * <summary>
-    * Quits when Ctrl+Q has no binding that can run: until the command palette exists
-    * (Phase 4), it is the only way out, so it must work even if the user removed its binding
-    * or the quit command is missing. It runs the quit command first, as a program would, so
-    * unsaved changes are still asked about; only when that command is missing or disabled
-    * does it quit at once. Not while a dialog is open, though, which holds the quit command
-    * back as it does every other: the dialog is the way out, with Escape, and pressing
-    * Ctrl+Q again at a question about unsaved changes must not lose them.
-    * </summary>
-    * <param name="notBound">The keys without a binding.</param>
-    */
-    private void OnKeysNotBound(KeysNotBound notBound)
-    {
-        if (notBound.Keys == QuitKeys && _workbench.Current.Dialog is null)
-        {
-            _ = QuitWithoutABindingAsync();
-        }
-    }
-
-    /**
-    * <summary>
-    * Runs the quit command for Ctrl+Q without a binding, and quits at once when it cannot
-    * run. One that runs quits, or not, as the user answers its question; one that fails
-    * quits too, as from a key.
-    * </summary>
-    * <returns>A task that completes when the command ended.</returns>
-    */
-    private async Task QuitWithoutABindingAsync()
-    {
-        CommandResult result = await _commands.ExecuteAsync(ApplicationCommands.QuitId, source: CommandSource.Program);
-        if (result.Outcome is not (CommandOutcome.Succeeded or CommandOutcome.Canceled))
-        {
-            LogQuittingAnyway($"ctrl+q has no binding that can run, and the quit command ended with {result.Outcome}");
-            Post(new FrontendEvent.QuitRequested());
-        }
-    }
-
-    /**
-    * <summary>
-    * Quits when the quit command, run from a key, failed, for the same reason.
+    * Quits when the quit command, run by the user, failed: every way out (a key, the File
+    * menu, the command palette) runs that command, so one that fails would leave none. Run by
+    * code, its failure is the code's to handle. Ctrl+Q without a binding that can run does
+    * nothing, as any key does: the menus and the command palette reach Quit (until the
+    * palette, it quit anyway, as the only way out).
     * </summary>
     * <param name="executed">The command run.</param>
     */
     private void OnCommandExecuted(CommandExecuted executed)
     {
         if (executed.CommandId == ApplicationCommands.QuitId
-            && executed.Source == CommandSource.KeyBinding
+            && executed.Source != CommandSource.Program
             && executed.Outcome is not (CommandOutcome.Succeeded or CommandOutcome.Canceled))
         {
             LogQuittingAnyway($"the quit command ended with {executed.Outcome}");
