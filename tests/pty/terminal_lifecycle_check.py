@@ -24,8 +24,10 @@ Enter, and Escape, clicks on titles and items, and a click outside a menu), and 
 (the question about a file changed on disk while its buffer had unsaved changes: its place,
 its buttons, the keys and clicks that answer it, and the keys it holds back), editing with
 the standard keys (typing, deleting, undo and redo, selecting by word in selection mode, a
-double click, Go to Line, and a bracketed paste), and the clipboard (Ctrl+C, Ctrl+X, and
-Ctrl+V through OSC 52, and the primary selection pasted by a middle click). A small screen
+double click, Go to Line, and a bracketed paste), typing help (brackets and quotes closed in
+pairs, typed over, and deleted together, and Enter's and a closing bracket's indentation),
+and the clipboard (Ctrl+C, Ctrl+X, and Ctrl+V through OSC 52, and the primary selection
+pasted by a middle click). A small screen
 emulator reads what is on screen, the color each cell's text is drawn in, which cells are
 in reverse video, and the cursor, because frames rewrite only the cells that changed. These are the paths unit tests cannot reach,
 because they need a real terminal. Each run gets its own empty configuration folder
@@ -605,6 +607,34 @@ if started(t, "editing"):
            t.wait_for_screen(lambda s: "Go to Line" not in s.text() and s.line(23).endswith("Ln 2/2 100% │ 2:1 │ UTF-8 LF")))
     t.send(b"\x1b[200~one\r\ntwo\x1b[201~")
     report("a bracketed paste goes in as pasted", t.wait_for_screen(lambda s: s.part(3, EDITOR) == "    2 one" and s.part(4, EDITOR) == "    3 two"))
+    t.send(b"\x11")
+    report("Ctrl+Q exits with 0", t.wait_exit() == 0)
+
+print("=== typing help ===")
+t = Termde(cols=80, rows=24, files={"h.c": ""})
+if started(t, "typing help"):
+    TEXT = EDITOR + 6
+    t.wait_for_screen(lambda s: s.part(1, EDITOR) == " h.c ×" and s.part(2, EDITOR) == "    1")
+    t.send(b"if (x")
+    report("an opening bracket adds its closing one, with the cursor between them",
+           t.wait_for_screen(lambda s: s.part(2, EDITOR) == "    1 if (x)" and s.cursor() == (TEXT + 5, 2)))
+    t.send(b") {")
+    report("a closing bracket the editor added is typed over",
+           t.wait_for_screen(lambda s: s.part(2, EDITOR) == "    1 if (x) {}" and s.cursor() == (TEXT + 8, 2)))
+    t.send(b"\r")
+    report("Enter between brackets indents a level and puts the closing bracket on a line of its own",
+           t.wait_for_screen(lambda s: s.part(2, EDITOR) == "    1 if (x) {" and s.part(3, EDITOR) == "    2" and s.part(4, EDITOR) == "    3 }"
+                             and s.cursor() == (TEXT + 4, 3)))
+    t.send(b'return "a')
+    report("a quote adds the one that ends it",
+           t.wait_for_screen(lambda s: s.part(3, EDITOR) == '    2     return "a"' and s.cursor() == (TEXT + 13, 3)))
+    t.send(b'"[\x7f')
+    report("Backspace between an empty pair the editor added deletes both",
+           t.wait_for_screen(lambda s: s.part(3, EDITOR) == '    2     return "a"' and s.cursor() == (TEXT + 14, 3)))
+    t.send(b";\r}")
+    report("a closing bracket typed at the start of a line goes back a level",
+           t.wait_for_screen(lambda s: s.part(3, EDITOR) == '    2     return "a";' and s.part(4, EDITOR) == "    3 }" and s.part(5, EDITOR) == "    4 }"
+                             and s.cursor() == (TEXT + 1, 4)))
     t.send(b"\x11")
     report("Ctrl+Q exits with 0", t.wait_exit() == 0)
 

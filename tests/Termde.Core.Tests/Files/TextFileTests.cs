@@ -2,9 +2,10 @@
 * TextFileTests.cs
 * Author: Eric Hooks, 2026
 * Purpose: Tests for open files: opening and saving back byte for byte, warnings, binary
-* and large files, .editorconfig on open and save, saving while editing goes on, changes
-* made on disk, reloading as an edit that can be undone, read-only files, characters the
-* encoding cannot hold, new files, and saving under another name.
+* and large files, .editorconfig on open and save, the save options where it does not say,
+* the indentation found on reading, saving while editing goes on, changes made on disk,
+* reloading as an edit that can be undone, read-only files, characters the encoding cannot
+* hold, new files, and saving under another name.
 */
 
 using System.Text;
@@ -146,6 +147,54 @@ public sealed class TextFileTests : IDisposable
         file.History.Undo();
         Assert.Equal("one  \ntwo\t", file.Buffer.Current.GetText());
         Assert.True(file.IsModified);
+    }
+
+    /**
+    * <summary>
+    * The options trim trailing whitespace and add the final line break where .editorconfig
+    * does not say, its false winning over them, and a change of the options applies from
+    * the next save.
+    * </summary>
+    * <returns>A task that completes when the test is done.</returns>
+    */
+    [Fact]
+    public async Task TheOptionsCleanUpWhereEditorConfigDoesNotSay()
+    {
+        WriteText("sub/.editorconfig", "[keep.txt]\ntrim_trailing_whitespace = false\ninsert_final_newline = false\n");
+        string path = WriteText("sub/a.txt", "one  \ntwo");
+        string kept = WriteText("sub/keep.txt", "one  \ntwo");
+        using TextFile file = TextFile.Open(path, _options);
+        using TextFile keep = TextFile.Open(kept, _options with { TrimTrailingWhitespace = true, InsertFinalNewline = true });
+
+        await file.SaveAsync(cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal("one  \ntwo"u8.ToArray(), File.ReadAllBytes(path));
+        file.Options = file.Options with { TrimTrailingWhitespace = true, InsertFinalNewline = true };
+        await file.SaveAsync(cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal("one\ntwo\n"u8.ToArray(), File.ReadAllBytes(path));
+
+        await keep.SaveAsync(cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal("one  \ntwo"u8.ToArray(), File.ReadAllBytes(kept));
+    }
+
+    /**
+    * <summary>
+    * Reading a file finds how its text is indented, again when it is reloaded; a new file
+    * has no indentation to find.
+    * </summary>
+    */
+    [Fact]
+    public void ReadingAFileFindsItsIndentation()
+    {
+        string path = WriteText("indented.txt", "a\n\tb\n");
+        using TextFile file = TextFile.Open(path, _options);
+        Assert.Equal(new DetectedIndentation(IndentStyle.Tab, null), file.Indentation);
+
+        File.WriteAllText(path, "a\n  b\n");
+        file.Reload();
+        Assert.Equal(new DetectedIndentation(IndentStyle.Space, 2), file.Indentation);
+
+        using TextFile created = TextFile.CreateNew(null, _options);
+        Assert.Null(created.Indentation);
     }
 
     /**

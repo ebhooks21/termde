@@ -2,10 +2,11 @@
 * BufferManager.cs
 * Author: Eric Hooks, 2026
 * Purpose: The buffers the editor has open: numbered for good, in most-recently-used order,
-* opened from files or untitled, saved, and closed; the queries the close and quit logic
-* asks about unsaved changes; and the files watched, so a change made on disk reloads an
-* unmodified buffer and asks the user about a modified one. Each change to a buffer, down to
-* its file becoming read-only or its encoding or line ending changing, is reported.
+* opened from files or untitled, saved with the save settings in effect, and closed; the
+* queries the close and quit logic asks about unsaved changes; and the files watched, so a
+* change made on disk reloads an unmodified buffer and asks the user about a modified one.
+* Each change to a buffer, down to its file becoming read-only or its encoding or line
+* ending changing, is reported.
 */
 
 using System.Diagnostics.CodeAnalysis;
@@ -281,6 +282,7 @@ public sealed partial class BufferManager : IDisposable
     {
         CheckOpen(buffer);
         FileProperties before = FileProperties.Of(buffer);
+        FollowSaveSettings(buffer);
         await buffer.File.SaveAsync(overwrite, cancellationToken);
         LogSaved(buffer.Id, buffer.Path!);
         SetDiskState(buffer, DiskState.InSync);
@@ -317,6 +319,7 @@ public sealed partial class BufferManager : IDisposable
         string? oldPath = buffer.Path;
         FileProperties before = FileProperties.Of(buffer);
         _byPath[key] = buffer;
+        FollowSaveSettings(buffer);
         try
         {
             await buffer.File.SaveAsAsync(full, cancellationToken);
@@ -600,6 +603,22 @@ public sealed partial class BufferManager : IDisposable
 
                 break;
         }
+    }
+
+    /**
+    * <summary>
+    * Gives a buffer's file the save settings in effect now, whenever its file was opened:
+    * whether saving trims trailing whitespace and adds a final line break.
+    * </summary>
+    * <param name="buffer">The buffer about to be saved.</param>
+    */
+    private void FollowSaveSettings(EditorBuffer buffer)
+    {
+        buffer.File.Options = buffer.File.Options with
+        {
+            TrimTrailingWhitespace = _settings.GetValue(FileSettings.TrimTrailingWhitespace),
+            InsertFinalNewline = _settings.GetValue(FileSettings.InsertFinalNewline),
+        };
     }
 
     /**

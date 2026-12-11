@@ -35,11 +35,17 @@ keys.sequence-timeout = 500
 | `files.line-ending` | text: `auto`, `lf`, `crlf`, or `cr` | `"auto"` | The line ending of new files and of files without line breaks; `auto` is CRLF on Windows and LF elsewhere. Files with line breaks keep theirs |
 | `files.large-file-size` | whole number, 1 to 1024 | `20` | The size from which a file opens in large-file mode, in megabytes: features that read the whole text, such as syntax highlighting and language servers, leave it alone |
 | `files.editorconfig` | `true` or `false` | `true` | Whether `.editorconfig` files apply; their charset, line ending, indentation, trailing whitespace, and final line break win over these settings |
+| `files.trim-trailing-whitespace` | `true` or `false` | `false` | Whether saving removes spaces and tabs at the ends of lines; `.editorconfig`'s `trim_trailing_whitespace` wins ([files.md](files.md#saving)) |
+| `files.insert-final-newline` | `true` or `false` | `false` | Whether saving ends text that does not end with a line break with one; `.editorconfig`'s `insert_final_newline` wins |
 | `editor.line-numbers` | text: `absolute`, `relative`, or `off` | `"absolute"` | How the gutter numbers lines: each line's number, each line's distance from the cursor's line (which shows its own), or none ([editor.md](editor.md#settings)) |
 | `editor.soft-wrap` | `true` or `false` | `false` | Whether lines too long for the editor wrap onto more rows instead of the editor scrolling sideways |
 | `editor.scroll-off` | whole number, 0 to 100 | `5` | How many rows the editor keeps above and below the cursor when the keyboard moves it; at most half the editor's height counts (Vim's `scrolloff`) |
-| `editor.tab-size` | whole number, 1 to 32 | `4` | How many cells apart tab stops are, and how many spaces Tab indents by; a file's `.editorconfig` `tab_width`, or `indent_size`, wins |
-| `editor.insert-spaces` | `true` or `false` | `true` | Whether Tab indents with spaces rather than a tab character ([editor.md](editor.md#editing)) |
+| `editor.tab-size` | whole number, 1 to 32 | `4` | How many cells apart tab stops are, and how many spaces a level of indentation is; a file's `.editorconfig` `tab_width`, or `indent_size`, wins, and for the level, the file's own indentation |
+| `editor.insert-spaces` | `true` or `false` | `true` | Whether Tab and Enter indent with spaces rather than tab characters; a file's `.editorconfig` `indent_style`, or its own indentation, wins ([editor.md](editor.md#typing-help)) |
+| `editor.detect-indentation` | `true` or `false` | `true` | Whether a file already indented with tabs, or with spaces in levels of some size, keeps to it, over the two settings above (VS Code's `editor.detectIndentation`) |
+| `editor.auto-indent` | text: `none`, `keep`, or `brackets` | `"brackets"` | How Enter indents the new line: not at all; as the line it breaks; or also one level more after an opening bracket, with a closing bracket typed at the start of a line going back a level |
+| `editor.auto-close-brackets` | `true` or `false` | `true` | Whether typing `(`, `[`, or `{` adds the closing bracket, and goes around selected text |
+| `editor.auto-close-quotes` | `true` or `false` | `true` | Whether typing a quote adds the one that ends it (not right after a letter or digit), and goes around selected text |
 | `editor.primary-selection` | `true` or `false` | `true` | Whether text selected with the mouse goes to the primary selection, and a middle click pastes it, as in other X11 and Wayland programs ([editor.md](editor.md#the-clipboard)) |
 | `editor.cursor-style` | text: `bar`, `block`, or `underline` | `"bar"` | The text cursor's shape |
 | `editor.cursor-blink` | `true` or `false` | `true` | Whether the text cursor blinks |

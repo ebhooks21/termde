@@ -3,9 +3,10 @@
 * Author: Eric Hooks, 2026
 * Purpose: A buffer's undo and redo: every edit of the buffer is recorded, transactions group
 * edits into one step (a command, or a whole Vim insert session), consecutive typing can merge
-* into one step, undo and redo put back the exact earlier text and give the selections to
-* restore, a save point tells whether the text is modified, and a reload's edits and its save
-* point are recorded as one change, so the text never seems modified on the way.
+* into one step (even over a cursor that moved as part of the typing), undo and redo put back
+* the exact earlier text and give the selections to restore, a save point tells whether the
+* text is modified, and a reload's edits and its save point are recorded as one change, so the
+* text never seems modified on the way.
 */
 
 using Termde.Sdk.Text;
@@ -170,6 +171,35 @@ public sealed class UndoHistory : IDisposable
     public void Break()
     {
         _break = true;
+    }
+
+    /**
+    * <summary>
+    * Moves the selections the last step ends with, for cursors that moved without an edit
+    * as part of the same typing, such as typing over a closing bracket the editor added: a
+    * step after it may still merge into the last one, and redo puts the cursors where they
+    * moved to. Nothing changes unless the last step ends with the selections they moved
+    * from, and nothing came between.
+    * </summary>
+    * <param name="from">The selections before the move.</param>
+    * <param name="to">The selections after it.</param>
+    * <exception cref="ObjectDisposedException">The history was disposed.</exception>
+    */
+    public void MoveSelectionsAfter(SelectionSet from, SelectionSet to)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentNullException.ThrowIfNull(from);
+        ArgumentNullException.ThrowIfNull(to);
+        if (_break || _depth > 0 || _undo.Count == 0)
+        {
+            return;
+        }
+
+        UndoStep last = _undo[^1];
+        if (last.SelectionsAfter is { } after && after.Equals(from))
+        {
+            last.SelectionsAfter = to;
+        }
     }
 
     /**

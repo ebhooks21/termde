@@ -1,7 +1,8 @@
 /**
 * Editor.Editing.cs
 * Author: Eric Hooks, 2026
-* Purpose: Editing in an editor, at every cursor: typing, pasting, new lines, deleting,
+* Purpose: Editing in an editor, at every cursor: typing (with bracket and quote pairs and
+* indentation, in Editor.Pairs.cs and Editor.AutoIndent.cs), pasting, new lines, deleting,
 * indenting and outdenting, undo and redo, selecting all or a word, and going to a line. Each
 * edit is one undo step that records the selections before and after it; a run of typing, or
 * of deleting, merges into one step, as in VS Code. Edits end selection mode.
@@ -32,7 +33,10 @@ public sealed partial class Editor
     * <summary>
     * Types text at every cursor, replacing the selected text. A run of typing is one undo
     * step until the cursor moves; it breaks before a space typed after a word, as VS Code
-    * does, so undo takes back a word at a time.
+    * does, so undo takes back a word at a time. A character typed alone may get help: an
+    * opening bracket or quote adds its closing one, or goes around the selected text, a
+    * closing one the editor added is typed over, and a closing bracket at the start of a line
+    * takes the indentation it closes (<see cref="EditorOptions"/> says which apply).
     * </summary>
     * <param name="text">The text, usually one character.</param>
     */
@@ -49,6 +53,11 @@ public sealed partial class Editor
         if (IsBlank(text[0]) && start > 0 && !IsBlank(Text[start - 1]))
         {
             Buffer.History.Break();
+        }
+
+        if (text.Length == 1 && TypeWithHelp(text[0], Options))
+        {
+            return;
         }
 
         Replace((_, selection) => new TextEdit(selection.Start, selection.End - selection.Start, text), TypeMergeKey);
@@ -73,23 +82,48 @@ public sealed partial class Editor
 
     /**
     * <summary>
-    * Breaks the line at every cursor, replacing the selected text.
+    * Breaks the line at every cursor, replacing the selected text, and indents the new line
+    * as <see cref="EditorOptions.AutoIndent"/> says.
     * </summary>
     */
     public void NewLine()
     {
         ThrowIfDisposed();
-        Replace((_, selection) => new TextEdit(selection.Start, selection.End - selection.Start, "\n"), mergeKey: null);
+        EditorOptions options = Options;
+        ITextSnapshot text = Text;
+        List<TextEdit> edits = [];
+        List<Func<TextChangeSet, Selection>?> after = [];
+        int previousEnd = 0;
+        foreach (Selection selection in Selections.Selections)
+        {
+            (TextEdit edit, int caret) = LineBreak(text, selection, options);
+
+            // A second cursor in the same line's indentation keeps it, so the edits do not overlap
+            if (edit.Offset < previousEnd)
+            {
+                (edit, caret) = (new TextEdit(selection.Start, selection.End - selection.Start, "\n"), 1);
+            }
+
+            int offset = edit.Offset;
+            edits.Add(edit);
+            after.Add(changes => Selection.Caret(changes.MapOffset(offset, OffsetBias.Before) + caret));
+            previousEnd = edit.End;
+        }
+
+        Land(edits, after, mergeKey: null);
     }
 
     /**
     * <summary>
-    * Deletes the selected text, or the character before each cursor, as Backspace does.
+    * Deletes the selected text, or the character before each cursor, as Backspace does;
+    * between an empty pair of brackets or quotes the editor added, both; and in indentation
+    * that ends in spaces, the spaces back to the tab stop before.
     * </summary>
     */
     public void DeleteLeft()
     {
         ThrowIfDisposed();
+        EditorOptions options = Options;
         Replace(
             (text, selection) =>
             {
@@ -98,8 +132,14 @@ public sealed partial class Editor
                     return new TextEdit(selection.Start, selection.End - selection.Start, string.Empty);
                 }
 
-                int start = TextMotions.PreviousClusterBoundary(text, selection.Active);
-                return start == selection.Active ? null : new TextEdit(start, selection.Active - start, string.Empty);
+                int caret = selection.Active;
+                if (DeletingPair(text, caret) is { } pair)
+                {
+                    return pair;
+                }
+
+                int start = IndentationDeleteStart(text, caret, options) ?? TextMotions.PreviousClusterBoundary(text, caret);
+                return start == caret ? null : new TextEdit(start, caret - start, string.Empty);
             },
             DeleteLeftMergeKey);
     }
@@ -285,6 +325,7 @@ public sealed partial class Editor
     private void MoveTo(SelectionSet selections, bool keepSelecting = false)
     {
         Buffer.History.Break();
+        _autoClosed.Clear();
         if (!keepSelecting)
         {
             StopSelecting();
@@ -421,24 +462,76 @@ public sealed partial class Editor
     */
     private void Apply(List<TextEdit> edits, List<int?> ends, string? mergeKey)
     {
-        if (edits.Count == 0)
+        if (edits.Count > 0)
         {
-            return;
+            Land(edits, [.. ends.Select(end => end is int offset ? CaretAt(offset) : null)], mergeKey);
         }
+    }
 
+    /**
+    * <summary>
+    * Makes edits as one undo step that records the selections before and after them, puts
+    * each selection where it lands, and scrolls the primary cursor into view. Without edits,
+    * the selections only move, as a closing character typed over moves the cursor.
+    * </summary>
+    * <param name="edits">The edits, which may touch but not overlap.</param>
+    * <param name="after">For each selection, in order: where it lands, from the edits' changes; null to follow the edits.</param>
+    * <param name="mergeKey">The undo merge key; null never merges.</param>
+    * <returns>The edits' changes; none without edits.</returns>
+    */
+    private TextChangeSet Land(List<TextEdit> edits, List<Func<TextChangeSet, Selection>?> after, string? mergeKey)
+    {
         SelectionSet before = Selections;
         EditorOptions options = Options;
+        TextChangeSet changes = new(Text, Text, []);
         Update(() =>
         {
             StopSelecting();
+            if (edits.Count == 0)
+            {
+                // The cursors only move, within the typing, which goes on as the same step
+                SelectionSet moved = Landed(before, after, changes);
+                Buffer.History.MoveSelectionsAfter(before, moved);
+                _tracker.Set(moved);
+                Reveal(options.ScrollOff, options);
+                return;
+            }
+
             using UndoTransaction transaction = Buffer.History.Begin(before, mergeKey);
-            TextChangeSet changes = Buffer.Text.Edit(edits);
-            Selection[] moved = [.. before.Selections.Select((selection, index) => ends[index] is int end ? Selection.Caret(changes.MapOffset(end, OffsetBias.After)) : selection.Map(changes))];
-            SelectionSet after = new(moved, before.PrimaryIndex);
-            _tracker.Set(after);
-            transaction.Complete(after);
+            changes = Buffer.Text.Edit(edits);
+            SelectionSet landed = Landed(before, after, changes);
+            _tracker.Set(landed);
+            transaction.Complete(landed);
             Reveal(options.ScrollOff, options);
         });
+        return changes;
+    }
+
+    /**
+    * <summary>
+    * Where selections land after an edit.
+    * </summary>
+    * <param name="before">The selections before it.</param>
+    * <param name="after">For each, where it lands; null to follow the edit.</param>
+    * <param name="changes">The edit's changes.</param>
+    * <returns>The selections after it.</returns>
+    */
+    private static SelectionSet Landed(SelectionSet before, List<Func<TextChangeSet, Selection>?> after, TextChangeSet changes)
+    {
+        Selection[] landed = [.. before.Selections.Select((selection, index) => after[index] is { } land ? land(changes) : selection.Map(changes))];
+        return new SelectionSet(landed, before.PrimaryIndex);
+    }
+
+    /**
+    * <summary>
+    * Lands a cursor at an offset from before an edit, after any text inserted there.
+    * </summary>
+    * <param name="offset">The offset before the edit.</param>
+    * <returns>Where the cursor lands.</returns>
+    */
+    private static Func<TextChangeSet, Selection> CaretAt(int offset)
+    {
+        return changes => Selection.Caret(changes.MapOffset(offset, OffsetBias.After));
     }
 
     /**
@@ -461,6 +554,7 @@ public sealed partial class Editor
             }
 
             restored = true;
+            _autoClosed.Clear();
             StopSelecting();
             if (result.Selections is { } selections)
             {
