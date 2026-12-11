@@ -2,8 +2,8 @@
 * TextFileOptions.cs
 * Author: Eric Hooks, 2026
 * Purpose: How files are opened and saved, from the file settings: the encoding and its
-* fallback, the line ending of new files, the large-file size, and whether .editorconfig
-* files apply.
+* fallback, the line ending of new files, the large-file size, whether .editorconfig
+* files apply, and the whitespace saving cleans up when .editorconfig does not say.
 */
 
 using Termde.Sdk.Configuration;
@@ -36,6 +36,12 @@ public sealed record TextFileOptions
     /** <summary>Whether to open files that look binary, in the fallback encoding; otherwise they are refused.</summary> */
     public bool AllowBinary { get; init; }
 
+    /** <summary>Whether saving removes spaces and tabs at the ends of lines, unless the file's .editorconfig says.</summary> */
+    public bool TrimTrailingWhitespace { get; init; }
+
+    /** <summary>Whether saving ends text that is not empty with a line break, unless the file's .editorconfig says.</summary> */
+    public bool InsertFinalNewline { get; init; }
+
     /** <summary>The system's line ending: CRLF on Windows, LF elsewhere.</summary> */
     public static LineEnding SystemLineEnding => OperatingSystem.IsWindows() ? LineEnding.CrLf : LineEnding.Lf;
 
@@ -63,6 +69,8 @@ public sealed record TextFileOptions
             },
             LargeFileSize = settings.GetValue(FileSettings.LargeFileSize) * 1024 * 1024,
             UseEditorConfig = settings.GetValue(FileSettings.EditorConfig),
+            TrimTrailingWhitespace = settings.GetValue(FileSettings.TrimTrailingWhitespace),
+            InsertFinalNewline = settings.GetValue(FileSettings.InsertFinalNewline),
         };
     }
 }

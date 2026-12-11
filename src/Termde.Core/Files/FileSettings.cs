@@ -3,7 +3,8 @@
 * Author: Eric Hooks, 2026
 * Purpose: The settings of opening and saving files: the encoding to read files without a byte
 * order mark in, the fallback for files that are not valid in it, the line ending of new
-* files, when a file counts as large, and whether .editorconfig files apply.
+* files, when a file counts as large, whether .editorconfig files apply, and whether saving
+* trims trailing whitespace and adds a final line break.
 */
 
 using Termde.Sdk.Configuration;
@@ -51,6 +52,18 @@ public sealed class FileSettings : ISettingContributor
         true,
         "Whether .editorconfig files apply: their charset, line ending, indentation, trailing whitespace, and final line break win over these settings.");
 
+    /** <summary>Whether saving removes spaces and tabs at the ends of lines. VS Code's files.trimTrailingWhitespace.</summary> */
+    public static readonly Setting<bool> TrimTrailingWhitespace = new(
+        "files.trim-trailing-whitespace",
+        false,
+        "Whether saving removes spaces and tabs at the ends of lines; a file's .editorconfig trim_trailing_whitespace wins.");
+
+    /** <summary>Whether saving ends the text with a line break. VS Code's files.insertFinalNewline.</summary> */
+    public static readonly Setting<bool> InsertFinalNewline = new(
+        "files.insert-final-newline",
+        false,
+        "Whether saving ends text that does not end with a line break with one; a file's .editorconfig insert_final_newline wins.");
+
     /** <inheritdoc/> */
     public IEnumerable<SettingDefinition> GetSettings()
     {
@@ -59,5 +72,7 @@ public sealed class FileSettings : ISettingContributor
         yield return LineEnding;
         yield return LargeFileSize;
         yield return EditorConfig;
+        yield return TrimTrailingWhitespace;
+        yield return InsertFinalNewline;
     }
 }

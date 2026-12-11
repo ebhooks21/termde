@@ -2,10 +2,11 @@
 * TextFile.cs
 * Author: Eric Hooks, 2026
 * Purpose: A file open for editing: its buffer and undo history, and how it is stored on disk
-* (encoding, byte order mark, line ending), so saving writes it back as it was. Saves are
-* atomic, run off the editor loop, refuse read-only files and files changed on disk since,
-* apply .editorconfig's whitespace edits, and mark the history saved; reloading a file
-* changed on disk is an edit that can be undone.
+* (encoding, byte order mark, line ending), so saving writes it back as it was, and how its
+* text is indented. Saves are atomic, run off the editor loop, refuse read-only files and
+* files changed on disk since, apply the whitespace edits .editorconfig or the options ask
+* for, and mark the history saved; reloading a file changed on disk is an edit that can be
+* undone.
 */
 
 using Termde.Core.Text;
@@ -22,9 +23,6 @@ namespace Termde.Core.Files;
 */
 public sealed class TextFile : IDisposable
 {
-    /** <summary>How files are opened and saved.</summary> */
-    private readonly TextFileOptions _options;
-
     /** <summary>Lets one save run at a time.</summary> */
     private readonly SemaphoreSlim _saving = new(1, 1);
 
@@ -50,7 +48,7 @@ public sealed class TextFile : IDisposable
         Buffer = buffer;
         History = new UndoHistory(buffer);
         Encoding = encoding;
-        _options = options;
+        Options = options;
         EditorConfig = editorConfig;
     }
 
@@ -75,6 +73,21 @@ public sealed class TextFile : IDisposable
 
     /** <summary>The file's .editorconfig properties, or none when they are turned off.</summary> */
     public EditorConfigProperties EditorConfig { get; private set; }
+
+    /**
+    * <summary>
+    * How the file is read and saved. A change applies from the next reload or save, so the
+    * owner can keep it in step with the settings.
+    * </summary>
+    */
+    public TextFileOptions Options
+    {
+        get;
+        set => field = value ?? throw new ArgumentNullException(nameof(value));
+    }
+
+    /** <summary>How the text was indented when the file was last read; null for a new file, or one without indented lines.</summary> */
+    public DetectedIndentation? Indentation { get; private set; }
 
     /** <summary>Whether the user may not write the file, as of when it was last read, saved, or checked.</summary> */
     public bool IsReadOnly { get; private set; }
@@ -217,8 +230,8 @@ public sealed class TextFile : IDisposable
             throw new InvalidOperationException("The file is being saved; reload it after the save.");
         }
 
-        EditorConfigProperties editorConfig = _options.UseEditorConfig ? Files.EditorConfig.Resolve(path) : EditorConfigProperties.Empty;
-        FileRead read = Read(path, _options, editorConfig);
+        EditorConfigProperties editorConfig = Options.UseEditorConfig ? Files.EditorConfig.Resolve(path) : EditorConfigProperties.Empty;
+        FileRead read = Read(path, Options, editorConfig);
         TextSnapshot incoming = read.Result.Buffer.Current;
         List<ChangeRange> ranges = ChangeRanges.Between(Buffer.Current, incoming);
         Buffer.LineEnding = read.Result.Buffer.LineEnding;
@@ -293,7 +306,7 @@ public sealed class TextFile : IDisposable
         }
 
         FileEncoding saveEncoding = result.UsedFallbackEncoding ? result.Encoding : editorConfig.Charset ?? result.Encoding;
-        return new FileRead(result, saveEncoding, stamp, stream.Length);
+        return new FileRead(result, saveEncoding, stamp, stream.Length, DetectedIndentation.Detect(result.Buffer.Current));
     }
 
     /**
@@ -307,7 +320,8 @@ public sealed class TextFile : IDisposable
     {
         _stamp = read.Stamp;
         EditorConfig = editorConfig;
-        IsLarge = read.Length >= _options.LargeFileSize;
+        IsLarge = read.Length >= Options.LargeFileSize;
+        Indentation = read.Indentation;
         IsReadOnly = SafeFileWriter.IsReadOnly(SafeFileWriter.ResolveTarget(Path!));
         List<string> warnings = [];
         TextFileReadResult result = read.Result;
@@ -340,7 +354,7 @@ public sealed class TextFile : IDisposable
         await _saving.WaitAsync(cancellationToken);
         try
         {
-            EditorConfigProperties editorConfig = !moving ? EditorConfig : _options.UseEditorConfig ? Files.EditorConfig.Resolve(path) : EditorConfigProperties.Empty;
+            EditorConfigProperties editorConfig = !moving ? EditorConfig : Options.UseEditorConfig ? Files.EditorConfig.Resolve(path) : EditorConfigProperties.Empty;
             FileEncoding encoding = moving ? editorConfig.Charset ?? Encoding : Encoding;
             LineEnding lineEnding = moving ? editorConfig.EndOfLine ?? Buffer.LineEnding : Buffer.LineEnding;
             if (!overwrite && FileStamp.Read(path) is { } current && current != _stamp)
@@ -348,7 +362,8 @@ public sealed class TextFile : IDisposable
                 throw new FileChangedOnDiskException($"{DisplayName} changed on disk since it was opened or saved; reload it, or save again to overwrite the changes.");
             }
 
-            List<TextEdit> edits = SaveEdits.Get(Buffer.Current, editorConfig.TrimTrailingWhitespace == true, editorConfig.InsertFinalNewline == true);
+            // .editorconfig wins over the options, even when it says false
+            List<TextEdit> edits = SaveEdits.Get(Buffer.Current, editorConfig.TrimTrailingWhitespace ?? Options.TrimTrailingWhitespace, editorConfig.InsertFinalNewline ?? Options.InsertFinalNewline);
             if (edits.Count > 0)
             {
                 using UndoTransaction cleanUp = History.Begin();
@@ -405,6 +420,7 @@ public sealed class TextFile : IDisposable
     * <param name="SaveEncoding">The encoding saving writes.</param>
     * <param name="Stamp">The file's stamp from before it was read.</param>
     * <param name="Length">Its length in bytes.</param>
+    * <param name="Indentation">How its text is indented.</param>
     */
-    private sealed record FileRead(TextFileReadResult Result, FileEncoding SaveEncoding, FileStamp Stamp, long Length);
+    private sealed record FileRead(TextFileReadResult Result, FileEncoding SaveEncoding, FileStamp Stamp, long Length, DetectedIndentation? Indentation);
 }

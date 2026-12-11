@@ -4,9 +4,9 @@
 * Purpose: Tests for the buffer manager: numbers that are never reused, most-recently-used
 * order, untitled names, opening files (again, through links, new, folders, binary, with
 * warnings), unsaved-changes queries and closing, the modified flag, the undo limit setting,
-* saving and saving under another name, files changed or deleted on disk, found by checks,
-* by the terminal regaining focus, and by the file watcher, and changes to a file's
-* properties (read-only, encoding, line ending).
+* saving and saving under another name (with the save settings in effect), files changed or
+* deleted on disk, found by checks, by the terminal regaining focus, and by the file watcher,
+* and changes to a file's properties (read-only, encoding, line ending).
 */
 
 using Microsoft.Extensions.Logging.Abstractions;
@@ -420,6 +420,30 @@ public sealed class BufferManagerTests : IDisposable
         await _manager.SaveAsync(buffer, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal("one!", File.ReadAllText(path));
         Assert.False(buffer.IsModified);
+    }
+
+    /**
+    * <summary>
+    * Saving, and saving under another name, follow the save settings in effect when they
+    * run, not when the file was opened.
+    * </summary>
+    * <returns>A task that completes when the test is done.</returns>
+    */
+    [Fact]
+    public async Task SavingFollowsTheSaveSettingsInEffect()
+    {
+        string path = Write("a.txt", "one  \ntwo");
+        EditorBuffer buffer = _manager.Open(path);
+        _settings.SetLayer(ConfigurationLayer.User, new Dictionary<string, object> { [FileSettings.TrimTrailingWhitespace.Key] = true, [FileSettings.InsertFinalNewline.Key] = true });
+
+        await _manager.SaveAsync(buffer, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal("one\ntwo\n", File.ReadAllText(path));
+
+        buffer.Text.Insert(0, "zero \n");
+        _settings.SetLayer(ConfigurationLayer.User, new Dictionary<string, object> { [FileSettings.InsertFinalNewline.Key] = true });
+        string other = Path.Combine(_folder, "b.txt");
+        await _manager.SaveAsAsync(buffer, other, TestContext.Current.CancellationToken);
+        Assert.Equal("zero \none\ntwo\n", File.ReadAllText(other));
     }
 
     /**
