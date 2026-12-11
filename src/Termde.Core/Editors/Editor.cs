@@ -3,9 +3,11 @@
 * Author: Eric Hooks, 2026
 * Purpose: An editor: one buffer shown in the editor area, with its own selections (kept by a
 * SelectionTracker as the buffer is edited) and its own scroll position. The keyboard moves
-* the cursor with TextMotions and the view follows it, keeping scroll-off rows around it; the
-* mouse places the cursor, drags a selection, and scrolls. Editor.View.cs lays the buffer out
-* in rows and builds the snapshot the frontend draws.
+* the cursor with TextMotions and WordMotions and the view follows it, keeping scroll-off rows
+* around it; in selection mode every move extends the selections, as with Shift held. The
+* mouse places the cursor, drags a selection, and scrolls. Editor.Editing.cs
+* edits the text at every cursor, and Editor.View.cs lays the buffer out in rows and builds
+* the snapshot the frontend draws.
 */
 
 using Termde.Core.Buffers;
@@ -51,6 +53,12 @@ public enum CursorMove
 
     /** <summary>To the end of the text.</summary> */
     DocumentEnd,
+
+    /** <summary>Back to the start of a word (<see cref="WordMotions.PreviousWordStart"/>).</summary> */
+    WordLeft,
+
+    /** <summary>On to the end of a word (<see cref="WordMotions.NextWordEnd"/>).</summary> */
+    WordRight,
 }
 
 /**
@@ -134,6 +142,15 @@ public sealed partial class Editor : IDisposable
     /** <summary>Without soft wrap, the first cell of each line that is shown; 0 with.</summary> */
     public int LeftCell => _leftCell;
 
+    /**
+    * <summary>
+    * Whether the editor is in selection mode: every cursor move extends the selections, as
+    * with Shift held, so terminals that keep Shift's chords with Ctrl or Alt can still select
+    * by word. An edit, an undo, a click, or any other change of the selections ends it.
+    * </summary>
+    */
+    public bool IsSelecting { get; private set; }
+
     /** <summary>The options in effect: the settings, with the tab width of the file's .editorconfig.</summary> */
     public EditorOptions Options => EditorSettings.Read(_settings, Buffer.File.EditorConfig.TabWidth);
 
@@ -181,7 +198,7 @@ public sealed partial class Editor : IDisposable
     * cursor shows with scroll-off rows around it.
     * </summary>
     * <param name="move">Where to.</param>
-    * <param name="select">True to extend the selections instead of moving the cursors alone.</param>
+    * <param name="select">True to extend the selections instead of moving the cursors alone; in selection mode they are extended anyway.</param>
     */
     public void MoveCursor(CursorMove move, bool select = false)
     {
@@ -189,7 +206,8 @@ public sealed partial class Editor : IDisposable
         EditorOptions options = Options;
         ITextSnapshot text = Text;
         int page = Math.Max(1, _height - 1);
-        SelectionSet moved = Selections.Transform(selection => Move(text, selection, move, select, options.TabSize, page));
+        bool extend = select || IsSelecting;
+        SelectionSet moved = Selections.Transform(selection => Move(text, selection, move, extend, options.TabSize, page));
         Update(() =>
         {
             // A page moves the view with the cursor, which stays in its row where it can
@@ -198,9 +216,33 @@ public sealed partial class Editor : IDisposable
                 ScrollForPage(move == CursorMove.PageDown ? page : -page, options);
             }
 
-            _tracker.Set(moved);
+            MoveTo(moved, keepSelecting: true);
             Reveal(options.ScrollOff, options);
         });
+    }
+
+    /**
+    * <summary>
+    * Starts selection mode, or stops it and keeps the selections, as releasing Shift would.
+    * </summary>
+    */
+    public void ToggleSelecting()
+    {
+        ThrowIfDisposed();
+        IsSelecting = !IsSelecting;
+        NotifyChanged();
+    }
+
+    /**
+    * <summary>
+    * Stops selection mode and collapses every selection to its cursor, as Escape does.
+    * </summary>
+    */
+    public void CancelSelection()
+    {
+        ThrowIfDisposed();
+        SelectionSet collapsed = Selections.Transform(selection => selection.IsCaret ? selection : Selection.Caret(selection.Active));
+        Update(() => MoveTo(collapsed));
     }
 
     /**
@@ -216,7 +258,7 @@ public sealed partial class Editor : IDisposable
         EditorOptions options = Options;
         Update(() =>
         {
-            _tracker.Set(selections);
+            MoveTo(selections);
             Reveal(options.ScrollOff, options);
         });
     }
@@ -235,7 +277,7 @@ public sealed partial class Editor : IDisposable
         EditorOptions options = Options;
         Update(() =>
         {
-            _tracker.Set(SelectionSet.Caret(OffsetAt(column, row, options)));
+            MoveTo(SelectionSet.Caret(OffsetAt(column, row, options)));
             Reveal(0, options);
         });
     }
@@ -271,7 +313,7 @@ public sealed partial class Editor : IDisposable
             }
 
             int offset = OffsetAt(column, row, options);
-            _tracker.Set(SelectionSet.Of(Selections.Primary.ExtendTo(offset)));
+            MoveTo(SelectionSet.Of(Selections.Primary.ExtendTo(offset)));
             Reveal(0, options);
         });
     }
@@ -391,6 +433,12 @@ public sealed partial class Editor : IDisposable
                 break;
             case CursorMove.DocumentStart:
                 target = 0;
+                break;
+            case CursorMove.WordLeft:
+                target = WordMotions.PreviousWordStart(text, active);
+                break;
+            case CursorMove.WordRight:
+                target = WordMotions.NextWordEnd(text, active);
                 break;
             default:
                 target = text.Length;

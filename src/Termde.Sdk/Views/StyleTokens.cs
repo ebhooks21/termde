@@ -144,6 +144,9 @@ public static class StyleTokens
     /** <summary>A message in the status bar, such as a key sequence that is not bound.</summary> */
     public const string StatusBarMessage = "statusbar.message";
 
+    /** <summary>The mode the editor is in, in the status bar, such as Selecting.</summary> */
+    public const string StatusBarMode = "statusbar.mode";
+
     /** <summary>The path of the file the editor area shows, in the status bar.</summary> */
     public const string StatusBarFile = "statusbar.file";
 

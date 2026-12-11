@@ -273,6 +273,12 @@ public sealed class WorkbenchThemeTokens : IThemeTokenContributor
         "A message in the status bar, such as a key sequence that is not bound.",
         new ThemeStyle { Bold = true });
 
+    /** <summary>The editor's mode.</summary> */
+    public static readonly ThemeToken StatusBarMode = new(
+        StyleTokens.StatusBarMode,
+        "The mode the editor is in, in the status bar, such as Selecting.",
+        new ThemeStyle { Bold = true });
+
     /** <summary>The file the editor area shows.</summary> */
     public static readonly ThemeToken StatusBarFile = new(
         StyleTokens.StatusBarFile,
@@ -323,7 +329,7 @@ public sealed class WorkbenchThemeTokens : IThemeTokenContributor
             MenuBar, MenuBarMnemonic, Menu, MenuSelected, MenuDisabled, MenuKeys, IconBar, IconBarItem, IconBarItemActive, IconBarSelected, SidePanel, SidePanelTitle, BottomPanel, BottomPanelTitle, CommandLine, Border, BorderFocused,
             Editor, Tabs, TabsActive, TabsModified, TabsDiskChanged, EditorGutter, EditorLineNumber, EditorLineNumberCurrent, EditorCurrentLine, EditorSelection, EditorControlCharacter,
             Text, TextHeading, TextMuted, TextKeys, TextError, TextWarning,
-            StatusBar, StatusBarPendingKeys, StatusBarMessage, StatusBarFile, StatusBarPosition, StatusBarEncoding,
+            StatusBar, StatusBarPendingKeys, StatusBarMessage, StatusBarMode, StatusBarFile, StatusBarPosition, StatusBarEncoding,
             Notification, NotificationInfo, NotificationWarning, NotificationError,
             Dialog, DialogBorder, DialogSelected, DialogMatch,
         ];
