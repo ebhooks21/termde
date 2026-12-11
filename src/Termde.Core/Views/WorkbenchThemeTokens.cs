@@ -3,10 +3,9 @@
 * Author: Eric Hooks, 2026
 * Purpose: The theme tokens of the workbench (its regions and the borders between them, the
 * menus, the icon bar's entries, the editor area, its tabs, and its editors' gutter, current
-* line, and selections, styled text, the status bar, notifications, and dialogs) and how the
-* default theme draws
-* them: in the terminal's own colors, so termde matches the user's terminal theme until they
-* choose a colorscheme.
+* line, selections, and search matches, styled text, the status bar, notifications, and
+* dialogs) and how the default theme draws them: in the terminal's own colors, so termde
+* matches the user's terminal theme until they choose a colorscheme.
 */
 
 using Termde.Sdk.Themes;
@@ -92,6 +91,12 @@ public sealed class WorkbenchThemeTokens : IThemeTokenContributor
         StyleTokens.EditorControlCharacter,
         "A control character in an editor, shown in caret or hexadecimal notation, such as ^A or <85>.",
         new ThemeStyle { Foreground = ThemeColor.Cyan });
+
+    /** <summary>A search's matches, as Vim's search highlight has them.</summary> */
+    public static readonly ThemeToken EditorFindMatch = new(
+        StyleTokens.EditorFindMatch,
+        "Text an editor's search matched while the find bar is open, over the current line; the match selected is drawn as a selection.",
+        new ThemeStyle { Foreground = ThemeColor.Black, Background = ThemeColor.Yellow });
 
     /** <summary>The menu bar.</summary> */
     public static readonly ThemeToken MenuBar = new(
@@ -327,7 +332,7 @@ public sealed class WorkbenchThemeTokens : IThemeTokenContributor
         return
         [
             MenuBar, MenuBarMnemonic, Menu, MenuSelected, MenuDisabled, MenuKeys, IconBar, IconBarItem, IconBarItemActive, IconBarSelected, SidePanel, SidePanelTitle, BottomPanel, BottomPanelTitle, CommandLine, Border, BorderFocused,
-            Editor, Tabs, TabsActive, TabsModified, TabsDiskChanged, EditorGutter, EditorLineNumber, EditorLineNumberCurrent, EditorCurrentLine, EditorSelection, EditorControlCharacter,
+            Editor, Tabs, TabsActive, TabsModified, TabsDiskChanged, EditorGutter, EditorLineNumber, EditorLineNumberCurrent, EditorCurrentLine, EditorSelection, EditorControlCharacter, EditorFindMatch,
             Text, TextHeading, TextMuted, TextKeys, TextError, TextWarning,
             StatusBar, StatusBarPendingKeys, StatusBarMessage, StatusBarMode, StatusBarFile, StatusBarPosition, StatusBarEncoding,
             Notification, NotificationInfo, NotificationWarning, NotificationError,

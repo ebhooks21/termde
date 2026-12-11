@@ -54,6 +54,9 @@ public static class StyleTokens
     /** <summary>A control character in an editor, shown in caret or hexadecimal notation, such as ^A.</summary> */
     public const string EditorControlCharacter = "editor.control-character";
 
+    /** <summary>Text an editor's search matched, other than the selected match, while the find bar is open.</summary> */
+    public const string EditorFindMatch = "editor.find-match";
+
     /** <summary>The menu bar.</summary> */
     public const string MenuBar = "menubar";
 
