@@ -184,6 +184,8 @@ internal static class TermdeHost
         services.AddSingleton<ICommandContributor>(services => services.GetRequiredService<FindCommands>());
         services.AddSingleton<FileCommands>();
         services.AddSingleton<ICommandContributor>(services => services.GetRequiredService<FileCommands>());
+        services.AddSingleton<CommandPalette>();
+        services.AddSingleton<ICommandContributor>(services => services.GetRequiredService<CommandPalette>());
 
         // Registers the contributed commands when the host starts, before the frontend runs
         services.AddHostedService<CommandRegistration>();
@@ -207,6 +209,7 @@ internal static class TermdeHost
         services.AddSingleton<IKeyBindingContributor>(services => services.GetRequiredService<LayoutCommands>());
         services.AddSingleton<IKeyBindingContributor>(services => services.GetRequiredService<IconBarCommands>());
         services.AddSingleton<IKeyBindingContributor>(services => services.GetRequiredService<KeyBindingsView>());
+        services.AddSingleton<IKeyBindingContributor>(services => services.GetRequiredService<CommandPalette>());
         services.AddSingleton<IKeyBindingContributor>(services => services.GetRequiredService<EditorCommands>());
         services.AddSingleton<IKeyBindingContributor>(services => services.GetRequiredService<EditingCommands>());
         services.AddSingleton<IKeyBindingContributor>(services => services.GetRequiredService<TabCommands>());
@@ -293,6 +296,7 @@ internal static class TermdeHost
         services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<ClipboardCommands>());
         services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<FindCommands>());
         services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<TabCommands>());
+        services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<CommandPalette>());
         services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<LayoutCommands>());
         services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<SidePanelViews>());
         services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<KeyBindingsView>());

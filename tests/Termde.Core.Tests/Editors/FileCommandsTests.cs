@@ -31,7 +31,6 @@ using Termde.Sdk.Input;
 using Termde.Sdk.Keymaps;
 using Termde.Sdk.Keys;
 using Termde.Sdk.Text;
-using Termde.Sdk.Threading;
 using Termde.Sdk.Views;
 
 namespace Termde.Core.Tests.Editors;
@@ -72,7 +71,7 @@ public sealed class FileCommandsTests : IDisposable
     private readonly NotificationService _notifications;
 
     /** <summary>The loop the work runs on, and the context awaits come back to.</summary> */
-    private readonly TestLoop _loop = new();
+    private readonly TestEditorLoop _loop = new();
 
     /** <summary>The buffers.</summary> */
     private readonly BufferManager _buffers;
@@ -734,100 +733,5 @@ public sealed class FileCommandsTests : IDisposable
     private List<string> Items()
     {
         return [.. Dialog.Items.Select(item => item.Text.Text)];
-    }
-
-    /**
-    * <summary>
-    * The editor's loop and the synchronization context of the test's thread: work posted to
-    * either waits until the test runs it, so a command's awaits come back to the test's
-    * thread, as they come back to the loop's.
-    * </summary>
-    */
-    private sealed class TestLoop : SynchronizationContext, IEditorLoop
-    {
-        /** <summary>The work posted and not yet run.</summary> */
-        private readonly Queue<Action> _posted = [];
-
-        /** <inheritdoc/> */
-        public void Post(Action work)
-        {
-            lock (_posted)
-            {
-                _posted.Enqueue(work);
-                Monitor.Pulse(_posted);
-            }
-        }
-
-        /** <inheritdoc/> */
-        public override void Post(SendOrPostCallback d, object? state)
-        {
-            Post(() => d(state));
-        }
-
-        /**
-        * <summary>
-        * Runs work on this context, then everything posted until nothing is left.
-        * </summary>
-        * <param name="work">The work.</param>
-        */
-        public void Run(Action work)
-        {
-            SynchronizationContext? previous = Current;
-            SetSynchronizationContext(this);
-            try
-            {
-                work();
-                while (TryTake(TimeSpan.Zero) is { } posted)
-                {
-                    posted();
-                }
-            }
-            finally
-            {
-                SetSynchronizationContext(previous);
-            }
-        }
-
-        /**
-        * <summary>
-        * Runs what is posted until a condition holds, as when a save finishes on another
-        * thread; fails after five seconds.
-        * </summary>
-        * <param name="condition">The condition.</param>
-        */
-        public void Until(Func<bool> condition)
-        {
-            DateTime end = DateTime.UtcNow.AddSeconds(5);
-            Run(() => { });
-            while (!condition())
-            {
-                TimeSpan left = end - DateTime.UtcNow;
-                Assert.True(left > TimeSpan.Zero, "The condition did not come true in five seconds.");
-                if (TryTake(left) is { } posted)
-                {
-                    Run(posted);
-                }
-            }
-        }
-
-        /**
-        * <summary>
-        * Takes the next work posted, waiting for it up to a time.
-        * </summary>
-        * <param name="wait">How long to wait.</param>
-        * <returns>The work; null when none came.</returns>
-        */
-        private Action? TryTake(TimeSpan wait)
-        {
-            lock (_posted)
-            {
-                if (_posted.Count == 0 && wait > TimeSpan.Zero)
-                {
-                    Monitor.Wait(_posted, wait);
-                }
-
-                return _posted.Count > 0 ? _posted.Dequeue() : null;
-            }
-        }
     }
 }

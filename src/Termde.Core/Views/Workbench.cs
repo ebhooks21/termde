@@ -67,7 +67,7 @@ public sealed partial class Workbench : IWorkbench, IDisposable
     public const int MaxNotifications = 3;
 
     /** <summary>The commands whose keys the empty editor area shows, in order.</summary> */
-    private static readonly string[] HintCommands = [KeyBindingsView.ShowCommandId, ApplicationCommands.QuitId];
+    private static readonly string[] HintCommands = [CommandPalette.ShowId, KeyBindingsView.ShowCommandId, ApplicationCommands.QuitId];
 
     /** <summary>The commands whose keys an empty side panel shows, in order.</summary> */
     private static readonly string[] SidePanelHintCommands = [LayoutCommands.ToggleSidePanelId, LayoutCommands.FocusNextRegionId];

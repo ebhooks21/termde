@@ -2,7 +2,8 @@
 * ArgumentBinder.cs
 * Author: Eric Hooks, 2026
 * Purpose: Checks the arguments given to a command against its parameters and converts them
-* to the parameters' types, explaining every problem in one message.
+* to the parameters' types, explaining every problem in one message; and checks one argument
+* typed as text, as the command palette's prompts do.
 */
 
 using System.Globalization;
@@ -91,6 +92,33 @@ internal static class ArgumentBinder
 
         bound = values.Count == 0 ? CommandArguments.Empty : new CommandArguments(values);
         return true;
+    }
+
+    /**
+    * <summary>
+    * Checks an argument typed as text for a parameter, as a prompt does while it is typed.
+    * </summary>
+    * <param name="parameter">The parameter.</param>
+    * <param name="text">The text typed.</param>
+    * <returns>What is wrong with it, such as "Enter a whole number."; null when it fits.</returns>
+    */
+    public static string? Check(CommandParameter parameter, string text)
+    {
+        ArgumentNullException.ThrowIfNull(parameter);
+        ArgumentNullException.ThrowIfNull(text);
+        return TryConvert(text, parameter.Kind, out _) ? null : $"Enter {Describe(parameter.Kind)}.";
+    }
+
+    /**
+    * <summary>
+    * Describes what a parameter type takes, for a prompt's placeholder.
+    * </summary>
+    * <param name="kind">The parameter type.</param>
+    * <returns>Such as "a whole number"; null for text, which takes anything.</returns>
+    */
+    public static string? Hint(CommandParameterKind kind)
+    {
+        return kind == CommandParameterKind.Text ? null : Describe(kind);
     }
 
     /**

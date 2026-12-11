@@ -383,9 +383,9 @@ if started(t, "normal"):
 
     mark = len(t.output)
     t.resize(80, 24)
-    # The editor area takes columns 34 to 79 of rows 1 to 22; the 4 lines of hints start at row 10 (0-based)
+    # The editor area takes columns 36 to 79 of rows 1 to 22; the 5 lines of hints start at row 9 (0-based)
     centered = centered_in(EDITOR_WIDTH)
-    report("repaints centered after resize to 80x24", t.wait_for_screen(lambda screen: screen.part(10, EDITOR) == centered, start=mark, timeout=3))
+    report("repaints centered after resize to 80x24", t.wait_for_screen(lambda screen: screen.part(9, EDITOR) == centered, start=mark, timeout=3))
 
     os.kill(t.pid, signal.SIGSTOP)
     time.sleep(0.3)
@@ -394,7 +394,7 @@ if started(t, "normal"):
     os.kill(t.pid, signal.SIGCONT)
     t.pump(0.5)
     report("raw mode back after SIGSTOP/SIGCONT", t.raw())
-    report("screen taken back and repainted after resume", ENTER in t.output[mark:] and t.screen(mark).part(10, EDITOR) == centered)
+    report("screen taken back and repainted after resume", ENTER in t.output[mark:] and t.screen(mark).part(9, EDITOR) == centered)
 
     t.send(b"\x11")
     code = t.wait_exit()
@@ -448,8 +448,9 @@ if started(t, "live reload"):
 print("=== the workbench on screen ===")
 t = Termde(cols=80, rows=24)
 if started(t, "workbench"):
-    report("hints show the keys of Show Key Bindings and Quit",
-           t.wait_for_screen(lambda s: s.part(12, EDITOR).strip() == "Show Key Bindings  ctrl+k ctrl+s" and s.part(13, EDITOR).strip() == "Quit  ctrl+q"))
+    report("hints show the keys of Command Palette, Show Key Bindings, and Quit",
+           t.wait_for_screen(lambda s: s.part(11, EDITOR).strip() == "Command Palette  ctrl+p" and s.part(12, EDITOR).strip() == "Show Key Bindings  ctrl+k ctrl+s"
+                             and s.part(13, EDITOR).strip() == "Quit  ctrl+q"))
     t.pump(0.3)
     idle = len(t.output)
     t.pump(1.0)
@@ -461,7 +462,7 @@ if started(t, "workbench"):
            t.wait_for_screen(lambda s: s.part(1, EDITOR).startswith(" Key Bindings") and s.part(2, EDITOR).startswith("Keys ")
                              and any(s.part(r, EDITOR).startswith("alt+b ") and s.part(r, EDITOR).endswith(" menu.open") for r in range(3, 23))))
     t.send(b"\x1b")
-    report("Escape closes it", t.wait_for_screen(lambda s: s.part(1, EDITOR) == "" and TITLE in s.line(10)))
+    report("Escape closes it", t.wait_for_screen(lambda s: s.part(1, EDITOR) == "" and TITLE in s.line(9)))
     t.send(b"\x0bx")
     report("a dropped sequence is reported in the status bar", t.wait_for_screen(lambda s: s.line(23).startswith(" ctrl+k x is not bound to a command")))
     t.send(b"\x11")
@@ -482,19 +483,19 @@ if started(t, "layout"):
            t.wait_for_screen(lambda s: s.color(SIDE_PANEL_BORDER, 5) == CYAN and s.color(ICON_BAR_BORDER, 5) == BRIGHT_BLACK))
     t.send(b"\x02")  # ctrl+b
     report("ctrl+b hides the side panel, and the editor area takes its room",
-           t.wait_for_screen(lambda s: s.part(10, SIDE_PANEL) == centered_in(80 - SIDE_PANEL) and s.at(SIDE_PANEL_BORDER, 5) == " "))
+           t.wait_for_screen(lambda s: s.part(9, SIDE_PANEL) == centered_in(80 - SIDE_PANEL) and s.at(SIDE_PANEL_BORDER, 5) == " "))
     t.send(b"\x02")
     report("ctrl+b shows it again, without the focus",
-           t.wait_for_screen(lambda s: s.part(10, EDITOR) == centered_in(EDITOR_WIDTH) and s.color(SIDE_PANEL_BORDER, 5) == BRIGHT_BLACK))
+           t.wait_for_screen(lambda s: s.part(9, EDITOR) == centered_in(EDITOR_WIDTH) and s.color(SIDE_PANEL_BORDER, 5) == BRIGHT_BLACK))
     # Dragged 10 columns right, the side panel is 40 wide and the editor area starts 10 columns later
     t.send(mouse(0, SIDE_PANEL_BORDER, 5) + mouse(32, SIDE_PANEL_BORDER + 10, 5) + mouse(0, SIDE_PANEL_BORDER + 10, 5, release=True))
     narrow = EDITOR + 10
     report("dragging the side panel's border 10 columns right widens it to 40",
-           t.wait_for_screen(lambda s: s.at(narrow - 1, 5) == "│" and s.at(SIDE_PANEL_BORDER, 5) == " " and s.part(10, narrow) == centered_in(80 - narrow)))
+           t.wait_for_screen(lambda s: s.at(narrow - 1, 5) == "│" and s.at(SIDE_PANEL_BORDER, 5) == " " and s.part(9, narrow) == centered_in(80 - narrow)))
     t.send(b"\x0a")  # ctrl+j
     report("ctrl+j shows the bottom panel under the editor area, with its border on top and its hints",
            t.wait_for_screen(lambda s: s.part(13, narrow) == "─" * (80 - narrow) and s.part(16, narrow).strip() == "No view to show"
-                             and s.part(5, narrow) == centered_in(80 - narrow)))
+                             and s.part(4, narrow) == centered_in(80 - narrow)))
     t.send(b"\x0b\x13")  # ctrl+k ctrl+s
     report("the key bindings view opens in the editor area, above the bottom panel",
            t.wait_for_screen(lambda s: s.part(1, narrow).startswith(" Key Bindings") and " 1-11 of " in s.line(23)))
@@ -508,7 +509,7 @@ if started(t, "layout"):
     t.send(mouse(0, 60, 8) + mouse(0, 60, 8, release=True))
     report("a click in the editor area gives it the focus", t.wait_for_screen(lambda s: s.color(60, 13) == BRIGHT_BLACK))
     t.send(b"\x1b")
-    report("Escape closes the view there", t.wait_for_screen(lambda s: s.part(1, narrow) == "" and s.part(5, narrow) == centered_in(80 - narrow)))
+    report("Escape closes the view there", t.wait_for_screen(lambda s: s.part(1, narrow) == "" and s.part(4, narrow) == centered_in(80 - narrow)))
     t.send(b"\x11")
     report("Ctrl+Q exits with 0", t.wait_exit() == 0)
 
@@ -525,7 +526,7 @@ if started(t, "icon bar"):
                              and s.color(ICON, 1) == BRIGHT_BLACK and s.color(SIDE_PANEL_BORDER, 5) == CYAN))
     t.send(mouse(0, 4, 4) + mouse(0, 4, 4, release=True))
     report("a click on the active entry, at the right of the row below its icon, hides the side panel",
-           t.wait_for_screen(lambda s: s.part(10, SIDE_PANEL) == centered_in(80 - SIDE_PANEL)))
+           t.wait_for_screen(lambda s: s.part(9, SIDE_PANEL) == centered_in(80 - SIDE_PANEL)))
     t.send(b"\x1b[17~")
     report("F6 reaches the icon bar, and the status bar shows the entry selected",
            t.wait_for_screen(lambda s: s.color(ICON_BAR_BORDER, 5) == CYAN and s.line(23) == " Source Control"))
@@ -827,8 +828,9 @@ if started(t, "menu bar"):
     report("Enter runs the selected item, with the menu closed: the key bindings open in a tab",
            t.wait_for_screen(lambda s: s.part(1, EDITOR) == " a.txt ×  Key Bindings ×" and "ctrl+k ctrl+s" not in s.line(2)))
     t.send(mouse(0, 14, 0) + mouse(0, 14, 0, release=True))
-    report("a click on a title opens its menu", t.wait_for_screen(lambda s: "│ Toggle Side Panel       ctrl+b     │" in s.line(7)))
-    t.send(mouse(0, 16, 7) + mouse(0, 16, 7, release=True))
+    # View's items start with Command Palette and a line, so Toggle Side Panel is on row 9
+    report("a click on a title opens its menu", t.wait_for_screen(lambda s: "│ Toggle Side Panel       ctrl+b     │" in s.line(9)))
+    t.send(mouse(0, 16, 9) + mouse(0, 16, 9, release=True))
     # The key bindings view lists the commands too, so the menu's border tells whether it is open
     report("a click on an item runs it, with the menu closed: Toggle Side Panel hides the side panel",
            t.wait_for_screen(lambda s: s.line(1) == "  ≡  │ a.txt ×  Key Bindings ×" and "│ Toggle Side Panel" not in s.text()))
@@ -942,6 +944,35 @@ if started(t, "file commands"):
            t.wait_for_screen(lambda s: "b.txt has unsaved changes. Save them before quitting?" in s.text()))
     t.send(b"\r")
     report("Save saves them, and termde exits with 0", t.wait_exit() == 0 and read("src/b.txt") == "ybbb\n")
+
+print("=== the command palette ===")
+t = Termde(cols=80, rows=24, files={"a.txt": "aaa\n"})
+if started(t, "command palette"):
+    A = os.path.join(t.workspace, "a.txt")
+
+    def row(s, text):
+        """Whether a row of the palette's list, inside its 60-column box from column 10, says the text."""
+        return any(s.part(r, 12, 68) == text for r in range(24))
+
+    t.send(b"x")
+    t.wait_for_screen(lambda s: s.part(1, EDITOR).rstrip() == " a.txt ●")
+    t.send(b"\x10")  # ctrl+p
+    report("Ctrl+P opens the palette in the middle of the window, listing the commands that apply with their keys at the right",
+           t.wait_for_screen(lambda s: "┌─ Command Palette ─" in s.text() and "> Type to find a command" in s.text()
+                             and row(s, "Editor: Copy" + " " * 38 + "ctrl+c")))
+    t.send(b"save")
+    report("typing filters the commands by their letters, the best match first",
+           t.wait_for_screen(lambda s: row(s, "File: Save" + " " * 40 + "ctrl+s") and row(s, "File: Save All")))
+    t.send(b"\r")
+    report("Enter runs the command chosen once the palette has closed: File: Save saves",
+           t.wait_for_screen(lambda s: "Command Palette" not in s.text() and s.part(1, EDITOR).rstrip() == " a.txt ×") and open(A).read() == "xaaa\n")
+    t.send(b"\x10")
+    t.wait_for_screen(lambda s: "┌─ Command Palette ─" in s.text())
+    # The list's first row is row 8, selected
+    report("the command run from it comes first next time, selected",
+           t.wait_for_screen(lambda s: s.part(8, 12, 68) == "File: Save" + " " * 40 + "ctrl+s" and s.is_reversed(12, 8)))
+    t.send(b"quit\r")
+    report("File: Quit from the palette exits with 0", t.wait_exit() == 0)
 
 print("=== a notification on screen ===")
 t = Termde(cols=80, rows=24, config="[[keys.bindings]\n")
