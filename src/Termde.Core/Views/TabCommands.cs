@@ -3,9 +3,9 @@
 * Author: Eric Hooks, 2026
 * Purpose: The commands that cycle through the editor area's tabs and close the tab shown,
 * which apply while a tab is open, the default keys for cycling (Ctrl+Left and Ctrl+Right,
-* while the editor area has the focus), and their items in the File and View menus. Closing
-* a tab has no default key until Phase 4's standard keymap binds Ctrl+W; the mouse, the File
-* menu, and custom bindings reach it now.
+* while the editor area has the focus), and their items in the File and View menus. The
+* standard preset closes the tab with Ctrl+W; the mouse and the File menu close it in any
+* preset.
 */
 
 using Termde.Sdk.Commands;
@@ -20,7 +20,7 @@ namespace Termde.Core.Views;
 * </summary>
 * <param name="workbench">The workbench whose tabs they act on.</param>
 */
-public sealed class TabCommands(Workbench workbench) : ICommandContributor, IKeyBindingContributor, IMenuContributor
+public sealed class TabCommands(Workbench workbench) : ICommandContributor, IKeyBindingContributor, IPresetKeyBindingContributor, IMenuContributor
 {
     /** <summary>The id of the command that shows the next tab.</summary> */
     public const string NextId = "tabs.next";
@@ -71,6 +71,15 @@ public sealed class TabCommands(Workbench workbench) : ICommandContributor, IKey
     {
         yield return new KeyBindingDefinition { Keys = "ctrl+right", Command = NextId, When = When };
         yield return new KeyBindingDefinition { Keys = "ctrl+left", Command = PreviousId, When = When };
+    }
+
+    /** <inheritdoc/> */
+    public IEnumerable<KeyBindingDefinition> GetKeyBindings(string preset)
+    {
+        if (preset == KeymapPresets.Standard)
+        {
+            yield return new KeyBindingDefinition { Keys = "ctrl+w", Command = CloseId, When = When };
+        }
     }
 
     /** <inheritdoc/> */

@@ -42,3 +42,4 @@ Errors and issues found during development, one file per finding, so they can be
 | [0031](0031-reload-reported-modified-then-saved.md) | Reloading an unmodified buffer reported it modified, then saved | Resolved |
 | [0032](0032-bindings-differing-by-arguments-read-alike.md) | Bindings of one command that differ only in their arguments read alike in the key bindings report | Resolved |
 | [0033](0033-ctrl-q-fallback-quits-from-a-dialog.md) | Ctrl+Q's fallback quit termde while a dialog was open | Resolved |
+| [0034](0034-ctrl-digits-arrive-as-other-keys.md) | Ctrl+2 to Ctrl+8 arrive as other keys, not as nothing | Resolved |
