@@ -104,6 +104,38 @@ public sealed class WorkbenchRendererTests
 
     /**
     * <summary>
+    * A tree in the side panel draws its rows under its title, each cut at the panel's
+    * border, the selected one's highlight across the whole row under its text.
+    * </summary>
+    */
+    [Fact]
+    public void ATreeDrawsItsRowsWithTheSelectionAcrossTheRow()
+    {
+        Theme theme = Themes.CreateTheme("test", new Dictionary<string, ThemeStyle>
+        {
+            [StyleTokens.TreeSelected] = new() { Background = ThemeColor.Indexed(24) },
+        });
+        TreeView tree = new("files", "Files", 2, 0,
+        [
+            new TreeRow(new StyledLine([new StyledSpan("▾ ", StyleTokens.Tree), new StyledSpan("src")]), StyleTokens.Default),
+            new TreeRow(new StyledLine([new StyledSpan("    ", StyleTokens.Tree), new StyledSpan("a file name longer than the side panel")]), StyleTokens.TreeSelected),
+        ],
+        1);
+        WorkbenchView view = View(sidePanel: new AreaView(tree, []), focus: WorkbenchRegion.SidePanel, theme: theme);
+
+        CellTerminal screen = Draw(60, 10, view, LayoutPreferences.Default);
+
+        Assert.Equal(" Files", screen.Row(1)[6..35].TrimEnd());
+        Assert.Equal("▾ src", screen.Row(2)[6..35].TrimEnd());
+        Assert.Equal("    a file name longer than t", screen.Row(3)[6..35]);
+        Assert.Equal(Style.Plain, screen.StyleAt(30, 2));
+        Assert.Equal(Color.FromInt32(24), screen.StyleAt(6, 3).Background);
+        Assert.Equal(Color.FromInt32(24), screen.StyleAt(34, 3).Background);
+        Assert.Equal('│', screen.Row(3)[35]);
+    }
+
+    /**
+    * <summary>
     * The icon bar draws its entries from its top, one every two rows while they fit, each
     * icon centered with its row in the entry's token: the active entry's in its token, and
     * the selected entry's in the selection's token over its own; the icon bar's border

@@ -182,4 +182,13 @@ public static class StyleTokens
 
     /** <summary>The border and title of an error notification.</summary> */
     public const string NotificationError = "notification.error";
+
+    /** <summary>A tree view's rows: their marks, and the labels and icons of items without a token of their own.</summary> */
+    public const string Tree = "tree";
+
+    /** <summary>The selected item of a tree view while its region has the focus, the whole row.</summary> */
+    public const string TreeSelected = "tree.selected";
+
+    /** <summary>The selected item of a tree view while its region does not have the focus, the whole row.</summary> */
+    public const string TreeSelectedInactive = "tree.selected.inactive";
 }

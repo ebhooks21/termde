@@ -162,6 +162,8 @@ internal static class TermdeHost
         services.AddSingleton<ICommandContributor>(services => services.GetRequiredService<ApplicationCommands>());
         services.AddSingleton<WorkbenchCommands>();
         services.AddSingleton<ICommandContributor>(services => services.GetRequiredService<WorkbenchCommands>());
+        services.AddSingleton<TreeCommands>();
+        services.AddSingleton<ICommandContributor>(services => services.GetRequiredService<TreeCommands>());
         services.AddSingleton<LayoutCommands>();
         services.AddSingleton<ICommandContributor>(services => services.GetRequiredService<LayoutCommands>());
         services.AddSingleton<IconBarCommands>();
@@ -206,6 +208,7 @@ internal static class TermdeHost
         // Each feature adds its default key bindings here
         services.AddSingleton<IKeyBindingContributor>(services => services.GetRequiredService<ApplicationCommands>());
         services.AddSingleton<IKeyBindingContributor>(services => services.GetRequiredService<WorkbenchCommands>());
+        services.AddSingleton<IKeyBindingContributor>(services => services.GetRequiredService<TreeCommands>());
         services.AddSingleton<IKeyBindingContributor>(services => services.GetRequiredService<LayoutCommands>());
         services.AddSingleton<IKeyBindingContributor>(services => services.GetRequiredService<IconBarCommands>());
         services.AddSingleton<IKeyBindingContributor>(services => services.GetRequiredService<KeyBindingsView>());

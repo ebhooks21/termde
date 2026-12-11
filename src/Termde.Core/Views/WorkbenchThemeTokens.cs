@@ -4,8 +4,9 @@
 * Purpose: The theme tokens of the workbench (its regions and the borders between them, the
 * menus, the icon bar's entries, the editor area, its tabs, and its editors' gutter, current
 * line, selections, and search matches, the find bar, styled text, the status bar,
-* notifications, and dialogs) and how the default theme draws them: in the terminal's own
-* colors, so termde matches the user's terminal theme until they choose a colorscheme.
+* notifications, dialogs, and the selection in tree views) and how the default theme draws
+* them: in the terminal's own colors, so termde matches the user's terminal theme until they
+* choose a colorscheme.
 */
 
 using Termde.Sdk.Themes;
@@ -350,6 +351,24 @@ public sealed class WorkbenchThemeTokens : IThemeTokenContributor
         "The border and title of an error notification.",
         new ThemeStyle { Foreground = ThemeColor.Red });
 
+    /** <summary>A tree view's rows.</summary> */
+    public static readonly ThemeToken Tree = new(
+        StyleTokens.Tree,
+        "A tree view's rows, such as the Explorer's: the marks before folders, and the labels and icons of items without a token of their own, over the panel.",
+        ThemeStyle.Empty);
+
+    /** <summary>The selected item of a tree view with the focus.</summary> */
+    public static readonly ThemeToken TreeSelected = new(
+        StyleTokens.TreeSelected,
+        "The selected item of a tree view, such as the Explorer's, the whole row, while its panel has the focus.",
+        new ThemeStyle { Reverse = true });
+
+    /** <summary>The selected item of a tree view without the focus.</summary> */
+    public static readonly ThemeToken TreeSelectedInactive = new(
+        StyleTokens.TreeSelectedInactive,
+        "The selected item of a tree view, the whole row, while its panel does not have the focus, such as the active file the Explorer shows while you type in it.",
+        new ThemeStyle { Reverse = false, Bold = true });
+
     /** <inheritdoc/> */
     public IEnumerable<ThemeToken> GetTokens()
     {
@@ -362,6 +381,7 @@ public sealed class WorkbenchThemeTokens : IThemeTokenContributor
             StatusBar, StatusBarPendingKeys, StatusBarMessage, StatusBarMode, StatusBarFile, StatusBarPosition, StatusBarEncoding,
             Notification, NotificationInfo, NotificationWarning, NotificationError,
             Dialog, DialogBorder, DialogSelected, DialogMatch,
+            Tree, TreeSelected, TreeSelectedInactive,
         ];
     }
 }

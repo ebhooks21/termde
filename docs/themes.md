@@ -64,6 +64,9 @@ The workbench's tokens, with how the default theme draws them:
 | `dialog.border` | An open dialog's border and title, the lines across it, and the `>` before its text field, over `dialog` | `cyan` |
 | `dialog.selected` | The selected item of a pick list, the whole row, or the selected button of a confirmation | reverse |
 | `dialog.match` | The characters of a pick list item's title that the filter matched | `cyan`, bold |
+| `tree` | A tree view's rows, such as the Explorer's: the marks before folders, and the labels and icons of items without a token of their own, over the panel | the terminal's colors |
+| `tree.selected` | The selected item of a tree view, the whole row, while its panel has the focus | reverse |
+| `tree.selected.inactive` | The selected item of a tree view, the whole row, while its panel does not have the focus, such as the active file the Explorer shows while you type in it | bold, not reversed |
 
 The tokens are named in `StyleTokens` (`Termde.Sdk/Views`) and defined in `WorkbenchThemeTokens` (`Termde.Core/Views`). Vim mode (Phase 7) adds its modes' tokens under `statusbar.mode` (`statusbar.mode.normal`, `statusbar.mode.insert`), and version control (Phase 10) the branch's (`statusbar.branch`).
 

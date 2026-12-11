@@ -214,9 +214,9 @@ public sealed partial class Workbench
     * <summary>
     * Handles a click: on a panel's border it starts resizing the panel, on an icon bar entry
     * it activates the entry, and elsewhere it gives the region under it the focus, when that
-    * region can have it; on the tab strip, it also shows or closes the tab under it; in an
-    * editor's text or gutter, it places the cursor and starts a selection that dragging
-    * extends.
+    * region can have it; on the tab strip, it also shows or closes the tab under it; on a
+    * tree's item, it selects the item and expands, collapses, or opens it; in an editor's text
+    * or gutter, it places the cursor and starts a selection that dragging extends.
     * </summary>
     * <param name="column">The column clicked.</param>
     * <param name="row">The row clicked.</param>
@@ -257,6 +257,12 @@ public sealed partial class Workbench
         if (strip is not null)
         {
             PressTabStrip(strip, column);
+            return;
+        }
+
+        // A tree in a panel, which the click focused
+        if (_layout.RegionAt(column, row) is { } clicked && Array.IndexOf(Panels, clicked.Region) >= 0 && PressTree(clicked.Region, column, row))
+        {
             return;
         }
 
@@ -363,6 +369,9 @@ public sealed partial class Workbench
                     {
                         case TextOpenView text:
                             text.TopLine = ClampTop(text, text.TopLine, rows);
+                            break;
+                        case TreeOpenView tree:
+                            tree.TopLine = ClampTop(tree.TopLine, tree.Rows.Count, rows);
                             break;
                         case EditorOpenView editor:
                             editor.Editor.SetSize(content.Width, EditorRows(content));

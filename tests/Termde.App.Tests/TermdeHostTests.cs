@@ -220,10 +220,12 @@ public sealed class TermdeHostTests : IDisposable
             down              menu.selectNext             Menu: Select Next Menu Item                  menuOpen                              default
             down              editor.cursorDown           Editor: Cursor Down                          editorTextFocus                       default
             down              iconBar.selectNext          View: Select Next Icon                       iconBarFocus                          default
+            down              tree.down                   Tree: Select Next                            treeFocus                             default
             down              view.scrollDown             View: Scroll Down                            textViewFocus                         default
             end               find.cursorEnd              Find: Cursor to End                          findFieldFocus                        default
             end               dialog.cursorEnd            Dialog: Cursor to End                        dialogHasInput                        default
             end               editor.cursorEnd            Editor: Cursor End                           editorTextFocus                       default
+            end               tree.last                   Tree: Select Last                            treeFocus                             default
             end               view.scrollToBottom         View: Scroll to Bottom                       textViewFocus                         default
             enter             find.replaceAll             Find: Replace All                            findFocus && findPart == replaceAll   default
             enter             find.replace                Find: Replace Match                          findFocus && findPart == replace      default
@@ -236,6 +238,7 @@ public sealed class TermdeHostTests : IDisposable
             enter             menu.activate               Menu: Run Selected Menu Item                 menuOpen                              default
             enter             editor.newLine              Editor: New Line                             editorTextFocus                       default
             enter             iconBar.activate            View: Activate Icon                          iconBarFocus                          default
+            enter             tree.open                   Tree: Open                                   treeFocus                             default
             escape            find.close                  Find: Close Find                             editorTextFocus && findOpen           preset
             escape            editor.cancelSelection      Editor: Cancel Selection                     editorTextFocus                       preset
             escape            find.close                  Find: Close Find                             findFocus                             default
@@ -249,23 +252,28 @@ public sealed class TermdeHostTests : IDisposable
             home              find.cursorStart            Find: Cursor to Start                        findFieldFocus                        default
             home              dialog.cursorStart          Dialog: Cursor to Start                      dialogHasInput                        default
             home              editor.cursorHome           Editor: Cursor Home                          editorTextFocus                       default
+            home              tree.first                  Tree: Select First                           treeFocus                             default
             home              view.scrollToTop            View: Scroll to Top                          textViewFocus                         default
             left              find.cursorLeft             Find: Cursor Left                            findFieldFocus                        default
             left              dialog.cursorLeft           Dialog: Cursor Left                          dialogHasInput                        default
             left              dialog.selectPrevious       Dialog: Select Previous                      dialogHasButtons                      default
             left              menu.previous               Menu: Previous Menu                          menuOpen                              default
             left              editor.cursorLeft           Editor: Cursor Left                          editorTextFocus                       default
+            left              tree.collapse               Tree: Collapse                               treeFocus                             default
             pagedown          dialog.selectNextPage       Dialog: Select Next Page                     dialogHasList                         default
             pagedown          editor.cursorPageDown       Editor: Cursor Page Down                     editorTextFocus                       default
+            pagedown          tree.pageDown               Tree: Select a Page Down                     treeFocus                             default
             pagedown          view.pageDown               View: Page Down                              textViewFocus                         default
             pageup            dialog.selectPreviousPage   Dialog: Select Previous Page                 dialogHasList                         default
             pageup            editor.cursorPageUp         Editor: Cursor Page Up                       editorTextFocus                       default
+            pageup            tree.pageUp                 Tree: Select a Page Up                       treeFocus                             default
             pageup            view.pageUp                 View: Page Up                                textViewFocus                         default
             right             find.cursorRight            Find: Cursor Right                           findFieldFocus                        default
             right             dialog.cursorRight          Dialog: Cursor Right                         dialogHasInput                        default
             right             dialog.selectNext           Dialog: Select Next                          dialogHasButtons                      default
             right             menu.next                   Menu: Next Menu                              menuOpen                              default
             right             editor.cursorRight          Editor: Cursor Right                         editorTextFocus                       default
+            right             tree.expand                 Tree: Expand                                 treeFocus                             default
             shift+down        editor.cursorDown           Editor: Cursor Down { select = true }        editorTextFocus                       preset
             shift+end         editor.cursorEnd            Editor: Cursor End { select = true }         editorTextFocus                       preset
             shift+f3          find.previous               Find: Find Previous                          editorTextFocus || findFocus          preset
@@ -287,6 +295,7 @@ public sealed class TermdeHostTests : IDisposable
             space             dialog.accept               Dialog: Accept                               dialogHasButtons                      default
             space             menu.activate               Menu: Run Selected Menu Item                 menuOpen                              default
             space             iconBar.activate            View: Activate Icon                          iconBarFocus                          default
+            space             tree.openKeepingFocus       Tree: Open, Keeping the Focus                treeFocus                             default
             tab               editor.indent               Editor: Indent                               editorTextFocus                       preset
             tab               find.focusNext              Find: Focus Next Part                        findFocus                             default
             tab               dialog.complete             Dialog: Complete                             dialogHasList                         default
@@ -295,6 +304,7 @@ public sealed class TermdeHostTests : IDisposable
             up                menu.selectPrevious         Menu: Select Previous Menu Item              menuOpen                              default
             up                editor.cursorUp             Editor: Cursor Up                            editorTextFocus                       default
             up                iconBar.selectPrevious      View: Select Previous Icon                   iconBarFocus                          default
+            up                tree.up                     Tree: Select Previous                        treeFocus                             default
             up                view.scrollUp               View: Scroll Up                              textViewFocus                         default
 
             No problems found.

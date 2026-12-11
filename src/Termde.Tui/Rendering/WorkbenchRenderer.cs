@@ -3,12 +3,13 @@
 * Author: Eric Hooks, 2026
 * Purpose: Draws a workbench snapshot with Spectre.Tui, in its theme, where its layout puts
 * each region: the menu bar and its menus' titles, the icon bar and its entries, the side
-* panel, the editor area (the hints, or the tab strip and the view on top: a text view's
-* visible lines, or an editor's gutter and text with its current line, selections, and search
-* matches, and the find bar under it), the bottom panel, the status bar (its segments where the core laid them out, with separators
-* between them), and the command line, then the notifications as boxes at the bottom right
-* of the editor area, the open menu over them, and the open dialog over everything, and puts
-* the text cursor where the snapshot says.
+* panel and the bottom panel (a text view's visible lines, or a tree's rows with the selected
+* one highlighted), the editor area (the hints, or the tab strip and the view on top: a text
+* view's visible lines, or an editor's gutter and text with its current line, selections, and
+* search matches, and the find bar under it), the status bar (its segments where the core
+* laid them out, with separators between them), and the command line, then the
+* notifications as boxes at the bottom right of the editor area, the open menu over them,
+* and the open dialog over everything, and puts the text cursor where the snapshot says.
 */
 
 using System.Globalization;
@@ -392,6 +393,10 @@ internal static class WorkbenchRenderer
             {
                 RenderLines(context, theme, region.Content, text.Lines, areaToken);
             }
+            else if (active is TreeView tree)
+            {
+                RenderTreeRows(context, theme, region.Content, tree, areaToken);
+            }
         }
         else
         {
@@ -596,6 +601,37 @@ internal static class WorkbenchRenderer
 
                 context.SetLine(text.X, y, theme.ToTextLine(row.Text, row.Highlight, StyleTokens.Editor), text.Width);
             }
+        }
+    }
+
+    /**
+    * <summary>
+    * Draws a tree's rows from the top of an area: each row's highlight across the area, such
+    * as the selected item's, and its text over it, cut at the right edge.
+    * </summary>
+    * <param name="context">The frame.</param>
+    * <param name="theme">The theme.</param>
+    * <param name="area">The area.</param>
+    * <param name="tree">The tree.</param>
+    * <param name="areaToken">The token of the region the tree is in.</param>
+    */
+    private static void RenderTreeRows(RenderContext context, TuiTheme theme, CellRectangle area, TreeView tree, string areaToken)
+    {
+        if (area.IsEmpty)
+        {
+            return;
+        }
+
+        for (int index = 0; index < Math.Min(tree.Rows.Count, area.Height); index++)
+        {
+            TreeRow row = tree.Rows[index];
+            int y = area.Y + index;
+            if (row.Highlight.Length > 0)
+            {
+                Fill(context, new CellRectangle(area.X, y, area.Width, 1), theme.Get(StyleTokens.Default, row.Highlight, areaToken));
+            }
+
+            context.SetLine(area.X, y, theme.ToTextLine(row.Text, row.Highlight, areaToken), area.Width);
         }
     }
 

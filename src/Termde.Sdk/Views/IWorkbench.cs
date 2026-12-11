@@ -6,7 +6,8 @@
 * menus, the status bar, the notifications on screen, the open dialog, which region has the
 * focus, and where the text cursor is). A frontend reports its window's size and its mouse
 * events, and draws the snapshots; Phase 18 carries both across a transport. The dialog
-* commands work the open dialog through it, completing a pick list's text included.
+* commands work the open dialog through it, completing a pick list's text included, and the
+* tree commands the tree view with the focus.
 */
 
 using Termde.Sdk.Input;
@@ -65,8 +66,9 @@ public enum ScrollUnit
 
 /**
 * <summary>
-* A view open in a region, as the frontend sees it: a <see cref="TextView"/> or an
-* <see cref="EditorView"/>, each giving only what fits in its region.
+* A view open in a region, as the frontend sees it: a <see cref="TextView"/>, a
+* <see cref="TreeView"/>, or an <see cref="EditorView"/>, each giving only what fits in its
+* region.
 * </summary>
 * <param name="Id">Identifies the view, such as "keys.bindings".</param>
 * <param name="Title">Its title: on its tab in the editor area, above it in a panel.</param>
@@ -322,8 +324,9 @@ public interface IWorkbench
     * Handles a mouse event in the window: a click on a menu's title opens the menu, or closes
     * it when it is open, a click on an icon bar entry activates it
     * (<see cref="ActivateIconBarEntry"/>), a click elsewhere gives the region under it the
-    * focus, dragging a panel's border resizes the panel, and the wheel scrolls the view under
-    * the pointer. While a menu is open, a click on an enabled item runs it, and any other
+    * focus, and a click on a tree's item selects it and expands or collapses it, or opens it
+    * keeping the focus; dragging a panel's border resizes the panel, and the wheel scrolls the
+    * view under the pointer. While a menu is open, a click on an enabled item runs it, and any other
     * press closes the menu and does nothing else.
     * </summary>
     * <param name="mouse">The event.</param>
@@ -505,4 +508,105 @@ public interface IWorkbench
     * <returns>False when no pick list is open, or its selected item has no completion.</returns>
     */
     bool CompleteDialogText();
+
+    /**
+    * <summary>
+    * Shows a tree in a panel, on top of the views already open there, and asks its provider
+    * for its top-level items. When a tree with the same id and provider is open there, it
+    * comes to the top as it was, expanded, scrolled, and selected; one with another provider
+    * is replaced.
+    * </summary>
+    * <param name="region">The side panel or the bottom panel.</param>
+    * <param name="id">Identifies the view, such as "explorer".</param>
+    * <param name="title">The title above it.</param>
+    * <param name="provider">Gives its items.</param>
+    * <param name="emptyText">Shown when it has no items, such as "The folder is empty."; nothing when empty.</param>
+    * <exception cref="ArgumentException">The region is not a panel.</exception>
+    */
+    void OpenTreeView(WorkbenchRegion region, string id, string title, ITreeDataProvider provider, string emptyText);
+
+    /**
+    * <summary>
+    * Asks a tree's provider again for the children of an item that is expanded and in sight,
+    * or for its top-level items, as when the folder an item stands for changed. An item out
+    * of sight is asked when it is next expanded.
+    * </summary>
+    * <param name="region">The panel.</param>
+    * <param name="id">The view's id.</param>
+    * <param name="itemId">The item's id; null for the top-level items.</param>
+    * <returns>False when no such tree is open there, or it has no such item.</returns>
+    */
+    bool RefreshTree(WorkbenchRegion region, string id, string? itemId);
+
+    /**
+    * <summary>
+    * Expands a tree down to an item, asking for the children it does not have, then selects
+    * the item and scrolls it into view, in the middle when it was out of view. The focus does
+    * not move.
+    * </summary>
+    * <param name="region">The panel.</param>
+    * <param name="id">The view's id.</param>
+    * <param name="path">The ids of the item's ancestors from a top-level item, then the item's.</param>
+    * <param name="cancellationToken">Stops the search, which then gives false.</param>
+    * <returns>A task that gives false when the tree is not open there, an id on the path is not among its parent's children, or the search was stopped.</returns>
+    */
+    Task<bool> RevealTreeItemAsync(WorkbenchRegion region, string id, IReadOnlyList<string> path, CancellationToken cancellationToken = default);
+
+    /**
+    * <summary>
+    * The selected item of a tree.
+    * </summary>
+    * <param name="region">The panel.</param>
+    * <param name="id">The view's id.</param>
+    * <returns>The item's id; null when no item is selected, or no such tree is open there.</returns>
+    */
+    string? GetTreeSelection(WorkbenchRegion region, string id);
+
+    /**
+    * <summary>
+    * Moves the selection of the tree on top of the region with the focus, keeping it in
+    * view. With no item selected, the first is.
+    * </summary>
+    * <param name="unit">How far each count moves: an item, a page of the rows shown, or to the first or last item.</param>
+    * <param name="count">How many units; negative moves up.</param>
+    * <returns>False when the region with the focus does not show a tree.</returns>
+    */
+    bool MoveTreeSelection(ScrollUnit unit, int count);
+
+    /**
+    * <summary>
+    * Expands the selected item of the tree with the focus, or, when it is expanded, selects
+    * its first child.
+    * </summary>
+    * <returns>False when the region with the focus does not show a tree.</returns>
+    */
+    bool ExpandTreeItem();
+
+    /**
+    * <summary>
+    * Collapses the selected item of the tree with the focus, or, when it is not expanded,
+    * selects its parent.
+    * </summary>
+    * <returns>False when the region with the focus does not show a tree.</returns>
+    */
+    bool CollapseTreeItem();
+
+    /**
+    * <summary>
+    * Opens the selected item of the tree with the focus through its provider, or expands or
+    * collapses it when it can be expanded.
+    * </summary>
+    * <param name="keepFocus">True to keep the focus in the tree, as Space and a click do; false to let what opens take it, as Enter does.</param>
+    * <returns>False when the region with the focus does not show a tree.</returns>
+    */
+    bool OpenTreeItem(bool keepFocus);
+
+    /**
+    * <summary>
+    * Collapses every item of the tree with the focus, selecting the top-level item the
+    * selection was under.
+    * </summary>
+    * <returns>False when the region with the focus does not show a tree.</returns>
+    */
+    bool CollapseTree();
 }

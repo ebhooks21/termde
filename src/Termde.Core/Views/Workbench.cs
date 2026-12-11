@@ -2,13 +2,14 @@
 * Workbench.cs
 * Author: Eric Hooks, 2026
 * Purpose: The core's model of the whole window: the views open in the editor area and the
-* panels (text views, and in the editor area editors of buffers), the hints shown when none
-* is, and the notifications on screen until they expire. Every change makes a new immutable
-* snapshot for the frontend to draw. Workbench.Layout.cs has the regions' layout, the focus,
-* and the mouse, Workbench.IconBar.cs the icon bar, Workbench.Editors.cs the editors and the
-* cursor, Workbench.Tabs.cs the editor area's tabs, Workbench.Status.cs the status bar,
-* Workbench.Menus.cs the menu bar and its menus, Workbench.Dialogs.cs the dialogs, and
-* Workbench.Find.cs the editor area's find bar.
+* panels (text views, trees in the panels, and in the editor area editors of buffers), the
+* hints shown when none is, and the notifications on screen until they expire. Every change
+* makes a new immutable snapshot for the frontend to draw. Workbench.Layout.cs has the
+* regions' layout, the focus, and the mouse, Workbench.IconBar.cs the icon bar,
+* Workbench.Editors.cs the editors and the cursor, Workbench.Tabs.cs the editor area's tabs,
+* Workbench.Status.cs the status bar, Workbench.Menus.cs the menu bar and its menus,
+* Workbench.Dialogs.cs the dialogs, Workbench.Find.cs the editor area's find bar, and
+* Workbench.Trees.cs the tree views.
 */
 
 using Termde.Core.Commands;
@@ -47,6 +48,9 @@ public sealed partial class Workbench : IWorkbench, IDisposable
 
     /** <summary>Context key: true while the region with the focus shows a text view.</summary> */
     public const string TextViewFocusKey = "textViewFocus";
+
+    /** <summary>Context key: true while the region with the focus shows a tree view, such as the Explorer.</summary> */
+    public const string TreeFocusKey = "treeFocus";
 
     /** <summary>Context key: true while the editor area has the focus and shows an editor.</summary> */
     public const string EditorTextFocusKey = "editorTextFocus";
@@ -335,6 +339,19 @@ public sealed partial class Workbench : IWorkbench, IDisposable
             return true;
         }
 
+        // A tree scrolls without moving its selection
+        if (views[^1] is TreeOpenView tree)
+        {
+            int treeTop = ClampTop((int)Math.Clamp(tree.TopLine + delta, int.MinValue, int.MaxValue), tree.Rows.Count, rows);
+            if (treeTop != tree.TopLine)
+            {
+                tree.TopLine = treeTop;
+                Publish();
+            }
+
+            return true;
+        }
+
         TextOpenView view = (TextOpenView)views[^1];
         int top = ClampTop(view, (int)Math.Clamp(view.TopLine + delta, int.MinValue, int.MaxValue), rows);
         if (top != view.TopLine)
@@ -348,8 +365,9 @@ public sealed partial class Workbench : IWorkbench, IDisposable
 
     /**
     * <summary>
-    * Ends the event subscriptions and the expiry timer, disposes the editors, and cancels
-    * the dialogs, so nobody waits for their answers.
+    * Ends the event subscriptions and the expiry timer, disposes the editors, cancels the
+    * dialogs, so nobody waits for their answers, and closes the trees, canceling their
+    * providers' requests.
     * </summary>
     */
     public void Dispose()
@@ -363,6 +381,11 @@ public sealed partial class Workbench : IWorkbench, IDisposable
         foreach (EditorOpenView editor in _views.Values.SelectMany(views => views).OfType<EditorOpenView>())
         {
             Detach(editor.Editor);
+        }
+
+        foreach (TreeOpenView tree in _views.Values.SelectMany(views => views).OfType<TreeOpenView>())
+        {
+            tree.Dispose();
         }
 
         _expiryTimer?.Dispose();
@@ -491,6 +514,7 @@ public sealed partial class Workbench : IWorkbench, IDisposable
         _context.SetValue(SidePanelFocusKey, focus == WorkbenchRegion.SidePanel);
         _context.SetValue(BottomPanelFocusKey, focus == WorkbenchRegion.BottomPanel);
         _context.SetValue(TextViewFocusKey, focus is { } region && _views.TryGetValue(region, out List<OpenView>? views) && views.Count > 0 && views[^1] is TextOpenView);
+        _context.SetValue(TreeFocusKey, focus is { } treeRegion && _views.TryGetValue(treeRegion, out List<OpenView>? treeViews) && treeViews.Count > 0 && treeViews[^1] is TreeOpenView);
 
         // While the keyboard is in the find bar, the editor's text does not have it
         bool findFocus = IsFindFocused;
@@ -535,9 +559,9 @@ public sealed partial class Workbench : IWorkbench, IDisposable
 
     /**
     * <summary>
-    * Makes what a region shows: its view on top (the lines of a text view that fit, or an
-    * editor's rows), with the tab strip in the editor area, or, with no view open, its
-    * hints when it is on screen.
+    * Makes what a region shows: its view on top (the lines of a text view or the rows of a
+    * tree that fit, or an editor's rows), with the tab strip in the editor area, or, with no
+    * view open, its hints when it is on screen.
     * </summary>
     * <param name="region">The editor area, the side panel, or the bottom panel.</param>
     * <returns>What it shows.</returns>
@@ -555,6 +579,8 @@ public sealed partial class Workbench : IWorkbench, IDisposable
             case TextOpenView view:
                 StyledLine[] visible = [.. view.Lines.Skip(view.TopLine).Take(VisibleRows(region))];
                 return new AreaView(new TextView(view.Id, view.Title, view.Lines.Count, view.TopLine, visible), [], tabs);
+            case TreeOpenView tree:
+                return new AreaView(BuildTree(tree, region), [], tabs);
         }
 
         if (region == WorkbenchRegion.Editor)
@@ -616,8 +642,8 @@ public sealed partial class Workbench : IWorkbench, IDisposable
 
     /**
     * <summary>
-    * Removes a view from a region's views, and its tab, and stops an editor from following
-    * its buffer.
+    * Removes a view from a region's views, and its tab, stops an editor from following its
+    * buffer, and closes a tree.
     * </summary>
     * <param name="views">The region's views.</param>
     * <param name="index">The view's index.</param>
@@ -627,6 +653,11 @@ public sealed partial class Workbench : IWorkbench, IDisposable
         if (views[index] is EditorOpenView editor)
         {
             Detach(editor.Editor);
+        }
+
+        if (views[index] is TreeOpenView tree)
+        {
+            tree.Dispose();
         }
 
         _tabs.Remove(views[index]);
@@ -641,7 +672,7 @@ public sealed partial class Workbench : IWorkbench, IDisposable
 
     /**
     * <summary>
-    * A view open in a region: a text view or an editor.
+    * A view open in a region: a text view, a tree, or an editor.
     * </summary>
     */
     private abstract class OpenView
