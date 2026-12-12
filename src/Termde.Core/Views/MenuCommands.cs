@@ -1,10 +1,11 @@
 /**
 * MenuCommands.cs
 * Author: Eric Hooks, 2026
-* Purpose: The commands that use the menu bar from the keyboard (opening a menu, moving
-* between menus and along an open menu's items, running the selected item, and closing the
-* menu) and their default key bindings: F10 and Alt with a menu's letter open a menu, and
-* the arrows, Enter, Space, and Escape work in it.
+* Purpose: The commands that use the menus from the keyboard (opening a menu of the menu bar
+* or the context menu of a tree, moving between menus and along an open menu's items, running
+* the selected item, and closing the menu) and their default key bindings: F10 and Alt with a
+* menu's letter open a menu, Shift+F10 the context menu, and the arrows, Enter, Space, and
+* Escape work in it.
 */
 
 using Termde.Sdk.Commands;
@@ -17,7 +18,7 @@ namespace Termde.Core.Views;
 * <summary>
 * Contributes the menu commands and their default key bindings.
 * </summary>
-* <param name="workbench">The workbench whose menu bar they use.</param>
+* <param name="workbench">The workbench whose menus they use.</param>
 */
 public sealed class MenuCommands(IWorkbench workbench) : ICommandContributor, IKeyBindingContributor
 {
@@ -42,6 +43,9 @@ public sealed class MenuCommands(IWorkbench workbench) : ICommandContributor, IK
     /** <summary>Runs the selected item of the open menu.</summary> */
     public const string ActivateId = "menu.activate";
 
+    /** <summary>Opens the context menu of the tree with the focus.</summary> */
+    public const string OpenContextId = "menu.openContext";
+
     /** <summary>The parameter of <see cref="OpenId"/> that names the menu.</summary> */
     public const string MenuParameter = "menu";
 
@@ -62,6 +66,14 @@ public sealed class MenuCommands(IWorkbench workbench) : ICommandContributor, IK
             Parameters = [new CommandParameter(MenuParameter, CommandParameterKind.Text, $"The id of the menu, one of {string.Join(", ", Menus.All.Select(menu => menu.Id))}; the first menu when left out.")],
             Handler = CommandDefinition.Run(invocation => Open(invocation.Arguments.GetText(MenuParameter))),
         };
+        yield return new CommandDefinition
+        {
+            Id = OpenContextId,
+            Title = "Open Context Menu",
+            Category = Category,
+            Enablement = Workbench.TreeFocusKey,
+            Handler = CommandDefinition.Run(_ => workbench.OpenContextMenu()),
+        };
         yield return Command(CloseId, "Close Menu", workbench.CloseMenu);
         yield return Command(NextId, "Next Menu", () => workbench.MoveMenu(1));
         yield return Command(PreviousId, "Previous Menu", () => workbench.MoveMenu(-1));
@@ -75,6 +87,8 @@ public sealed class MenuCommands(IWorkbench workbench) : ICommandContributor, IK
     {
         yield return new KeyBindingDefinition { Keys = "f10", Command = OpenId, When = $"!{MenuOpen}" };
         yield return new KeyBindingDefinition { Keys = "f10", Command = CloseId, When = MenuOpen };
+
+        yield return new KeyBindingDefinition { Keys = "shift+f10", Command = OpenContextId, When = Workbench.TreeFocusKey };
 
         // Alt with a menu's letter opens it, where the window manager and the terminal leave Alt free
         foreach (MenuDefinition menu in Menus.All)

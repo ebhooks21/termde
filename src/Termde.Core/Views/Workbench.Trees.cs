@@ -304,6 +304,31 @@ public sealed partial class Workbench
 
     /**
     * <summary>
+    * Handles a right click in a panel that shows a tree: the panel takes the focus, the item
+    * clicked is selected, or none below the last, and the tree's context menu opens there.
+    * </summary>
+    * <param name="region">The panel clicked.</param>
+    * <param name="column">The column clicked.</param>
+    * <param name="row">The row clicked.</param>
+    */
+    private void PressTreeMenu(WorkbenchRegion region, int column, int row)
+    {
+        CellRectangle content = _layout.Get(region).Content;
+        if (_views[region] is not [.., TreeOpenView tree] || !content.Contains(column, row))
+        {
+            return;
+        }
+
+        Focus(region);
+        tree.Selected = tree.Rows.ElementAtOrDefault(tree.TopLine + row - content.Y);
+
+        // Published first: the context keys say what the items' commands apply to
+        Publish();
+        OpenContextMenu(tree.Id, column, row);
+    }
+
+    /**
+    * <summary>
     * Expands or collapses an item that can be expanded, or has the provider open one that
     * cannot, and publishes.
     * </summary>

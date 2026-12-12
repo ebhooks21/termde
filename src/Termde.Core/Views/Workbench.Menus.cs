@@ -1,9 +1,10 @@
 /**
 * Workbench.Menus.cs
 * Author: Eric Hooks, 2026
-* Purpose: The workbench's menu bar: the items features add to its menus, the open menu and
-* its selection, the mouse on the menu bar and the open menu, running the selected item's
-* command, and laying the titles and the open menu out in cells.
+* Purpose: The workbench's menu bar and context menus: the items features add to the menus,
+* the open menu and its selection, the mouse on the menu bar and the open menu, a context
+* menu opened over a view, running the selected item's command, and laying the titles and the
+* open menu out in cells.
 */
 
 using Termde.Core.Text;
@@ -16,7 +17,7 @@ namespace Termde.Core.Views;
 
 /**
 * <summary>
-* The menu bar part of the <see cref="Workbench"/>.
+* The menu bar and context menu part of the <see cref="Workbench"/>.
 * </summary>
 */
 public sealed partial class Workbench
@@ -39,22 +40,25 @@ public sealed partial class Workbench
     /** <summary>Whether each item's command applied when the first menu opened.</summary> */
     private readonly Dictionary<MenuItemDefinition, bool> _menuItemsEnabled = new(ReferenceEqualityComparer.Instance);
 
-    /** <summary>The index in <see cref="Menus.All"/> of the open menu; -1 when none is.</summary> */
-    private int _openMenu = -1;
+    /** <summary>The id of the open menu, of the menu bar or a context menu; null when none is.</summary> */
+    private string? _openMenu;
+
+    /** <summary>The cell the open context menu is by; null when none is open, or a menu of the menu bar is.</summary> */
+    private (int Column, int Row)? _contextCell;
 
     /** <summary>The index in the open menu's rows of the selected item; -1 when none is.</summary> */
     private int _menuSelection = -1;
 
     /** <summary>Whether a menu is open.</summary> */
-    private bool IsMenuOpen => _openMenu >= 0;
+    private bool IsMenuOpen => _openMenu is not null;
 
     /** <inheritdoc/> */
     public void AddMenuItem(MenuItemDefinition item)
     {
         ArgumentNullException.ThrowIfNull(item);
-        if (!Menus.All.Any(menu => menu.Id == item.Menu))
+        if (IndexOfMenu(item.Menu) < 0 && !Menus.Context.Contains(item.Menu))
         {
-            throw new ArgumentException($"There is no menu '{item.Menu}': use one of {string.Join(", ", Menus.All.Select(menu => menu.Id))}.", nameof(item));
+            throw new ArgumentException($"There is no menu '{item.Menu}': use one of {string.Join(", ", Menus.All.Select(menu => menu.Id).Concat(Menus.Context))}.", nameof(item));
         }
 
         if (string.IsNullOrWhiteSpace(item.Command))
@@ -72,24 +76,15 @@ public sealed partial class Workbench
     /** <inheritdoc/> */
     public bool OpenMenu(string id)
     {
-        int index = IndexOfMenu(id);
-        if (index < 0 || IsDialogOpen)
+        if (IndexOfMenu(id) < 0 || IsDialogOpen)
         {
             return false;
         }
 
-        if (!IsMenuOpen)
-        {
-            // While a menu is open the context keys of the focus are false, so the items are checked first
-            _menuItemsEnabled.Clear();
-            foreach (MenuItemDefinition item in _menuItems)
-            {
-                _menuItemsEnabled[item] = _dispatcher.IsEnabled(item.Command);
-            }
-        }
-
-        _openMenu = index;
-        _menuSelection = FirstSelectable(BuildMenuRows(index));
+        CheckMenuItems();
+        _openMenu = id;
+        _contextCell = null;
+        _menuSelection = FirstSelectable(BuildMenuRows(id));
         Relayout();
         if (!IsMenuOpen)
         {
@@ -103,6 +98,39 @@ public sealed partial class Workbench
     }
 
     /** <inheritdoc/> */
+    public bool OpenContextMenu(string id, int column, int row)
+    {
+        if (!Menus.Context.Contains(id) || IsDialogOpen || !_menuItems.Exists(item => item.Menu == id && _commands.TryGetCommand(item.Command, out _)))
+        {
+            return false;
+        }
+
+        CheckMenuItems();
+        _openMenu = id;
+        _contextCell = (column, row);
+        _menuSelection = FirstSelectable(BuildMenuRows(id));
+
+        // A menu bar the user hid goes again, if a menu of it was open
+        Relayout();
+        Publish();
+        return true;
+    }
+
+    /** <inheritdoc/> */
+    public bool OpenContextMenu()
+    {
+        if (FocusedTree() is not { } tree)
+        {
+            return false;
+        }
+
+        // By the selected item's name, or the panel's corner when the item is scrolled out of view
+        CellRectangle content = _layout.Get(tree.Region).Content;
+        int line = (tree.Selected?.Row ?? 0) - tree.TopLine;
+        return OpenContextMenu(tree.Id, content.X + TreeIndent, content.Y + Math.Clamp(line, 0, Math.Max(0, content.Height - 1)));
+    }
+
+    /** <inheritdoc/> */
     public void CloseMenu()
     {
         if (!IsMenuOpen)
@@ -110,8 +138,7 @@ public sealed partial class Workbench
             return;
         }
 
-        _openMenu = -1;
-        _menuSelection = -1;
+        ForgetMenu();
         Relayout();
         Publish();
     }
@@ -119,24 +146,24 @@ public sealed partial class Workbench
     /** <inheritdoc/> */
     public bool MoveMenu(int delta)
     {
-        if (!IsMenuOpen)
+        if (_openMenu is not { } open || IndexOfMenu(open) is not (>= 0 and int index))
         {
             return false;
         }
 
         int count = Menus.All.Count;
-        return OpenMenu(Menus.All[(((_openMenu + delta) % count) + count) % count].Id);
+        return OpenMenu(Menus.All[(((index + delta) % count) + count) % count].Id);
     }
 
     /** <inheritdoc/> */
     public bool MoveMenuSelection(int delta)
     {
-        if (!IsMenuOpen)
+        if (_openMenu is not { } open)
         {
             return false;
         }
 
-        List<MenuRow> rows = BuildMenuRows(_openMenu);
+        List<MenuRow> rows = BuildMenuRows(open);
         int[] items = [.. Enumerable.Range(0, rows.Count).Where(index => rows[index].Item is not null)];
         if (items.Length == 0)
         {
@@ -157,12 +184,12 @@ public sealed partial class Workbench
     /** <inheritdoc/> */
     public bool ActivateMenuItem()
     {
-        if (!IsMenuOpen || _menuSelection < 0)
+        if (_openMenu is not { } open || _menuSelection < 0)
         {
             return false;
         }
 
-        MenuRow row = BuildMenuRows(_openMenu)[_menuSelection];
+        MenuRow row = BuildMenuRows(open)[_menuSelection];
         if (row.Item is not { } item || !row.IsEnabled)
         {
             return false;
@@ -180,7 +207,8 @@ public sealed partial class Workbench
     * Handles a press of a mouse button or the wheel on the menu bar, or anywhere while a
     * menu is open. A click on a title opens its menu, or closes it when it is open; a click
     * on an enabled item runs it; while a menu is open, any other press closes it and does
-    * nothing else.
+    * nothing else, except a right click away from an open context menu, which opens the
+    * context menu there, if there is one.
     * </summary>
     * <param name="mouse">The press.</param>
     * <returns>True when the press was handled here.</returns>
@@ -194,13 +222,15 @@ public sealed partial class Workbench
             return false;
         }
 
+        bool onMenu = bar.Menu?.Bounds.Contains(mouse.Column, mouse.Row) == true;
         if (mouse.Button != MouseButton.Left)
         {
+            bool elsewhere = mouse.Button == MouseButton.Right && _contextCell is not null && !onMenu && !onBar;
             CloseMenu();
-            return true;
+            return !elsewhere;
         }
 
-        if (onBar)
+        if (onBar && !onMenu)
         {
             if (bar.Titles.FirstOrDefault(title => mouse.Column >= title.Column && mouse.Column < title.Right) is not { } title)
             {
@@ -218,11 +248,11 @@ public sealed partial class Workbench
             return true;
         }
 
-        if (bar.Menu is { } menu && menu.Bounds.Contains(mouse.Column, mouse.Row))
+        if (onMenu && bar.Menu is { } menu && _openMenu is { } open)
         {
             // A click on the border, a line, or a disabled item does nothing
             int row = mouse.Row - menu.Bounds.Y - 1;
-            int index = MenuTop(BuildMenuRows(_openMenu).Count, menu.Rows.Count) + row;
+            int index = MenuTop(BuildMenuRows(open).Count, menu.Rows.Count) + row;
             bool inside = mouse.Column > menu.Bounds.X && mouse.Column < menu.Bounds.Right - 1;
             if (inside && row >= 0 && row < menu.Rows.Count && menu.Rows[row] is { Kind: MenuRowKind.Item, IsEnabled: true })
             {
@@ -254,22 +284,58 @@ public sealed partial class Workbench
 
     /**
     * <summary>
-    * Makes the menu bar's snapshot: the titles that fit in its row and the open menu below
-    * its title.
+    * Checks which items' commands apply where the focus is, as the first menu opens: while a
+    * menu is open the context keys of the focus are false, so the items keep that answer.
     * </summary>
-    * <returns>The menu bar; empty while it is not on screen.</returns>
+    */
+    private void CheckMenuItems()
+    {
+        if (IsMenuOpen)
+        {
+            return;
+        }
+
+        _menuItemsEnabled.Clear();
+        foreach (MenuItemDefinition item in _menuItems)
+        {
+            _menuItemsEnabled[item] = _dispatcher.IsEnabled(item.Command);
+        }
+    }
+
+    /**
+    * <summary>
+    * Takes the open menu off the screen. The caller lays the window out again and publishes.
+    * </summary>
+    */
+    private void ForgetMenu()
+    {
+        _openMenu = null;
+        _contextCell = null;
+        _menuSelection = -1;
+    }
+
+    /**
+    * <summary>
+    * Makes the menu bar's snapshot: the titles that fit in its row and the open menu, below
+    * its title or by the cell a context menu was asked for.
+    * </summary>
+    * <returns>The menu bar; without titles while it is not on screen.</returns>
     */
     private MenuBarView BuildMenuBar()
     {
         CellRectangle bounds = _layout.MenuBar.Bounds;
-        if (!_layout.MenuBar.IsShown)
+        List<MenuTitleView> titles = _layout.MenuBar.IsShown ? LayOutMenuTitles(bounds) : [];
+        MenuView? menu = null;
+        if (_contextCell is { } cell && _openMenu is { } context)
         {
-            return MenuBarView.Empty;
+            menu = BuildMenu(context, cell.Column, cell.Row + 1, _windowRows, cell.Row);
+        }
+        else if (titles.Find(title => title.Id == _openMenu) is { } open)
+        {
+            menu = BuildMenu(open.Id, open.Column, bounds.Bottom, _windowRows - bounds.Bottom, above: null);
         }
 
-        List<MenuTitleView> titles = LayOutMenuTitles(bounds);
-        MenuTitleView? open = IsMenuOpen ? titles.Find(title => title.Id == Menus.All[_openMenu].Id) : null;
-        return new MenuBarView(titles, open is null ? null : BuildMenu(open, bounds.Bottom));
+        return titles.Count == 0 && menu is null ? MenuBarView.Empty : new MenuBarView(titles, menu);
     }
 
     /**
@@ -286,10 +352,10 @@ public sealed partial class Workbench
         IReadOnlyList<MenuDefinition> menus = Menus.All;
         int[] widths = [.. menus.Select(menu => TextCells.GetLineWidth(menu.Title, 1) + 2)];
         int first = 0;
-        if (IsMenuOpen)
+        if (_openMenu is { } id && IndexOfMenu(id) is >= 0 and int open)
         {
-            int used = widths[..(_openMenu + 1)].Sum();
-            while (first < _openMenu && used > bounds.Width)
+            int used = widths[..(open + 1)].Sum();
+            while (first < open && used > bounds.Width)
             {
                 used -= widths[first];
                 first++;
@@ -310,30 +376,39 @@ public sealed partial class Workbench
 
     /**
     * <summary>
-    * Lays the open menu out: a box below its title, moved left as far as it must be to fit
-    * in the window, as tall as its rows or as the window below the menu bar allows, showing
-    * the rows around the selection when they do not all fit.
+    * Lays the open menu out: a box moved left as far as it must be to fit in the window, as
+    * tall as its rows or as it may be, showing the rows around the selection when they do not
+    * all fit. A context menu without room below its cell goes above it, or, without room
+    * there either, up from the window's bottom as far as it must.
     * </summary>
-    * <param name="title">The open menu's title.</param>
-    * <param name="top">The row below the menu bar.</param>
+    * <param name="id">The open menu's id.</param>
+    * <param name="column">The column its box starts at, where it fits.</param>
+    * <param name="top">The row its box starts at.</param>
+    * <param name="most">The most rows its box may take.</param>
+    * <param name="above">The row of a context menu's cell, which its box may end above instead; null for a menu of the menu bar, which stays below its title.</param>
     * <returns>The open menu.</returns>
     */
-    private MenuView BuildMenu(MenuTitleView title, int top)
+    private MenuView BuildMenu(string id, int column, int top, int most, int? above)
     {
-        List<MenuRow> rows = BuildMenuRows(_openMenu);
+        List<MenuRow> rows = BuildMenuRows(id);
         int titleWidth = rows.Max(row => TextCells.GetLineWidth(row.Title, 1));
         int keysWidth = rows.Max(row => TextCells.GetLineWidth(row.Keys, 1));
 
         // The border and a space either side, the titles, and the keys after a gap
         int width = Math.Min(4 + titleWidth + (keysWidth > 0 ? MenuKeysGap + keysWidth : 0), _windowColumns);
-        int height = Math.Min(rows.Count + 2, Math.Max(0, _windowRows - top));
-        int x = Math.Max(0, Math.Min(title.Column, _windowColumns - width));
+        int height = Math.Min(rows.Count + 2, Math.Max(0, most));
+        int x = Math.Max(0, Math.Min(column, _windowColumns - width));
+        if (above is { } cell && top + height > _windowRows)
+        {
+            top = cell >= height ? cell - height : Math.Max(0, _windowRows - height);
+        }
+
         int shown = Math.Max(0, height - 2);
         int first = MenuTop(rows.Count, shown);
         MenuRowView[] views = [.. rows.Skip(first).Take(shown).Select((row, index) => row.Kind == MenuRowKind.Separator
             ? MenuRowView.Separator
             : new MenuRowView(MenuRowKind.Item, row.Title, row.Keys, row.IsEnabled, first + index == _menuSelection))];
-        return new MenuView(title.Id, new CellRectangle(x, top, width, height), x + 2, x + 2 + titleWidth + MenuKeysGap, views);
+        return new MenuView(id, new CellRectangle(x, top, width, height), x + 2, x + 2 + titleWidth + MenuKeysGap, views);
     }
 
     /**
@@ -357,12 +432,11 @@ public sealed partial class Workbench
     * whether it applied when the first menu opened; or a disabled row that says the menu has
     * no items.
     * </summary>
-    * <param name="menu">The menu's index in <see cref="Menus.All"/>.</param>
+    * <param name="id">The menu's id.</param>
     * <returns>The rows.</returns>
     */
-    private List<MenuRow> BuildMenuRows(int menu)
+    private List<MenuRow> BuildMenuRows(string id)
     {
-        string id = Menus.All[menu].Id;
         List<MenuRow> rows = [];
         int? group = null;
         foreach (MenuItemDefinition item in _menuItems.Where(item => item.Menu == id).OrderBy(item => item.Group).ThenBy(item => item.Order))

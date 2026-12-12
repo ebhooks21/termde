@@ -326,8 +326,10 @@ public interface IWorkbench
     * (<see cref="ActivateIconBarEntry"/>), a click elsewhere gives the region under it the
     * focus, and a click on a tree's item selects it and expands or collapses it, or opens it
     * keeping the focus; dragging a panel's border resizes the panel, and the wheel scrolls the
-    * view under the pointer. While a menu is open, a click on an enabled item runs it, and any other
-    * press closes the menu and does nothing else.
+    * view under the pointer. A right click on a tree gives it the focus, selects the item under
+    * it, and opens the tree's context menu there. While a menu is open, a click on an enabled
+    * item runs it, and any other press closes the menu and does nothing else, except a right
+    * click away from a context menu, which opens the one there.
     * </summary>
     * <param name="mouse">The event.</param>
     */
@@ -394,10 +396,32 @@ public interface IWorkbench
     * when the first menu opened, which is where their commands run. A menu bar the user hid
     * shows while a menu is open.
     * </summary>
-    * <param name="id">The menu's id, one of <see cref="Menus"/>.</param>
+    * <param name="id">The menu's id, one of <see cref="Menus.All"/>.</param>
     * <returns>False when no menu has the id, a dialog is open, or the window is too short for the menu bar.</returns>
     */
     bool OpenMenu(string id);
+
+    /**
+    * <summary>
+    * Opens a context menu by a cell of the window, closing the open menu: a box below the
+    * cell, above it when there is no room below, so the row it is about stays in sight. It
+    * has the keyboard and the mouse as a menu of the menu bar does, and its items are
+    * enabled for where the focus is now.
+    * </summary>
+    * <param name="id">The menu's id, one of <see cref="Menus.Context"/>.</param>
+    * <param name="column">The cell's column.</param>
+    * <param name="row">The cell's row.</param>
+    * <returns>False when the menu has no items, or a dialog is open.</returns>
+    */
+    bool OpenContextMenu(string id, int column, int row);
+
+    /**
+    * <summary>
+    * Opens the context menu of the tree with the focus, by its selected item.
+    * </summary>
+    * <returns>False when the region with the focus does not show a tree, or the tree has no context menu.</returns>
+    */
+    bool OpenContextMenu();
 
     /**
     * <summary>
@@ -411,7 +435,7 @@ public interface IWorkbench
     * Opens the menu to the right or left of the open one, wrapping around at the ends.
     * </summary>
     * <param name="delta">How many menus right; negative to move left.</param>
-    * <returns>False when no menu is open.</returns>
+    * <returns>False when no menu is open, or a context menu is, which has none beside it.</returns>
     */
     bool MoveMenu(int delta);
 

@@ -278,6 +278,7 @@ public sealed class TermdeHostTests : IDisposable
             right             tree.expand                 Tree: Expand                                 treeFocus                             default
             shift+down        editor.cursorDown           Editor: Cursor Down { select = true }        editorTextFocus                       preset
             shift+end         editor.cursorEnd            Editor: Cursor End { select = true }         editorTextFocus                       preset
+            shift+f10         menu.openContext            Menu: Open Context Menu                      treeFocus                             default
             shift+f3          find.previous               Find: Find Previous                          editorTextFocus || findFocus          preset
             shift+f6          layout.focusPreviousRegion  View: Focus Previous Region                                                        default
             shift+home        editor.cursorHome           Editor: Cursor Home { select = true }        editorTextFocus                       preset
