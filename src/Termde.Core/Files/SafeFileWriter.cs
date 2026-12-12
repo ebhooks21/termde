@@ -39,6 +39,12 @@ internal static class SafeFileWriter
             throw new UnauthorizedAccessException($"{path} is read-only.");
         }
 
+        // Writing to a pipe waits for a program to read it, and replacing one would break it
+        if (exists && SpecialFiles.IsSpecial(target))
+        {
+            throw new IOException($"{path} is a pipe, a socket, or a device, not a file with text.");
+        }
+
         FileOwnership ownership = default;
         bool knowsOwnership = exists && OperatingSystem.IsLinux() && UnixFileSystem.TryGetOwnership(target, out ownership);
 

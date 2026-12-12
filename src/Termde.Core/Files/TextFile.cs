@@ -116,7 +116,7 @@ public sealed class TextFile : IDisposable
     * <exception cref="FileNotFoundException">The file does not exist.</exception>
     * <exception cref="NotTextFileException">The file looks binary and <see cref="TextFileOptions.AllowBinary"/> is not set.</exception>
     * <exception cref="TextTooLongException">The text is longer than a buffer holds.</exception>
-    * <exception cref="IOException">The file cannot be read.</exception>
+    * <exception cref="IOException">The file cannot be read, or is a pipe, a socket, or a device.</exception>
     * <exception cref="UnauthorizedAccessException">The user may not read the file.</exception>
     */
     public static TextFile Open(string path, TextFileOptions options)
@@ -326,9 +326,16 @@ public sealed class TextFile : IDisposable
     * <param name="editorConfig">The file's .editorconfig properties.</param>
     * <param name="chosen">An encoding the user chose, over .editorconfig's charset and the options'; null for none.</param>
     * <returns>What was read.</returns>
+    * <exception cref="IOException">The file is a pipe, a socket, or a device, or cannot be read.</exception>
     */
     private static FileRead Read(string path, TextFileOptions options, EditorConfigProperties editorConfig, FileEncoding? chosen = null)
     {
+        // Opening a pipe waits for a program to write to it, which would stop the editor
+        if (SpecialFiles.IsSpecial(path))
+        {
+            throw new IOException("It is a pipe, a socket, or a device, not a file with text.");
+        }
+
         // The stamp is taken first, so a write while reading shows as a change afterwards
         FileStamp stamp = FileStamp.Read(path) ?? throw new FileNotFoundException($"{path} does not exist.", path);
         using FileStream stream = new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);

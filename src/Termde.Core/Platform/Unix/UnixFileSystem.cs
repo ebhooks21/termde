@@ -2,7 +2,8 @@
 * UnixFileSystem.cs
 * Author: Eric Hooks, 2026
 * Purpose: File system calls .NET does not offer with the needed behavior on Linux and macOS:
-* renaming without copying, whether the user may write a file, and a file's owner and links.
+* renaming without copying, whether the user may write a file, a file's owner and links, and
+* what kind of file it is.
 */
 
 using System.Runtime.InteropServices;
@@ -69,6 +70,36 @@ internal static partial class UnixFileSystem
             }
 
             ownership = new FileOwnership(status.UserId, status.GroupId, status.Links);
+            return true;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    /**
+    * <summary>
+    * Gets what kind of file a path is with statx(2), on Linux.
+    * </summary>
+    * <param name="path">The path; symbolic links are followed.</param>
+    * <param name="type">The kind of file.</param>
+    * <returns>True when it was read; false when nothing is there, or the C library has no statx.</returns>
+    */
+    public static bool TryGetFileType(string path, out UnixFileType type)
+    {
+        const int CurrentDirectory = -100;
+        const uint TypeOnly = 0x01;
+        const int TypeBits = 0xF000;
+        type = default;
+        try
+        {
+            if (StatXNative(CurrentDirectory, path, 0, TypeOnly, out StatX status) != 0 || (status.Mask & TypeOnly) == 0)
+            {
+                return false;
+            }
+
+            type = (UnixFileType)(status.Mode & TypeBits);
             return true;
         }
         catch (EntryPointNotFoundException)
@@ -152,6 +183,38 @@ internal readonly record struct FileOwnership(uint UserId, uint GroupId, uint Li
 
 /**
 * <summary>
+* The kinds of file, as the type bits of a file's mode say (S_IFMT).
+* </summary>
+*/
+internal enum UnixFileType
+{
+    /** <summary>Not known.</summary> */
+    Unknown = 0,
+
+    /** <summary>A named pipe.</summary> */
+    Pipe = 0x1000,
+
+    /** <summary>A device read by characters, such as /dev/null or a terminal.</summary> */
+    CharacterDevice = 0x2000,
+
+    /** <summary>A folder.</summary> */
+    Folder = 0x4000,
+
+    /** <summary>A device read by blocks, such as a disk.</summary> */
+    BlockDevice = 0x6000,
+
+    /** <summary>A file with contents.</summary> */
+    Regular = 0x8000,
+
+    /** <summary>A symbolic link.</summary> */
+    Link = 0xA000,
+
+    /** <summary>A socket.</summary> */
+    Socket = 0xC000,
+}
+
+/**
+* <summary>
 * The start of struct statx, whose layout is the same on every Linux architecture; the rest
 * of its 256 bytes are not read.
 * </summary>
@@ -174,4 +237,8 @@ internal struct StatX
     /** <summary>The group.</summary> */
     [FieldOffset(24)]
     public uint GroupId;
+
+    /** <summary>The type bits and the permissions.</summary> */
+    [FieldOffset(28)]
+    public ushort Mode;
 }
