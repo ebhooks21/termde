@@ -17,6 +17,7 @@ using Termde.Core.Configuration;
 using Termde.Core.Context;
 using Termde.Core.Editors;
 using Termde.Core.Events;
+using Termde.Core.Explorer;
 using Termde.Core.Files;
 using Termde.Core.Keymaps;
 using Termde.Core.Notifications;
@@ -188,6 +189,8 @@ internal static class TermdeHost
         services.AddSingleton<ICommandContributor>(services => services.GetRequiredService<FileCommands>());
         services.AddSingleton<CommandPalette>();
         services.AddSingleton<ICommandContributor>(services => services.GetRequiredService<CommandPalette>());
+        services.AddSingleton<ExplorerCommands>();
+        services.AddSingleton<ICommandContributor>(services => services.GetRequiredService<ExplorerCommands>());
 
         // Registers the contributed commands when the host starts, before the frontend runs
         services.AddHostedService<CommandRegistration>();
@@ -263,6 +266,7 @@ internal static class TermdeHost
         services.AddSingleton<ISettingContributor, BufferSettings>();
         services.AddSingleton<ISettingContributor, WorkbenchSettings>();
         services.AddSingleton<ISettingContributor, EditorSettings>();
+        services.AddSingleton<ISettingContributor, ExplorerSettings>();
 
         // Loads the files when the host starts, after KeyBindingRegistration has set the default bindings
         services.AddHostedService<ConfigurationLoading>();
@@ -279,6 +283,7 @@ internal static class TermdeHost
     private static void AddWorkbench(IServiceCollection services)
     {
         services.AddSingleton<IThemeTokenContributor, WorkbenchThemeTokens>();
+        services.AddSingleton<IThemeTokenContributor, ExplorerThemeTokens>();
         services.AddSingleton<ThemeService>();
         services.AddSingleton<IThemeService>(services => services.GetRequiredService<ThemeService>());
         services.AddSingleton<Workbench>();
@@ -287,6 +292,7 @@ internal static class TermdeHost
 
         // Each feature adds its icon bar entries here
         services.AddSingleton<SidePanelViews>();
+        services.AddSingleton<IIconBarContributor>(services => services.GetRequiredService<ExplorerCommands>());
         services.AddSingleton<IIconBarContributor>(services => services.GetRequiredService<SidePanelViews>());
 
         // Adds the entries when the host starts, after ConfigurationLoading, so the icons are drawn in the style set
@@ -301,6 +307,7 @@ internal static class TermdeHost
         services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<TabCommands>());
         services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<CommandPalette>());
         services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<LayoutCommands>());
+        services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<ExplorerCommands>());
         services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<SidePanelViews>());
         services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<KeyBindingsView>());
 
@@ -333,6 +340,8 @@ internal static class TermdeHost
     {
         services.AddSingleton<EditorService>();
         services.AddSingleton<FileActions>();
+        services.AddSingleton<IGitIgnoreChecker, GitIgnoreChecker>();
+        services.AddSingleton<FileExplorer>();
         services.AddSingleton<DiskChangeConfirmation>();
 
         // Watches the buffers from the start, before FileOpening opens any

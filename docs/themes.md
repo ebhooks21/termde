@@ -67,8 +67,11 @@ The workbench's tokens, with how the default theme draws them:
 | `tree` | A tree view's rows, such as the Explorer's: the marks before folders, and the labels and icons of items without a token of their own, over the panel | the terminal's colors |
 | `tree.selected` | The selected item of a tree view, the whole row, while its panel has the focus | reverse |
 | `tree.selected.inactive` | The selected item of a tree view, the whole row, while its panel does not have the focus, such as the active file the Explorer shows while you type in it | bold, not reversed |
+| `explorer` | The Explorer's files: their names and icons, over the tree's rows | the terminal's colors |
+| `explorer.folder` | The Explorer's folders: their names and icons, over `explorer` | `blue`, bold |
+| `explorer.ignored` | The files and folders git ignores, in place of `explorer` or `explorer.folder`, unless `explorer.hide-git-ignored` leaves them out | `bright-black` |
 
-The tokens are named in `StyleTokens` (`Termde.Sdk/Views`) and defined in `WorkbenchThemeTokens` (`Termde.Core/Views`). Vim mode (Phase 7) adds its modes' tokens under `statusbar.mode` (`statusbar.mode.normal`, `statusbar.mode.insert`), and version control (Phase 10) the branch's (`statusbar.branch`).
+The tokens are named in `StyleTokens` (`Termde.Sdk/Views`) and defined in `WorkbenchThemeTokens` (`Termde.Core/Views`), and the Explorer's in `ExplorerThemeTokens` (`Termde.Core/Explorer`). Vim mode (Phase 7) adds its modes' tokens under `statusbar.mode` (`statusbar.mode.normal`, `statusbar.mode.insert`), and version control (Phase 10) the branch's (`statusbar.branch`).
 
 A token drawn over another, as a tab's marks are over the tab, also brings what its parents set: `tabs.modified` inherits `tabs`, so a color set on `tabs` would win over `tabs.active` under the marker. The default theme sets nothing on `tabs` for that reason. The same goes for `editor.line-number` over `editor.gutter`, which inherits `editor`. Phase 6 (`colorscheme-system`) settles it before colorschemes can set these tokens (`findings/0030`).
 

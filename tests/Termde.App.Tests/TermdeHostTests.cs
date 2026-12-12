@@ -17,6 +17,7 @@ using Termde.Core.Buffers;
 using Termde.Core.Commands;
 using Termde.Core.Configuration;
 using Termde.Core.Editors;
+using Termde.Core.Explorer;
 using Termde.Core.Keymaps;
 using Termde.Core.Platform;
 using Termde.Core.Platform.Clipboard;
@@ -62,7 +63,8 @@ public sealed class TermdeHostTests : IDisposable
     * <summary>
     * Every service resolves (the container also validates the wiring when it is built),
     * termde's lifetime replaces the Generic Host's console lifetime, no buffer is open, and
-    * the workbench is drawn in the default theme, which sets every workbench token.
+    * the workbench is drawn in the default theme, which sets every token of the workbench
+    * and the Explorer.
     * </summary>
     */
     [Fact]
@@ -79,7 +81,7 @@ public sealed class TermdeHostTests : IDisposable
         ThemeService themes = host.Services.GetRequiredService<ThemeService>();
         Assert.Same(themes, host.Services.GetRequiredService<IThemeService>());
         Assert.Same(themes.Default, host.Services.GetRequiredService<IWorkbench>().Current.Theme);
-        Assert.Equal(new WorkbenchThemeTokens().GetTokens().Select(token => token.Name).Order(StringComparer.Ordinal), themes.Tokens.Select(token => token.Name));
+        Assert.Equal(new WorkbenchThemeTokens().GetTokens().Concat(new ExplorerThemeTokens().GetTokens()).Select(token => token.Name).Order(StringComparer.Ordinal), themes.Tokens.Select(token => token.Name));
     }
 
     /**
@@ -330,8 +332,9 @@ public sealed class TermdeHostTests : IDisposable
 
         await StartHostedServicesAsync(services);
 
-        Assert.Equal([SidePanelViews.ExplorerId, SidePanelViews.SourceControlId], workbench.Current.IconBar.Items.Select(item => item.Id));
-        Assert.Equal(SidePanelViews.ExplorerId, workbench.Current.SidePanel.ActiveView?.Id);
+        Assert.Equal([FileExplorer.ViewId, SidePanelViews.SourceControlId], workbench.Current.IconBar.Items.Select(item => item.Id));
+        Assert.Equal(FileExplorer.ViewId, workbench.Current.SidePanel.ActiveView?.Id);
+        Assert.IsType<TreeView>(workbench.Current.SidePanel.ActiveView);
         Assert.Equal(WorkbenchRegion.Editor, workbench.Current.Focus);
     }
 
@@ -472,7 +475,7 @@ public sealed class TermdeHostTests : IDisposable
         Assert.Same(services.GetRequiredService<ISettings>(), services.GetRequiredService<Settings>());
         await StartHostedServicesAsync(services);
 
-        Assert.Equal(["editor.auto-close-brackets", "editor.auto-close-quotes", "editor.auto-indent", "editor.cursor-blink", "editor.cursor-style", "editor.detect-indentation", "editor.insert-spaces", "editor.line-numbers", "editor.primary-selection", "editor.scroll-off", "editor.soft-wrap", "editor.tab-size", "editor.undo-limit", "files.editorconfig", "files.encoding", "files.fallback-encoding", "files.insert-final-newline", "files.large-file-size", "files.line-ending", "files.trim-trailing-whitespace", "input.escape-timeout", "input.kitty-keyboard", "input.mouse", "keys.preset", "keys.sequence-timeout", "workbench.icon-style"], services.GetRequiredService<ISettings>().Definitions.Select(setting => setting.Key));
+        Assert.Equal(["editor.auto-close-brackets", "editor.auto-close-quotes", "editor.auto-indent", "editor.cursor-blink", "editor.cursor-style", "editor.detect-indentation", "editor.insert-spaces", "editor.line-numbers", "editor.primary-selection", "editor.scroll-off", "editor.soft-wrap", "editor.tab-size", "editor.undo-limit", "explorer.auto-reveal", "explorer.hide-git-ignored", "files.editorconfig", "files.encoding", "files.fallback-encoding", "files.insert-final-newline", "files.large-file-size", "files.line-ending", "files.trim-trailing-whitespace", "input.escape-timeout", "input.kitty-keyboard", "input.mouse", "keys.preset", "keys.sequence-timeout", "workbench.icon-style"], services.GetRequiredService<ISettings>().Definitions.Select(setting => setting.Key));
         Assert.Equal(400L, services.GetRequiredService<ISettings>().GetValue(KeymapSettings.SequenceTimeout));
         int quitRequests = 0;
         using IDisposable subscription = services.GetRequiredService<IEventBus>().Subscribe<QuitRequested>(_ => quitRequests++);

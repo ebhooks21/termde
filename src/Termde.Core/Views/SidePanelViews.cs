@@ -1,9 +1,9 @@
 /**
 * SidePanelViews.cs
 * Author: Eric Hooks, 2026
-* Purpose: The icon bar's built-in entries: Explorer and Source Control, which the View menu
-* also opens. Until the file tree (Phase 5) and version control (Phase 10) arrive, their
-* views say when they come; those features replace these views with their own.
+* Purpose: The icon bar's Source Control entry, which the View menu also opens. Until version
+* control arrives (Phase 10), its view says when it comes; that feature replaces it with its
+* own. The Explorer's entry is the Explorer's (Termde.Core.Explorer.ExplorerCommands).
 */
 
 using Termde.Sdk.Commands;
@@ -13,26 +13,15 @@ namespace Termde.Core.Views;
 
 /**
 * <summary>
-* Contributes the built-in icon bar entries and their items in the View menu, and opens their
-* views in the side panel.
+* Contributes the Source Control icon bar entry and its item in the View menu, and opens its
+* view in the side panel.
 * </summary>
 * <param name="workbench">The workbench whose side panel shows the views.</param>
 */
 public sealed class SidePanelViews(IWorkbench workbench) : IIconBarContributor, IMenuContributor
 {
-    /** <summary>The Explorer entry and its view.</summary> */
-    public const string ExplorerId = "explorer";
-
     /** <summary>The Source Control entry and its view.</summary> */
     public const string SourceControlId = "sourceControl";
-
-    /**
-    * <summary>
-    * Explorer's icon: a folder in Nerd Font glyphs, as in the Phase 0 spike, and a list
-    * otherwise. Most monospaced fonts have the Unicode symbol (findings/0028).
-    * </summary>
-    */
-    public static readonly Icon ExplorerIcon = new("", "≡", "F");
 
     /**
     * <summary>
@@ -47,14 +36,6 @@ public sealed class SidePanelViews(IWorkbench workbench) : IIconBarContributor, 
     {
         yield return new IconBarEntry
         {
-            Id = ExplorerId,
-            Title = "Explorer",
-            Icon = ExplorerIcon,
-            Order = 100,
-            Open = () => Show(ExplorerId, "Explorer", "Files come in Phase 5"),
-        };
-        yield return new IconBarEntry
-        {
             Id = SourceControlId,
             Title = "Source Control",
             Icon = SourceControlIcon,
@@ -67,7 +48,6 @@ public sealed class SidePanelViews(IWorkbench workbench) : IIconBarContributor, 
     public IEnumerable<MenuItemDefinition> GetMenuItems()
     {
         // As a click on the entry: shows the view, or hides the side panel when it shows it
-        yield return Item(ExplorerId, "Explorer", 100);
         yield return Item(SourceControlId, "Source Control", 200);
     }
 

@@ -4,7 +4,7 @@
 * Purpose: Tests for the icon bar: entries in order and shown while their conditions hold,
 * activating an entry (its view in the side panel, or the side panel hidden when it shows it
 * already) by keyboard, command, and click, the keyboard selection and the focus, the icon
-* style setting, the checks on entries, and the built-in entries.
+* style setting, the checks on entries, and the built-in Source Control entry.
 */
 
 using Microsoft.Extensions.Logging.Abstractions;
@@ -360,23 +360,21 @@ public sealed class WorkbenchIconBarTests : IDisposable
 
     /**
     * <summary>
-    * The built-in entries, Explorer and Source Control, are valid, have Unicode icons most
-    * fonts have, and open views that say when their features come.
+    * The built-in Source Control entry is valid, has a Unicode icon most fonts have, and
+    * opens a view that says when its feature comes. The Explorer's entry is tested with the
+    * Explorer.
     * </summary>
     */
     [Fact]
-    public void TheBuiltInEntriesOpenTheirViews()
+    public void TheSourceControlEntryOpensItsView()
     {
         foreach (IconBarEntry entry in new SidePanelViews(_workbench).GetIconBarEntries())
         {
             _workbench.AddIconBarEntry(entry);
         }
 
-        Assert.Equal([SidePanelViews.ExplorerId, SidePanelViews.SourceControlId], Ids());
-        Assert.Equal(["≡", "±"], _workbench.Current.IconBar.Items.Select(item => item.Icon));
-        Assert.True(_workbench.OpenIconBarEntry(SidePanelViews.ExplorerId));
-        Assert.Equal("Explorer", _workbench.Current.SidePanel.ActiveView!.Title);
-        Assert.Equal("Files come in Phase 5", Assert.IsType<TextView>(_workbench.Current.SidePanel.ActiveView).Lines[0].Text);
+        Assert.Equal([SidePanelViews.SourceControlId], Ids());
+        Assert.Equal(["±"], _workbench.Current.IconBar.Items.Select(item => item.Icon));
         Assert.True(_workbench.OpenIconBarEntry(SidePanelViews.SourceControlId));
         Assert.Equal("Source Control", _workbench.Current.SidePanel.ActiveView!.Title);
         Assert.Equal("Git comes in Phase 10", Assert.IsType<TextView>(_workbench.Current.SidePanel.ActiveView).Lines[0].Text);

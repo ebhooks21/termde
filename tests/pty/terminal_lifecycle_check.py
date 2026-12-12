@@ -12,7 +12,10 @@ notification, and no output while idle), and the layout (the regions and their b
 panels shown, hidden, and resized by dragging their borders, the focus moved by F6 and by
 clicks and shown by the color of the focused region's border, and the wheel scrolling the
 view under the pointer), the icon bar (its entries, clicks and keys that switch the side
-panel's view, and the icon style changed in the configuration file), an editor (a file
+panel's view, and the icon style changed in the configuration file), the Explorer (the
+workspace folder's files, following those made, renamed, and deleted on disk, keys and
+clicks that expand folders and open files, the active file revealed, what git ignores dimmed
+and left out, icons by type, and one inotify instance for every folder), an editor (a file
 named on the command line, its gutter, the text cursor's place and shape, keys and clicks
 that move it, a drag that selects, the wheel, and the cursor hidden while another region has
 the focus), tabs (several files in tabs, scrolling in a narrow window, Ctrl+Left and
@@ -337,7 +340,7 @@ SIDE_PANEL = 6
 SIDE_PANEL_BORDER = 35
 EDITOR = 36
 EDITOR_WIDTH = 80 - EDITOR
-BRIGHT_BLACK, CYAN = 8, 6
+BRIGHT_BLACK, CYAN, BLUE = 8, 6, 4
 MENU_TITLES = " File  Edit  View  Workspace  Build  Run  VCS  Tools  Help"
 # The File menu as it opens from column 0, 36 columns wide
 FILE_MENU = ["┌──────────────────────────────────┐", "│ New File                  ctrl+n │", "│ Open File...              ctrl+o │",
@@ -539,6 +542,82 @@ if started(t, "icon bar"):
     report("icon-style = \"ascii\" in config.toml draws letters at once", t.wait_for_screen(lambda s: s.at(ICON, 1) == "F" and s.at(ICON, 3) == "G"))
     t.write_config('[workbench]\nicon-style = "nerd-font"\n')
     report("and \"nerd-font\" Nerd Font glyphs", t.wait_for_screen(lambda s: s.at(ICON, 1) == "\uf07b" and s.at(ICON, 3) == "\ue0a0"))
+    t.send(b"\x11")
+    report("Ctrl+Q exits with 0", t.wait_exit() == 0)
+
+print("=== the Explorer ===")
+t = Termde(cols=80, rows=24, files={"README.md": "# Read me\n"})
+if started(t, "explorer"):
+    def row(s, line):
+        """A row of the side panel under its title, counted from 0."""
+        return s.part(2 + line, SIDE_PANEL, SIDE_PANEL_BORDER)
+
+    def shows(s, *rows):
+        """Whether the tree's rows are these, and no more."""
+        return all(row(s, line) == text for line, text in enumerate((*rows, "")))
+
+    def inside(*names):
+        return os.path.join(t.workspace, *names)
+
+    def write(text, *names):
+        os.makedirs(os.path.dirname(inside(*names)), exist_ok=True)
+        with open(inside(*names), "w") as file:
+            file.write(text)
+
+    def inotify_instances():
+        """How many inotify instances termde has, of the few a user may have (findings/0027)."""
+        links = [os.readlink(fd) for fd in glob.glob(f"/proc/{t.pid}/fd/*") if os.path.islink(fd)]
+        return links.count("anon_inode:inotify")
+
+    report("the Explorer lists the workspace folder, with the active file marked, the focus in the editor",
+           t.wait_for_screen(lambda s: shows(s, "  README.md") and not s.is_reversed(SIDE_PANEL + 2, 2) and s.cursor() is not None))
+    write("class A { }\n", "src", "a.cs")
+    write("class B { }\n", "src", "deep", "b.cs")
+    report("folders made while it is open appear, before the files, in the folders' color",
+           t.wait_for_screen(lambda s: shows(s, "▸ src", "  README.md") and s.color(SIDE_PANEL + 2, 2) == BLUE and s.color(SIDE_PANEL + 2, 3) is None))
+    t.send(b"\x1b[17~\x1b[17~")  # f6 twice: the icon bar, then the side panel
+    report("with the focus, the selected row is in reverse video to the panel's border",
+           t.wait_for_screen(lambda s: s.is_reversed(SIDE_PANEL, 3) and s.is_reversed(SIDE_PANEL_BORDER - 1, 3) and not s.is_reversed(SIDE_PANEL, 2)))
+    t.send(b"\x1b[A\x1b[C")  # up, right
+    report("Up selects the folder and Right expands it", t.wait_for_screen(lambda s: shows(s, "▾ src", "  ▸ deep", "    a.cs", "  README.md") and s.is_reversed(SIDE_PANEL, 2)))
+    write("", "src", "new.cs")
+    report("a file made in an expanded folder appears", t.wait_for_screen(lambda s: shows(s, "▾ src", "  ▸ deep", "    a.cs", "    new.cs", "  README.md")))
+    os.rename(inside("src", "new.cs"), inside("src", "0.cs"))
+    report("renamed, it moves to its place", t.wait_for_screen(lambda s: shows(s, "▾ src", "  ▸ deep", "    0.cs", "    a.cs", "  README.md")))
+    os.remove(inside("src", "0.cs"))
+    report("and deleted, it goes", t.wait_for_screen(lambda s: shows(s, "▾ src", "  ▸ deep", "    a.cs", "  README.md")))
+    t.send(b"\x1b[B\x1b[B ")  # down, down, space
+    report("Space opens a file and keeps the focus in the tree",
+           t.wait_for_screen(lambda s: "class A { }" in s.part(1, EDITOR) + s.part(2, EDITOR) and s.is_reversed(SIDE_PANEL, 4) and s.cursor() is None))
+    t.send(b"\r")
+    report("Enter gives the editor the focus", t.wait_for_screen(lambda s: s.cursor() is not None and not s.is_reversed(SIDE_PANEL, 4)))
+    before = inotify_instances()
+    t.send(mouse(0, SIDE_PANEL + 4, 3) + mouse(0, SIDE_PANEL + 4, 3, release=True))
+    report("a click on a folder expands it", t.wait_for_screen(lambda s: shows(s, "▾ src", "  ▾ deep", "      b.cs", "    a.cs", "  README.md")))
+    report("watching it takes no inotify instance of its own", before > 0 and inotify_instances() == before, f"{before} and then {inotify_instances()}")
+    t.send(mouse(0, SIDE_PANEL + 4, 2) + mouse(0, SIDE_PANEL + 4, 2, release=True))
+    report("a click on an expanded folder collapses it", t.wait_for_screen(lambda s: shows(s, "▸ src", "  README.md")))
+    t.send(b"\x1b[17~\x1b[1;5C")  # f6 to the editor, ctrl+right: the other tab
+    report("the file of the tab shown is selected", t.wait_for_screen(lambda s: "# Read me" in s.text() and shows(s, "▸ src", "  README.md")))
+    t.send(b"\x1b[1;5C")
+    report("and the folders down to it are expanded",
+           t.wait_for_screen(lambda s: "class A { }" in s.text() and shows(s, "▾ src", "  ▾ deep", "      b.cs", "    a.cs", "  README.md")))
+    subprocess.run(["git", "init", "-q", t.workspace], check=True)
+    write("", "bin", "a.dll")
+    write("bin/\n", ".gitignore")
+    report("what git ignores is dimmed, and .git is not shown",
+           t.wait_for_screen(lambda s: shows(s, "▸ bin", "▾ src", "  ▾ deep", "      b.cs", "    a.cs", "  .gitignore", "  README.md") and s.color(SIDE_PANEL + 2, 2) == BRIGHT_BLACK
+                             and s.color(SIDE_PANEL + 2, 3) == BLUE))
+    t.write_config("[explorer]\nhide-git-ignored = true\n")
+    report("explorer.hide-git-ignored in config.toml leaves it out at once",
+           t.wait_for_screen(lambda s: shows(s, "▾ src", "  ▾ deep", "      b.cs", "    a.cs", "  .gitignore", "  README.md")))
+    t.write_config('[workbench]\nicon-style = "nerd-font"\n')
+    report("Nerd Font icons go by the files' types",
+           t.wait_for_screen(lambda s: row(s, 1) == "\uf47c \uf07c src" and row(s, 4) == "    \ue648 a.cs" and row(s, 6) == "  \ue609 README.md"))
+    t.pump(0.5)
+    idle = len(t.output)
+    t.pump(1.0)
+    report("nothing written while idle", len(t.output) == idle, f"{len(t.output) - idle} bytes")
     t.send(b"\x11")
     report("Ctrl+Q exits with 0", t.wait_exit() == 0)
 

@@ -7,6 +7,7 @@
 */
 
 using System.Text.RegularExpressions;
+using Termde.Core.Explorer;
 using Termde.Core.Views;
 using Termde.Sdk.Themes;
 
@@ -54,7 +55,8 @@ public sealed partial class ThemeSourceTests
 
     /**
     * <summary>
-    * The theme document lists every workbench token, so theme authors can find them all.
+    * The theme document lists every token of the workbench and the Explorer, so theme
+    * authors can find them all.
     * </summary>
     */
     [Fact]
@@ -62,7 +64,8 @@ public sealed partial class ThemeSourceTests
     {
         string document = File.ReadAllText(Path.Combine(Root, "docs", "themes.md"));
 
-        IEnumerable<ThemeToken> missing = new WorkbenchThemeTokens().GetTokens().Where(token => !document.Contains($"`{token.Name}`", StringComparison.Ordinal));
+        IEnumerable<ThemeToken> tokens = new WorkbenchThemeTokens().GetTokens().Concat(new ExplorerThemeTokens().GetTokens());
+        IEnumerable<ThemeToken> missing = tokens.Where(token => !document.Contains($"`{token.Name}`", StringComparison.Ordinal));
 
         Assert.Empty(missing.Select(token => token.Name));
     }
