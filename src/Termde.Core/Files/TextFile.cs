@@ -6,8 +6,8 @@
 * text is indented. Saves are atomic, run off the editor loop, refuse read-only files and
 * files changed on disk since, apply the whitespace edits .editorconfig or the options ask
 * for, and mark the history saved; reloading a file changed on disk, or reopening it in
-* another encoding, is an edit that can be undone, and changing its line ending leaves it
-* modified until it is saved.
+* another encoding, is an edit that can be undone, changing its line ending leaves it
+* modified until it is saved, and holding it keeps it still while it is moved on disk.
 */
 
 using Termde.Core.Text;
@@ -24,8 +24,11 @@ namespace Termde.Core.Files;
 */
 public sealed class TextFile : IDisposable
 {
-    /** <summary>Lets one save run at a time.</summary> */
+    /** <summary>Lets one save, or one hold, run at a time.</summary> */
     private readonly SemaphoreSlim _saving = new(1, 1);
+
+    /** <summary>Whether the file on disk was as last read or saved when the hold under way began.</summary> */
+    private bool _heldInSync;
 
     /** <summary>What the file looked like on disk when it was last read or saved; null when it never was.</summary> */
     private FileStamp? _stamp;
@@ -102,8 +105,8 @@ public sealed class TextFile : IDisposable
     /** <summary>Whether the text differs from what was last read or saved.</summary> */
     public bool IsModified => History.IsModified;
 
-    /** <summary>Whether a save is under way.</summary> */
-    public bool IsSaving => _saving.CurrentCount == 0;
+    /** <summary>Whether a save is under way, or the file is held while it is moved (<see cref="HoldAsync"/>).</summary> */
+    public bool IsBusy => _saving.CurrentCount == 0;
 
     /**
     * <summary>
@@ -167,8 +170,9 @@ public sealed class TextFile : IDisposable
     public Task SaveAsync(bool overwrite = false, CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        string path = Path ?? throw new InvalidOperationException("The file has no path yet; save it with SaveAsAsync.");
-        return SaveAsync(path, overwrite, moving: false, cancellationToken);
+        return Path is null
+            ? throw new InvalidOperationException("The file has no path yet; save it with SaveAsAsync.")
+            : SaveAsync(newPath: null, overwrite, cancellationToken);
     }
 
     /**
@@ -187,20 +191,37 @@ public sealed class TextFile : IDisposable
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
         ObjectDisposedException.ThrowIf(_disposed, this);
-        return SaveAsync(IOPath.GetFullPath(path), overwrite: true, moving: true, cancellationToken);
+        return SaveAsync(IOPath.GetFullPath(path), overwrite: true, cancellationToken);
+    }
+
+    /**
+    * <summary>
+    * Holds the file still while it is moved or deleted on disk: once a save under way ends,
+    * the next ones wait, the file counts as busy, and it is not checked or reloaded until the
+    * hold is disposed. A save that waited goes to the path the file has then.
+    * </summary>
+    * <param name="cancellationToken">Stops waiting for a save under way.</param>
+    * <returns>The hold, which gives the file its new path.</returns>
+    */
+    public async Task<TextFileHold> HoldAsync(CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        await _saving.WaitAsync(cancellationToken);
+        _heldInSync = Path is not null && _stamp is not null && FileStamp.Read(Path) == _stamp;
+        return new TextFileHold(this);
     }
 
     /**
     * <summary>
     * Checks whether the file changed on disk since it was read or saved, and whether it is
-    * read-only now. A save under way is not a change.
+    * read-only now. A save or a move under way is not a change.
     * </summary>
     * <returns>How it changed.</returns>
     */
     public DiskChange CheckDisk()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        if (Path is null || _stamp is null || IsSaving)
+        if (Path is null || _stamp is null || IsBusy)
         {
             return DiskChange.None;
         }
@@ -217,7 +238,7 @@ public sealed class TextFile : IDisposable
     * undone (only the part between the common start and end is reported as changed), marked
     * saved in the same change of the history, so the text never counts as modified on the way.
     * </summary>
-    * <exception cref="InvalidOperationException">The file has no path, or a save is under way.</exception>
+    * <exception cref="InvalidOperationException">The file has no path, or a save or a move is under way.</exception>
     * <exception cref="NotTextFileException">The file looks binary now.</exception>
     * <exception cref="IOException">The file cannot be read, or no longer exists.</exception>
     * <exception cref="UnauthorizedAccessException">The user may not read the file.</exception>
@@ -235,7 +256,7 @@ public sealed class TextFile : IDisposable
     * <see cref="Reload()"/>: one edit that can be undone, after which the file is saved.
     * </summary>
     * <param name="encoding">The encoding; null to find it as when the file was opened.</param>
-    * <exception cref="InvalidOperationException">The file has no path, or a save is under way.</exception>
+    * <exception cref="InvalidOperationException">The file has no path, or a save or a move is under way.</exception>
     * <exception cref="NotTextFileException">The file looks binary now.</exception>
     * <exception cref="IOException">The file cannot be read, or no longer exists.</exception>
     * <exception cref="UnauthorizedAccessException">The user may not read the file.</exception>
@@ -244,9 +265,9 @@ public sealed class TextFile : IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         string path = Path ?? throw new InvalidOperationException("The file has no path, so there is nothing to reload.");
-        if (IsSaving)
+        if (IsBusy)
         {
-            throw new InvalidOperationException("The file is being saved; reload it after the save.");
+            throw new InvalidOperationException("The file is being saved or moved; reload it after that.");
         }
 
         EditorConfigProperties editorConfig = Options.UseEditorConfig ? Files.EditorConfig.Resolve(path) : EditorConfigProperties.Empty;
@@ -314,6 +335,37 @@ public sealed class TextFile : IDisposable
             _disposed = true;
             History.Dispose();
             _saving.Dispose();
+        }
+    }
+
+    /**
+    * <summary>
+    * Takes the path the file was moved to while held (<see cref="TextFileHold.MoveTo"/>).
+    * </summary>
+    * <param name="path">The new full path.</param>
+    */
+    internal void Moved(string path)
+    {
+        Path = IOPath.GetFullPath(path);
+        EditorConfig = Options.UseEditorConfig ? Files.EditorConfig.Resolve(Path) : EditorConfigProperties.Empty;
+
+        // Another file system can keep times less exactly, which is not a change of the file
+        if (_heldInSync)
+        {
+            _stamp = FileStamp.Read(Path) ?? _stamp;
+        }
+    }
+
+    /**
+    * <summary>
+    * Lets the saves that waited go on as a hold ends (<see cref="TextFileHold.Dispose"/>).
+    * </summary>
+    */
+    internal void EndHold()
+    {
+        if (!_disposed)
+        {
+            _saving.Release();
         }
     }
 
@@ -390,19 +442,21 @@ public sealed class TextFile : IDisposable
 
     /**
     * <summary>
-    * Saves the text to a path.
+    * Saves the text to the file's path, or to a new one.
     * </summary>
-    * <param name="path">The full path.</param>
+    * <param name="newPath">The new full path, whose .editorconfig then applies; null for the file's own.</param>
     * <param name="overwrite">Whether to save over changes made on disk.</param>
-    * <param name="moving">Whether the path is new, so its .editorconfig applies.</param>
     * <param name="cancellationToken">Stops waiting for an earlier save.</param>
     * <returns>A task that completes when the file is saved.</returns>
     */
-    private async Task SaveAsync(string path, bool overwrite, bool moving, CancellationToken cancellationToken)
+    private async Task SaveAsync(string? newPath, bool overwrite, CancellationToken cancellationToken)
     {
         await _saving.WaitAsync(cancellationToken);
         try
         {
+            // Read now: the file may have moved while the save waited
+            string path = newPath ?? Path!;
+            bool moving = newPath is not null;
             EditorConfigProperties editorConfig = !moving ? EditorConfig : Options.UseEditorConfig ? Files.EditorConfig.Resolve(path) : EditorConfigProperties.Empty;
             FileEncoding encoding = moving ? editorConfig.Charset ?? Encoding : Encoding;
             LineEnding lineEnding = moving ? editorConfig.EndOfLine ?? Buffer.LineEnding : Buffer.LineEnding;

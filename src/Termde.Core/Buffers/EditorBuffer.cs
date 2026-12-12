@@ -86,6 +86,9 @@ public sealed class EditorBuffer
     /** <summary>The path it is known by (symbolic links resolved), or null while untitled.</summary> */
     internal string? Key { get; set; }
 
+    /** <summary>The path its file is watched under, or null while untitled.</summary> */
+    internal string? WatchedPath { get; set; }
+
     /** <summary>The modified flag last reported.</summary> */
     internal bool ReportedModified { get; set; }
 

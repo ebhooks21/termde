@@ -5,7 +5,8 @@
 * opened from files or untitled, saved with the save settings in effect, and closed; the
 * queries the close and quit logic asks about unsaved changes; reloading, in the encoding
 * found or one the user chose, and changing the encoding or line ending the next save writes;
-* and the files watched, so a change made on disk reloads an unmodified buffer and asks the
+* files moved or deleted by termde, which their buffers follow or close with; and the files
+* watched, so a change made on disk reloads an unmodified buffer and asks the
 * user about a modified one. Each change to a buffer, down to its file becoming read-only or
 * its encoding or line ending changing, is reported.
 */
@@ -39,7 +40,7 @@ public enum BufferChangeKind
     /** <summary>It became the most recently used.</summary> */
     Activated,
 
-    /** <summary>It was saved under another path, so its name changed.</summary> */
+    /** <summary>It was saved under another path, or termde moved its file, so its name or folder changed.</summary> */
     PathChanged,
 
     /** <summary>It became modified, or stopped being modified.</summary> */
@@ -316,8 +317,6 @@ public sealed partial class BufferManager : IDisposable
         }
 
         // The new path is taken before the save, so opening it meanwhile finds this buffer
-        string? oldKey = buffer.Key;
-        string? oldPath = buffer.Path;
         FileProperties before = FileProperties.Of(buffer);
         _byPath[key] = buffer;
         FollowSaveSettings(buffer);
@@ -327,7 +326,7 @@ public sealed partial class BufferManager : IDisposable
         }
         catch
         {
-            if (!FilePaths.Comparer.Equals(key, oldKey))
+            if (!FilePaths.Comparer.Equals(key, buffer.Key))
             {
                 _byPath.Remove(key);
             }
@@ -335,18 +334,15 @@ public sealed partial class BufferManager : IDisposable
             throw;
         }
 
-        if (oldKey is not null && !FilePaths.Comparer.Equals(key, oldKey))
+        // The path it had is read now: its file may have moved while the save waited
+        string? oldPath = buffer.WatchedPath;
+        if (!FilePaths.Comparer.Equals(key, buffer.Key))
         {
-            _byPath.Remove(oldKey);
+            Unkey(buffer);
         }
 
-        if (oldPath is not null)
-        {
-            _watcher.Remove(oldPath);
-        }
-
-        _watcher.Add(full);
         buffer.Key = key;
+        Watch(buffer);
         LogSaved(buffer.Id, full);
         SetDiskState(buffer, DiskState.InSync);
         if (!FilePaths.Comparer.Equals(full, oldPath))
@@ -364,7 +360,7 @@ public sealed partial class BufferManager : IDisposable
     * </summary>
     * <param name="buffer">The buffer.</param>
     * <param name="encoding">An encoding to read it in, over .editorconfig's charset and the settings, as Reopen with Encoding does; null to find it as when it was opened.</param>
-    * <exception cref="InvalidOperationException">The buffer is untitled, or being saved.</exception>
+    * <exception cref="InvalidOperationException">The buffer is untitled, or being saved or moved.</exception>
     * <exception cref="IOException">The file cannot be read, or no longer exists.</exception>
     * <exception cref="UnauthorizedAccessException">The user may not read the file.</exception>
     */
@@ -431,11 +427,91 @@ public sealed partial class BufferManager : IDisposable
 
     /**
     * <summary>
+    * Finds the buffers open for a file, or for the files in a folder, by their paths.
+    * </summary>
+    * <param name="path">The file's or folder's full path.</param>
+    * <returns>The buffers, by number.</returns>
+    */
+    public IReadOnlyList<EditorBuffer> FindAtOrBelow(string path)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(path);
+        return [.. _buffers.Where(buffer => buffer.Path is not null && FilePaths.IsAtOrBelow(buffer.Path, path))];
+    }
+
+    /**
+    * <summary>
+    * Moves a file or folder on disk, and has the buffers open for it, or for files in it,
+    * follow: they keep their text, unsaved changes, and undo history, and save to the new
+    * place. They are held still meanwhile: saves wait, and nothing found on disk is acted on.
+    * When the move fails, they stay as they were.
+    * </summary>
+    * <param name="source">The file's or folder's full path, without a slash at its end.</param>
+    * <param name="target">The new full path, where no buffer is open.</param>
+    * <param name="move">Moves it on disk.</param>
+    * <returns>A task that completes when it moved, with what <paramref name="move"/> threw if it failed.</returns>
+    * <exception cref="InvalidOperationException">A buffer is open for a file at the new path, or below it.</exception>
+    */
+    public async Task MoveAsync(string source, string target, Func<Task> move)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(source);
+        ArgumentException.ThrowIfNullOrEmpty(target);
+        ArgumentNullException.ThrowIfNull(move);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (!FilePaths.Comparer.Equals(source, target) && FindAtOrBelow(target) is [EditorBuffer open, ..])
+        {
+            throw new InvalidOperationException($"{open.Name} is open in buffer {open.Id}; close it first.");
+        }
+
+        await WhileHeldAsync(source, move, held =>
+        {
+            foreach ((EditorBuffer buffer, TextFileHold hold) in held)
+            {
+                string path = string.Concat(target, buffer.Path.AsSpan(source.Length));
+                hold.MoveTo(path);
+                Rekey(buffer);
+                Watch(buffer);
+                LogMoved(buffer.Id, path);
+                Raise(buffer, BufferChangeKind.PathChanged);
+            }
+        });
+
+        // What the disk reported meanwhile was not acted on
+        CheckEach(FindAtOrBelow(target));
+    }
+
+    /**
+    * <summary>
+    * Deletes a file or folder on disk, or moves it to the trash, and closes the buffers open
+    * for it, or for files in it. One with unsaved changes stays open, marked
+    * <see cref="DiskState.Deleted"/>: saving it writes its file again. They are held still
+    * meanwhile, as by <see cref="MoveAsync"/>.
+    * </summary>
+    * <param name="path">The file's or folder's full path.</param>
+    * <param name="delete">Deletes it on disk.</param>
+    * <returns>A task that completes when it is deleted, with what <paramref name="delete"/> threw if it failed.</returns>
+    */
+    public async Task DeleteAsync(string path, Func<Task> delete)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(path);
+        ArgumentNullException.ThrowIfNull(delete);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        List<EditorBuffer> unmodified = [];
+        await WhileHeldAsync(path, delete, held => unmodified.AddRange(held.Select(each => each.Buffer).Where(buffer => !buffer.IsModified)));
+        foreach (EditorBuffer buffer in unmodified.Where(buffer => !buffer.IsClosed && !buffer.IsModified && !buffer.File.IsBusy))
+        {
+            Close(buffer);
+        }
+
+        CheckEach(FindAtOrBelow(path));
+    }
+
+    /**
+    * <summary>
     * Closes a buffer: its file is disposed and no longer watched. Its number is not reused.
     * </summary>
     * <param name="buffer">The buffer.</param>
     * <param name="discardChanges">Whether to close it with unsaved changes, which are lost (Vim's <c>:bd!</c>).</param>
-    * <exception cref="InvalidOperationException">It has unsaved changes and <paramref name="discardChanges"/> is false, or it is being saved.</exception>
+    * <exception cref="InvalidOperationException">It has unsaved changes and <paramref name="discardChanges"/> is false, or it is being saved or moved.</exception>
     */
     public void Close(EditorBuffer buffer, bool discardChanges = false)
     {
@@ -445,9 +521,9 @@ public sealed partial class BufferManager : IDisposable
             throw new InvalidOperationException($"{buffer.Name} has unsaved changes.");
         }
 
-        if (buffer.File.IsSaving)
+        if (buffer.File.IsBusy)
         {
-            throw new InvalidOperationException($"{buffer.Name} is being saved.");
+            throw new InvalidOperationException($"{buffer.Name} is being saved or moved.");
         }
 
         _buffers.Remove(buffer);
@@ -455,8 +531,8 @@ public sealed partial class BufferManager : IDisposable
         _recent.Remove(buffer);
         if (buffer.Key is not null)
         {
-            _byPath.Remove(buffer.Key);
-            _watcher.Remove(buffer.Path!);
+            Unkey(buffer);
+            _watcher.Remove(buffer.WatchedPath!);
         }
 
         buffer.History.Changed -= OnHistoryChanged;
@@ -478,10 +554,7 @@ public sealed partial class BufferManager : IDisposable
     {
         if (!_disposed)
         {
-            foreach (EditorBuffer buffer in _buffers.ToList())
-            {
-                Check(buffer);
-            }
+            CheckEach([.. _buffers]);
         }
     }
 
@@ -561,11 +634,124 @@ public sealed partial class BufferManager : IDisposable
         if (key is not null)
         {
             _byPath.Add(key, buffer);
-            _watcher.Add(file.Path!);
+            Watch(buffer);
         }
 
         Raise(buffer, BufferChangeKind.Opened);
         return buffer;
+    }
+
+    /**
+    * <summary>
+    * Does something to a file or folder on disk with the buffers open for it, or for files in
+    * it, held still, and checks them against the disk when it fails.
+    * </summary>
+    * <param name="path">The file's or folder's full path.</param>
+    * <param name="work">What to do on disk.</param>
+    * <param name="done">Runs when it was done, with the buffers still held.</param>
+    * <returns>A task that completes when the buffers go on.</returns>
+    */
+    private async Task WhileHeldAsync(string path, Func<Task> work, Action<IReadOnlyList<(EditorBuffer Buffer, TextFileHold Hold)>> done)
+    {
+        List<(EditorBuffer Buffer, TextFileHold Hold)> held = [];
+        bool succeeded = false;
+        try
+        {
+            // By number, so two of these never wait for each other's buffers
+            foreach (EditorBuffer buffer in FindAtOrBelow(path).Where(buffer => !buffer.IsClosed))
+            {
+                TextFileHold hold = await buffer.File.HoldAsync();
+                held.Add((buffer, hold));
+            }
+
+            // One may have been saved or moved elsewhere while another's save was waited for
+            foreach ((EditorBuffer buffer, TextFileHold hold) in held.Where(each => !FilePaths.IsAtOrBelow(each.Buffer.Path!, path)).ToList())
+            {
+                hold.Dispose();
+                held.Remove((buffer, hold));
+            }
+
+            await work();
+            succeeded = true;
+            if (!_disposed)
+            {
+                done(held);
+            }
+        }
+        finally
+        {
+            foreach ((_, TextFileHold hold) in held)
+            {
+                hold.Dispose();
+            }
+
+            // What the disk reported meanwhile was not acted on
+            if (!succeeded && !_disposed)
+            {
+                CheckEach([.. held.Select(each => each.Buffer)]);
+            }
+        }
+    }
+
+    /**
+    * <summary>
+    * Takes the path a buffer is known by from its file's path, after the file moved. When
+    * another buffer is known by that path, as when a link now leads to its file, the buffer
+    * is known by its own.
+    * </summary>
+    * <param name="buffer">The buffer.</param>
+    */
+    private void Rekey(EditorBuffer buffer)
+    {
+        Unkey(buffer);
+        string key = KeyOf(buffer.Path!);
+        buffer.Key = _byPath.TryAdd(key, buffer) ? key : buffer.Path!;
+        _byPath.TryAdd(buffer.Key, buffer);
+    }
+
+    /**
+    * <summary>
+    * Forgets the path a buffer is known by, unless another buffer is known by it.
+    * </summary>
+    * <param name="buffer">The buffer.</param>
+    */
+    private void Unkey(EditorBuffer buffer)
+    {
+        if (buffer.Key is not null && _byPath.GetValueOrDefault(buffer.Key) == buffer)
+        {
+            _byPath.Remove(buffer.Key);
+        }
+    }
+
+    /**
+    * <summary>
+    * Watches a buffer's file under the path it has now, rather than the one it had.
+    * </summary>
+    * <param name="buffer">The buffer, which has a path.</param>
+    */
+    private void Watch(EditorBuffer buffer)
+    {
+        if (buffer.WatchedPath is not null)
+        {
+            _watcher.Remove(buffer.WatchedPath);
+        }
+
+        buffer.WatchedPath = buffer.Path;
+        _watcher.Add(buffer.Path!);
+    }
+
+    /**
+    * <summary>
+    * Checks the files of some buffers on disk.
+    * </summary>
+    * <param name="buffers">The buffers.</param>
+    */
+    private void CheckEach(IReadOnlyList<EditorBuffer> buffers)
+    {
+        foreach (EditorBuffer buffer in buffers)
+        {
+            Check(buffer);
+        }
     }
 
     /**
@@ -577,10 +763,7 @@ public sealed partial class BufferManager : IDisposable
     private void Check(IReadOnlyList<string> paths)
     {
         HashSet<string> changed = new(paths, FilePaths.Comparer);
-        foreach (EditorBuffer buffer in _buffers.Where(buffer => buffer.Path is not null && changed.Contains(buffer.Path)).ToList())
-        {
-            Check(buffer);
-        }
+        CheckEach([.. _buffers.Where(buffer => buffer.Path is not null && changed.Contains(buffer.Path))]);
     }
 
     /**
@@ -591,8 +774,8 @@ public sealed partial class BufferManager : IDisposable
     */
     private void Check(EditorBuffer buffer)
     {
-        // A save under way decides the disk state when it ends
-        if (buffer.IsClosed || buffer.Path is null || buffer.File.IsSaving)
+        // A save or a move under way decides the disk state when it ends
+        if (buffer.IsClosed || buffer.Path is null || buffer.File.IsBusy)
         {
             return;
         }
@@ -808,6 +991,14 @@ public sealed partial class BufferManager : IDisposable
     */
     [LoggerMessage(Level = LogLevel.Information, Message = "Reloaded buffer {Id} from {Path}")]
     private partial void LogReloaded(int id, string path);
+
+    /**
+    * <summary>Logs a buffer whose file was moved.</summary>
+    * <param name="id">The buffer's number.</param>
+    * <param name="path">Where the file is now.</param>
+    */
+    [LoggerMessage(Level = LogLevel.Information, Message = "Moved buffer {Id} to {Path}")]
+    private partial void LogMoved(int id, string path);
 
     /**
     * <summary>Logs a buffer closed.</summary>

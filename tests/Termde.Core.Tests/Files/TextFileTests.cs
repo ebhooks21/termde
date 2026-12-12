@@ -476,13 +476,13 @@ public sealed class TextFileTests : IDisposable
                 saving = file.SaveAsync(cancellationToken: TestContext.Current.CancellationToken);
             }
 
-            Assert.True(file.IsSaving);
+            Assert.True(file.IsBusy);
             Assert.Throws<InvalidOperationException>(file.Reload);
             Assert.Equal(DiskChange.None, file.CheckDisk());
             return saving;
         });
 
-        Assert.False(file.IsSaving);
+        Assert.False(file.IsBusy);
     }
 
     /**
