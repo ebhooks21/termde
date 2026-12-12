@@ -22,11 +22,14 @@ internal sealed class RecordingProcessRunner : IProcessRunner
     /** <summary>The result every request gets.</summary> */
     public ProcessResult Result { get; set; } = new(0, string.Empty, string.Empty, TimeSpan.Zero);
 
+    /** <summary>What every request fails with; null to answer with <see cref="Result"/>.</summary> */
+    public Exception? Failure { get; set; }
+
     /** <inheritdoc/> */
     public Task<ProcessResult> RunAsync(ProcessRequest request, CancellationToken cancellationToken)
     {
         Requests.Add(request);
-        return Task.FromResult(Result);
+        return Failure is null ? Task.FromResult(Result) : Task.FromException<ProcessResult>(Failure);
     }
 
     /** <inheritdoc/> */

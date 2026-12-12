@@ -714,8 +714,8 @@ public sealed class BufferManagerTests : IDisposable
     /**
     * <summary>
     * Deleting a folder closes the buffers of its files, except one with unsaved changes,
-    * which stays open, marked deleted, and saves its file again. A deletion that fails closes
-    * nothing.
+    * which stays open, marked deleted, and saves its file again, its folder made again too. A
+    * deletion that fails closes nothing.
     * </summary>
     * <returns>A task that completes when the test is done.</returns>
     */
@@ -741,7 +741,6 @@ public sealed class BufferManagerTests : IDisposable
         Assert.Equal([kept, beside], _manager.Buffers);
         Assert.Equal((DiskState.Deleted, true, "unkept"), (kept.DiskState, kept.IsModified, kept.Text.Current.GetText()));
         Assert.Equal("kept.txt was deleted on disk; it stays open, and saving writes it again.", Assert.Single(_notifications.Recent).Message);
-        Directory.CreateDirectory(folder);
         await _manager.SaveAsync(kept, cancellationToken: cancel);
         Assert.Equal("unkept", File.ReadAllText(Path.Combine(folder, "kept.txt")));
     }

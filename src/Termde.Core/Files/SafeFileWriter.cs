@@ -34,6 +34,13 @@ internal static class SafeFileWriter
     {
         string target = ResolveTarget(path);
         bool exists = File.Exists(target);
+
+        // A file deleted with its folder while it was open is written again all the same
+        if (!exists && Path.GetDirectoryName(target) is { Length: > 0 } folder)
+        {
+            Directory.CreateDirectory(folder);
+        }
+
         if (exists && IsReadOnly(target))
         {
             throw new UnauthorizedAccessException($"{path} is read-only.");
@@ -104,6 +111,19 @@ internal static class SafeFileWriter
 
     /**
     * <summary>
+    * Makes the name of a temporary file or folder beside the one it will become: hidden, and
+    * named so it shows what it was if it is left behind.
+    * </summary>
+    * <param name="target">The full path it will have.</param>
+    * <returns>The temporary full path.</returns>
+    */
+    public static string TemporaryPath(string target)
+    {
+        return Path.Combine(Path.GetDirectoryName(target)!, $".{Path.GetFileName(target)}.termde-{Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(4))}.tmp");
+    }
+
+    /**
+    * <summary>
     * Writes the contents to a new temporary file beside the target.
     * </summary>
     * <param name="target">The file to replace.</param>
@@ -112,8 +132,7 @@ internal static class SafeFileWriter
     */
     private static string? TryCreateTemporary(string target, Action<Stream> write)
     {
-        string folder = Path.GetDirectoryName(target)!;
-        string temporary = Path.Combine(folder, $".{Path.GetFileName(target)}.termde-{Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(4))}.tmp");
+        string temporary = TemporaryPath(target);
         FileStream stream;
         try
         {
