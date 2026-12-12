@@ -1,7 +1,7 @@
 # 0017: Files on /tmp and other internal mounts cannot be moved to the trash
 
 - **Date:** 2026-12-08
-- **Status:** Open
+- **Status:** Resolved
 - **Found in:** Phase 1, `platform-services`
 
 ## Context
@@ -20,7 +20,7 @@ GLib refuses to create trash directories on mounts it considers internal to the 
 `/tmp` is a tmpfs by default on Arch (and Manjaro, this machine), Fedora, and Debian 13, so this is common, not an edge case.
 
 ## Resolution
-Nothing to change in the trash: the error is correct and says why. The caller must handle it, as the `ITrash` contract states. The file tree's delete (Phase 5, `file-operations`: "delete (to trash where supported)") must catch the IOException from `MoveToTrashAsync` and offer to delete permanently, with a confirmation that names the file and the reason. This finding stays open until that dialog exists.
+Nothing to change in the trash: the error is correct and says why. The caller must handle it, as the `ITrash` contract states. The Explorer's Delete (Phase 5, `file-operations`) does: when `MoveToTrashAsync` fails, it asks whether to delete the item permanently, naming the item and the reason, with Cancel selected (`ExplorerFileActions.DeleteAsync`). A helper that does not finish within its time was not among the failures `ITrash` promises, a `TimeoutException` rather than an `IOException`, and now is. `ExplorerFileCommandsTests.WhatTheTrashRefusesIsOfferedToBeDeleted` checks the question, and the pseudo-terminal checks answer it for a file the trash really cannot take.
 
 ## References
 - freedesktop.org Trash specification 1.0: "Trash directories" (home trash and `$topdir/.Trash-$uid`)

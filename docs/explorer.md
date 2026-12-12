@@ -1,5 +1,5 @@
 # Explorer
-The Explorer shows the workspace folder as a tree in the side panel: the folder termde opened ([configuration.md](configuration.md#the-files)). This guide covers what it shows, its keys and mouse, how it follows the disk and the active editor, its settings, and how it is built. It is the first entry of the icon bar, so it is what the side panel shows when termde starts; View > Explorer, or a click on its icon, shows and hides it ([workbench.md](workbench.md#icon-bar)).
+The Explorer shows the workspace folder as a tree in the side panel: the folder termde opened ([configuration.md](configuration.md#the-files)). This guide covers what it shows, its keys and mouse, creating, moving, and deleting files in it, how it follows the disk and the active editor, its settings, and how it is built. It is the first entry of the icon bar, so it is what the side panel shows when termde starts; View > Explorer, or a click on its icon, shows and hides it ([workbench.md](workbench.md#icon-bar)).
 
 ## What it shows
 Each folder is read when it is expanded, so a large workspace opens as fast as a small one. Folders come first and then files, each by name without regard to case. Hidden files are shown; `.git` is not. A link to a folder is shown as a folder, and is read only when it is expanded, so a link to a folder above it does no harm.
@@ -33,7 +33,47 @@ command = "tree.down"
 when = "treeFocus"
 ```
 
-A click on a file opens it and keeps the focus in the tree; a click on a folder expands or collapses it. The wheel scrolls without moving the selection.
+A click on a file opens it and keeps the focus in the tree; a click on a folder expands or collapses it. The wheel scrolls without moving the selection. A right click selects the row under it and opens the context menu there, and Shift+F10 opens it by the row selected; below the last row, a right click selects nothing, so New File is for the workspace folder.
+
+## Files and folders
+These commands are for the file or folder selected, in the context menu and the command palette while the Explorer has the focus (`focusedTree == 'explorer'`):
+
+| Command | Default keys | What it does |
+|---|---|---|
+| New File (`explorer.newFile`) | `insert` | Asks for a name and makes an empty file in the folder selected, or beside the file selected, then selects and opens it |
+| New Folder (`explorer.newFolder`) | | The same for a folder |
+| Rename (`explorer.rename`) | `f2` | Asks for another name in the same folder |
+| Move (`explorer.move`) | | Asks for a path, from the workspace folder or from `~`: a folder, which it moves into, or a new path |
+| Duplicate (`explorer.duplicate`) | | Asks for a name, suggesting a free one such as `notes copy.txt`, and copies it beside itself |
+| Delete (`explorer.delete`) | `delete` | Asks, then moves it to the trash |
+| Delete Permanently (`explorer.deletePermanently`) | `shift+delete` | Asks, with Cancel selected, then deletes it for good |
+| Copy Path (`file.copyPath`) | `ctrl+k p` (standard preset) | Copies its full path; while the Explorer does not have the focus, the path of the file in the editor |
+| Copy Relative Path (`file.copyRelativePath`) | | The same, from the workspace folder, such as `src/Program.cs` |
+
+**Names** are checked as they are typed: one that exists, one open in another tab though it is not on disk yet, `.` and `..`, and one that starts or ends with a space are refused, saying why. New File and New Folder take folders before the name, which are made when they do not exist (`docs/guides/start.md`), and a New File name that ends with `/` makes a folder. Rename takes a name alone; Move is for another folder, which must exist.
+
+**Nothing is ever replaced.** A name taken by another program between typing it and pressing Enter is an error too, since the disk checks and renames in one step (on Linux), and everything stays as it was.
+
+**Open tabs follow.** When a file or folder is renamed or moved, the tabs of its files go with it, with their unsaved changes, undo history, and cursors, and save to the new place; its `.editorconfig` applies from then on. When one is deleted, the tabs of its files close, except those with unsaved changes: the question names them, and they stay open, marked `(deleted)`, and saving one writes its file again, making its folder if that went too. Duplicate copies what is on disk, not unsaved changes.
+
+**Deleting** goes to the desktop's trash, where the file manager can restore it. What cannot go there, as on a temporary file system such as `/tmp` or on a disk without a trash helper (`gio` or `trash-put`), can be deleted permanently instead, if you say so; Cancel is selected:
+
+```
+┌─ Delete Permanently ─────────────────────────────────────┐
+│ a.txt could not be moved to the trash by gio: gio:       │
+│ file:///tmp/project/a.txt: Trashing on system internal   │
+│ mounts is not supported. Delete a.txt permanently? This  │
+│ cannot be undone.                                        │
+│                                                          │
+│            [ Delete Permanently ]  [ Cancel ]            │
+└──────────────────────────────────────────────────────────┘
+```
+
+**Links** are renamed, moved, copied, and deleted themselves, never what they lead to.
+
+**Copies** keep permissions and files' times. A copy of a folder, and a move to another file system (which copies, then deletes the original), work under a temporary name beside their place (`.name.termde-1a2b3c4d.tmp`) and take their own when everything is there, so one that fails leaves nothing that looks finished, and the original whole. Pipes, sockets, and devices have no contents to copy: Duplicate leaves them out and says how many, and a folder with one in it does not move to another file system. The editor keeps working meanwhile, and the status bar says what is being done. Quitting while a large copy runs stops it, which can leave the folder with the temporary name behind, to be deleted by hand.
+
+These commands cannot be undone with Ctrl+Z, which is for a file's text.
 
 ## Following the disk
 The folders shown are watched, and a file or folder created, deleted, or renamed in one, by any program, changes the tree within about a tenth of a second, keeping what is expanded and selected. A changed `.gitignore` asks git again about every folder shown below it. Folders out of sight are not watched; they are read again when they are next expanded.
@@ -58,5 +98,7 @@ The code is in `Termde.Core/Explorer`:
 - `FolderWatcher` (`Termde.Core/Files`) watches the folders. On Linux one inotify instance watches them all, with a watch per folder (`InotifyWatchBackend`), because .NET's `FileSystemWatcher` takes an instance each and a user often has only 128 (`findings/0027`); elsewhere, or when inotify cannot start, each folder gets a `FileSystemWatcher`. Changes are reported in batches, 100 ms after the first, so a build writing into a folder that is shown does not redraw it for each file. A folder that cannot be watched, such as one past the system's watch limit (`fs.inotify.max_user_watches`), is logged as a warning and still shown.
 - `GitIgnoreChecker` asks git, once for each folder read. It turns off the repository's `core.fsmonitor` hook, which git would otherwise run, so showing a folder never runs code from it (`findings/0039`).
 - `FileIcons` holds the icons, and `ExplorerCommands` the commands, the icon bar entry, and the View menu's item.
+- `ExplorerFileCommands` holds the commands on files and folders, their keys, and the context menu, and `ExplorerFileActions` does what they do: it asks on the loop thread, works on the disk off it, moves and deletes through `BufferManager` so the open buffers follow ([buffers.md](buffers.md#files-moved-and-deleted-by-termde)), and reports failures as notifications. A question is asked once, however often its key is pressed before it opens.
+- `FileOperations` (`Termde.Core/Files`) does the work on the disk ([files.md](files.md#moving-copying-and-deleting)), and `ITrash` (`Termde.Core/Platform/Trash`) moves items to the trash.
 
-Creating, renaming, moving, and deleting files come next (`file-operations`), then several folders in a workspace (`workspaces`), and keeping the expanded folders between sessions (`session-persistence`). Version control (Phase 10) adds the marks of modified and new files.
+Several folders in a workspace come next (`workspaces`), and keeping the expanded folders between sessions, and through a rename of one, with `session-persistence`. Version control (Phase 10) adds the marks of modified and new files.

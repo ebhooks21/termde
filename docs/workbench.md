@@ -152,8 +152,9 @@ The menu bar across the top shows nine menus, always all of them and in this ord
 | `menu.selectNext`, `menu.selectPrevious` | `down`, `up` | Moves the selection along the items, passing over the lines between groups and going around at either end |
 | `menu.activate` | `enter`, `space` | Runs the selected item |
 | `menu.close` | `escape`, `f10` | Closes the menu |
+| `menu.openContext` | `shift+f10`, while a tree view has the focus | Opens the context menu of the tree's selected item |
 
-All but `menu.open` apply while a menu is open (`menuOpen`), and F10 opens a menu only while none is. Alt with a menu's underlined letter (`menubar.mnemonic`) opens that menu, from anywhere or from another menu; VCS's letter is S, as V is View's. Window managers and terminals often keep Alt for themselves (i3 uses it for its own keys, `findings/0011`), so F10 is the binding that always works; every one of them can be bound to other keys ([keymaps.md](keymaps.md)).
+All but `menu.open` and `menu.openContext` apply while a menu is open (`menuOpen`), and F10 opens a menu only while none is. Alt with a menu's underlined letter (`menubar.mnemonic`) opens that menu, from anywhere or from another menu; VCS's letter is S, as V is View's. Window managers and terminals often keep Alt for themselves (i3 uses it for its own keys, `findings/0011`), so F10 is the binding that always works; every one of them can be bound to other keys ([keymaps.md](keymaps.md)).
 
 **While a menu is open** it has the keyboard: the context keys of the focus are false, so the keys bound to the editor or a panel do not apply, and the text cursor is hidden; the region with the focus keeps it, and has it again when the menu closes. A key bound to another command, such as Ctrl+B or Ctrl+Q, closes the menu and runs as usual. The items are enabled or disabled for where the focus was when the first menu opened, which is where their commands run: running an item closes the menu, then runs its command, as invoked from a menu (`CommandSource.Menu`), with the focus back where it was. A disabled item can be selected, but not run.
 
@@ -170,6 +171,8 @@ The built-in items:
 | View | Command Palette ([Command palette](#command-palette)); Explorer and Source Control, which do what a click on their icons does; Toggle Menu Bar, Toggle Icon Bar, Toggle Side Panel, Toggle Bottom Panel; Focus Next Region, Focus Previous Region; Next Tab, Previous Tab (while a tab is open) |
 | Help | Key Bindings |
 
+**Context menus.** A right click on a tree view opens the view's context menu there, and `menu.openContext` (`shift+f10`, while a tree has the focus) opens it by the item selected, for keyboards without a mouse at hand. It works as the menus of the menu bar do, with the same keys, except that Left and Right do nothing, since it has no neighbors. It opens below and to the right of the cell, or above it when there is no room below. A right click elsewhere while it is open moves it there; any other press outside closes it. A view without items in its context menu opens none. The Explorer's is the first ([explorer.md](explorer.md#files-and-folders)).
+
 Workspace, Build, Run, VCS, and Tools have no items yet, and say `No items`: workspaces (Phase 5), version control (Phase 10), and builds and run configurations (Phase 12) add theirs, and Vim mode adds View > Vim Mode (Phase 7).
 
 **In code**, a feature adds items through an `IMenuContributor` (in `Termde.Sdk/Views`), registered in `TermdeHost`; the host adds every contributor's items when it starts (`MenuRegistration`). An item names its menu (one of `Menus`), its command, and optionally the command's arguments, a title of its own (the command's title otherwise), a group, and an order:
@@ -185,7 +188,7 @@ public sealed class FileCommands : ICommandContributor, IMenuContributor
 }
 ```
 
-Groups are shown lowest first, with a line between them, and items by order within their group, those with the same order as they were added. The built-in groups leave room between them: in File, 10 for new and open, 20 for saving, 30 for reverting, encodings, and line endings, 80 for closing, and 90 for quitting; in View, 5 for the command palette, 10 for the views, 20 for the regions, 30 for the focus, and 40 for the tabs; in Help, 10. An item shows the keys of the binding that runs its command with the same arguments, one without a condition first, and only while its command is registered. `IWorkbench` has `AddMenuItem` (which refuses an item that names no menu of `Menus`, or no command), `OpenMenu`, `CloseMenu`, `MoveMenu`, `MoveMenuSelection`, and `ActivateMenuItem`.
+Groups are shown lowest first, with a line between them, and items by order within their group, those with the same order as they were added. The built-in groups leave room between them: in File, 10 for new and open, 20 for saving, 30 for reverting, encodings, and line endings, 80 for closing, and 90 for quitting; in View, 5 for the command palette, 10 for the views, 20 for the regions, 30 for the focus, and 40 for the tabs; in Help, 10. An item shows the keys of the binding that runs its command with the same arguments, one without a condition first, and only while its command is registered. Items of a context menu name it in the same way: `Menus.Context` lists them, and a tree view's has the view's id, such as `Menus.Explorer`. `IWorkbench` has `AddMenuItem` (which refuses an item that names no menu of `Menus`, or no command), `OpenMenu`, `OpenContextMenu`, `CloseMenu`, `MoveMenu`, `MoveMenuSelection`, and `ActivateMenuItem`.
 
 ## Dialogs
 A dialog asks the user something, in a box in the middle of the window, and holds everything else back until it is answered. There are three kinds, all in `IDialogService` (`Termde.Sdk/Views`):
@@ -360,6 +363,8 @@ The glyphs follow `workbench.icon-style`:
 | `bottomPanelFocus` | the bottom panel has the focus |
 | `textViewFocus` | the region with the focus shows a text view on top |
 | `treeFocus` | the region with the focus shows a tree view on top, such as the Explorer |
+| `focusedTree` | not true or false but the id of that tree view, such as `explorer`; empty when there is none |
+| `treeHasSelection` | an item is selected in that tree view |
 | `editorTextFocus` | the editor area has the focus and shows an editor on top, and the keyboard is not in the find bar ([editor.md](editor.md#moving-the-cursor)) |
 | `findOpen` | the find bar is open over the editor on top of the editor area ([editor.md](editor.md#find-and-replace)) |
 | `findFocus` | the keyboard is in the find bar: the editor area has the focus, and no menu or dialog is open |

@@ -44,6 +44,7 @@ The standard preset binds:
 | `ctrl+f`, `ctrl+h`, `f3`, `shift+f3` | Find, find and replace, find next, and find previous; `escape` closes the find bar, before it cancels the selection ([editor.md](editor.md#find-and-replace)) |
 | `ctrl+n`, `ctrl+o`, `ctrl+s` | New file, open a file, and save the file shown ([editor.md](editor.md#file-commands)) |
 | `ctrl+w` | Close the tab shown, asking first when its file has unsaved changes ([workbench.md](workbench.md#tabs)) |
+| `ctrl+k p` | Copy the path of the Explorer's selected item while it has the focus, and otherwise of the file shown ([explorer.md](explorer.md#files-and-folders)) |
 
 Enter, Backspace, and Delete are default bindings, as the arrows are, since every way of editing has them. Ctrl+S reaches termde rather than pausing the terminal's output, as Ctrl+Q does rather than resuming it, since raw mode turns the terminal's flow control off. Ctrl+H reaches termde as the byte many terminals also send for Ctrl+Backspace (`findings/0011`), so in those terminals Ctrl+Backspace opens Replace too; with the kitty keyboard protocol the two keys are told apart. Ctrl+C reaches termde as a key, since the terminal is in raw mode, so it copies rather than interrupting; the terminal's own copy and paste keys, such as Ctrl+Shift+C and Ctrl+Shift+V, stay the terminal's.
 

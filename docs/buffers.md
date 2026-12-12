@@ -18,9 +18,11 @@ Use the manager and its buffers on the editor loop. Changes it finds on disk, th
 | `SaveAsAsync(buffer, path)` | Saves under another path, which becomes the buffer's file; refused when another buffer has that file open |
 | `Reload(buffer, encoding)` | Reads the buffer's file again, as one edit Undo takes back, optionally in an encoding chosen ([Files changed on disk](#files-changed-on-disk)) |
 | `ChangeEncoding(buffer, encoding)`, `ChangeLineEnding(buffer, lineEnding)` | Change what the next save writes: the encoding leaves the buffer as it is, and a new line ending marks it modified |
-| `Close(buffer, discardChanges)` | Closes a buffer and disposes its file; a buffer with unsaved changes needs `discardChanges` (Vim's `:bd!`), and one being saved cannot close |
+| `MoveAsync(source, target, move)`, `DeleteAsync(path, delete)` | Move or delete a file or folder with the buffers of its files ([Files moved and deleted by termde](#files-moved-and-deleted-by-termde)) |
+| `FindAtOrBelow(path)` | The buffers open for a file, or for the files in a folder, by number |
+| `Close(buffer, discardChanges)` | Closes a buffer and disposes its file; a buffer with unsaved changes needs `discardChanges` (Vim's `:bd!`), and one being saved or moved cannot close |
 
-`Changed` reports what happens to buffers (`BufferChange`): `Opened`, `Closed`, `Activated`, `PathChanged` (saved under another name), `ModifiedChanged`, `DiskStateChanged`, and `PropertiesChanged` (the file became read-only or writable, or a reload or save changed its encoding or line ending; the status bar shows all three). Its handlers must not edit buffers, since it can be raised while a buffer reports an edit.
+`Changed` reports what happens to buffers (`BufferChange`): `Opened`, `Closed`, `Activated`, `PathChanged` (saved under another name, or its file moved), `ModifiedChanged`, `DiskStateChanged`, and `PropertiesChanged` (the file became read-only or writable, or a reload or save changed its encoding or line ending; the status bar shows all three). Its handlers must not edit buffers, since it can be raised while a buffer reports an edit.
 
 ## Unsaved changes
 `HasUnsavedChanges` tells whether quitting must ask, and `GetUnsaved()` lists the buffers with unsaved changes, by number, for the question ([editor.md](editor.md#file-commands)): closing a tab and quitting ask whether to save them, then close with `discardChanges` or save first. A buffer is modified when its undo history is not at the step that was saved (`UndoHistory.IsModified`), which includes an untitled buffer with text and a buffer whose file was deleted on disk.
@@ -57,3 +59,18 @@ Reload calls `Reload`, and Keep My Changes, selected when the dialog opens since
 A file that cannot be read again (it became binary, or unreadable) leaves the buffer's text as it is, marked `Changed`, with a warning. `Reload` is also Revert File, Reopen with Encoding (with the encoding chosen), and Vim's `:e!` (Phase 8).
 
 **Watching.** On Linux every `FileSystemWatcher` takes one of the user's inotify instances, often limited to 128 (`findings/0027`), so the files of one folder share one watcher of that folder (`FileSetWatcher`), whatever their number. A watcher sees a file written, replaced by a rename (as safe saves do), or deleted, and the checks run once the folder has been quiet for 150 ms, so a burst of writes is checked once. termde's own saves are not mistaken for changes: a check skips a buffer while it is being saved, and a save records the file as it wrote it, so the check after it finds nothing.
+
+## Files moved and deleted by termde
+A file that another program renames looks deleted, as above, since nothing says where it went. When termde moves or deletes files itself, as the Explorer's commands do ([explorer.md](explorer.md#files-and-folders)), it goes through the manager, which is given the work on the disk as a function:
+
+```csharp
+await buffers.MoveAsync(source, target, () => Task.Run(() => FileOperations.Move(source, target)));
+await buffers.DeleteAsync(path, () => trash.MoveToTrashAsync(path, cancellationToken));
+```
+
+1. Each buffer of a file at or below the path is **held** (`TextFile.HoldAsync`): a save under way is waited for, and one asked for meanwhile waits for the end and goes where the file is then. Checks for changes on disk skip it, and it cannot close. Its text can still be edited.
+2. The work is done. When it fails, the exception reaches the caller and the buffers are let go as they were.
+3. **After a move** each buffer takes its new path, with its text, undo history, unsaved changes, encoding, and line ending; the new place's `.editorconfig` applies, `Changed` reports `PathChanged`, and the file is watched there. **After a deletion** the buffers without unsaved changes close, and the others stay open in `DiskState.Deleted`.
+4. The buffers that stay are checked, for what happened on disk meanwhile.
+
+`MoveAsync` refuses, before anything is done, a target that another buffer has open, which may be a file not on disk yet.
