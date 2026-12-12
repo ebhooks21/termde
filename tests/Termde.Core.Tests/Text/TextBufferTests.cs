@@ -277,18 +277,27 @@ public sealed class TextBufferTests
         TextBuffer buffer = TextBuffer.FromText("line one\nline two\n");
         TextSnapshot original = buffer.Current;
         using CancellationTokenSource done = new();
-        Task<int> reader = Task.Run(() =>
-        {
-            int reads = 0;
-            while (!done.IsCancellationRequested)
-            {
-                Assert.Equal("line one\nline two\n", original.GetText());
-                Assert.Equal("line two", original.GetLineText(1));
-                reads++;
-            }
+        TaskCompletionSource reading = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-            return reads;
-        }, TestContext.Current.CancellationToken);
+        // On a thread of its own, and reading before the edits start: other tests may keep the thread pool busy until they end
+        Task<int> reader = Task.Factory.StartNew(
+            () =>
+            {
+                int reads = 0;
+                while (!done.IsCancellationRequested)
+                {
+                    Assert.Equal("line one\nline two\n", original.GetText());
+                    Assert.Equal("line two", original.GetLineText(1));
+                    reads++;
+                    reading.TrySetResult();
+                }
+
+                return reads;
+            },
+            TestContext.Current.CancellationToken,
+            TaskCreationOptions.LongRunning,
+            TaskScheduler.Default);
+        await Task.WhenAny(reading.Task, reader);
 
         Random random = new(7);
         for (int edit = 0; edit < 20_000; edit++)

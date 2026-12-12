@@ -434,18 +434,22 @@ public sealed class TextFileTests : IDisposable
         string path = WriteText("a.txt", "abc");
         using TextFile file = TextFile.Open(path, _options);
         TestLoop loop = new();
-        bool savingDuring = false;
 
         loop.Run(() =>
         {
+            // A write that ends before the save waits for it leaves nothing under way to see, so another is started
             Task saving = file.SaveAsync(cancellationToken: TestContext.Current.CancellationToken);
-            savingDuring = file.IsSaving;
+            for (int attempt = 0; attempt < 1000 && saving.IsCompleted; attempt++)
+            {
+                saving = file.SaveAsync(cancellationToken: TestContext.Current.CancellationToken);
+            }
+
+            Assert.True(file.IsSaving);
             Assert.Throws<InvalidOperationException>(file.Reload);
             Assert.Equal(DiskChange.None, file.CheckDisk());
             return saving;
         });
 
-        Assert.True(savingDuring);
         Assert.False(file.IsSaving);
     }
 
