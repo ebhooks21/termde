@@ -191,6 +191,8 @@ internal static class TermdeHost
         services.AddSingleton<ICommandContributor>(services => services.GetRequiredService<CommandPalette>());
         services.AddSingleton<ExplorerCommands>();
         services.AddSingleton<ICommandContributor>(services => services.GetRequiredService<ExplorerCommands>());
+        services.AddSingleton<ExplorerFileCommands>();
+        services.AddSingleton<ICommandContributor>(services => services.GetRequiredService<ExplorerFileCommands>());
 
         // Registers the contributed commands when the host starts, before the frontend runs
         services.AddHostedService<CommandRegistration>();
@@ -212,6 +214,7 @@ internal static class TermdeHost
         services.AddSingleton<IKeyBindingContributor>(services => services.GetRequiredService<ApplicationCommands>());
         services.AddSingleton<IKeyBindingContributor>(services => services.GetRequiredService<WorkbenchCommands>());
         services.AddSingleton<IKeyBindingContributor>(services => services.GetRequiredService<TreeCommands>());
+        services.AddSingleton<IKeyBindingContributor>(services => services.GetRequiredService<ExplorerFileCommands>());
         services.AddSingleton<IKeyBindingContributor>(services => services.GetRequiredService<LayoutCommands>());
         services.AddSingleton<IKeyBindingContributor>(services => services.GetRequiredService<IconBarCommands>());
         services.AddSingleton<IKeyBindingContributor>(services => services.GetRequiredService<KeyBindingsView>());
@@ -232,6 +235,7 @@ internal static class TermdeHost
         services.AddSingleton<IPresetKeyBindingContributor>(services => services.GetRequiredService<TabCommands>());
         services.AddSingleton<IPresetKeyBindingContributor>(services => services.GetRequiredService<FindCommands>());
         services.AddSingleton<IPresetKeyBindingContributor>(services => services.GetRequiredService<FileCommands>());
+        services.AddSingleton<IPresetKeyBindingContributor>(services => services.GetRequiredService<ExplorerFileCommands>());
         services.AddSingleton<PresetLayer>();
 
         // Sets the default and preset layers when the host starts, after CommandRegistration has registered the commands
@@ -308,6 +312,7 @@ internal static class TermdeHost
         services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<CommandPalette>());
         services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<LayoutCommands>());
         services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<ExplorerCommands>());
+        services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<ExplorerFileCommands>());
         services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<SidePanelViews>());
         services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<KeyBindingsView>());
 
@@ -331,8 +336,9 @@ internal static class TermdeHost
     * <summary>
     * Registers the editor service, which shows buffers in the workbench's editors, the file
     * actions, which open, save, and close files and ask the user's questions about them, the
-    * question about files changed on disk while their buffers had unsaved changes, the
-    * primary selection, and the opening of the files named on the command line.
+    * Explorer and what its file commands do, the question about files changed on disk while
+    * their buffers had unsaved changes, the primary selection, and the opening of the files
+    * named on the command line.
     * </summary>
     * <param name="services">The services.</param>
     */
@@ -342,6 +348,7 @@ internal static class TermdeHost
         services.AddSingleton<FileActions>();
         services.AddSingleton<IGitIgnoreChecker, GitIgnoreChecker>();
         services.AddSingleton<FileExplorer>();
+        services.AddSingleton<ExplorerFileActions>();
         services.AddSingleton<DiskChangeConfirmation>();
 
         // Watches the buffers from the start, before FileOpening opens any

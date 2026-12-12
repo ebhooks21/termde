@@ -72,9 +72,14 @@ public sealed record ConfigurationFiles(string UserFile, string WorkspaceFolder,
     public string DisplayInWorkspace(string file)
     {
         string folder = Path.TrimEndingDirectorySeparator(WorkspaceFolder);
-        return folder.Length > 0 && file.StartsWith(folder + Path.DirectorySeparatorChar, StringComparison.Ordinal)
-            ? file[(folder.Length + 1)..]
-            : Display(file);
+        if (folder.Length == 0 || !file.StartsWith(folder + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+        {
+            return Display(file);
+        }
+
+        // A file named "~" in the workspace must not read as the home folder
+        string inside = file[(folder.Length + 1)..];
+        return inside.StartsWith('~') ? "." + Path.DirectorySeparatorChar + inside : inside;
     }
 
     /**
