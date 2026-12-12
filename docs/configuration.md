@@ -50,6 +50,8 @@ keys.sequence-timeout = 500
 | `editor.cursor-style` | text: `bar`, `block`, or `underline` | `"bar"` | The text cursor's shape |
 | `editor.cursor-blink` | `true` or `false` | `true` | Whether the text cursor blinks |
 | `workbench.icon-style` | text: `unicode`, `nerd-font`, or `ascii` | `"unicode"` | How icons are drawn: plain Unicode symbols, which every font has; Nerd Font glyphs, which need a Nerd Font as the terminal's font or its fallback (`findings/0012`); or ASCII letters ([workbench.md](workbench.md#icon-bar)) |
+| `explorer.hide-git-ignored` | `true` or `false` | `false` | Whether the Explorer leaves out the files and folders git ignores, which it otherwise shows dimmed ([explorer.md](explorer.md)) |
+| `explorer.auto-reveal` | `true` or `false` | `true` | Whether the Explorer selects the active editor's file whenever another editor comes to the top, expanding the folders down to it |
 
 Each feature adds its settings to this table as it is built.
 
