@@ -113,6 +113,9 @@ public sealed partial class FileExplorer : ITreeDataProvider, IDisposable
     /** <summary>The folder the tree shows: the workspace folder.</summary> */
     public string Root { get; }
 
+    /** <summary>The full path of the file or folder selected in the tree; null when none is, or the tree is not open.</summary> */
+    public string? SelectedPath => _workbench.GetTreeSelection(WorkbenchRegion.SidePanel, ViewId);
+
     /** <summary>The folders watched, for tests: those whose entries the tree shows.</summary> */
     internal IReadOnlyList<string> WatchedFolders => _watcher.Folders;
 
@@ -144,6 +147,17 @@ public sealed partial class FileExplorer : ITreeDataProvider, IDisposable
         {
             RefreshFolder(folder);
         }
+    }
+
+    /**
+    * <summary>
+    * Lists a folder again, if the tree shows its entries.
+    * </summary>
+    * <param name="folder">The folder's full path.</param>
+    */
+    public void RefreshFolder(string folder)
+    {
+        _workbench.RefreshTree(WorkbenchRegion.SidePanel, ViewId, FilePaths.Comparer.Equals(folder, Root) ? null : folder);
     }
 
     /**
@@ -332,17 +346,6 @@ public sealed partial class FileExplorer : ITreeDataProvider, IDisposable
         {
             RefreshFolder(folder);
         }
-    }
-
-    /**
-    * <summary>
-    * Lists a folder again, if the tree shows its entries.
-    * </summary>
-    * <param name="folder">The folder.</param>
-    */
-    private void RefreshFolder(string folder)
-    {
-        _workbench.RefreshTree(WorkbenchRegion.SidePanel, ViewId, FilePaths.Comparer.Equals(folder, Root) ? null : folder);
     }
 
     /**

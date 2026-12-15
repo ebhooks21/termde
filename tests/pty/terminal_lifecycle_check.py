@@ -15,7 +15,10 @@ view under the pointer), the icon bar (its entries, clicks and keys that switch 
 panel's view, and the icon style changed in the configuration file), the Explorer (the
 workspace folder's files, following those made, renamed, and deleted on disk, keys and
 clicks that expand folders and open files, the active file revealed, what git ignores dimmed
-and left out, icons by type, and one inotify instance for every folder), an editor (a file
+and left out, icons by type, and one inotify instance for every folder) and its file commands
+(a file created, renamed with its tab following, and duplicated, the context menu by a right
+click and by Shift+F10, deleting to the trash, the question when the trash is on another file
+system, and a path copied), an editor (a file
 named on the command line, its gutter, the text cursor's place and shape, keys and clicks
 that move it, a drag that selects, the wheel, and the cursor hidden while another region has
 the focus), tabs (several files in tabs, scrolling in a narrow window, Ctrl+Left and
@@ -37,8 +40,9 @@ selection pasted by a middle click). A small screen
 emulator reads what is on screen, the color each cell's text is drawn in, which cells are
 in reverse video, and the cursor, because frames rewrite only the cells that changed. These are the paths unit tests cannot reach,
 because they need a real terminal. Each run gets its own empty configuration folder
-(XDG_CONFIG_HOME), so the user's own configuration is never read, and runs without DISPLAY
-and WAYLAND_DISPLAY, so the desktop's clipboard is never touched.
+(XDG_CONFIG_HOME), so the user's own configuration is never read, its own data folder
+(XDG_DATA_HOME), so nothing goes to the user's trash, and runs without DISPLAY and
+WAYLAND_DISPLAY, so the desktop's clipboard is never touched.
 
 Linux only; Python 3.11 or later; no third-party packages. Run from the repository root:
     dotnet build
@@ -204,7 +208,7 @@ def report(name, ok, detail=""):
 class Termde:
     """termde running in a new pseudo-terminal, as the session leader (like a terminal's shell)."""
 
-    def __init__(self, cols=100, rows=30, args=(), config=None, files=None):
+    def __init__(self, cols=100, rows=30, args=(), config=None, files=None, data_in=None):
         self.cols, self.rows = cols, rows
         self.master, slave = os.openpty()
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
@@ -212,10 +216,14 @@ class Termde:
         self.state = tempfile.mkdtemp(prefix="termde-state-")
         self.config_home = tempfile.mkdtemp(prefix="termde-config-")
         self.workspace = tempfile.mkdtemp(prefix="termde-workspace-")
-        state_dirs.extend((self.state, self.config_home, self.workspace))
+
+        # Where the trash is: beside the workspace, or in another folder, as one on another file system
+        self.data_home = tempfile.mkdtemp(prefix="termde-data-", dir=data_in)
+        state_dirs.extend((self.state, self.config_home, self.workspace, self.data_home))
         if config is not None:
             self.write_config(config)
-        env = dict(os.environ, TERM="xterm-256color", XDG_STATE_HOME=self.state, XDG_CONFIG_HOME=self.config_home)
+        env = dict(os.environ, TERM="xterm-256color", XDG_STATE_HOME=self.state, XDG_CONFIG_HOME=self.config_home,
+                   XDG_DATA_HOME=self.data_home)
 
         # Without a display termde uses no clipboard tool, so no check touches the desktop's
         # clipboard, and copies come out as OSC 52, which the checks can see
@@ -620,6 +628,78 @@ if started(t, "explorer"):
     report("nothing written while idle", len(t.output) == idle, f"{len(t.output) - idle} bytes")
     t.send(b"\x11")
     report("Ctrl+Q exits with 0", t.wait_exit() == 0)
+
+print("=== the Explorer's files ===")
+t = Termde(cols=80, rows=24, files={"a.txt": "alpha\n"})
+if started(t, "the Explorer's files"):
+    def trashed():
+        """The names in the trash."""
+        folder = os.path.join(t.data_home, "Trash", "files")
+        return sorted(os.listdir(folder)) if os.path.isdir(folder) else []
+
+    t.wait_for_screen(lambda s: shows(s, "  a.txt"))
+    t.send(b"\x1b[17~\x1b[17~\x1b[2~")  # f6 twice: the side panel; insert
+    report("Insert in the Explorer asks for a file's name", t.wait_for_screen(lambda s: "┌─ New File ─" in s.text()))
+    t.send(b"src/b.txt\r")
+    report("the file is made with its folder, selected, and opened with the focus",
+           t.wait_for_screen(lambda s: shows(s, "▾ src", "    b.txt", "  a.txt") and s.part(1, EDITOR) == " a.txt ×  b.txt ×" and s.cursor() is not None)
+           and os.path.isfile(inside("src", "b.txt")))
+    t.send(b"text\x1b[17~\x1b[17~\x1bOQ")  # typed, f6 twice, f2
+    t.wait_for_screen(lambda s: "┌─ Rename ─" in s.text())
+    t.send(b"\x7f" * 5 + b"c.txt\r")
+    report("F2 renames it, its tab and unsaved text following, with the new row selected",
+           t.wait_for_screen(lambda s: shows(s, "▾ src", "    c.txt", "  a.txt") and s.part(1, EDITOR) == " a.txt ×  c.txt ●" and "text" in s.part(2, EDITOR)
+                             and s.is_reversed(SIDE_PANEL, 3)) and os.listdir(inside("src")) == ["c.txt"])
+    t.send(b"\x1b[3~")  # delete
+    report("Delete asks, saying that the tab with unsaved changes stays",
+           t.wait_for_screen(lambda s: "┌─ Delete ─" in s.text() and "Move src/c.txt to the trash?" in s.text() and "[ Move to Trash ]" in s.text() and "unsaved" in s.text()))
+    t.send(b"\r")
+    report("Enter moves it to the trash, and the tab keeps its text",
+           t.wait_for_screen(lambda s: shows(s, "▾ src", "  a.txt") and s.part(1, EDITOR) == " a.txt ×  c.txt (deleted) ●") and trashed() == ["c.txt"])
+    t.send(mouse(2, SIDE_PANEL + 4, 3) + mouse(2, SIDE_PANEL + 4, 3, release=True))
+    report("a right click selects the row and opens the context menu there, with the keys",
+           t.wait_for_screen(lambda s: s.is_reversed(SIDE_PANEL, 3) and "│ New File...             insert       │" in s.text()
+                             and "│ Delete Permanently...   shift+delete │" in s.text() and s.part(4, SIDE_PANEL + 4).startswith("┌──")))
+    t.send(b"\x1b")
+    t.wait_for_screen(lambda s: "New File..." not in s.text())
+    t.send(b"\x1b[21;2~")  # shift+f10
+    t.wait_for_screen(lambda s: "New File..." in s.text())
+    t.send(b"\x1b[B" * 4 + b"\r")  # down four times, to Duplicate
+    report("Shift+F10 opens it from the keyboard, and Duplicate suggests a free name",
+           t.wait_for_screen(lambda s: "┌─ Duplicate ─" in s.text() and "a copy.txt" in s.text()))
+    t.send(b"\r")
+    report("Enter makes the copy", t.wait_for_screen(lambda s: shows(s, "▾ src", "  a copy.txt", "  a.txt") and s.is_reversed(SIDE_PANEL, 3))
+           and open(inside("a copy.txt")).read() == "alpha\n")
+    mark = len(t.output)
+    t.send(b"\x0bp")  # ctrl+k p
+    report("Ctrl+K P copies the selected file's path",
+           t.wait_for(b"\x1b]52;c;" + base64.b64encode(inside("a copy.txt").encode()) + b"\x1b\\", start=mark))
+    t.send(b"\x1b[3;2~")  # shift+delete
+    t.wait_for_screen(lambda s: "┌─ Delete Permanently ─" in s.text())
+    t.send(b"\r")
+    report("Shift+Delete asks with Cancel selected", t.wait_for_screen(lambda s: "Delete Permanently" not in s.text()) and os.path.exists(inside("a copy.txt")))
+    t.send(b"\x1b[3;2~")
+    t.wait_for_screen(lambda s: "┌─ Delete Permanently ─" in s.text())
+    t.send(b"\x1b[D\r")  # left, enter
+    report("and deletes without the trash", t.wait_for_screen(lambda s: shows(s, "▾ src", "  a.txt")) and not os.path.exists(inside("a copy.txt")) and trashed() == ["c.txt"])
+    report("Ctrl+Q asks about the unsaved changes, and Don't Save exits with 0", quit_discarding(t))
+
+if os.path.isdir("/dev/shm") and os.stat("/dev/shm").st_dev != os.stat(tempfile.gettempdir()).st_dev:
+    # A trash on another file system than the workspace, as for a folder on a tmpfs (findings/0017)
+    t = Termde(cols=80, rows=24, files={"a.txt": "alpha\n"}, data_in="/dev/shm")
+    if started(t, "a trash out of reach"):
+        t.wait_for_screen(lambda s: shows(s, "  a.txt"))
+        t.send(b"\x1b[17~\x1b[17~\x1b[3~")  # f6 twice, delete
+        t.wait_for_screen(lambda s: "[ Move to Trash ]" in s.text())
+        t.send(b"\r")
+        report("a file the trash cannot take is offered to be deleted permanently, saying why",
+               t.wait_for_screen(lambda s: "┌─ Delete Permanently ─" in s.text() and "a.txt" in s.text() and "trash" in s.text() and "This cannot be undone." in s.text(), timeout=20)
+               and os.path.exists(inside("a.txt")))
+        t.send(b"\x1b[D\r")  # left, enter
+        report("and Delete Permanently deletes it and closes its tab",
+               t.wait_for_screen(lambda s: "The folder is empty." in s.text() and "a.txt ×" not in s.text()) and not os.path.exists(inside("a.txt")))
+        t.send(b"\x11")
+        report("Ctrl+Q exits with 0", t.wait_exit() == 0)
 
 print("=== an editor ===")
 NOTES = "first line\n\tsecond\nthird\n" + "".join(f"line {n}\n" for n in range(4, 60))

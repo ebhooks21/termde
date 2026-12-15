@@ -29,6 +29,8 @@ What `Open` also finds:
 
 **Binary files.** A file with zero bytes that are not UTF-16 text looks binary, and `Open` throws `NotTextFileException`. With `TextFileOptions.AllowBinary`, it opens in the fallback encoding, which keeps every byte, with a warning; Open File and the command line ask before doing that ([editor.md](editor.md#file-commands)).
 
+**Pipes, sockets, and devices** have no text: reading one can wait forever, or never end. `Open` refuses them with an `IOException` before it opens them, and so does a save to one (`SpecialFiles`, `findings/0041`).
+
 **Large files.** `IsLarge` is for features that read the whole text as it changes: syntax highlighting (Phase 6), language servers (Phase 9), and similar features leave large files alone. Editing, undo, and saving work the same at any size; the buffer holds up to 2³¹ − 1 characters, and a longer file throws `TextTooLongException`.
 
 `TextFile.CreateNew(path, options)` makes a file that is not on disk yet, untitled when `path` is null: it uses `.editorconfig`'s charset and line ending for that path, or `files.encoding` (UTF-8 when it is `auto`) and `files.line-ending`.
@@ -56,7 +58,9 @@ Names that leave the byte order open (`utf-16`, `unicode`) are refused. `Display
 4. **The write**, on a thread-pool thread, so the editor loop never waits for the disk: the byte order mark, then the text with every line break written as the line ending (`TextFileWriter`).
 5. **The save point.** Back on the caller's thread, `History.MarkSaved` records the snapshot that was written. Editing that went on during the write is not in that snapshot, so the file stays modified until it is undone or saved.
 
-One save runs at a time; a second waits for the first. `SaveAsAsync(path)` saves under a new name, which becomes the file's path; that path's `.editorconfig` charset and line ending apply, and an existing file there is replaced (Save As asks first).
+A folder that went with the file, as when it was deleted while the file was open, is made again.
+
+One save runs at a time; a second waits for the first. `HoldAsync()` takes the same turn for a move: until the `TextFileHold` it gives is disposed, saves wait and `CheckDisk()` finds nothing, and `MoveTo(path)` gives the file its new path, resolving `.editorconfig` again; a save that waited then goes there. `IsBusy` is true meanwhile, as during a save. The buffer manager holds files this way when termde moves or deletes them ([buffers.md](buffers.md#files-moved-and-deleted-by-termde)). `SaveAsAsync(path)` saves under a new name, which becomes the file's path; that path's `.editorconfig` charset and line ending apply, and an existing file there is replaced (Save As asks first).
 
 **Writing safely** (`SafeFileWriter`). A save never leaves half a file:
 - The contents go to a temporary file beside the old one (`.name.termde-1a2b3c4d.tmp`), flushed to the disk, which then replaces the old file in one rename. A crash, a full disk, or a failed write leaves the old file as it was, and the temporary file is deleted.
@@ -74,6 +78,19 @@ Each read and save records the file's length and last write time (`FileStamp`). 
 `Reload()` reads the file again and makes the buffer's text the file's: one edit, one step of the history, so it can be undone, marked saved in the same change of the history (`UndoHistory.RecordSaved`), so the text never counts as modified on the way (`findings/0031`). Only the part between the texts' common start and end is reported as changed (`ChangeRanges.Between`), so cursors elsewhere stay where they are. The buffer stays the same object and shares the new text's tree, so nothing is copied. The encoding, line ending, `.editorconfig`, and warnings are read again too.
 
 `KeepChanges()` keeps the text instead, as when the user chooses their changes over the file's: the next save overwrites the file without `FileChangedOnDiskException`, and the text stays modified until then. The buffer manager watches open files and calls these: a file that changed on disk is reloaded when it has no unsaved changes, and the user is asked otherwise ([buffers.md](buffers.md), "Files changed on disk").
+
+## Moving, copying, and deleting
+`FileOperations` does what the Explorer's commands do on disk ([explorer.md](explorer.md#files-and-folders)). Its methods block, so run them off the loop, and none of them ever replaces anything:
+
+| Method | What it does |
+|---|---|
+| `CreateFile(path)`, `CreateFolder(path)` | Make an empty file or a folder, and the folders on its way |
+| `Move(source, target)` | Renames. On Linux through `renameat2` with `RENAME_NOREPLACE`, which fails when the target exists, in one step; where the file system or the C library does not have it, the target is checked first. To another file system it copies, then deletes the source |
+| `Copy(source, target)` | Copies a file, a link, or a folder, listed whole before anything is made, under a temporary name that is renamed at the end; returns how many pipes, sockets, and devices were left out |
+| `Delete(path)` | Deletes for good; links in a folder, not what they lead to |
+| `CopyName(path)` | A free name for a copy: `a copy.txt`, `a copy 2.txt` |
+
+Move files that may be open through the buffer manager, not directly.
 
 ## .editorconfig
 termde reads [EditorConfig](https://editorconfig.org) files (`EditorConfig.Resolve`), unless `files.editorconfig` is false: every `.editorconfig` from the file's folder up to the first one with `root = true`, applying the sections whose globs match the file, the farthest first, so nearer files and later sections win. A value of `unset` removes a property. Keys and the values of known properties are not case-sensitive; files that cannot be read are skipped.

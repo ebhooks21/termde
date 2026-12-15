@@ -286,8 +286,7 @@ public sealed partial class Workbench : IDialogService
     {
         if (IsMenuOpen)
         {
-            _openMenu = -1;
-            _menuSelection = -1;
+            ForgetMenu();
             Relayout();
         }
 

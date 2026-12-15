@@ -25,7 +25,7 @@ Errors and issues found during development, one file per finding, so they can be
 | [0014](0014-generic-host-startup-cost.md) | The .NET Generic Host adds about 90 ms to startup | Open |
 | [0015](0015-child-processes-open-the-terminal.md) | External programs can open termde's terminal even with every stream redirected | Resolved |
 | [0016](0016-clipboard-tools-keep-output-open.md) | Clipboard tools keep running after copying and hold the output pipes open | Resolved |
-| [0017](0017-no-trash-on-tmpfs.md) | Files on /tmp and other internal mounts cannot be moved to the trash | Open |
+| [0017](0017-no-trash-on-tmpfs.md) | Files on /tmp and other internal mounts cannot be moved to the trash | Resolved |
 | [0018](0018-ampersand-in-file-header.md) | An `&` in a `/** */` file header fails the build (CS1570) | Resolved |
 | [0019](0019-tomlyn-deserializer-accepts-duplicate-keys.md) | Tomlyn's deserializer accepts keys and tables defined twice | Resolved |
 | [0020](0020-escape-x-is-alt-not-a-control-string.md) | Escape followed by X or ^ is an Alt chord, not a control string | Resolved |
@@ -49,3 +49,5 @@ Errors and issues found during development, one file per finding, so they can be
 | [0038](0038-failed-quit-from-the-menu-left-no-way-out.md) | A quit command that failed from the menu or the palette would have left no way out | Resolved |
 | [0039](0039-asking-git-ran-the-repositorys-hook.md) | Asking git what it ignores ran a command the repository names | Resolved |
 | [0040](0040-one-file-name-stopped-the-ignore-check.md) | One oddly named file would have stopped the check of what git ignores | Resolved |
+| [0041](0041-opening-a-pipe-froze-termde.md) | Opening a named pipe froze termde | Resolved |
+| [0042](0042-two-tests-depended-on-the-thread-pool.md) | Two tests failed when the thread pool was busy, or very quick | Resolved |

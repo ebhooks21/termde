@@ -265,7 +265,16 @@ public sealed partial class FreedesktopTrash : ITrash
             throw new IOException($"{item} is on another file system than the trash, and no trash helper (gio or trash-put) is installed to trash it there.");
         }
 
-        ProcessResult result = await _runner.RunAsync(request with { Timeout = HelperTimeout }, cancellationToken).ConfigureAwait(false);
+        ProcessResult result;
+        try
+        {
+            result = await _runner.RunAsync(request with { Timeout = HelperTimeout }, cancellationToken).ConfigureAwait(false);
+        }
+        catch (TimeoutException exception)
+        {
+            throw new IOException($"{item} could not be moved to the trash by {request.FileName}: it did not finish in {HelperTimeout.TotalMinutes:0} minutes.", exception);
+        }
+
         if (!result.Succeeded)
         {
             string reason = result.StandardError.Trim();

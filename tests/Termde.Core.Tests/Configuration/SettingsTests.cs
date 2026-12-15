@@ -218,6 +218,9 @@ public sealed class SettingsTests
             Assert.Equal(project + "2/a.cs", plain.DisplayInWorkspace(project + "2/a.cs"));
             Assert.Equal("~/notes.txt", plain.DisplayInWorkspace("/home/ada/notes.txt"));
 
+            // Typed, "~" and "~/a.cs" would be in the home folder
+            Assert.Equal(Path.Combine(".", "~", "a.cs"), plain.DisplayInWorkspace(Path.Combine(project, "~", "a.cs")));
+
             Assert.Equal(Path.Combine(project, "my.toml"), ConfigurationFiles.Locate("my.toml", "/c", null, project, "/h").UserFile);
             Assert.Equal(Path.Combine(project, ".termde", "settings.toml"), ConfigurationFiles.Locate(null, "/c", file, root, "/h").WorkspaceFile);
             Assert.Equal(Path.Combine(project, ".termde", "settings.toml"), ConfigurationFiles.Locate(null, "/c", "project", root, "/h").WorkspaceFile);

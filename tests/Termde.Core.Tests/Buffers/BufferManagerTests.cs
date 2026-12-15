@@ -6,7 +6,8 @@
 * warnings), unsaved-changes queries and closing, the modified flag, the undo limit setting,
 * saving and saving under another name (with the save settings in effect), files changed or
 * deleted on disk, found by checks, by the terminal regaining focus, and by the file watcher,
-* and changes to a file's properties (read-only, encoding, line ending, by the disk or by
+* files and folders moved or deleted by termde, which their buffers follow or close with, and
+* changes to a file's properties (read-only, encoding, line ending, by the disk or by
 * the user, and reopening in an encoding).
 */
 
@@ -575,6 +576,177 @@ public sealed class BufferManagerTests : IDisposable
 
     /**
     * <summary>
+    * The buffers of the files in a folder follow it when it moves, with their unsaved changes
+    * and undo history, and others stay; they save to the new place, and are found and watched
+    * there.
+    * </summary>
+    * <returns>A task that completes when the test is done.</returns>
+    */
+    [Fact]
+    public async Task BuffersFollowAFolderThatMoves()
+    {
+        CancellationToken cancel = TestContext.Current.CancellationToken;
+        using BufferManager manager = Create(TimeProvider.System);
+        EditorBuffer a = manager.Open(Write("src/a.txt", "a"));
+        EditorBuffer b = manager.Open(Write("src/deep/b.txt", "b"));
+        EditorBuffer beside = manager.Open(Write("src.txt", "beside"));
+        a.Text.Insert(1, "!");
+        string source = Path.Combine(_folder, "src");
+        string target = Path.Combine(_folder, "lib");
+        Assert.Equal([a, b], manager.FindAtOrBelow(source));
+        _changes.Clear();
+
+        await manager.MoveAsync(source, target, () => Task.Run(() => Directory.Move(source, target), cancel));
+
+        Assert.Equal((Path.Combine(target, "a.txt"), Path.Combine(target, "deep", "b.txt"), Path.Combine(_folder, "src.txt")), (a.Path, b.Path, beside.Path));
+        Assert.Equal(["1 PathChanged", "2 PathChanged"], _changes);
+        Assert.Equal((true, false, DiskState.InSync, "a!"), (a.IsModified, b.IsModified, a.DiskState, a.Text.Current.GetText()));
+        Assert.Same(a, manager.Open(a.Path!));
+        Assert.Null(manager.Find(Path.Combine(source, "a.txt")));
+
+        manager.CheckAll();
+        Assert.Equal((DiskState.InSync, DiskState.InSync), (a.DiskState, b.DiskState));
+        await manager.SaveAsync(a, cancellationToken: cancel);
+        Assert.Equal("a!", File.ReadAllText(Path.Combine(target, "a.txt")));
+        Assert.False(Directory.Exists(source));
+        a.History.Undo();
+        Assert.Equal("a", a.Text.Current.GetText());
+
+        File.WriteAllText(b.Path!, "changed on disk");
+        for (int attempt = 0; attempt < 100 && b.Text.Current.GetText() == "b"; attempt++)
+        {
+            await Task.Delay(100, cancel);
+            _loop.RunAll();
+        }
+
+        Assert.Equal("changed on disk", b.Text.Current.GetText());
+        Assert.Empty(_notifications.Recent);
+    }
+
+    /**
+    * <summary>
+    * While a file moves, its buffer is held: a save waits and goes to the new place, what the
+    * disk says is not acted on, and the buffer cannot close.
+    * </summary>
+    * <returns>A task that completes when the test is done.</returns>
+    */
+    [Fact]
+    public async Task ASaveWaitsForAMove()
+    {
+        CancellationToken cancel = TestContext.Current.CancellationToken;
+        string source = Write("a.txt", "a");
+        string target = Path.Combine(_folder, "b.txt");
+        EditorBuffer buffer = _manager.Open(source);
+        buffer.Text.Insert(1, "!");
+        TaskCompletionSource moved = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task move = _manager.MoveAsync(source, target, () =>
+        {
+            File.Move(source, target);
+            return moved.Task;
+        });
+
+        Task save = _manager.SaveAsync(buffer, cancellationToken: cancel);
+        _manager.CheckAll();
+        Assert.Equal((DiskState.InSync, true), (buffer.DiskState, buffer.File.IsBusy));
+        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => _manager.Close(buffer, discardChanges: true));
+        Assert.Equal("a.txt is being saved or moved.", refused.Message);
+        Assert.False(save.IsCompleted);
+
+        moved.SetResult();
+        await move;
+        await save;
+        Assert.Equal(("a!", false, false), (File.ReadAllText(target), File.Exists(source), buffer.IsModified));
+        Assert.Equal(target, buffer.Path);
+    }
+
+    /**
+    * <summary>
+    * A move that fails leaves the buffers where they are, and finds what changed on disk
+    * meanwhile; one to a path another buffer has open is refused before anything moves.
+    * </summary>
+    * <returns>A task that completes when the test is done.</returns>
+    */
+    [Fact]
+    public async Task AMoveThatFailsChangesNothing()
+    {
+        string source = Write("a.txt", "a");
+        EditorBuffer buffer = _manager.Open(source);
+        EditorBuffer missing = _manager.Open(Path.Combine(_folder, "lib", "new.txt"));
+
+        IOException failure = await Assert.ThrowsAsync<IOException>(() => _manager.MoveAsync(source, Path.Combine(_folder, "b.txt"), () =>
+        {
+            File.WriteAllText(source, "written meanwhile");
+            throw new IOException("no room");
+        }));
+        Assert.Equal("no room", failure.Message);
+        Assert.Equal((source, "written meanwhile", false), (buffer.Path, buffer.Text.Current.GetText(), buffer.File.IsBusy));
+
+        InvalidOperationException refused = await Assert.ThrowsAsync<InvalidOperationException>(() => _manager.MoveAsync(source, Path.Combine(_folder, "lib"), () => throw new InvalidOperationException("moved")));
+        Assert.Equal($"new.txt is open in buffer {missing.Id}; close it first.", refused.Message);
+    }
+
+    /**
+    * <summary>
+    * The new folder's .editorconfig applies to a file moved into it, as to its indentation,
+    * while its encoding and line ending stay as the file has them.
+    * </summary>
+    * <returns>A task that completes when the test is done.</returns>
+    */
+    [Fact]
+    public async Task AMovedFileFollowsItsNewEditorConfig()
+    {
+        string source = Write("a.txt", "a  \nb");
+        Write("lib/.editorconfig", "[*]\nindent_size = 7\nend_of_line = crlf\ncharset = utf-16le\ntrim_trailing_whitespace = true\n");
+        string target = Path.Combine(_folder, "lib", "a.txt");
+        EditorBuffer buffer = _manager.Open(source);
+
+        await _manager.MoveAsync(source, target, () =>
+        {
+            File.Move(source, target);
+            return Task.CompletedTask;
+        });
+
+        Assert.Equal((7, LineEnding.Lf, FileEncoding.Utf8), (buffer.File.EditorConfig.IndentSize, buffer.Text.LineEnding, buffer.File.Encoding));
+        await _manager.SaveAsync(buffer, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal("a\nb"u8.ToArray(), File.ReadAllBytes(target));
+    }
+
+    /**
+    * <summary>
+    * Deleting a folder closes the buffers of its files, except one with unsaved changes,
+    * which stays open, marked deleted, and saves its file again, its folder made again too. A
+    * deletion that fails closes nothing.
+    * </summary>
+    * <returns>A task that completes when the test is done.</returns>
+    */
+    [Fact]
+    public async Task DeletingClosesBuffersWithoutChanges()
+    {
+        CancellationToken cancel = TestContext.Current.CancellationToken;
+        EditorBuffer kept = _manager.Open(Write("src/kept.txt", "kept"));
+        EditorBuffer closed = _manager.Open(Write("src/closed.txt", "closed"));
+        EditorBuffer beside = _manager.Open(Write("beside.txt", "beside"));
+        kept.Text.Insert(0, "un");
+        string folder = Path.Combine(_folder, "src");
+
+        await Assert.ThrowsAsync<IOException>(() => _manager.DeleteAsync(folder, () => throw new IOException("in use")));
+        Assert.Equal([kept, closed, beside], _manager.Buffers);
+
+        await _manager.DeleteAsync(folder, () =>
+        {
+            Directory.Delete(folder, recursive: true);
+            return Task.CompletedTask;
+        });
+
+        Assert.Equal([kept, beside], _manager.Buffers);
+        Assert.Equal((DiskState.Deleted, true, "unkept"), (kept.DiskState, kept.IsModified, kept.Text.Current.GetText()));
+        Assert.Equal("kept.txt was deleted on disk; it stays open, and saving writes it again.", Assert.Single(_notifications.Recent).Message);
+        await _manager.SaveAsync(kept, cancellationToken: cancel);
+        Assert.Equal("unkept", File.ReadAllText(Path.Combine(folder, "kept.txt")));
+    }
+
+    /**
+    * <summary>
     * Disposing the manager closes every buffer.
     * </summary>
     */
@@ -620,15 +792,16 @@ public sealed class BufferManagerTests : IDisposable
 
     /**
     * <summary>
-    * Writes a file in the test's folder.
+    * Writes a file in the test's folder, making the folders on its way.
     * </summary>
-    * <param name="name">The file's name.</param>
+    * <param name="name">The file's name, or its path from the folder.</param>
     * <param name="text">Its text.</param>
     * <returns>Its full path.</returns>
     */
     private string Write(string name, string text)
     {
         string path = Path.Combine(_folder, name);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllText(path, text);
         return path;
     }

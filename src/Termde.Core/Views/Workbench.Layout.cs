@@ -177,6 +177,13 @@ public sealed partial class Workbench
                 }
 
                 break;
+            case MouseAction.Press when mouse.Button == MouseButton.Right:
+                if (_layout.RegionAt(mouse.Column, mouse.Row) is { } pressed && Array.IndexOf(Panels, pressed.Region) >= 0)
+                {
+                    PressTreeMenu(pressed.Region, mouse.Column, mouse.Row);
+                }
+
+                break;
             case MouseAction.Press when mouse.Button is MouseButton.WheelUp or MouseButton.WheelDown:
                 if (OnTabStrip(mouse.Column, mouse.Row) is not null)
                 {
@@ -339,8 +346,8 @@ public sealed partial class Workbench
 
     /**
     * <summary>
-    * Lays the window out for its size and the preferences, with the menu bar while a menu is
-    * open, keeps every text view's top line in range for its region's new height, sizes the
+    * Lays the window out for its size and the preferences, with the menu bar while a menu of
+    * it is open, keeps every text view's top line in range for its region's new height, sizes the
     * editors to the editor area, gives the editor area the focus when the region that had it
     * is no longer on screen, and closes the open menu when the window has no room for the
     * menu bar. The caller publishes.
@@ -348,12 +355,12 @@ public sealed partial class Workbench
     */
     private void Relayout()
     {
-        // The menu bar shows while a menu is open, even when the user hid it
-        _layout = WorkbenchLayoutCalculator.Calculate(_windowColumns, _windowRows, IsMenuOpen ? _preferences with { MenuBar = true } : _preferences);
-        if (IsMenuOpen && !_layout.MenuBar.IsShown)
+        // The menu bar shows while a menu of it is open, even when the user hid it
+        bool fromBar = IsMenuOpen && _contextCell is null;
+        _layout = WorkbenchLayoutCalculator.Calculate(_windowColumns, _windowRows, fromBar ? _preferences with { MenuBar = true } : _preferences);
+        if (fromBar && !_layout.MenuBar.IsShown)
         {
-            _openMenu = -1;
-            _menuSelection = -1;
+            ForgetMenu();
         }
 
         CellRectangle content = _layout.Editor.Content;

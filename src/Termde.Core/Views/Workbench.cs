@@ -52,6 +52,12 @@ public sealed partial class Workbench : IWorkbench, IDisposable
     /** <summary>Context key: true while the region with the focus shows a tree view, such as the Explorer.</summary> */
     public const string TreeFocusKey = "treeFocus";
 
+    /** <summary>Context key: the id of the tree view with the focus, such as "explorer"; empty when no tree has it.</summary> */
+    public const string FocusedTreeKey = "focusedTree";
+
+    /** <summary>Context key: true while the tree view with the focus has an item selected.</summary> */
+    public const string TreeHasSelectionKey = "treeHasSelection";
+
     /** <summary>Context key: true while the editor area has the focus and shows an editor.</summary> */
     public const string EditorTextFocusKey = "editorTextFocus";
 
@@ -514,7 +520,10 @@ public sealed partial class Workbench : IWorkbench, IDisposable
         _context.SetValue(SidePanelFocusKey, focus == WorkbenchRegion.SidePanel);
         _context.SetValue(BottomPanelFocusKey, focus == WorkbenchRegion.BottomPanel);
         _context.SetValue(TextViewFocusKey, focus is { } region && _views.TryGetValue(region, out List<OpenView>? views) && views.Count > 0 && views[^1] is TextOpenView);
-        _context.SetValue(TreeFocusKey, focus is { } treeRegion && _views.TryGetValue(treeRegion, out List<OpenView>? treeViews) && treeViews.Count > 0 && treeViews[^1] is TreeOpenView);
+        TreeOpenView? focusedTree = FocusedTree();
+        _context.SetValue(TreeFocusKey, focusedTree is not null);
+        _context.SetValue(FocusedTreeKey, focusedTree?.Id ?? string.Empty);
+        _context.SetValue(TreeHasSelectionKey, focusedTree?.Selected is not null);
 
         // While the keyboard is in the find bar, the editor's text does not have it
         bool findFocus = IsFindFocused;

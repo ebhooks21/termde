@@ -4,7 +4,8 @@
 * Purpose: Tests for the menu bar: every menu's title in order, items grouped and in order
 * with their keys, disabled items, the keyboard (F10, Alt with a letter, the arrows, Enter,
 * Space, and Escape), the mouse, running an item's command, other commands closing the menu,
-* a hidden menu bar, narrow and short windows, and the checks on items.
+* a hidden menu bar, narrow and short windows, and the checks on items; and for context
+* menus: a right click on a tree and Shift+F10, where the menu goes, its items, and closing it.
 */
 
 using Microsoft.Extensions.Logging.Abstractions;
@@ -467,6 +468,116 @@ public sealed class WorkbenchMenuTests : IDisposable
 
     /**
     * <summary>
+    * A right click on a tree's item gives the tree the focus, selects the item without
+    * opening it, and opens the tree's context menu below it, its items checked for that
+    * item; one runs with the menu closed. Below the last item nothing is selected, and the
+    * items that need a selection are disabled.
+    * </summary>
+    */
+    [Fact]
+    public void ARightClickOpensATreesContextMenu()
+    {
+        ContextMenu(items: 3);
+        CellRectangle content = _workbench.Current.Layout.SidePanel.Content;
+
+        RightClick(content.X + 4, content.Y + 1);
+        Assert.Equal("item 1", _workbench.GetTreeSelection(WorkbenchRegion.SidePanel, Menus.Explorer));
+        Assert.Equal(WorkbenchRegion.SidePanel, _workbench.Current.Focus);
+        MenuView menu = OpenMenu();
+        Assert.Equal(Menus.Explorer, menu.Id);
+        Assert.Equal((content.X + 4, content.Y + 2), (menu.Bounds.X, menu.Bounds.Y));
+        Assert.Equal(["New", "Rename"], menu.Rows.Select(row => row.Title));
+        Assert.All(menu.Rows, row => Assert.True(row.IsEnabled));
+        Assert.Equal((true, false, string.Empty), (_context.GetValue(Workbench.MenuOpenKey), _context.GetValue(Workbench.TreeFocusKey), _context.GetValue(Workbench.FocusedTreeKey)));
+
+        Click(menu.Bounds.X + 2, menu.Bounds.Y + 2);
+        Assert.Equal([("test.rename", null, CommandSource.Menu, false)], _runs);
+        Assert.Null(OpenMenuId());
+        Assert.Equal((true, Menus.Explorer, true), (_context.GetValue(Workbench.TreeFocusKey), _context.GetValue(Workbench.FocusedTreeKey), _context.GetValue(Workbench.TreeHasSelectionKey)));
+
+        // Another right click, with the menu open, opens it there; a left click only closes it
+        RightClick(content.X + 1, content.Y);
+        RightClick(content.X + 1, content.Y + 10);
+        Assert.Null(_workbench.GetTreeSelection(WorkbenchRegion.SidePanel, Menus.Explorer));
+        Assert.Equal([true, false], OpenMenu().Rows.Select(row => row.IsEnabled));
+        Click(content.X + 1, content.Y);
+        Assert.Null(OpenMenuId());
+        Assert.Null(_workbench.GetTreeSelection(WorkbenchRegion.SidePanel, Menus.Explorer));
+        Assert.Equal(false, _context.GetValue(Workbench.TreeHasSelectionKey));
+    }
+
+    /**
+    * <summary>
+    * Shift+F10 opens the context menu by the item selected. Up and Down move along it, Left
+    * and Right do nothing, as no menu is beside it, Escape and F10 close it, and a hidden
+    * menu bar stays hidden. Near the window's bottom it goes above the item, and near the
+    * right edge it moves left.
+    * </summary>
+    */
+    [Fact]
+    public void ShiftF10OpensTheContextMenu()
+    {
+        ContextMenu(items: 30);
+        _workbench.SetRegionVisible(WorkbenchRegion.MenuBar, false);
+        CellRectangle content = _workbench.Current.Layout.SidePanel.Content;
+        Press("shift+f10");
+        Assert.Null(OpenMenuId());
+
+        _workbench.Focus(WorkbenchRegion.SidePanel);
+        _workbench.MoveTreeSelection(ScrollUnit.Line, 1);
+        Press("shift+f10");
+        Assert.Equal(Menus.Explorer, OpenMenuId());
+        Assert.Equal((content.X + 2, content.Y + 1), (OpenMenu().Bounds.X, OpenMenu().Bounds.Y));
+        Assert.Empty(_workbench.Current.MenuBar.Titles);
+        Assert.Equal(0, Selected());
+        Press("down");
+        Assert.Equal(1, Selected());
+        Press("right");
+        Press("left");
+        Assert.Equal((Menus.Explorer, 1), (OpenMenuId(), Selected()));
+        Press("f10");
+        Assert.Null(OpenMenuId());
+
+        _workbench.MoveTreeSelection(ScrollUnit.Document, 1);
+        Press("shift+f10");
+        Assert.Equal(content.Bottom - 1, OpenMenu().Bounds.Bottom);
+        Press("escape");
+        Assert.Null(OpenMenuId());
+
+        Assert.True(_workbench.OpenContextMenu(Menus.Explorer, 79, 0));
+        Assert.Equal(80, OpenMenu().Bounds.Right);
+
+        // A window too short on both sides shows the menu from its top
+        _workbench.SetWindowSize(80, 3);
+        Assert.Equal((0, 3), (OpenMenu().Bounds.Y, OpenMenu().Bounds.Height));
+    }
+
+    /**
+    * <summary>
+    * A menu that is not a context menu, one without items, and one asked for while a dialog
+    * is open do not open.
+    * </summary>
+    */
+    [Fact]
+    public void AContextMenuNeedsItems()
+    {
+        Assert.False(_workbench.OpenContextMenu(Menus.Explorer, 1, 1));
+        Assert.False(_workbench.OpenContextMenu(Menus.File, 1, 1));
+        Assert.False(_workbench.OpenMenu(Menus.Explorer));
+        Assert.False(_workbench.OpenContextMenu());
+        Add(Menus.Explorer, "test.missing");
+        Assert.False(_workbench.OpenContextMenu(Menus.Explorer, 1, 1));
+
+        Command("test.new", "New");
+        Add(Menus.Explorer, "test.new");
+        Assert.True(_workbench.OpenContextMenu(Menus.Explorer, 1, 1));
+        _ = _workbench.ConfirmAsync(new Confirmation { Title = "T", Message = "M", Buttons = [new DialogButton("ok", "OK")] }, TestContext.Current.CancellationToken);
+        Assert.Null(OpenMenuId());
+        Assert.False(_workbench.OpenContextMenu(Menus.Explorer, 1, 1));
+    }
+
+    /**
+    * <summary>
     * Registers a test command that records each run.
     * </summary>
     * <param name="id">Its id.</param>
@@ -508,6 +619,22 @@ public sealed class WorkbenchMenuTests : IDisposable
             Title = title,
             Arguments = what is null ? null : What(what),
         });
+    }
+
+    /**
+    * <summary>
+    * Shows a tree in the side panel whose context menu has a "New" item for any place in it
+    * and a "Rename" item for the item selected.
+    * </summary>
+    * <param name="items">How many items the tree has.</param>
+    */
+    private void ContextMenu(int items)
+    {
+        Command("test.new", "New", $"{Workbench.FocusedTreeKey} == '{Menus.Explorer}'");
+        Command("test.rename", "Rename", Workbench.TreeHasSelectionKey);
+        Add(Menus.Explorer, "test.new", order: 1);
+        Add(Menus.Explorer, "test.rename", order: 2);
+        _workbench.OpenTreeView(WorkbenchRegion.SidePanel, Menus.Explorer, "Explorer", new ItemsProvider(items), string.Empty);
     }
 
     /**
@@ -592,6 +719,45 @@ public sealed class WorkbenchMenuTests : IDisposable
     {
         _workbench.HandleMouse(new MouseEvent(MouseAction.Press, MouseButton.Left, column, row, KeyModifiers.None));
         _workbench.HandleMouse(new MouseEvent(MouseAction.Release, MouseButton.Left, column, row, KeyModifiers.None));
+    }
+
+    /**
+    * <summary>
+    * Clicks the right button on a cell, and lets it go.
+    * </summary>
+    * <param name="column">The column.</param>
+    * <param name="row">The row.</param>
+    */
+    private void RightClick(int column, int row)
+    {
+        _workbench.HandleMouse(new MouseEvent(MouseAction.Press, MouseButton.Right, column, row, KeyModifiers.None));
+        _workbench.HandleMouse(new MouseEvent(MouseAction.Release, MouseButton.Right, column, row, KeyModifiers.None));
+    }
+
+    /**
+    * <summary>
+    * Gives a tree a number of items that cannot be expanded, and must not be opened.
+    * </summary>
+    * <param name="count">How many.</param>
+    */
+    private sealed class ItemsProvider(int count) : ITreeDataProvider
+    {
+        /** <inheritdoc/> */
+        public Task<IReadOnlyList<TreeItem>> GetChildrenAsync(string? parentId, CancellationToken cancellationToken)
+        {
+            return Task.FromResult<IReadOnlyList<TreeItem>>([.. Enumerable.Range(0, count).Select(index => new TreeItem($"item {index}", $"Item {index}"))]);
+        }
+
+        /** <inheritdoc/> */
+        public void Open(TreeItem item, bool keepFocus)
+        {
+            Assert.Fail($"{item.Label} was opened.");
+        }
+
+        /** <inheritdoc/> */
+        public void Collapsed(string id)
+        {
+        }
     }
 
     /**

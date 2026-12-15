@@ -5,10 +5,11 @@
 * and large files, .editorconfig on open and save, the save options where it does not say,
 * the indentation found on reading, saving while editing goes on, changes made on disk,
 * reloading as an edit that can be undone, reopening in an encoding chosen, changing the
-* line ending, read-only files, characters the encoding cannot hold, new files, and saving
-* under another name.
+* line ending, read-only files, pipes and devices refused, characters the encoding cannot
+* hold, new files, and saving under another name.
 */
 
+using System.Diagnostics;
 using System.Text;
 using Termde.Core.Files;
 using Termde.Core.Text;
@@ -106,6 +107,37 @@ public sealed class TextFileTests : IDisposable
         using TextFile file = TextFile.Open(path, _options with { AllowBinary = true });
         Assert.Equal(["a.bin looks binary, so it was opened as Windows-1252, which keeps every byte as it is."], file.Warnings);
         Assert.Throws<FileNotFoundException>(() => TextFile.Open(Path.Combine(_folder, "missing.txt"), _options));
+    }
+
+    /**
+    * <summary>
+    * A pipe, or a link to one, is refused at once rather than waited for until a program
+    * writes to it, which would freeze the editor; so is a device, and saving over a pipe.
+    * </summary>
+    */
+    [Fact]
+    public async Task PipesAndDevicesAreRefused()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "File types are read on Linux.");
+        CancellationToken cancel = TestContext.Current.CancellationToken;
+        string pipe = Path.Combine(_folder, "pipe");
+        using (Process mkfifo = Process.Start("mkfifo", [pipe]))
+        {
+            await mkfifo.WaitForExitAsync(cancel);
+        }
+
+        string link = Path.Combine(_folder, "link");
+        File.CreateSymbolicLink(link, pipe);
+
+        foreach (string path in new[] { pipe, link, "/dev/zero" })
+        {
+            IOException refused = await Assert.ThrowsAsync<IOException>(() => Task.Run(() => TextFile.Open(path, _options), cancel).WaitAsync(TimeSpan.FromSeconds(30), cancel));
+            Assert.Equal("It is a pipe, a socket, or a device, not a file with text.", refused.Message);
+        }
+
+        using TextFile file = TextFile.Open(WriteText("a.txt", "a"), _options);
+        await Assert.ThrowsAsync<IOException>(() => file.SaveAsAsync(pipe, cancel).WaitAsync(TimeSpan.FromSeconds(30), cancel));
+        Assert.Equal("a.txt", file.DisplayName);
     }
 
     /**
@@ -434,19 +466,23 @@ public sealed class TextFileTests : IDisposable
         string path = WriteText("a.txt", "abc");
         using TextFile file = TextFile.Open(path, _options);
         TestLoop loop = new();
-        bool savingDuring = false;
 
         loop.Run(() =>
         {
+            // A write that ends before the save waits for it leaves nothing under way to see, so another is started
             Task saving = file.SaveAsync(cancellationToken: TestContext.Current.CancellationToken);
-            savingDuring = file.IsSaving;
+            for (int attempt = 0; attempt < 1000 && saving.IsCompleted; attempt++)
+            {
+                saving = file.SaveAsync(cancellationToken: TestContext.Current.CancellationToken);
+            }
+
+            Assert.True(file.IsBusy);
             Assert.Throws<InvalidOperationException>(file.Reload);
             Assert.Equal(DiskChange.None, file.CheckDisk());
             return saving;
         });
 
-        Assert.True(savingDuring);
-        Assert.False(file.IsSaving);
+        Assert.False(file.IsBusy);
     }
 
     /**

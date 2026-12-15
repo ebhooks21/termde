@@ -179,8 +179,8 @@ public sealed class FreedesktopTrashTests : IDisposable
 
     /**
     * <summary>
-    * Without a helper, or when the helper fails, or when the rename fails for another
-    * reason, the error says why and no info file is left behind.
+    * Without a helper, or when the helper fails or does not finish, or when the rename fails
+    * for another reason, the error says why and no info file is left behind.
     * </summary>
     * <returns>A task that completes when the test is done.</returns>
     */
@@ -197,6 +197,10 @@ public sealed class FreedesktopTrashTests : IDisposable
         _runner.Result = new(1, string.Empty, "gio: Unable to find or create trash directory\n", TimeSpan.Zero);
         IOException helperFailed = await Assert.ThrowsAsync<IOException>(() => CreateTrash(UnixFileSystem.CrossDeviceError, "gio").MoveToTrashAsync(file, cancellation));
         Assert.EndsWith("Unable to find or create trash directory", helperFailed.Message, StringComparison.Ordinal);
+
+        _runner.Failure = new TimeoutException("gio ran too long");
+        IOException helperStuck = await Assert.ThrowsAsync<IOException>(() => CreateTrash(UnixFileSystem.CrossDeviceError, "gio").MoveToTrashAsync(file, cancellation));
+        Assert.EndsWith("by gio: it did not finish in 2 minutes.", helperStuck.Message, StringComparison.Ordinal);
 
         await Assert.ThrowsAsync<IOException>(() => CreateTrash(PermissionDenied).MoveToTrashAsync(file, cancellation));
 

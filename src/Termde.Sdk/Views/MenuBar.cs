@@ -2,8 +2,9 @@
 * MenuBar.cs
 * Author: Eric Hooks, 2026
 * Purpose: The menu bar's contracts: the menus it shows, the items features contribute (each
-* runs a command), and what a snapshot of the menu bar holds, laid out in cells: the menus'
-* titles across the top row and, while a menu is open, its rows in a box below its title.
+* runs a command), the context menus that open over a view, and what a snapshot of the menu
+* bar holds, laid out in cells: the menus' titles across the top row and, while a menu is
+* open, its rows in a box below its title, or where a context menu was asked for.
 */
 
 using Termde.Sdk.Commands;
@@ -32,7 +33,7 @@ public sealed record MenuDefinition(string Id, string Title, char Mnemonic)
 * <summary>
 * The menus of the menu bar, which features add items to. The bar always shows all of them,
 * in this order, so each stays where the user learned it, and a menu with no items yet
-* says so.
+* says so. <see cref="Context"/> are the menus that open over a view instead.
 * </summary>
 */
 public static class Menus
@@ -64,6 +65,9 @@ public static class Menus
     /** <summary>Help and reference.</summary> */
     public const string Help = "help";
 
+    /** <summary>The context menu of the Explorer, for the file or folder selected in it.</summary> */
+    public const string Explorer = "explorer";
+
     /**
     * <summary>
     * The menus, in the order the bar shows them. Each mnemonic is a different letter.
@@ -81,6 +85,14 @@ public static class Menus
         new(Tools, "Tools", 'T'),
         new(Help, "Help", 'H'),
     ];
+
+    /**
+    * <summary>
+    * The ids of the context menus, which a right click on a view opens there, as the command
+    * <c>menu.openContext</c> does from the keyboard. A tree view's has the view's id.
+    * </summary>
+    */
+    public static IReadOnlyList<string> Context { get; } = [Explorer];
 }
 
 /**
@@ -94,7 +106,8 @@ public sealed record MenuItemDefinition
 {
     /**
     * <summary>
-    * The id of the menu it is in, one of <see cref="Menus"/>, such as "file".
+    * The id of the menu it is in, one of <see cref="Menus"/>, such as "file" or the context
+    * menu "explorer".
     * </summary>
     */
     public required string Menu { get; init; }
@@ -205,8 +218,8 @@ public sealed record MenuRowView(MenuRowKind Kind, string Title, string Keys, bo
 
 /**
 * <summary>
-* An open menu, laid out in cells: a box below its title, with a row for each item and
-* separator that fits.
+* An open menu, laid out in cells: a box below its title, or where a context menu was asked
+* for, with a row for each item and separator that fits.
 * </summary>
 * <param name="Id">The menu's id.</param>
 * <param name="Bounds">The box, its border included. Row <c>i</c> of <paramref name="Rows"/> is drawn on the row <c>Bounds.Y + 1 + i</c>.</param>
@@ -221,7 +234,7 @@ public sealed record MenuView(string Id, CellRectangle Bounds, int TitleColumn, 
 * The menu bar, laid out in its row: the titles that fit, and the open menu.
 * </summary>
 * <param name="Titles">The menus' titles that fit, left to right; when not all of them fit, those around the open menu.</param>
-* <param name="Menu">The open menu; null when none is.</param>
+* <param name="Menu">The open menu, which may be a context menu, over a view rather than below a title; null when none is.</param>
 */
 public sealed record MenuBarView(IReadOnlyList<MenuTitleView> Titles, MenuView? Menu)
 {
