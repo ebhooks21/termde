@@ -1,10 +1,12 @@
 /**
 * ConfigurationFiles.cs
 * Author: Eric Hooks, 2026
-* Purpose: Locates the workspace folder and the user's and the workspace's configuration
-* files, and names files the way the user knows them: in messages with ~ for the home
-* folder, and in the status bar relative to the workspace folder.
+* Purpose: Locates the folder termde opens (the workspace folder) and the user's and the
+* workspace's configuration files, and names files the way the user knows them: in messages
+* with ~ for the home folder, and in the status bar relative to the workspace folder.
 */
+
+using Termde.Core.Files;
 
 namespace Termde.Core.Configuration;
 
@@ -13,7 +15,7 @@ namespace Termde.Core.Configuration;
 * The configuration files termde reads.
 * </summary>
 * <param name="UserFile">The user's file: the one given with --config, or config.toml in the configuration folder.</param>
-* <param name="WorkspaceFolder">The workspace folder: until workspaces exist (Phase 5), the folder termde opens.</param>
+* <param name="WorkspaceFolder">The workspace folder: the folder termde opens, which is a workspace's root when it has a .termde/workspace.toml.</param>
 * <param name="Home">The home folder, for shorter names in messages.</param>
 */
 public sealed record ConfigurationFiles(string UserFile, string WorkspaceFolder, string Home)
@@ -24,14 +26,15 @@ public sealed record ConfigurationFiles(string UserFile, string WorkspaceFolder,
     /** <summary>The workspace's configuration file, relative to the workspace folder.</summary> */
     public static readonly string WorkspaceFileName = Path.Combine(".termde", "settings.toml");
 
-    /** <summary>The workspace's file: .termde/settings.toml in the workspace folder.</summary> */
+    /** <summary>The workspace's file: .termde/settings.toml in the workspace folder, which applies only in a workspace the user trusts.</summary> */
     public string WorkspaceFile => Path.Combine(WorkspaceFolder, WorkspaceFileName);
 
     /**
     * <summary>
-    * Locates the files. The workspace is, until workspaces exist (Phase 5), the folder
-    * termde opens: the path given when it is a folder, the folder of a file, or the current
-    * folder.
+    * Locates the files. The workspace folder is the folder termde opens: the path given
+    * when it is a folder; for a file, the current folder when the file is in it, or else the
+    * file's own folder; and the current folder when no path is given. So termde started in a
+    * workspace's root opens the workspace, whether it is given a file of it or nothing.
     * </summary>
     * <param name="configFile">The file given with --config, or null.</param>
     * <param name="configDirectory">termde's configuration folder.</param>
@@ -103,8 +106,15 @@ public sealed record ConfigurationFiles(string UserFile, string WorkspaceFolder,
             return Path.TrimEndingDirectorySeparator(full);
         }
 
-        // A file, or a new file to create: its folder, when that exists
+        // A file, or a new file to create, in the current folder opens that folder, as when no path is given
+        string current = Path.TrimEndingDirectorySeparator(Path.GetFullPath(currentDirectory));
+        if (FilePaths.IsAtOrBelow(full, current))
+        {
+            return current;
+        }
+
+        // Elsewhere: its own folder, when that exists
         string? folder = Path.GetDirectoryName(full);
-        return folder is not null && Directory.Exists(folder) ? folder : Path.GetFullPath(currentDirectory);
+        return folder is not null && Directory.Exists(folder) ? folder : current;
     }
 }
