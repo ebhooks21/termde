@@ -367,9 +367,9 @@ public sealed class TermdeHostTests : IDisposable
 
         // No tab is open, so the commands on a file, the tab commands, and the editing commands do not apply; the keys are the standard preset's
         MenuRowView[] file = MenuRows(workbench, Menus.File);
-        Assert.Equal(["New File", "Open File...", "", "Save", "Save As...", "Save All", "", "Revert File", "Reopen with Encoding...", "Save with Encoding...", "Change Line Ending...", "", "Close Tab", "", "Quit"], file.Select(row => row.Title));
-        Assert.Equal(["ctrl+n", "ctrl+o", "", "ctrl+s", "", "", "", "", "", "", "", "", "ctrl+w", "", "ctrl+q"], file.Select(row => row.Keys));
-        Assert.Equal([true, true, false, false, false, true, false, false, false, false, false, false, false, false, true], file.Select(row => row.IsEnabled));
+        Assert.Equal(["New File", "Open File...", "Open Folder...", "", "Save", "Save As...", "Save All", "", "Revert File", "Reopen with Encoding...", "Save with Encoding...", "Change Line Ending...", "", "Close Tab", "", "Quit"], file.Select(row => row.Title));
+        Assert.Equal(["ctrl+n", "ctrl+o", "", "", "ctrl+s", "", "", "", "", "", "", "", "", "ctrl+w", "", "ctrl+q"], file.Select(row => row.Keys));
+        Assert.Equal([true, true, true, false, false, false, true, false, false, false, false, false, false, false, false, true], file.Select(row => row.IsEnabled));
 
         MenuRowView[] edit = MenuRows(workbench, Menus.Edit);
         Assert.Equal(["Undo", "Redo", "", "Cut", "Copy", "Paste", "", "Select All", "Toggle Selection Mode", "", "Find", "Replace", "Find Next", "Find Previous", "", "Go to Line"], edit.Select(row => row.Title));
@@ -386,10 +386,12 @@ public sealed class TermdeHostTests : IDisposable
         Assert.Equal(["Key Bindings"], help.Select(row => row.Title));
         Assert.Equal(["ctrl+k ctrl+s"], help.Select(row => row.Keys));
 
-        // The folder opened is not a workspace, so there is nothing to trust
+        // The folder opened is not a workspace, so it can become one, and there is nothing to trust
         MenuRowView[] workspace = MenuRows(workbench, Menus.Workspace);
-        Assert.Equal(["Trust Workspace", "Stop Trusting Workspace"], workspace.Select(row => row.Title));
-        Assert.DoesNotContain(workspace, row => row.IsEnabled);
+        Assert.Equal(
+            ["Open Recent Workspace...", "", "Initialize Workspace", "Open Workspace File", "", "Trust Workspace", "Stop Trusting Workspace"],
+            workspace.Select(row => row.Title));
+        Assert.Equal([true, false, true, false, false, false, false], workspace.Select(row => row.IsEnabled));
 
         foreach (string empty in new[] { Menus.Build, Menus.Run, Menus.Vcs, Menus.Tools })
         {

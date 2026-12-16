@@ -3,8 +3,11 @@
 * Author: Eric Hooks, 2026
 * Purpose: Tests for the workspace's commands through the workbench, its keys, and its menu:
 * the question about trust the first time a workspace opens and each answer to it, the status
-* bar's Restricted, and trusting and no longer trusting from the Workspace menu.
+* bar's Restricted, trusting and no longer trusting from the Workspace menu, making the folder
+* a workspace, and opening another folder or a recent workspace.
 */
+
+using System.Text;
 
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
@@ -22,6 +25,7 @@ using Termde.Core.Views;
 using Termde.Core.Workspaces;
 using Termde.Sdk.Commands;
 using Termde.Sdk.Configuration;
+using Termde.Sdk.Events;
 using Termde.Sdk.Keymaps;
 using Termde.Sdk.Keys;
 using Termde.Sdk.Views;
@@ -58,6 +62,24 @@ public sealed class WorkspaceCommandsTests : IDisposable
 
     /** <summary>The workspace.</summary> */
     private WorkspaceService _workspace = null!;
+
+    /** <summary>The workspaces opened lately.</summary> */
+    private RecentWorkspaces _recent = null!;
+
+    /** <summary>Opens another folder.</summary> */
+    private WorkspaceSwitch _switch = null!;
+
+    /** <summary>Opens files.</summary> */
+    private FileActions _files = null!;
+
+    /** <summary>The buffers.</summary> */
+    private BufferManager _buffers = null!;
+
+    /** <summary>How many times termde was asked to quit.</summary> */
+    private int _quits;
+
+    /** <summary>Runs commands.</summary> */
+    private CommandDispatcher _dispatcher = null!;
 
     /**
     * <summary>
@@ -177,26 +199,33 @@ public sealed class WorkspaceCommandsTests : IDisposable
     /**
     * <summary>
     * The Workspace menu trusts the workspace and stops trusting it, each item enabled only
-    * when it applies, and both disabled in a plain folder.
+    * when it applies, and both disabled in a plain folder; Initialize Workspace only in a
+    * plain folder, and Open Workspace File only in a workspace.
     * </summary>
     */
     [Fact]
     public void TheWorkspaceMenuChangesTheTrust()
     {
         Start();
-        Assert.Equal([("Trust Workspace", false), ("Stop Trusting Workspace", false)], Menu());
+        Assert.Equal(
+            [("Open Recent Workspace...", true), ("Initialize Workspace", true), ("Open Workspace File", false), ("Trust Workspace", false), ("Stop Trusting Workspace", false)],
+            Menu());
 
         WriteWorkspace();
         Restart();
         Press("escape");
-        Assert.Equal([("Trust Workspace", true), ("Stop Trusting Workspace", false)], Menu());
+        Assert.Equal(
+            [("Open Recent Workspace...", true), ("Initialize Workspace", false), ("Open Workspace File", true), ("Trust Workspace", true), ("Stop Trusting Workspace", false)],
+            Menu());
 
         RunMenuItem("Trust Workspace");
         Assert.Null(_workbench.Current.Dialog);
         Assert.True(_workspace.IsTrusted);
         Assert.Equal(250L, _settings.GetValue(KeymapSettings.SequenceTimeout));
         Assert.Null(Status(WorkspaceCommands.RestrictedSegmentId));
-        Assert.Equal([("Trust Workspace", false), ("Stop Trusting Workspace", true)], Menu());
+        Assert.Equal(
+            [("Open Recent Workspace...", true), ("Initialize Workspace", false), ("Open Workspace File", true), ("Trust Workspace", false), ("Stop Trusting Workspace", true)],
+            Menu());
 
         RunMenuItem("Stop Trusting Workspace");
         Assert.False(_workspace.IsTrusted);
@@ -211,6 +240,117 @@ public sealed class WorkspaceCommandsTests : IDisposable
 
     /**
     * <summary>
+    * Initialize Workspace makes the folder a workspace: writes its file from the template,
+    * trusts it, puts it among the recent workspaces, and opens the file to edit. The next
+    * time it opens, it is a trusted workspace without a question.
+    * </summary>
+    */
+    [Fact]
+    public void InitializeMakesTheFolderAWorkspace()
+    {
+        Start();
+        RunMenuItem("Initialize Workspace");
+
+        string file = Path.Combine(_root, ".termde", "workspace.toml");
+        Assert.Equal(WorkspaceDefinition.Template, File.ReadAllText(file));
+        Assert.True(_workspace.IsWorkspace);
+        Assert.True(_workspace.IsTrusted);
+        Assert.Equal(file, _workbench.ActiveEditor?.Buffer.Path);
+        Assert.Equal("shop is a workspace now: its file is open to edit", Status(Workbench.MessageSegmentId));
+        Assert.Equal([new RecentWorkspace(_root, "shop")], _recent.Get());
+        Assert.Equal(
+            [("Open Recent Workspace...", true), ("Initialize Workspace", false), ("Open Workspace File", true), ("Trust Workspace", false), ("Stop Trusting Workspace", true)],
+            Menu());
+
+        Restart();
+        Assert.Null(_workbench.Current.Dialog);
+        Assert.True(_workspace.IsTrusted);
+        RunMenuItem("Open Workspace File");
+        Assert.Equal(file, _workbench.ActiveEditor?.Buffer.Path);
+    }
+
+    /**
+    * <summary>
+    * Open Recent Workspace lists the workspaces opened lately, the most recent first, leaving
+    * out the one open and those gone; the one chosen opens after the question about unsaved
+    * changes, which Cancel answers by staying. Without another workspace, it says so.
+    * </summary>
+    */
+    [Fact]
+    public void OpenRecentOpensAnotherWorkspace()
+    {
+        Start();
+        RunMenuItem("Open Recent Workspace...");
+        Assert.Null(_workbench.Current.Dialog);
+        Assert.Equal("No other workspace was opened lately: Open Folder opens one", Status(Workbench.MessageSegmentId));
+
+        string tools = MakeWorkspace("tools");
+        string web = MakeWorkspace("web");
+        string gone = MakeWorkspace("gone");
+        _recent.Add(tools, "Tools");
+        _recent.Add(gone, "Gone");
+        _recent.Add(_root, "Shop");
+        _recent.Add(web, "Web");
+        Directory.Delete(gone, recursive: true);
+        Write("notes.txt", "notes");
+
+        RunMenuItem("Open Recent Workspace...");
+        Assert.Equal(("Open Recent Workspace", DialogKind.PickList), (Dialog.Title, Dialog.Kind));
+        Assert.Equal(["Web  ~/web", "Tools  ~/tools"], Items());
+        Press("down", "enter");
+        Assert.Equal("Unsaved Changes", Dialog.Title);
+        Assert.Equal("notes.txt has unsaved changes. Save them before opening ~/tools?", Message());
+        Press("escape");
+        Assert.Null(_workbench.Current.Dialog);
+        Assert.Equal(0, _quits);
+        Assert.Null(_switch.NextFolder);
+
+        RunMenuItem("Open Recent Workspace...");
+        Press("down", "enter", "right", "enter");
+        Assert.Equal(1, _quits);
+        Assert.Equal(tools, _switch.NextFolder);
+    }
+
+    /**
+    * <summary>
+    * Open Folder lists the folders alone, starting at the parent of the folder open, with
+    * "." for the folder typed; Tab goes into a folder and Enter opens it. The folder open is
+    * not opened again.
+    * </summary>
+    */
+    [Fact]
+    public void OpenFolderOpensTheFolderChosen()
+    {
+        string web = MakeWorkspace("web");
+        Directory.CreateDirectory(Path.Combine(web, "src"));
+        File.WriteAllText(Path.Combine(_home, "file.txt"), "not a folder");
+        Start();
+
+        _loop.Run(() => _ = _workbench.OpenMenu(Menus.File));
+        Assert.Contains(_workbench.Current.MenuBar.Menu!.Rows, row => row.Title == "Open Folder...");
+        _loop.Run(_workbench.CloseMenu);
+
+        RunCommand(WorkspaceCommands.OpenFolderId);
+        Assert.Equal(("Open Folder", DialogKind.PickList), (Dialog.Title, Dialog.Kind));
+        Assert.Equal("../", Dialog.Field!.Text);
+        Assert.Equal([".  this folder", "shop/", "web/"], Items());
+
+        Press("down", "enter");
+        Assert.Null(_workbench.Current.Dialog);
+        Assert.Equal("~/shop is open already", Status(Workbench.MessageSegmentId));
+
+        RunCommand(WorkspaceCommands.OpenFolderId);
+        Type("we");
+        Press("tab");
+        Assert.Equal("../web/", Dialog.Field!.Text);
+        Assert.Equal([".  this folder", "src/"], Items());
+        Press("enter");
+        Assert.Equal(1, _quits);
+        Assert.Equal(web, _switch.NextFolder);
+    }
+
+    /**
+    * <summary>
     * Makes the folder a workspace named Shop whose settings set the key sequence timeout.
     * </summary>
     */
@@ -219,6 +359,34 @@ public sealed class WorkspaceCommandsTests : IDisposable
         Directory.CreateDirectory(Path.Combine(_root, ".termde"));
         File.WriteAllText(Path.Combine(_root, ".termde", "workspace.toml"), "name = \"Shop\"\n");
         File.WriteAllText(Path.Combine(_root, ".termde", "settings.toml"), "keys.sequence-timeout = 250\n");
+    }
+
+    /**
+    * <summary>
+    * Makes another workspace in the home folder.
+    * </summary>
+    * <param name="name">The folder's name.</param>
+    * <returns>Its full path.</returns>
+    */
+    private string MakeWorkspace(string name)
+    {
+        string folder = Path.Combine(_home, name);
+        Directory.CreateDirectory(Path.Combine(folder, ".termde"));
+        File.WriteAllText(Path.Combine(folder, ".termde", "workspace.toml"), string.Empty);
+        return folder;
+    }
+
+    /**
+    * <summary>
+    * Opens a file of the folder in an editor, with text typed into it and not saved.
+    * </summary>
+    * <param name="name">The file's name.</param>
+    * <param name="text">The text typed.</param>
+    */
+    private void Write(string name, string text)
+    {
+        _loop.Run(() => _ = _files.Open(Path.Combine(_root, name)));
+        Type(text);
     }
 
     /**
@@ -243,25 +411,32 @@ public sealed class WorkspaceCommandsTests : IDisposable
         CommandRegistry registry = new();
         Keymap keymap = new(registry, events, NullLogger<Keymap>.Instance);
         CommandDispatcher dispatcher = new(registry, context, notifications, events, NullLogger<CommandDispatcher>.Instance);
+        _dispatcher = dispatcher;
         _keys = new KeyInput(keymap, dispatcher, context, events, _settings, NullLogger<KeyInput>.Instance);
         ConfigurationFiles files = ConfigurationFiles.Locate(null, Path.Combine(_home, ".config", "termde"), _root, _home, _home);
         ThemeService themes = new([new WorkbenchThemeTokens(), new WorkspaceThemeTokens()], events);
         _workbench = new Workbench(_loop, events, context, notifications, keymap, registry, dispatcher, themes, _settings, files, time);
         ConfigurationService configuration = new(files, _settings, keymap, notifications, events, _loop, TimeProvider.System, NullLogger<ConfigurationService>.Instance);
         string state = Path.Combine(_home, ".local", "state", "termde");
+        _recent = new RecentWorkspaces(Path.Combine(state, RecentWorkspaces.FileName), NullLogger<RecentWorkspaces>.Instance);
         _workspace = new WorkspaceService(
             files,
             configuration,
             new WorkspaceTrustStore(Path.Combine(state, WorkspaceTrustStore.FileName), NullLogger<WorkspaceTrustStore>.Instance),
-            new RecentWorkspaces(Path.Combine(state, RecentWorkspaces.FileName), NullLogger<RecentWorkspaces>.Instance),
+            _recent,
             context,
             events,
             notifications,
             _loop,
             TimeProvider.System,
             NullLogger<WorkspaceService>.Instance);
-        WorkspaceCommands commands = new(_workspace, _workbench, _workbench, files, events, _loop);
-        _made.AddRange([configuration, _workspace, commands]);
+        _buffers = new BufferManager(_settings, notifications, events, _loop, time, NullLogger<BufferManager>.Instance);
+        _files = new FileActions(_buffers, _workbench, _workbench, notifications, files, _loop);
+        _switch = new WorkspaceSwitch(events);
+        _quits = 0;
+        IDisposable quits = events.Subscribe<QuitRequested>(_ => _quits++);
+        WorkspaceCommands commands = new(_workspace, _workbench, _workbench, files, _files, _recent, _switch, notifications, events, _loop);
+        _made.AddRange([configuration, _workspace, commands, quits, _workbench, _buffers]);
 
         object[] contributors = [new DialogCommands(_workbench), new MenuCommands(_workbench), commands];
         foreach (CommandDefinition command in contributors.OfType<ICommandContributor>().SelectMany(contributor => contributor.GetCommands()))
@@ -313,6 +488,45 @@ public sealed class WorkspaceCommandsTests : IDisposable
         {
             _loop.Run(() => _keys.Press(KeyChord.Parse(key)));
         }
+    }
+
+    /**
+    * <summary>
+    * Types text, a character at a time, into the editor or the dialog that has the keyboard.
+    * </summary>
+    * <param name="text">The text.</param>
+    */
+    private void Type(string text)
+    {
+        foreach (Rune rune in text.EnumerateRunes())
+        {
+            _loop.Run(() => _keys.Press(new KeyChord(rune.ToString())));
+        }
+    }
+
+    /**
+    * <summary>
+    * Runs a command, as the command palette does.
+    * </summary>
+    * <param name="id">The command's id.</param>
+    */
+    private void RunCommand(string id)
+    {
+        _loop.Run(() => _ = _dispatcher.ExecuteAsync(id, source: CommandSource.Palette));
+    }
+
+    /** <summary>The open dialog.</summary> */
+    private DialogView Dialog => _workbench.Current.Dialog ?? throw new InvalidOperationException("No dialog is open.");
+
+    /**
+    * <summary>
+    * The open pick list's items, each its title and description.
+    * </summary>
+    * <returns>The items.</returns>
+    */
+    private List<string> Items()
+    {
+        return [.. Dialog.Items.Select(item => item.Text.Text)];
     }
 
     /**

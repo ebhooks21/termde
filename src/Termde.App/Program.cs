@@ -124,10 +124,26 @@ internal static partial class Program
             return Math.Max(checkedCode, listedCode);
         }
 
-        // Disposed last, after the host, so the shutdown messages are written too
+        // Disposed last, after every host, so the shutdown messages are written too
         using FileLoggerProvider? logProvider = OpenLog(directories.LogDirectory, options.LogLevel);
-        using IHost host = TermdeHost.Build(options, baseDirectories, directories, logProvider);
-        return RunHost(host, options, logProvider?.FilePath);
+        CommandLineOptions current = options;
+        while (true)
+        {
+            string? nextFolder;
+            int exitCode;
+            using (IHost host = TermdeHost.Build(current, baseDirectories, directories, logProvider))
+            {
+                exitCode = RunHost(host, current, logProvider?.FilePath, out nextFolder);
+            }
+
+            // Another folder opens as termde started anew in it, in the same terminal
+            if (nextFolder is null)
+            {
+                return exitCode;
+            }
+
+            current = current with { Paths = [nextFolder] };
+        }
     }
 
     /**
@@ -272,10 +288,12 @@ internal static partial class Program
     * <param name="host">The built host.</param>
     * <param name="options">The parsed command line, for the log.</param>
     * <param name="logFilePath">The log file, mentioned to the user after a crash; null without one.</param>
+    * <param name="nextFolder">The folder to open next, when the user quit to open it; null otherwise, as after a signal or a closed terminal.</param>
     * <returns>The process exit code.</returns>
     */
-    private static int RunHost(IHost host, CommandLineOptions options, string? logFilePath)
+    private static int RunHost(IHost host, CommandLineOptions options, string? logFilePath, out string? nextFolder)
     {
+        nextFolder = null;
         ILogger logger = host.Services.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(Program).FullName!);
         TermdeHostLifetime lifetime = host.Services.GetRequiredService<TermdeHostLifetime>();
         TerminalSession terminal = host.Services.GetRequiredService<TerminalSession>();
@@ -291,6 +309,10 @@ internal static partial class Program
             TerminalFrontend frontend = host.Services.GetRequiredService<TerminalFrontend>();
             FrontendExitReason reason = frontend.Run(applicationLifetime.ApplicationStopping);
             exitCode = ChooseExitCode(reason, lifetime.ReceivedSignal);
+            if (reason == FrontendExitReason.UserQuit && lifetime.ReceivedSignal is null)
+            {
+                nextFolder = host.Services.GetRequiredService<WorkspaceSwitch>().NextFolder;
+            }
         }
         catch (Exception exception)
         {
