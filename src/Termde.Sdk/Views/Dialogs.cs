@@ -179,8 +179,8 @@ public sealed record PickList<T>
     * Gives the lines that preview an item, such as the start of a file, shown beside the list
     * while the item is selected. A list with a preview is large: it takes most of the window,
     * the list at the left with as many rows as fit, and the preview at the right where the
-    * window is 92 columns or wider, the list alone otherwise. Asked on the editor's
-    * loop thread each time the selection changes, with a token canceled when it changes again
+    * window is 92 columns or wider and 7 rows or higher, the list alone otherwise. Asked on
+    * the editor's loop thread each time the selection changes, with a token canceled when it changes again
     * or the list closes, so slow work belongs off the loop; the previous preview stays until
     * the next one is ready. Lines are cut to the preview's width, and those below it are not
     * shown; control characters show as their notation (<c>^I</c> for a tab), so expand tabs

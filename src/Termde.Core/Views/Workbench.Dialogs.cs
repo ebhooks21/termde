@@ -904,7 +904,8 @@ public sealed partial class Workbench : IDialogService
     * Lays a pick list with a preview out over most of the window, a tenth of it left free on
     * each side: its filter across the top, a line, then the matching items at the left, as
     * many as fit, and, when the list keeps <see cref="MinListWidthBesidePreview"/> cells
-    * beside it, a line down and the preview of the selected item at the right.
+    * beside it and the box has rows for them, a line down and the preview of the selected
+    * item at the right.
     * </summary>
     * <param name="dialog">The pick list.</param>
     * <returns>The dialog and the cursor.</returns>
@@ -943,7 +944,8 @@ public sealed partial class Workbench : IDialogService
 
         items.AddRange(ItemRows(dialog, row + 2, itemWidth));
         DialogPreviewView? preview = null;
-        if (listWidth < inner)
+        // A window too short for any row has no room for the line down the box either
+        if (listWidth < inner && rows > 0)
         {
             int divider = bounds.X + 1 + listWidth;
             CellRectangle text = new(divider + 2, row + 2, Math.Max(0, bounds.Right - 2 - (divider + 2)), rows);

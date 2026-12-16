@@ -754,7 +754,8 @@ public sealed class WorkbenchDialogTests : IDisposable
     /**
     * <summary>
     * A preview's control characters show as their notation, and a narrow window shows a
-    * large list's rows across the box without a preview.
+    * large list's rows across the box without a preview, as does a window too short for any
+    * row.
     * </summary>
     */
     [Fact]
@@ -775,6 +776,14 @@ public sealed class WorkbenchDialogTests : IDisposable
 
         _workbench.SetWindowSize(100, 30);
         Assert.Equal("a^Ib", Dialog().Preview!.Lines[0].Text);
+
+        // A row free above and below: 6 rows leave the box 4, the filter's row and the line under it inside its border
+        _workbench.SetWindowSize(100, 6);
+        Assert.Equal((new CellRectangle(10, 1, 80, 4), 0), (Dialog().Bounds, Dialog().Items.Count));
+        Assert.Null(Dialog().Preview);
+        _workbench.SetWindowSize(100, 7);
+        Assert.Single(Dialog().Items);
+        Assert.Equal(new CellRectangle(52, 4, 36, 1), Dialog().Preview!.Bounds);
     }
 
     /**

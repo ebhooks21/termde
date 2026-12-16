@@ -290,7 +290,8 @@ public sealed class WorkbenchRendererTests
     * <summary>
     * A pick list with a preview draws a line down the box, joining the line under the filter
     * and the bottom border, its selected row filled from the left border up to that line,
-    * its rows cut before it, and the preview's lines at the right in their styles.
+    * its rows cut before it, and the preview's lines at the right in their styles; a box with
+    * no row for them draws no line down it.
     * </summary>
     */
     [Fact]
@@ -327,6 +328,12 @@ public sealed class WorkbenchRendererTests
         Assert.Equal(Color.Teal, screen.StyleAt(14, 2).Foreground);
         Assert.Equal(Color.Grey, screen.StyleAt(16, 3).Foreground);
         Assert.Equal(Style.Plain, screen.StyleAt(20, 3));
+
+        // A box with no row below the line under its filter draws no line down it, inside or out
+        DialogView flat = dialog with { Bounds = new CellRectangle(0, 0, 30, 3), Items = [] };
+        screen = Draw(30, 6, View() with { Dialog = flat });
+        Assert.Equal(["┌─ Go ───────────────────────┐", "│ > a                        │", "└────────────────────────────┘"], Enumerable.Range(0, 3).Select(row => screen.Row(row)));
+        Assert.False("┬│┴".Contains(screen.Row(3).PadRight(30)[14], StringComparison.Ordinal), screen.Row(3));
     }
 
     /**

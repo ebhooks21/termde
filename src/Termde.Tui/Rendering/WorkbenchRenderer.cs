@@ -253,7 +253,7 @@ internal static class WorkbenchRenderer
     * <summary>
     * Draws a pick list's preview: the line down the box in the border's style, joining the
     * line under the filter and the bottom border, and the preview's lines in the dialog's
-    * style beside it.
+    * style beside it; nothing in a box with no row below that line.
     * </summary>
     * <param name="context">The frame.</param>
     * <param name="theme">The theme.</param>
@@ -265,6 +265,12 @@ internal static class WorkbenchRenderer
     {
         CellRectangle box = dialog.Bounds;
         int top = dialog.Separators.Count > 0 ? dialog.Separators[0] : box.Y;
+        if (top >= box.Bottom - 1)
+        {
+            // No row inside the box below the line across it, as the lines across are drawn only inside
+            return;
+        }
+
         context.SetString(preview.Divider, top, top == box.Y ? "─" : "┬", border, 1);
         for (int row = top + 1; row < box.Bottom - 1; row++)
         {

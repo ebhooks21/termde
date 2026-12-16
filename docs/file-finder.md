@@ -42,7 +42,7 @@ The filter is the pick list's ([workbench.md](workbench.md#dialogs)), on the pat
 Filtering runs on the editor's loop at each key typed. A repository of a few thousand files filters in a few milliseconds, and the 100,000 files of the limit in under a tenth of a second ([findings/0043](../findings/0043-fuzzy-filter-traced-every-match.md)).
 
 ## The preview
-Where the window is 92 columns wide or more, the selected file's start is shown at the right, past a line down the box; in a narrower window the paths take the whole box. The preview is read off the loop each time the selection changes, so the list never waits for it, and the one shown stays until the next arrives:
+Where the window is 92 columns wide or more, and 7 rows high or more, the selected file's start is shown at the right, past a line down the box; in a smaller window the paths take the whole box. The preview is read off the loop each time the selection changes, so the list never waits for it, and the one shown stays until the next arrives:
 
 - **Text:** the first 200 lines of the file's first 64 KiB, read as UTF-8, its tabs expanded to the editor's tab stops (`editor.tab-size`). Lines are cut at the box's edge. Highlighting comes with syntax highlighting in Phase 6.
 - **Binary files**, with a NUL byte in their first 8 KiB as git decides, show `Binary file`.
