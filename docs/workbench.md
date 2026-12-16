@@ -166,14 +166,15 @@ The built-in items:
 
 | Menu | Items |
 |---|---|
-| File | New File, Open File; Save, Save As, Save All; Revert File, Reopen with Encoding, Save with Encoding, Change Line Ending (those on the file shown while the editor area shows an editor; [editor.md](editor.md#file-commands)); Close Tab (while a tab is open); Quit |
+| File | New File, Open File, Open Folder ([workspaces.md](workspaces.md#opening-another-folder)); Save, Save As, Save All; Revert File, Reopen with Encoding, Save with Encoding, Change Line Ending (those on the file shown while the editor area shows an editor; [editor.md](editor.md#file-commands)); Close Tab (while a tab is open); Quit |
 | Edit | Undo, Redo; Cut, Copy, Paste; Select All, Toggle Selection Mode; Find, Replace, Find Next, Find Previous; Go to Line (while an editor has the focus; [editor.md](editor.md#editing), [Find and replace](editor.md#find-and-replace)) |
 | View | Command Palette ([Command palette](#command-palette)); Explorer and Source Control, which do what a click on their icons does; Toggle Menu Bar, Toggle Icon Bar, Toggle Side Panel, Toggle Bottom Panel; Focus Next Region, Focus Previous Region; Next Tab, Previous Tab (while a tab is open) |
+| Workspace | Open Recent Workspace; Initialize Workspace (in a plain folder), Open Workspace File (in a workspace); Trust Workspace, Stop Trusting Workspace (in a workspace, the one that changes its trust; [workspaces.md](workspaces.md#commands)) |
 | Help | Key Bindings |
 
 **Context menus.** A right click on a tree view opens the view's context menu there, and `menu.openContext` (`shift+f10`, while a tree has the focus) opens it by the item selected, for keyboards without a mouse at hand. It works as the menus of the menu bar do, with the same keys, except that Left and Right do nothing, since it has no neighbors. It opens below and to the right of the cell, or above it when there is no room below. A right click elsewhere while it is open moves it there; any other press outside closes it. A view without items in its context menu opens none. The Explorer's is the first ([explorer.md](explorer.md#files-and-folders)).
 
-Workspace, Build, Run, VCS, and Tools have no items yet, and say `No items`: workspaces (Phase 5), version control (Phase 10), and builds and run configurations (Phase 12) add theirs, and Vim mode adds View > Vim Mode (Phase 7).
+Build, Run, VCS, and Tools have no items yet, and say `No items`: version control (Phase 10), and builds and run configurations (Phase 12) add theirs, and Vim mode adds View > Vim Mode (Phase 7).
 
 **In code**, a feature adds items through an `IMenuContributor` (in `Termde.Sdk/Views`), registered in `TermdeHost`; the host adds every contributor's items when it starts (`MenuRegistration`). An item names its menu (one of `Menus`), its command, and optionally the command's arguments, a title of its own (the command's title otherwise), a group, and an order:
 
@@ -399,6 +400,7 @@ And on events:
 | `keys.pending` | The key sequence in progress, from `PendingKeysChanged` | right, 0 | 300 |
 | `workbench.message` | A message set with `ShowStatusMessage(text, duration)`. A sequence that was dropped, such as Ctrl+K followed by an unbound key, shows `ctrl+k x is not bound to a command` for five seconds | left, 0 | 300, shortened from its end |
 | `iconBar.selection` | The selected icon bar entry's title, while the icon bar has the focus | left, 0 | 300, shortened from its end |
+| `workspace.restricted` | `Restricted`, in `statusbar.restricted` (bold), while the workspace open is not trusted, from `WorkspaceTrustChanged` and `WorkspaceChanged` ([workspaces.md](workspaces.md#trust)) | left, -300 | 175 |
 
 The fields follow the buffer. Its name, its unsaved changes, its file on disk, and its file's properties (read-only, encoding, line ending: `BufferChangeKind.PropertiesChanged`) each publish a new snapshot when they change; a file made read-only or writable is found when the file watcher sees it, or when the terminal regains the focus ([buffers.md](buffers.md)).
 

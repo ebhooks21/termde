@@ -194,7 +194,9 @@ public sealed class SettingsTests
     * <summary>
     * The user's file is the one given with --config or config.toml in the configuration
     * folder; the workspace's is .termde/settings.toml in the folder opened, whose files are
-    * named from it.
+    * named from it. A file named opens the current folder when it is in it, as nothing named
+    * does, so termde started in a workspace's root with a file of it opens the workspace;
+    * elsewhere it opens the file's own folder.
     * </summary>
     */
     [Fact]
@@ -222,10 +224,12 @@ public sealed class SettingsTests
             Assert.Equal(Path.Combine(".", "~", "a.cs"), plain.DisplayInWorkspace(Path.Combine(project, "~", "a.cs")));
 
             Assert.Equal(Path.Combine(project, "my.toml"), ConfigurationFiles.Locate("my.toml", "/c", null, project, "/h").UserFile);
-            Assert.Equal(Path.Combine(project, ".termde", "settings.toml"), ConfigurationFiles.Locate(null, "/c", file, root, "/h").WorkspaceFile);
             Assert.Equal(Path.Combine(project, ".termde", "settings.toml"), ConfigurationFiles.Locate(null, "/c", "project", root, "/h").WorkspaceFile);
-            Assert.Equal(Path.Combine(project, ".termde", "settings.toml"), ConfigurationFiles.Locate(null, "/c", Path.Combine(project, "new.cs"), root, "/h").WorkspaceFile);
-            Assert.Equal(Path.Combine(root, ".termde", "settings.toml"), ConfigurationFiles.Locate(null, "/c", "/no/such/folder/file", root, "/h").WorkspaceFile);
+            Assert.Equal(root, ConfigurationFiles.Locate(null, "/c", file, root, "/h").WorkspaceFolder);
+            Assert.Equal(root, ConfigurationFiles.Locate(null, "/c", Path.Combine("project", "new.cs"), root, "/h").WorkspaceFolder);
+            Assert.Equal(project, ConfigurationFiles.Locate(null, "/c", "notes.txt", project, "/h").WorkspaceFolder);
+            Assert.Equal(project, ConfigurationFiles.Locate(null, "/c", file, Path.Combine(root, "elsewhere"), "/h").WorkspaceFolder);
+            Assert.Equal(root, ConfigurationFiles.Locate(null, "/c", "/no/such/folder/file", root, "/h").WorkspaceFolder);
         }
         finally
         {

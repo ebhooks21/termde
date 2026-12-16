@@ -95,6 +95,32 @@ public static class ConfigurationReader
         ArgumentNullException.ThrowIfNull(settings);
 
         List<ConfigurationProblem> problems = [];
+        if (!TryParse(text, location, problems, out TomlTable model, out TomlMetadataStore positions))
+        {
+            return new ConfigurationFileContents(false, new Dictionary<string, object>(), [], problems);
+        }
+
+        FileReader reader = new(location, settings, positions, problems);
+        reader.ReadTable(model, string.Empty);
+        return new ConfigurationFileContents(true, reader.Values, reader.Bindings, problems);
+    }
+
+    /**
+    * <summary>
+    * Parses a TOML file's text into a table, with the position of every key. Syntax errors
+    * and keys defined twice are added to the problems with their lines and columns.
+    * </summary>
+    * <param name="text">The text.</param>
+    * <param name="location">The file as messages name it.</param>
+    * <param name="problems">Where the problems found go.</param>
+    * <param name="model">The file's top table; empty when it is not valid TOML.</param>
+    * <param name="positions">The positions of its keys, for <see cref="LineOf"/>.</param>
+    * <returns>False when the file is not valid TOML: nothing in it may apply.</returns>
+    */
+    internal static bool TryParse(string text, string location, List<ConfigurationProblem> problems, out TomlTable model, out TomlMetadataStore positions)
+    {
+        model = [];
+        positions = new TomlMetadataStore();
         DocumentSyntax syntax = SyntaxParser.Parse(text, location, true);
         foreach (DiagnosticMessage message in syntax.Diagnostics)
         {
@@ -105,25 +131,39 @@ public static class ConfigurationReader
 
         if (syntax.HasErrors)
         {
-            return new ConfigurationFileContents(false, new Dictionary<string, object>(), [], problems);
+            return false;
         }
 
-        TomlMetadataStore positions = new();
-        TomlTable model;
         try
         {
             model = TomlSerializer.Deserialize<TomlTable>(text, new TomlSerializerOptions { MetadataStore = positions, SourceName = location }) ?? [];
+            return true;
         }
         catch (TomlException exception)
         {
             string where = exception.Line is { } line ? $"{location} line {line}" : location;
             problems.Add(new ConfigurationProblem(NotificationSeverity.Error, where, Sentence(exception.Message)));
-            return new ConfigurationFileContents(false, new Dictionary<string, object>(), [], problems);
+            return false;
         }
+    }
 
-        FileReader reader = new(location, settings, positions, problems);
-        reader.ReadTable(model, string.Empty);
-        return new ConfigurationFileContents(true, reader.Values, reader.Bindings, problems);
+    /**
+    * <summary>
+    * Finds the line of a key in a table parsed by <see cref="TryParse"/>.
+    * </summary>
+    * <param name="positions">The positions of the file's keys.</param>
+    * <param name="table">The table.</param>
+    * <param name="key">The key.</param>
+    * <returns>The 1-based line, or null when unknown.</returns>
+    */
+    internal static int? LineOf(TomlMetadataStore positions, TomlTable table, string key)
+    {
+        return positions.TryGetProperties(table, out TomlPropertiesMetadata? properties)
+            && properties is not null
+            && properties.TryGetProperty(key, out TomlPropertyMetadata? property)
+            && property is not null
+            ? property.Span.Start.Line + 1
+            : null;
     }
 
     /**
@@ -205,7 +245,7 @@ public static class ConfigurationReader
     * <param name="message">The message.</param>
     * <returns>The message ending with a period.</returns>
     */
-    private static string Sentence(string message)
+    internal static string Sentence(string message)
     {
         message = message.Trim();
         return message.EndsWith('.') ? message : message + ".";
@@ -420,12 +460,7 @@ public static class ConfigurationReader
         */
         private int? LineOf(TomlTable table, string key)
         {
-            return positions.TryGetProperties(table, out TomlPropertiesMetadata? properties)
-                && properties is not null
-                && properties.TryGetProperty(key, out TomlPropertyMetadata? property)
-                && property is not null
-                ? property.Span.Start.Line + 1
-                : null;
+            return ConfigurationReader.LineOf(positions, table, key);
         }
 
         /**

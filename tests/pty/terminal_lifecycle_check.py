@@ -208,7 +208,7 @@ def report(name, ok, detail=""):
 class Termde:
     """termde running in a new pseudo-terminal, as the session leader (like a terminal's shell)."""
 
-    def __init__(self, cols=100, rows=30, args=(), config=None, files=None, data_in=None):
+    def __init__(self, cols=100, rows=30, args=(), config=None, files=None, data_in=None, setup=None):
         self.cols, self.rows = cols, rows
         self.master, slave = os.openpty()
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
@@ -229,6 +229,13 @@ class Termde:
         # clipboard, and copies come out as OSC 52, which the checks can see
         env.pop("DISPLAY", None)
         env.pop("WAYLAND_DISPLAY", None)
+
+        # Files of the workspace that are not opened, such as its .termde folder's
+        for name, text in (setup or {}).items():
+            path = os.path.join(self.workspace, name)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w", newline="") as file:
+                file.write(text)
 
         # The workspace comes first, and the files to open, written in it, after it
         paths = []
@@ -352,7 +359,7 @@ BRIGHT_BLACK, CYAN, BLUE = 8, 6, 4
 MENU_TITLES = " File  Edit  View  Workspace  Build  Run  VCS  Tools  Help"
 # The File menu as it opens from column 0, 36 columns wide
 FILE_MENU = ["┌──────────────────────────────────┐", "│ New File                  ctrl+n │", "│ Open File...              ctrl+o │",
-             "├──────────────────────────────────┤", "│ Save                      ctrl+s │", "│ Save As...                       │",
+             "│ Open Folder...                   │", "├──────────────────────────────────┤", "│ Save                      ctrl+s │", "│ Save As...                       │",
              "│ Save All                         │", "├──────────────────────────────────┤", "│ Revert File                      │",
              "│ Reopen with Encoding...          │", "│ Save with Encoding...            │", "│ Change Line Ending...            │",
              "├──────────────────────────────────┤", "│ Close Tab                 ctrl+w │", "├──────────────────────────────────┤",
@@ -963,7 +970,7 @@ if started(t, "menu bar"):
     t.send(b"\x1b[21~")  # f10
     # The File menu is 36 columns wide from column 0, the file commands before Close Tab and Quit, New File selected
     report("F10 opens the File menu below its title, its title in the menu's style, the first item selected, and the cursor hidden",
-           t.wait_for_screen(lambda s: [s.part(r, 0, 36) for r in range(1, 18)] == FILE_MENU
+           t.wait_for_screen(lambda s: [s.part(r, 0, 36) for r in range(1, 19)] == FILE_MENU
                              and not s.is_reversed(2, 0) and s.is_reversed(8, 0) and s.is_reversed(2, 2) and not s.is_reversed(2, 3) and s.cursor() is None))
     t.send(b"\x1b[C")  # right
     report("Right opens the next menu, Edit, with the editing, clipboard, and find commands and the standard preset's keys",
@@ -978,8 +985,16 @@ if started(t, "menu bar"):
                                                                                       "│ Go to Line              ctrl+g   │", "└──────────────────────────────────┘"]
                              and "Close Tab" not in s.text()))
     t.send(b"\x1b[C\x1b[C")  # right, right
+    # The folder opened is not a workspace: it can become one, and there is nothing to trust, so those items are disabled
+    report("the Workspace menu opens recent workspaces, makes the folder one, and trusts it, the items that need a workspace disabled",
+           t.wait_for_screen(lambda s: [s.part(r, 18, 46) for r in (2, 4, 5, 7, 8)] == ["│ Open Recent Workspace... │", "│ Initialize Workspace     │",
+                                                                                     "│ Open Workspace File      │", "│ Trust Workspace          │",
+                                                                                     "│ Stop Trusting Workspace  │"]
+                             and s.color(20, 2) != BRIGHT_BLACK and s.color(20, 4) != BRIGHT_BLACK
+                             and all(s.color(20, r) == BRIGHT_BLACK for r in (5, 7, 8)) and "Undo" not in s.text()))
+    t.send(b"\x1b[C")  # right
     report("a menu without items yet says so",
-           t.wait_for_screen(lambda s: s.part(2, 18, 30) == "│ No items │" and s.color(20, 2) == BRIGHT_BLACK and "Undo" not in s.text()))
+           t.wait_for_screen(lambda s: s.part(2, 29, 41) == "│ No items │" and s.color(31, 2) == BRIGHT_BLACK and "Trust" not in s.text()))
     t.send(b"\x1bh")  # alt+h
     report("Alt+H opens the Help menu, moved left to fit in the window",
            t.wait_for_screen(lambda s: s.part(2, 48) == "│ Key Bindings   ctrl+k ctrl+s │"))
@@ -1103,6 +1118,80 @@ if started(t, "file commands"):
            t.wait_for_screen(lambda s: "b.txt has unsaved changes. Save them before quitting?" in s.text()))
     t.send(b"\r")
     report("Save saves them, and termde exits with 0", t.wait_exit() == 0 and read("src/b.txt") == "ybbb\n")
+
+print("=== workspaces ===")
+t = Termde(cols=80, rows=24, files={"a.txt": "aaa\n"},
+           setup={".termde/workspace.toml": 'name = "Shop"\n', ".termde/settings.toml": '[editor]\nline-numbers = "off"\n'})
+if started(t, "workspace"):
+
+    def button(s, title):
+        """Whether a dialog button is selected (reversed), or None when it is not on screen."""
+        for r in range(24):
+            if f"[ {title} ]" in s.line(r):
+                return s.is_reversed(s.line(r).index(f"[ {title} ]") + 2, r)
+        return None
+
+    report("a workspace opened the first time asks whether the user trusts its files, Don't Trust selected, and is Restricted meanwhile: its settings do not apply",
+           t.wait_for_screen(lambda s: "┌─ Trust Workspace? ─" in s.text() and "Do you trust the files of the" in s.text()
+                             and button(s, "Don't Trust") is True and button(s, "Trust") is False
+                             and "Restricted" in s.line(23) and s.part(2, EDITOR).startswith("    1 aaa")))
+    t.send(b"\x1b[D\r")  # left, enter
+    report("Trust lets its settings apply at once, and Restricted goes",
+           t.wait_for_screen(lambda s: "Trust Workspace?" not in s.text() and "Restricted" not in s.line(23) and "Trusted Shop: its settings apply" in s.line(23)
+                             and "aaa" in s.part(2, EDITOR) and "1 aaa" not in s.part(2, EDITOR)))
+    t.send(b"\x11")
+    report("Ctrl+Q exits with 0", t.wait_exit() == 0)
+
+other = tempfile.mkdtemp(prefix="termde-other-")
+state_dirs.append(other)
+os.makedirs(os.path.join(other, ".termde"))
+with open(os.path.join(other, ".termde", "workspace.toml"), "w") as file:
+    file.write('name = "Other"\n')
+t = Termde(cols=80, rows=24, files={"a.txt": "aaa\n"})
+if started(t, "switching folders"):
+    WORKSPACE_FILE = os.path.join(t.workspace, ".termde", "workspace.toml")
+
+    def palette(typed, item, start=0):
+        """Opens the command palette, waits for it, and types into it until it lists an item."""
+        t.send(b"\x10")
+        t.wait_for_screen(lambda s: "> Type to find a command" in s.text(), start=start)
+        t.send(typed)
+        t.wait_for_screen(lambda s: item in s.text(), start=start)
+
+    palette(b"initialize workspace", "Workspace: Initialize Workspace")
+    t.send(b"\r")
+    report("Initialize Workspace makes the folder a workspace and opens its file, trusted: nothing is asked and nothing is Restricted",
+           t.wait_for_screen(lambda s: s.part(1, EDITOR).rstrip() == " a.txt ×  workspace.toml ×" and "Restricted" not in s.line(23)
+                             and "Trust Workspace?" not in s.text()) and os.path.exists(WORKSPACE_FILE))
+    t.send(b"x")
+    t.wait_for_screen(lambda s: s.part(1, EDITOR).rstrip() == " a.txt ×  workspace.toml ●")
+    palette(b"open folder", "Workspace: Open Folder...")
+    t.send(b"\r")
+    report("Open Folder lists folders, starting at the parent of the folder open",
+           t.wait_for_screen(lambda s: "┌─ Open Folder ─" in s.text() and "> ../" in s.text() and "this folder" in s.text()))
+    t.send(b"\x7f\x7f\x7f" + other.encode() + b"/")
+    t.wait_for_screen(lambda s: "> " + other + "/" in s.text())
+    t.send(b"\r")
+    report("Enter on the folder typed asks about the unsaved changes first",
+           t.wait_for_screen(lambda s: "┌─ Unsaved Changes ─" in s.text() and "workspace.toml has unsaved changes." in s.text() and "opening" in s.text()))
+    mark = len(t.output)
+    t.send(b"\x1b[C\r")  # right, enter: Don't Save
+    report("Don't Save opens the folder in the same terminal, as termde started anew in it: the workspace there asks about trust",
+           t.wait_for_screen(lambda s: "┌─ Trust Workspace? ─" in s.text() and "workspace Other" in s.text(), start=mark, timeout=10)
+           and os.waitpid(t.pid, os.WNOHANG)[0] == 0 and LEAVE in t.output[mark:] and ENTER in t.output[mark:])
+    with open(WORKSPACE_FILE) if os.path.exists(WORKSPACE_FILE) else open(os.devnull) as file:
+        saved = file.read()
+    report("the changes not saved were left as they were", saved.startswith("# termde workspace"))
+    t.send(b"\x1b")
+    report("Escape leaves the workspace Restricted until the user trusts it", t.wait_for_screen(lambda s: "Restricted" in s.line(23), start=mark))
+    palette(b"open recent", "Workspace: Open Recent Workspace...", start=mark)
+    t.send(b"\r")
+    report("Open Recent Workspace lists the workspace left, by its folder's name",
+           t.wait_for_screen(lambda s: "┌─ Open Recent Workspace ─" in s.text() and os.path.basename(t.workspace) in s.text(), start=mark))
+    t.send(b"\x1b")
+    t.wait_for_screen(lambda s: "Open Recent Workspace" not in s.text(), start=mark)
+    t.send(b"\x11")
+    report("Ctrl+Q then ends termde with 0, and the terminal is as it was", t.wait_exit() == 0 and t.restored())
 
 print("=== the command palette ===")
 t = Termde(cols=80, rows=24, files={"a.txt": "aaa\n"})

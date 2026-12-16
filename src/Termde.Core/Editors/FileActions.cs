@@ -326,7 +326,23 @@ public sealed class FileActions
     * <param name="cancellationToken">Takes the question back.</param>
     * <returns>True when termde may quit.</returns>
     */
-    public async Task<bool> ConfirmQuitAsync(CancellationToken cancellationToken = default)
+    public Task<bool> ConfirmQuitAsync(CancellationToken cancellationToken = default)
+    {
+        return ConfirmCloseAllAsync("quitting", cancellationToken);
+    }
+
+    /**
+    * <summary>
+    * Asks whether to save the buffers with unsaved changes before every buffer closes, as
+    * when termde quits or opens another folder: Save (all of them; true only when every save
+    * succeeds), Don't Save, or Cancel. Without unsaved changes nothing is asked. While the
+    * question, or a save it started, is open, asking again answers false.
+    * </summary>
+    * <param name="doing">What closes them, for the question, such as "quitting" or "opening ~/shop".</param>
+    * <param name="cancellationToken">Takes the question back.</param>
+    * <returns>True when every buffer may close.</returns>
+    */
+    public async Task<bool> ConfirmCloseAllAsync(string doing, CancellationToken cancellationToken = default)
     {
         if (_quitting)
         {
@@ -342,7 +358,7 @@ public sealed class FileActions
         _quitting = true;
         try
         {
-            return await _dialogs.ConfirmAsync(UnsavedQuestion(unsaved, "quitting"), cancellationToken) switch
+            return await _dialogs.ConfirmAsync(UnsavedQuestion(unsaved, doing), cancellationToken) switch
             {
                 SaveButton => await SaveAllAsync(cancellationToken),
                 DontSaveButton => true,
@@ -497,7 +513,7 @@ public sealed class FileActions
     * The question before closing or quitting with unsaved changes.
     * </summary>
     * <param name="buffers">The buffers with unsaved changes.</param>
-    * <param name="doing">What is being done: "closing" or "quitting".</param>
+    * <param name="doing">What is being done, such as "closing", "quitting", or "opening ~/shop".</param>
     * <returns>The question.</returns>
     */
     public static Confirmation UnsavedQuestion(IReadOnlyList<EditorBuffer> buffers, string doing)

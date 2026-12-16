@@ -98,7 +98,7 @@ public sealed partial class ExplorerFileActions(
     */
     public async Task RenameAsync(CancellationToken cancellationToken = default)
     {
-        if (explorer.SelectedPath is not { } path)
+        if (Selected("rename") is not { } path)
         {
             return;
         }
@@ -128,7 +128,7 @@ public sealed partial class ExplorerFileActions(
     */
     public async Task MoveAsync(CancellationToken cancellationToken = default)
     {
-        if (explorer.SelectedPath is not { } path)
+        if (Selected("move") is not { } path)
         {
             return;
         }
@@ -157,7 +157,7 @@ public sealed partial class ExplorerFileActions(
     */
     public async Task DuplicateAsync(CancellationToken cancellationToken = default)
     {
-        if (explorer.SelectedPath is not { } path)
+        if (Selected("duplicate") is not { } path)
         {
             return;
         }
@@ -208,7 +208,7 @@ public sealed partial class ExplorerFileActions(
     */
     public async Task DeleteAsync(bool permanently, CancellationToken cancellationToken = default)
     {
-        if (explorer.SelectedPath is not { } path)
+        if (Selected("delete") is not { } path)
         {
             return;
         }
@@ -664,6 +664,32 @@ public sealed partial class ExplorerFileActions(
     private void Say(string message)
     {
         workbench.ShowStatusMessage(message, MessageDuration);
+    }
+
+    /**
+    * <summary>
+    * Gives the item the commands on an item act on: the one selected, unless it is one of
+    * the workspace's folders the tree shows at its top, which only the workspace file adds
+    * and takes away, so the user is told and nothing is done.
+    * </summary>
+    * <param name="doing">What would be done, for the message, such as "rename".</param>
+    * <returns>The item's full path, or null when nothing is to be done.</returns>
+    */
+    private string? Selected(string doing)
+    {
+        if (explorer.SelectedPath is not { } path)
+        {
+            return null;
+        }
+
+        if (explorer.IsWorkspaceFolder(path))
+        {
+            string name = Display(path);
+            notifications.Post(NotificationSeverity.Information, $"Cannot {doing} {name} here: it is a folder of the workspace, which .termde/workspace.toml lists.", name);
+            return null;
+        }
+
+        return path;
     }
 
     /**

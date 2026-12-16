@@ -5,11 +5,11 @@ termde reads its settings and key bindings from TOML files that people edit by h
 | File | Layer | Where |
 |---|---|---|
 | User | `User` | `$XDG_CONFIG_HOME/termde/config.toml` (default `~/.config/termde/config.toml`), or the file given with `--config <file>` |
-| Workspace | `Workspace` | `.termde/settings.toml` in the folder termde opens, the workspace folder: the first path given on the command line when it is a folder, the folder of the file when it is a file, or the current folder. The status bar names files from it |
+| Workspace | `Workspace` | `.termde/settings.toml` in the workspace's root, the folder termde opens when it has a `.termde/workspace.toml`. It applies only once the user trusts the workspace |
 
 Neither file has to exist. For each setting, the workspace's value wins over the user's, which wins over the built-in default. Key bindings from the files go to the keymap's `User` and `Workspace` layers, above termde's default bindings (see [keymaps.md](keymaps.md)).
 
-Until workspaces arrive (Phase 5), any folder termde opens can have a `.termde/settings.toml`. A workspace file can bind keys, so open folders from others with the same care as running their scripts; Phase 5 decides how workspace files are trusted.
+A workspace's settings file can bind keys, so termde asks the first time a workspace opens whether the user trusts its files, and applies the file only once they do; trusting the workspace later, from the Workspace menu, applies it at once, and no longer trusting it takes it away. A plain folder's `.termde/settings.toml` does not apply at all: Initialize Workspace makes the folder a workspace. [workspaces.md](workspaces.md) covers workspaces and trust.
 
 ## Settings
 A setting's key is a section and a name of lowercase words joined by hyphens, such as `keys.sequence-timeout`. In TOML it can be written in a table or as a dotted key; both lines below set the same setting:
@@ -88,13 +88,13 @@ termde never refuses to start because of its configuration. What it cannot use, 
 
 Each problem is posted as a notification (at most ten per file at a time, then a count) and written to the log. Notifications appear at the bottom right of the screen ([workbench.md](workbench.md#notifications)).
 
-`termde --check-config` loads the files, prints them and every problem, and exits with 1 when there is an error, so a configuration can be checked from a script or an editor:
+`termde --check-config` loads the files, prints them and every problem, and exits with 1 when there is an error, so a configuration can be checked from a script or an editor. In a workspace it names the workspace and its trust first, with the problems of its `workspace.toml` ([workspaces.md](workspaces.md#checking)):
 
 ```
 $ termde --check-config
 Configuration files:
   ~/.config/termde/config.toml
-  ~/project/.termde/settings.toml (does not exist)
+  ~/project/.termde/settings.toml (not read: the folder is not a workspace)
 
 error: ~/.config/termde/config.toml line 2: keys.sequence-timeout must be between 0 and 10000 milliseconds, not 20000; it keeps the value it would have without this line.
 warning: ~/.config/termde/config.toml line 3: There is no setting keys.sequence-timout; did you mean keys.sequence-timeout?

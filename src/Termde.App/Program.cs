@@ -18,6 +18,7 @@ using Termde.Core;
 using Termde.Core.Configuration;
 using Termde.Core.Keymaps;
 using Termde.Core.Platform;
+using Termde.Core.Workspaces;
 using Termde.Sdk.Commands;
 using Termde.Sdk.Keymaps;
 using Termde.Sdk.Notifications;
@@ -123,10 +124,26 @@ internal static partial class Program
             return Math.Max(checkedCode, listedCode);
         }
 
-        // Disposed last, after the host, so the shutdown messages are written too
+        // Disposed last, after every host, so the shutdown messages are written too
         using FileLoggerProvider? logProvider = OpenLog(directories.LogDirectory, options.LogLevel);
-        using IHost host = TermdeHost.Build(options, baseDirectories, directories, logProvider);
-        return RunHost(host, options, logProvider?.FilePath);
+        CommandLineOptions current = options;
+        while (true)
+        {
+            string? nextFolder;
+            int exitCode;
+            using (IHost host = TermdeHost.Build(current, baseDirectories, directories, logProvider))
+            {
+                exitCode = RunHost(host, current, logProvider?.FilePath, out nextFolder);
+            }
+
+            // Another folder opens as termde started anew in it, in the same terminal
+            if (nextFolder is null)
+            {
+                return exitCode;
+            }
+
+            current = current with { Paths = [nextFolder] };
+        }
     }
 
     /**
@@ -147,8 +164,9 @@ internal static partial class Program
 
     /**
     * <summary>
-    * Prints the configuration files and their problems, for --check-config. Run after the
-    * host started, which loaded the files.
+    * Prints the workspace's file, the configuration files, and their problems, for
+    * --check-config: the workspace's settings file is read only in a workspace the user
+    * trusts. Run after the host started, which opened the workspace and loaded the files.
     * </summary>
     * <param name="services">The started host's services.</param>
     * <param name="output">Where to print.</param>
@@ -157,12 +175,26 @@ internal static partial class Program
     internal static int CheckConfig(IServiceProvider services, TextWriter output)
     {
         ConfigurationFiles files = services.GetRequiredService<ConfigurationFiles>();
-        IReadOnlyList<ConfigurationProblem> problems = services.GetRequiredService<ConfigurationService>().GetProblems();
-        output.WriteLine("Configuration files:");
-        foreach (string file in (string[])[files.UserFile, files.WorkspaceFile])
+        WorkspaceService workspace = services.GetRequiredService<WorkspaceService>();
+        IReadOnlyList<ConfigurationProblem> problems = [.. workspace.Problems, .. services.GetRequiredService<ConfigurationService>().GetProblems()];
+        if (workspace.IsWorkspace)
         {
-            output.WriteLine(File.Exists(file) ? $"  {files.Display(file)}" : $"  {files.Display(file)} (does not exist)");
+            string trust = workspace.IsTrusted ? "trusted"
+                : workspace.NeedsTrustAnswer ? "not trusted yet: termde asks when it opens the workspace"
+                : "not trusted";
+            output.WriteLine($"Workspace {workspace.Name}:");
+            output.WriteLine($"  {files.Display(workspace.DefinitionFile)} ({trust})");
+            output.WriteLine();
         }
+
+        output.WriteLine("Configuration files:");
+        output.WriteLine(Describe(files, files.UserFile, null));
+        output.WriteLine(Describe(
+            files,
+            files.WorkspaceFile,
+            !workspace.IsWorkspace ? "not read: the folder is not a workspace"
+                : !workspace.IsTrusted ? "not read: the workspace is not trusted"
+                : null));
 
         output.WriteLine();
         foreach (ConfigurationProblem problem in problems)
@@ -185,6 +217,22 @@ internal static partial class Program
 
         output.Flush();
         return errors > 0 ? ExitCodes.Failure : ExitCodes.Success;
+    }
+
+    /**
+    * <summary>
+    * Describes a configuration file for --check-config: its name, and why it is not read
+    * or that it does not exist.
+    * </summary>
+    * <param name="files">Names the file.</param>
+    * <param name="file">The file.</param>
+    * <param name="notRead">Why it is not read, or null when it is.</param>
+    * <returns>The line, indented.</returns>
+    */
+    private static string Describe(ConfigurationFiles files, string file, string? notRead)
+    {
+        string? note = notRead ?? (File.Exists(file) ? null : "does not exist");
+        return note is null ? $"  {files.Display(file)}" : $"  {files.Display(file)} ({note})";
     }
 
     /**
@@ -240,10 +288,12 @@ internal static partial class Program
     * <param name="host">The built host.</param>
     * <param name="options">The parsed command line, for the log.</param>
     * <param name="logFilePath">The log file, mentioned to the user after a crash; null without one.</param>
+    * <param name="nextFolder">The folder to open next, when the user quit to open it; null otherwise, as after a signal or a closed terminal.</param>
     * <returns>The process exit code.</returns>
     */
-    private static int RunHost(IHost host, CommandLineOptions options, string? logFilePath)
+    private static int RunHost(IHost host, CommandLineOptions options, string? logFilePath, out string? nextFolder)
     {
+        nextFolder = null;
         ILogger logger = host.Services.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(Program).FullName!);
         TermdeHostLifetime lifetime = host.Services.GetRequiredService<TermdeHostLifetime>();
         TerminalSession terminal = host.Services.GetRequiredService<TerminalSession>();
@@ -259,6 +309,10 @@ internal static partial class Program
             TerminalFrontend frontend = host.Services.GetRequiredService<TerminalFrontend>();
             FrontendExitReason reason = frontend.Run(applicationLifetime.ApplicationStopping);
             exitCode = ChooseExitCode(reason, lifetime.ReceivedSignal);
+            if (reason == FrontendExitReason.UserQuit && lifetime.ReceivedSignal is null)
+            {
+                nextFolder = host.Services.GetRequiredService<WorkspaceSwitch>().NextFolder;
+            }
         }
         catch (Exception exception)
         {
