@@ -3,9 +3,10 @@
 * Author: Eric Hooks, 2026
 * Purpose: The dialogs' contracts: what a feature asks with (a confirmation with buttons, a
 * text prompt, and a pick list filtered as the user types, whose items can follow the text
-* and complete it, as paths do, show the keys that run them, and be previewed beside the
-* list), the service that shows them one at a time and returns the answers, and what a
-* snapshot of the open dialog holds, laid out in cells.
+* and complete it, as paths do, show the keys that run them, be found by their descriptions,
+* open with one selected, and be previewed beside the list), the service that shows them one
+* at a time and returns the answers, and what a snapshot of the open dialog holds, laid out in
+* cells.
 */
 
 namespace Termde.Sdk.Views;
@@ -144,6 +145,26 @@ public sealed record PickList<T>
 
     /**
     * <summary>
+    * The index, among the items for the text it opens with, of the item selected when the
+    * list opens, as when a list opens again where it was left; the list scrolls to show it
+    * in its middle. The best match is selected when null, or when the text leaves the item
+    * out.
+    * </summary>
+    */
+    public int? SelectedIndex { get; init; }
+
+    /**
+    * <summary>
+    * Whether the filter also finds items by their descriptions
+    * (<see cref="PickListItem{T}.Description"/>), as settings are found by what they do: an
+    * item whose title does not match stays when each word typed matches its title or is part
+    * of its description, case ignored, after those whose titles match, in their order.
+    * </summary>
+    */
+    public bool SearchesDescriptions { get; init; }
+
+    /**
+    * <summary>
     * Gives the items for the text typed, for a list whose items depend on it, such as the
     * files of the folder a path names: asked when the dialog opens and after each change of
     * the text, on the editor's loop thread; its items replace <see cref="Items"/>, and are
@@ -188,6 +209,15 @@ public sealed record PickList<T>
     * </summary>
     */
     public Func<PickListItem<T>, CancellationToken, Task<IReadOnlyList<StyledLine>>>? Preview { get; init; }
+
+    /**
+    * <summary>
+    * Whether the preview's lines wrap at its width, at spaces, rather than being cut there,
+    * for a preview of sentences, such as a setting's description; the lines below the
+    * preview's last row are not shown either way.
+    * </summary>
+    */
+    public bool WrapsPreview { get; init; }
 }
 
 /**

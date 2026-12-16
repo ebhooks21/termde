@@ -5,7 +5,8 @@
 * window, their keys, typed and pasted text (in order with the keys that run commands), the
 * mouse, the fuzzy filter and the selection it reports, items' keys at the right of their
 * rows, items that follow the text and complete it, as paths, a large list with a preview of
-* its selected item and an id for key bindings, dialogs waiting their turn and taken back,
+* its selected item, wrapped or cut, and an id for key bindings, a list opened on an item,
+* found by descriptions, and filled again in place, dialogs waiting their turn and taken back,
 * modality (only the dialogs' commands run for the user), and small windows.
 */
 
@@ -830,6 +831,140 @@ public sealed class WorkbenchDialogTests : IDisposable
         Press("escape");
         Assert.True(asked["two"].Token.IsCancellationRequested);
         Assert.Null(await answer);
+    }
+
+    /**
+    * <summary>
+    * A list can open on an item, which it scrolls to the middle of its rows, while its text
+    * keeps the item; otherwise the best match is selected. The context key for text in the
+    * field follows the filter.
+    * </summary>
+    */
+    [Fact]
+    public void APickListOpensOnTheItemAskedFor()
+    {
+        PickListItem<int>[] items = [.. Enumerable.Range(0, 30).Select(index => new PickListItem<int>(index, $"item {index:00}"))];
+        _ = _workbench.PickAsync(new PickList<int> { Title = "Items", Items = items, SelectedIndex = 20 }, TestContext.Current.CancellationToken);
+        Assert.Equal("item 20", SelectedItem());
+        Assert.Equal(("item 16", "item 25"), ShownItems());
+        Assert.Equal(false, _context.GetValue(Workbench.DialogHasTextKey));
+        Press("down");
+        Assert.Equal(("item 16", "item 25"), ShownItems());
+        Press("escape");
+
+        _ = _workbench.PickAsync(new PickList<int> { Title = "Items", Items = items, Text = "item 2", SelectedIndex = 25 }, TestContext.Current.CancellationToken);
+        Assert.Equal("item 25", SelectedItem());
+        Assert.Equal(true, _context.GetValue(Workbench.DialogHasTextKey));
+        Press("escape");
+        _ = _workbench.PickAsync(new PickList<int> { Title = "Items", Items = items, Text = "item 2", SelectedIndex = 5 }, TestContext.Current.CancellationToken);
+        Assert.Equal(("item 20", "item 20"), (SelectedItem(), ShownItems().First));
+        Press("backspace");
+        Press("backspace");
+        Press("backspace");
+        Press("backspace");
+        Press("backspace");
+        Press("backspace");
+        Assert.Equal(false, _context.GetValue(Workbench.DialogHasTextKey));
+    }
+
+    /**
+    * <summary>
+    * A list that searches descriptions finds an item whose title does not match when each
+    * word matches its title or is part of its description, after those whose titles match.
+    * </summary>
+    */
+    [Fact]
+    public void APickListCanFindItemsByTheirDescriptions()
+    {
+        PickListItem<int>[] items =
+        [
+            new PickListItem<int>(1, "alpha") { Description = "Wraps long lines" },
+            new PickListItem<int>(2, "beta") { Description = "Sets the TAB width" },
+            new PickListItem<int>(3, "wrapper"),
+        ];
+        _ = _workbench.PickAsync(new PickList<int> { Title = "Items", Items = items, Text = "wrap", SearchesDescriptions = true }, TestContext.Current.CancellationToken);
+        Assert.Equal(["wrapper", "alpha  Wraps long lines"], Dialog().Items.Select(item => item.Text.Text));
+        Press("escape");
+
+        _ = _workbench.PickAsync(new PickList<int> { Title = "Items", Items = items, Text = "tab beta", SearchesDescriptions = true }, TestContext.Current.CancellationToken);
+        Assert.Equal(["beta  Sets the TAB width"], Dialog().Items.Select(item => item.Text.Text));
+        Press("escape");
+
+        _ = _workbench.PickAsync(new PickList<int> { Title = "Items", Items = items, Text = "wrap" }, TestContext.Current.CancellationToken);
+        Assert.Equal(["wrapper"], Dialog().Items.Select(item => item.Text.Text));
+    }
+
+    /**
+    * <summary>
+    * A list filled again asks for its items again, keeps the item at the same index
+    * selected and its scrolling, tells of the new item, and asks for its preview again; only
+    * the list with the id given is filled again.
+    * </summary>
+    */
+    [Fact]
+    public void APickListFilledAgainKeepsItsPlace()
+    {
+        _workbench.SetWindowSize(100, 30);
+        int version = 1;
+        int previews = 0;
+        List<string?> reported = [];
+        _ = _workbench.PickAsync(new PickList<int>
+        {
+            Title = "Settings",
+            Id = "settings",
+            Items = [],
+            ItemsFor = text => new PickListItems<int>([.. Enumerable.Range(0, 40).Select(index => new PickListItem<int>(index, $"setting {index:00}") { Keys = $"v{version}" })], text),
+            SelectionChanged = item => reported.Add(item?.Keys),
+            Preview = (item, _) =>
+            {
+                previews++;
+                return Task.FromResult<IReadOnlyList<StyledLine>>([StyledLine.Plain($"{item.Title} {item.Keys}")]);
+            },
+        }, TestContext.Current.CancellationToken);
+        Press("pagedown");
+        Press("pagedown");
+        Press("up");
+        string selected = SelectedItem();
+        (string First, string Last) shown = ShownItems();
+        int asked = previews;
+
+        version = 2;
+        Assert.True(_workbench.RefreshPickList("settings"));
+        Assert.Equal(selected.Replace("v1", "v2", StringComparison.Ordinal), SelectedItem());
+        Assert.Equal((shown.First.Replace("v1", "v2", StringComparison.Ordinal), shown.Last.Replace("v1", "v2", StringComparison.Ordinal)), ShownItems());
+        Assert.Equal("v2", reported[^1]);
+        Assert.Equal(asked + 1, previews);
+        Assert.EndsWith(" v2", Dialog().Preview!.Lines[0].Text, StringComparison.Ordinal);
+        Assert.False(_workbench.RefreshPickList("other"));
+        Press("escape");
+        Assert.False(_workbench.RefreshPickList("settings"));
+    }
+
+    /**
+    * <summary>
+    * A preview that wraps breaks its lines at spaces within its width, and within a word too
+    * long for it, keeping their styles; a blank line stays.
+    * </summary>
+    */
+    [Fact]
+    public void APreviewCanWrapItsLines()
+    {
+        _workbench.SetWindowSize(100, 30);
+        StyledLine sentence = new([new StyledSpan("Default:", StyleTokens.Muted), new StyledSpan(" the width of a tab stop, in columns, as the editor draws it and as it indents")]);
+        _ = _workbench.PickAsync(new PickList<int>
+        {
+            Title = "Settings",
+            Items = [new PickListItem<int>(1, "editor.tab-size")],
+            Preview = (_, _) => Task.FromResult<IReadOnlyList<StyledLine>>([sentence, StyledLine.Plain(string.Empty), StyledLine.Plain(new string('x', 40))]),
+            WrapsPreview = true,
+        }, TestContext.Current.CancellationToken);
+
+        DialogPreviewView preview = Dialog().Preview!;
+        Assert.Equal(36, preview.Bounds.Width);
+        Assert.Equal(
+            ["Default: the width of a tab stop, in", "columns, as the editor draws it and", "as it indents", string.Empty, new string('x', 36), "xxxx"],
+            preview.Lines.Select(line => line.Text));
+        Assert.Equal([StyleTokens.Muted, StyleTokens.Default], preview.Lines[0].Spans.Select(span => span.Style));
     }
 
     /**
