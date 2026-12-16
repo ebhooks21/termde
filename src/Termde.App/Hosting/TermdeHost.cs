@@ -278,6 +278,7 @@ internal static class TermdeHost
         services.AddSingleton<WorkspaceService>();
         services.AddSingleton<IWorkspace>(services => services.GetRequiredService<WorkspaceService>());
         services.AddSingleton<WorkspaceSwitch>();
+        services.AddSingleton<IWorkspaceFiles, WorkspaceFiles>();
 
         // Each feature adds its settings here
         services.AddSingleton<ISettingContributor, KeymapSettings>();
