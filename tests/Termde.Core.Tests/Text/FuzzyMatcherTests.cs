@@ -86,4 +86,29 @@ public sealed class FuzzyMatcherTests
         Assert.Equal([0, 1, 2, 3], FuzzyMatcher.Filter(string.Empty, files).Select(match => match.Index));
         Assert.Empty(FuzzyMatcher.Filter("zzz", files));
     }
+
+    /**
+    * <summary>
+    * Filtering works out only the scores, without the characters matched, and gives the
+    * same score as <see cref="FuzzyMatcher.Match"/> for every text, long ones included.
+    * </summary>
+    */
+    [Fact]
+    public void FilteringScoresAsMatchingDoes()
+    {
+        string[] texts =
+        [
+            "foo_bar", "foobar_bar", "getFileName", "src/Workbench.cs", "xaxxxab", "foo/bar.cs", "README.md",
+            "src/Termde.Core/Views/Workbench.Dialogs.cs", string.Concat(Enumerable.Repeat("ab_", 200)) + "Workbench",
+        ];
+        foreach (string query in new[] { "fb", "bar", "gfn", "wb", "ab", "foo bar", "read", "wbd", "core view", "a" })
+        {
+            Dictionary<int, int> scores = FuzzyMatcher.Filter(query, texts).ToDictionary(match => match.Index, match => match.Score);
+            for (int index = 0; index < texts.Length; index++)
+            {
+                int? expected = FuzzyMatcher.Match(query, texts[index])?.Score;
+                Assert.Equal(expected, scores.TryGetValue(index, out int score) ? score : null);
+            }
+        }
+    }
 }

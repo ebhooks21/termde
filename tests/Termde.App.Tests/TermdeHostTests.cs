@@ -127,8 +127,8 @@ public sealed class TermdeHostTests : IDisposable
     * registered, and the standard preset's in the preset layer, so Ctrl+Q runs the quit
     * command through the key input, and --list-keys prints them without problems: the
     * application's, the workbench's view, layout, icon bar, tab, menu, dialog, tree, and
-    * find commands, the Explorer's file commands, the key bindings view's, and the editor's
-    * moves and edits.
+    * find commands, the Explorer's file commands, the key bindings view's, the editor's
+    * moves and edits, and the File Finder extension's, whose Ctrl+F comes before find's.
     * </summary>
     * <returns>A task that completes when the test is done.</returns>
     */
@@ -184,6 +184,7 @@ public sealed class TermdeHostTests : IDisposable
             ctrl+down         editor.cursorWordRight      Editor: Cursor Word Right                    editorTextFocus                                preset
             ctrl+end          editor.cursorBottom         Editor: Cursor to Bottom                     editorTextFocus                                default
             ctrl+end          view.scrollToBottom         View: Scroll to Bottom                       textViewFocus                                  default
+            ctrl+f            fileFinder.open             File: Go to File...                                                                         preset
             ctrl+f            find.open                   Find: Find                                   editorTextFocus || findFocus                   preset
             ctrl+g            editor.goToLine             Editor: Go to Line                           editorTextFocus                                preset
             ctrl+h            find.openReplace            Find: Replace                                editorTextFocus || findFocus                   preset
@@ -205,10 +206,12 @@ public sealed class TermdeHostTests : IDisposable
             ctrl+s            file.save                   File: Save                                                                                  preset
             ctrl+shift+down   editor.cursorWordRight      Editor: Cursor Word Right { select = true }  editorTextFocus                                preset
             ctrl+shift+end    editor.cursorBottom         Editor: Cursor to Bottom { select = true }   editorTextFocus                                preset
+            ctrl+shift+f      find.open                   Find: Find                                   editorTextFocus || findFocus                   preset
             ctrl+shift+home   editor.cursorTop            Editor: Cursor to Top { select = true }      editorTextFocus                                preset
             ctrl+shift+left   editor.cursorWordLeft       Editor: Cursor Word Left { select = true }   editorTextFocus                                preset
             ctrl+shift+right  editor.cursorWordRight      Editor: Cursor Word Right { select = true }  editorTextFocus                                preset
             ctrl+shift+up     editor.cursorWordLeft       Editor: Cursor Word Left { select = true }   editorTextFocus                                preset
+            ctrl+t            fileFinder.openInNewTab     File: Open in New Tab                        pickList == fileFinder                         default
             ctrl+up           editor.cursorWordLeft       Editor: Cursor Word Left                     editorTextFocus                                preset
             ctrl+v            find.paste                  Find: Paste                                  findFieldFocus                                 preset
             ctrl+v            dialog.paste                Dialog: Paste                                dialogHasInput                                 preset
@@ -348,8 +351,8 @@ public sealed class TermdeHostTests : IDisposable
 
     /**
     * <summary>
-    * Starting the host adds the built-in menu items: the file commands, Close Tab, and Quit
-    * in File, the editing and clipboard commands in Edit, the command palette, the views, the
+    * Starting the host adds the built-in menu items: the file commands, the File Finder's Go
+    * to File, Close Tab, and Quit in File, the editing and clipboard commands in Edit, the command palette, the views, the
     * regions, the focus, and the tabs in View, trusting the workspace in Workspace, and Key
     * Bindings in Help, each with its keys, and disabled where it does not apply; the other
     * menus have no items yet.
@@ -365,15 +368,15 @@ public sealed class TermdeHostTests : IDisposable
         await StartHostedServicesAsync(services);
         workbench.SetWindowSize(100, 30);
 
-        // No tab is open, so the commands on a file, the tab commands, and the editing commands do not apply; the keys are the standard preset's
+        // No tab is open, so the commands on a file, the tab commands, and the editing commands do not apply; the keys are the standard preset's, Ctrl+F the finder's and Ctrl+Shift+F find's
         MenuRowView[] file = MenuRows(workbench, Menus.File);
-        Assert.Equal(["New File", "Open File...", "Open Folder...", "", "Save", "Save As...", "Save All", "", "Revert File", "Reopen with Encoding...", "Save with Encoding...", "Change Line Ending...", "", "Close Tab", "", "Quit"], file.Select(row => row.Title));
-        Assert.Equal(["ctrl+n", "ctrl+o", "", "", "ctrl+s", "", "", "", "", "", "", "", "", "ctrl+w", "", "ctrl+q"], file.Select(row => row.Keys));
-        Assert.Equal([true, true, true, false, false, false, true, false, false, false, false, false, false, false, false, true], file.Select(row => row.IsEnabled));
+        Assert.Equal(["New File", "Open File...", "Go to File...", "Open Folder...", "", "Save", "Save As...", "Save All", "", "Revert File", "Reopen with Encoding...", "Save with Encoding...", "Change Line Ending...", "", "Close Tab", "", "Quit"], file.Select(row => row.Title));
+        Assert.Equal(["ctrl+n", "ctrl+o", "ctrl+f", "", "", "ctrl+s", "", "", "", "", "", "", "", "", "ctrl+w", "", "ctrl+q"], file.Select(row => row.Keys));
+        Assert.Equal([true, true, true, true, false, false, false, true, false, false, false, false, false, false, false, false, true], file.Select(row => row.IsEnabled));
 
         MenuRowView[] edit = MenuRows(workbench, Menus.Edit);
         Assert.Equal(["Undo", "Redo", "", "Cut", "Copy", "Paste", "", "Select All", "Toggle Selection Mode", "", "Find", "Replace", "Find Next", "Find Previous", "", "Go to Line"], edit.Select(row => row.Title));
-        Assert.Equal(["ctrl+z", "ctrl+y", "", "ctrl+x", "ctrl+c", "ctrl+v", "", "ctrl+a", "ctrl+6", "", "ctrl+f", "ctrl+h", "f3", "shift+f3", "", "ctrl+g"], edit.Select(row => row.Keys));
+        Assert.Equal(["ctrl+z", "ctrl+y", "", "ctrl+x", "ctrl+c", "ctrl+v", "", "ctrl+a", "ctrl+6", "", "ctrl+shift+f", "ctrl+h", "f3", "shift+f3", "", "ctrl+g"], edit.Select(row => row.Keys));
         Assert.DoesNotContain(edit, row => row.IsEnabled);
 
         MenuRowView[] view = MenuRows(workbench, Menus.View);
@@ -491,7 +494,7 @@ public sealed class TermdeHostTests : IDisposable
         Assert.Same(services.GetRequiredService<ISettings>(), services.GetRequiredService<Settings>());
         await StartHostedServicesAsync(services);
 
-        Assert.Equal(["editor.auto-close-brackets", "editor.auto-close-quotes", "editor.auto-indent", "editor.cursor-blink", "editor.cursor-style", "editor.detect-indentation", "editor.insert-spaces", "editor.line-numbers", "editor.primary-selection", "editor.scroll-off", "editor.soft-wrap", "editor.tab-size", "editor.undo-limit", "explorer.auto-reveal", "explorer.hide-git-ignored", "files.editorconfig", "files.encoding", "files.fallback-encoding", "files.insert-final-newline", "files.large-file-size", "files.line-ending", "files.trim-trailing-whitespace", "input.escape-timeout", "input.kitty-keyboard", "input.mouse", "keys.preset", "keys.sequence-timeout", "workbench.icon-style"], services.GetRequiredService<ISettings>().Definitions.Select(setting => setting.Key));
+        Assert.Equal(["editor.auto-close-brackets", "editor.auto-close-quotes", "editor.auto-indent", "editor.cursor-blink", "editor.cursor-style", "editor.detect-indentation", "editor.insert-spaces", "editor.line-numbers", "editor.primary-selection", "editor.scroll-off", "editor.soft-wrap", "editor.tab-size", "editor.undo-limit", "explorer.auto-reveal", "explorer.hide-git-ignored", "extensions.file-finder.enabled", "files.editorconfig", "files.encoding", "files.fallback-encoding", "files.insert-final-newline", "files.large-file-size", "files.line-ending", "files.trim-trailing-whitespace", "input.escape-timeout", "input.kitty-keyboard", "input.mouse", "keys.preset", "keys.sequence-timeout", "workbench.icon-style"], services.GetRequiredService<ISettings>().Definitions.Select(setting => setting.Key));
         Assert.Equal(400L, services.GetRequiredService<ISettings>().GetValue(KeymapSettings.SequenceTimeout));
         int quitRequests = 0;
         using IDisposable subscription = services.GetRequiredService<IEventBus>().Subscribe<QuitRequested>(_ => quitRequests++);

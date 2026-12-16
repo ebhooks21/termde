@@ -5,7 +5,8 @@
 * asked, the open one's selection and text field, typing and pasting into it (or into the
 * find bar, or the editor, while no dialog is open), a pick list's items following its text
 * and completing it (as Open File's paths do), its rows with their keys at the right, the
-* mouse on it, answering it, and laying it out in cells in the middle of the window.
+* preview of its selected item, the mouse on it, answering it, and laying it out in cells in
+* the middle of the window, or over most of it for a list with a preview.
 */
 
 using System.Text;
@@ -53,6 +54,9 @@ public sealed partial class Workbench : IDialogService
 
     /** <summary>Shown before a text field.</summary> */
     public const string FieldMark = "> ";
+
+    /** <summary>The fewest cells a large pick list's rows keep beside a preview; a narrower list shows no preview.</summary> */
+    public const int MinListWidthBesidePreview = 36;
 
     /** <summary>The cells between two buttons.</summary> */
     private const int ButtonGap = 2;
@@ -112,7 +116,15 @@ public sealed partial class Workbench : IDialogService
                 return new PickSource(found.Items, () => Entries(found.Items), found.Filter ?? string.Empty);
             }
             : null;
-        PickDialog dialog = new(list.Title, list.Placeholder, list.Text, Entries(list.Items), changed, source) { Items = list.Items };
+        Func<object, CancellationToken, Task<IReadOnlyList<StyledLine>>>? preview = list.Preview is { } lines
+            ? (item, token) => lines((PickListItem<T>)item, token)
+            : null;
+        PickDialog dialog = new(list.Title, list.Placeholder, list.Text, Entries(list.Items), changed, source)
+        {
+            Items = list.Items,
+            Id = list.Id ?? string.Empty,
+            Preview = preview,
+        };
         return AskAsync<PickListItem<T>?>(dialog, cancellationToken);
     }
 
@@ -303,6 +315,7 @@ public sealed partial class Workbench : IDialogService
                 break;
         }
 
+        RequestPreview(dialog);
         Publish();
         ReportSelection(dialog);
     }
@@ -327,6 +340,7 @@ public sealed partial class Workbench : IDialogService
     */
     private void CloseDialog()
     {
+        StopPreview(_dialog);
         _dialog = null;
         if (_waitingDialogs.Count > 0)
         {
@@ -349,6 +363,7 @@ public sealed partial class Workbench : IDialogService
     {
         foreach (OpenDialog dialog in _waitingDialogs.Prepend(_dialog).OfType<OpenDialog>())
         {
+            StopPreview(dialog);
             dialog.Answer.TrySetCanceled();
         }
 
@@ -390,6 +405,7 @@ public sealed partial class Workbench : IDialogService
                 ((PickDialog)_dialog!).Selected = next;
             }
 
+            RequestPreview(_dialog!);
             Publish();
             ReportSelection(_dialog!);
         }
@@ -506,6 +522,11 @@ public sealed partial class Workbench : IDialogService
                     Filter(pick);
                     break;
             }
+
+            if (_dialog is { } changed)
+            {
+                RequestPreview(changed);
+            }
         }
 
         Publish();
@@ -549,9 +570,98 @@ public sealed partial class Workbench : IDialogService
             filter = found.Filter;
         }
 
+        pick.Filter = filter;
         pick.Matches = FuzzyMatcher.Filter(filter, pick.Titles);
         pick.Selected = pick.Matches.Count > 0 ? 0 : -1;
         pick.Top = 0;
+    }
+
+    /**
+    * <summary>
+    * Asks a pick list's caller for the preview of its selected item when it changed: the
+    * request before is canceled, and the lines replace the preview shown once they arrive,
+    * if the item is still selected. With nothing selected, the preview is empty.
+    * </summary>
+    * <param name="dialog">The open dialog.</param>
+    */
+    private void RequestPreview(OpenDialog dialog)
+    {
+        if (dialog is not PickDialog { Preview: { } preview } pick)
+        {
+            return;
+        }
+
+        object? item = pick.Selected >= 0 ? pick.SelectedItem : null;
+        if (pick.HasRequestedPreview && ReferenceEquals(item, pick.PreviewItem))
+        {
+            return;
+        }
+
+        StopPreview(pick);
+        pick.HasRequestedPreview = true;
+        pick.PreviewItem = item;
+        if (item is null)
+        {
+            pick.PreviewLines = [];
+            return;
+        }
+
+        CancellationTokenSource cancellation = new();
+        pick.PreviewCancellation = cancellation;
+        _ = ShowPreviewAsync(pick, item, preview, cancellation.Token);
+    }
+
+    /**
+    * <summary>
+    * Waits for an item's preview, and shows it on the loop while the item is still the one
+    * selected; a preview that fails shows nothing.
+    * </summary>
+    * <param name="pick">The pick list.</param>
+    * <param name="item">The item.</param>
+    * <param name="preview">The caller's preview.</param>
+    * <param name="cancellationToken">Canceled when the selection changes or the list closes.</param>
+    * <returns>A task that completes when the preview is shown, or not wanted.</returns>
+    */
+    private async Task ShowPreviewAsync(PickDialog pick, object item, Func<object, CancellationToken, Task<IReadOnlyList<StyledLine>>> preview, CancellationToken cancellationToken)
+    {
+        IReadOnlyList<StyledLine> lines;
+        try
+        {
+            lines = await preview(item, cancellationToken).ConfigureAwait(false) ?? [];
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            lines = [];
+        }
+
+        _loop.Post(() =>
+        {
+            if (!cancellationToken.IsCancellationRequested && ReferenceEquals(_dialog, pick) && ReferenceEquals(pick.PreviewItem, item))
+            {
+                pick.PreviewLines = lines;
+                Publish();
+            }
+        });
+    }
+
+    /**
+    * <summary>
+    * Cancels a pick list's preview under way, as when its selection changes or it closes.
+    * </summary>
+    * <param name="dialog">The dialog; anything but a pick list has none.</param>
+    */
+    private static void StopPreview(OpenDialog? dialog)
+    {
+        if (dialog is PickDialog { PreviewCancellation: { } cancellation } pick)
+        {
+            cancellation.Cancel();
+            cancellation.Dispose();
+            pick.PreviewCancellation = null;
+        }
     }
 
     /**
@@ -639,7 +749,7 @@ public sealed partial class Workbench : IDialogService
             return;
         }
 
-        bool inside = mouse.Column > view.Bounds.X && mouse.Column < view.Bounds.Right - 1;
+        bool inside = mouse.Column > view.Bounds.X && mouse.Column < view.ListRight;
         int item = view.Items.ToList().FindIndex(row => row.Row == mouse.Row);
         if (inside && item >= 0 && _dialog is PickDialog { Matches.Count: > 0 } pick)
         {
@@ -755,6 +865,11 @@ public sealed partial class Workbench : IDialogService
     */
     private (DialogView View, CursorView Cursor) BuildPickList(PickDialog dialog)
     {
+        if (dialog.Preview is not null)
+        {
+            return BuildLargePickList(dialog);
+        }
+
         int content = MaxContentWidth();
         int most = Math.Max(1, Math.Min(MaxPickListRows, _windowRows - 4));
         int count = dialog.Matches.Count;
@@ -779,14 +894,128 @@ public sealed partial class Workbench : IDialogService
             items.Add(new DialogItemView(row + 2, StyledLine.Plain(Cut(dialog.Entries.Length == 0 ? NoItemsText : NoMatchesText, content), StyleTokens.Muted), false));
         }
 
-        for (int index = 0; index < dialog.Shown; index++)
+        items.AddRange(ItemRows(dialog, row + 2, content));
+        DialogLineView[] mark = [new DialogLineView(row, StyledLine.Plain(FieldMark, StyleTokens.DialogBorder))];
+        return (new DialogView(DialogKind.PickList, bounds, DialogTitle(dialog.Title, bounds.Width), mark, field, items, [], [row + 1]), cursor);
+    }
+
+    /**
+    * <summary>
+    * Lays a pick list with a preview out over most of the window, a tenth of it left free on
+    * each side: its filter across the top, a line, then the matching items at the left, as
+    * many as fit, and, when the list keeps <see cref="MinListWidthBesidePreview"/> cells
+    * beside it and the box has rows for them, a line down and the preview of the selected
+    * item at the right.
+    * </summary>
+    * <param name="dialog">The pick list.</param>
+    * <returns>The dialog and the cursor.</returns>
+    */
+    private (DialogView View, CursorView Cursor) BuildLargePickList(PickDialog dialog)
+    {
+        int marginColumns = Math.Max(1, _windowColumns / 10);
+        int marginRows = Math.Max(1, _windowRows / 10);
+        CellRectangle bounds = new(
+            Math.Min(marginColumns, _windowColumns / 2),
+            Math.Min(marginRows, _windowRows / 2),
+            Math.Max(0, _windowColumns - (2 * marginColumns)),
+            Math.Max(0, _windowRows - (2 * marginRows)));
+        int inner = Math.Max(0, bounds.Width - 2);
+        int listWidth = inner / 2 >= MinListWidthBesidePreview ? inner / 2 : inner;
+        int rows = Math.Max(0, bounds.Height - 4);
+        int count = dialog.Matches.Count;
+        dialog.Shown = Math.Min(count, rows);
+        if (dialog.Selected >= 0)
         {
-            (int entry, FuzzyMatch match) = dialog.Matches[dialog.Top + index];
-            items.Add(new DialogItemView(row + 2 + index, ItemLine(dialog.Entries[entry], match.Positions, content), dialog.Top + index == dialog.Selected));
+            dialog.Top = Math.Clamp(dialog.Top, dialog.Selected - Math.Max(1, rows) + 1, dialog.Selected);
+        }
+
+        dialog.Top = Math.Clamp(dialog.Top, 0, Math.Max(0, count - rows));
+        int row = bounds.Y + 1;
+        int content = Math.Max(0, bounds.Width - 4);
+        (DialogFieldView field, CursorView cursor) = BuildField(dialog.Field, dialog.Placeholder, bounds.X + 2 + Measure(FieldMark), row, content - Measure(FieldMark));
+
+        // A row's text leaves a space before the line down the box, as before the border
+        int itemWidth = Math.Max(0, listWidth - 2);
+        List<DialogItemView> items = [];
+        if (count == 0 && rows > 0)
+        {
+            items.Add(new DialogItemView(row + 2, StyledLine.Plain(Cut(dialog.Entries.Length == 0 ? NoItemsText : NoMatchesText, itemWidth), StyleTokens.Muted), false));
+        }
+
+        items.AddRange(ItemRows(dialog, row + 2, itemWidth));
+        DialogPreviewView? preview = null;
+        // A window too short for any row has no room for the line down the box either
+        if (listWidth < inner && rows > 0)
+        {
+            int divider = bounds.X + 1 + listWidth;
+            CellRectangle text = new(divider + 2, row + 2, Math.Max(0, bounds.Right - 2 - (divider + 2)), rows);
+            preview = new DialogPreviewView(divider, text, [.. dialog.PreviewLines.Take(rows).Select(line => CutLine(line, text.Width))]);
         }
 
         DialogLineView[] mark = [new DialogLineView(row, StyledLine.Plain(FieldMark, StyleTokens.DialogBorder))];
-        return (new DialogView(DialogKind.PickList, bounds, DialogTitle(dialog.Title, bounds.Width), mark, field, items, [], [row + 1]), cursor);
+        return (new DialogView(DialogKind.PickList, bounds, DialogTitle(dialog.Title, bounds.Width), mark, field, items, [], [row + 1], preview), cursor);
+    }
+
+    /**
+    * <summary>
+    * Makes the rows of a pick list's items in view, from <see cref="PickDialog.Top"/>, each
+    * with the characters its title matched, found now for just the rows shown.
+    * </summary>
+    * <param name="dialog">The pick list.</param>
+    * <param name="row">The row of the first.</param>
+    * <param name="width">The cells for each.</param>
+    * <returns>The rows.</returns>
+    */
+    private static IEnumerable<DialogItemView> ItemRows(PickDialog dialog, int row, int width)
+    {
+        for (int index = 0; index < dialog.Shown; index++)
+        {
+            PickEntry entry = dialog.Entries[dialog.Matches[dialog.Top + index].Index];
+            IReadOnlyList<int> positions = FuzzyMatcher.Match(dialog.Filter, entry.Title)?.Positions ?? [];
+            yield return new DialogItemView(row + index, ItemLine(entry, positions, width), dialog.Top + index == dialog.Selected);
+        }
+    }
+
+    /**
+    * <summary>
+    * Cuts a preview's line to a width, its control characters shown as their notation
+    * (<c>^I</c> for a tab), with no mark where it was cut.
+    * </summary>
+    * <param name="line">The line.</param>
+    * <param name="width">The cells for it.</param>
+    * <returns>The line that fits.</returns>
+    */
+    private static StyledLine CutLine(StyledLine line, int width)
+    {
+        List<StyledSpan> spans = [];
+        int used = 0;
+        foreach (StyledSpan span in line.Spans)
+        {
+            string text = Printable(span.Text);
+            int end = 0;
+            foreach (CellCluster cluster in TextCells.Enumerate(text, 1))
+            {
+                if (used + cluster.Width > width)
+                {
+                    break;
+                }
+
+                used += cluster.Width;
+                end = cluster.Column + cluster.Length;
+            }
+
+            if (end > 0)
+            {
+                spans.Add(span with { Text = text[..end] });
+            }
+
+            if (end < text.Length)
+            {
+                break;
+            }
+        }
+
+        return new StyledLine(spans);
     }
 
     /**
@@ -1145,8 +1374,29 @@ public sealed partial class Workbench : IDialogService
         /** <summary>The filter.</summary> */
         public TextField Field { get; } = new(text);
 
-        /** <summary>The items matching the filter, best first, by their index in <see cref="Entries"/>.</summary> */
-        public IReadOnlyList<(int Index, FuzzyMatch Match)> Matches { get; set; } = [];
+        /** <summary>The items matching the filter, best first, by their index in <see cref="Entries"/>, with their scores.</summary> */
+        public IReadOnlyList<(int Index, int Score)> Matches { get; set; } = [];
+
+        /** <summary>The text the items were last filtered by: the filter, or the part of it a list whose items follow it says.</summary> */
+        public string Filter { get; set; } = string.Empty;
+
+        /** <summary>Names the list for key bindings (<see cref="PickListContextKeys.Id"/>); empty for none.</summary> */
+        public string Id { get; init; } = string.Empty;
+
+        /** <summary>Gives the preview of an item; null for a list without one.</summary> */
+        public Func<object, CancellationToken, Task<IReadOnlyList<StyledLine>>>? Preview { get; init; }
+
+        /** <summary>Whether a preview has been asked for yet.</summary> */
+        public bool HasRequestedPreview { get; set; }
+
+        /** <summary>The item whose preview was last asked for; null for none.</summary> */
+        public object? PreviewItem { get; set; }
+
+        /** <summary>The preview shown: the last one that arrived.</summary> */
+        public IReadOnlyList<StyledLine> PreviewLines { get; set; } = [];
+
+        /** <summary>Cancels the preview under way; null when none is.</summary> */
+        public CancellationTokenSource? PreviewCancellation { get; set; }
 
         /** <summary>The index in <see cref="Matches"/> of the selected item; -1 when nothing matches.</summary> */
         public int Selected { get; set; } = -1;

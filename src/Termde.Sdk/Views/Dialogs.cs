@@ -3,9 +3,9 @@
 * Author: Eric Hooks, 2026
 * Purpose: The dialogs' contracts: what a feature asks with (a confirmation with buttons, a
 * text prompt, and a pick list filtered as the user types, whose items can follow the text
-* and complete it, as paths do, and show the keys that run them), the service that shows
-* them one at a time and returns the answers, and what a snapshot of the open dialog holds,
-* laid out in cells.
+* and complete it, as paths do, show the keys that run them, and be previewed beside the
+* list), the service that shows them one at a time and returns the answers, and what a
+* snapshot of the open dialog holds, laid out in cells.
 */
 
 namespace Termde.Sdk.Views;
@@ -162,6 +162,43 @@ public sealed record PickList<T>
     * </summary>
     */
     public Action<PickListItem<T>?>? SelectionChanged { get; init; }
+
+    /**
+    * <summary>
+    * Names the list for key bindings: while it is open, the context key
+    * <see cref="PickListContextKeys.Id"/> holds it, so a binding with
+    * <c>when = "pickList == fileFinder"</c> and a command available in dialogs act only in
+    * it, as by calling <see cref="IWorkbench.AcceptDialog"/> after noting how the item is to
+    * be used. Empty while a list without one is open.
+    * </summary>
+    */
+    public string? Id { get; init; }
+
+    /**
+    * <summary>
+    * Gives the lines that preview an item, such as the start of a file, shown beside the list
+    * while the item is selected. A list with a preview is large: it takes most of the window,
+    * the list at the left with as many rows as fit, and the preview at the right where the
+    * window is 92 columns or wider and 7 rows or higher, the list alone otherwise. Asked on
+    * the editor's loop thread each time the selection changes, with a token canceled when it changes again
+    * or the list closes, so slow work belongs off the loop; the previous preview stays until
+    * the next one is ready. Lines are cut to the preview's width, and those below it are not
+    * shown; control characters show as their notation (<c>^I</c> for a tab), so expand tabs
+    * first. A preview that fails shows nothing. No preview when null.
+    * </summary>
+    */
+    public Func<PickListItem<T>, CancellationToken, Task<IReadOnlyList<StyledLine>>>? Preview { get; init; }
+}
+
+/**
+* <summary>
+* The context keys of the open pick list.
+* </summary>
+*/
+public static class PickListContextKeys
+{
+    /** <summary>The open pick list's <see cref="PickList{T}.Id"/>; empty while none is open, or the one open has none.</summary> */
+    public const string Id = "pickList";
 }
 
 /**
@@ -313,6 +350,7 @@ public sealed record DialogButtonView(string Id, string Text, int Column, int Ro
 * <param name="Items">The pick list's rows that fit, around the selection; one muted row when nothing matches.</param>
 * <param name="Buttons">The confirmation's buttons.</param>
 * <param name="Separators">The rows with a line across the box, as between a pick list's filter and its items.</param>
+* <param name="Preview">A pick list's preview of its selected item, beside its rows; null for none.</param>
 */
 public sealed record DialogView(
     DialogKind Kind,
@@ -322,11 +360,32 @@ public sealed record DialogView(
     DialogFieldView? Field,
     IReadOnlyList<DialogItemView> Items,
     IReadOnlyList<DialogButtonView> Buttons,
-    IReadOnlyList<int> Separators)
+    IReadOnlyList<int> Separators,
+    DialogPreviewView? Preview = null)
 {
     /** <summary>The first column inside the border, with a space before it.</summary> */
     public int ContentColumn => Bounds.X + 2;
 
     /** <summary>The cells inside the border, less a space either side.</summary> */
     public int ContentWidth => Math.Max(0, Bounds.Width - 4);
+
+    /**
+    * <summary>
+    * The column after a pick list's rows: the line before its preview, or the right border.
+    * A selected row is drawn from the left border up to it.
+    * </summary>
+    */
+    public int ListRight => Preview?.Divider ?? (Bounds.Right - 1);
 }
+
+/**
+* <summary>
+* A pick list's preview, where the core laid it out: a line down the box between the rows
+* and the preview, from the line under the filter to the bottom border, and the preview's
+* lines beside it.
+* </summary>
+* <param name="Divider">The column of the line down the box.</param>
+* <param name="Bounds">The cells of the preview's text, a space in from the line and the border.</param>
+* <param name="Lines">What it shows from its top row, each cut to its width, and no more than it has rows for.</param>
+*/
+public sealed record DialogPreviewView(int Divider, CellRectangle Bounds, IReadOnlyList<StyledLine> Lines);

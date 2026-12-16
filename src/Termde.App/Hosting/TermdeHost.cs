@@ -18,6 +18,7 @@ using Termde.Core.Context;
 using Termde.Core.Editors;
 using Termde.Core.Events;
 using Termde.Core.Explorer;
+using Termde.Core.Extensions;
 using Termde.Core.Files;
 using Termde.Core.Keymaps;
 using Termde.Core.Notifications;
@@ -29,10 +30,12 @@ using Termde.Core.Themes;
 using Termde.Core.Threading;
 using Termde.Core.Views;
 using Termde.Core.Workspaces;
+using Termde.Extensions.FileFinder;
 using Termde.Sdk.Commands;
 using Termde.Sdk.Configuration;
 using Termde.Sdk.Context;
 using Termde.Sdk.Events;
+using Termde.Sdk.Extensions;
 using Termde.Sdk.Keymaps;
 using Termde.Sdk.Notifications;
 using Termde.Sdk.Themes;
@@ -102,6 +105,7 @@ internal static class TermdeHost
         builder.Services.AddSingleton(TimeProvider.System);
         AddPlatformServices(builder.Services);
         AddCommandSystem(builder.Services);
+        AddExtensions(builder.Services);
         AddKeymaps(builder.Services);
         AddConfiguration(builder.Services);
         AddWorkbench(builder.Services);
@@ -204,6 +208,26 @@ internal static class TermdeHost
 
     /**
     * <summary>
+    * Registers termde's extensions and the host that turns them on and off by their settings:
+    * it registers their commands when termde starts, and hands on their settings, key
+    * bindings, and menu items with the built-in features'.
+    * </summary>
+    * <param name="services">The service collection.</param>
+    */
+    private static void AddExtensions(IServiceCollection services)
+    {
+        // termde's built-in extensions, registered as extensions only: the host adds what they bring while they are on
+        services.AddSingleton<IExtension, FileFinderExtension>();
+
+        services.AddSingleton<ExtensionHost>();
+        services.AddSingleton<ISettingContributor>(services => services.GetRequiredService<ExtensionHost>());
+
+        // Turns the extensions on when the host starts, after CommandRegistration and before KeyBindingRegistration
+        services.AddHostedService<ExtensionLoading>();
+    }
+
+    /**
+    * <summary>
     * Registers the keymap, key input, and the features' default key bindings.
     * </summary>
     * <param name="services">The service collection.</param>
@@ -232,6 +256,10 @@ internal static class TermdeHost
         // After the menus' and the editor's, so the find bar's keys (Alt+W, Escape) come first where they apply
         services.AddSingleton<IKeyBindingContributor>(services => services.GetRequiredService<FindCommands>());
 
+        // The extensions' last, so one of theirs wins over a built-in binding for the same keys
+        services.AddSingleton<IKeyBindingContributor>(services => services.GetRequiredService<ExtensionHost>());
+        services.AddSingleton<DefaultLayer>();
+
         // Each feature adds its bindings for the presets here; the preset chosen fills the preset layer
         services.AddSingleton<IPresetKeyBindingContributor>(services => services.GetRequiredService<EditorCommands>());
         services.AddSingleton<IPresetKeyBindingContributor>(services => services.GetRequiredService<EditingCommands>());
@@ -240,6 +268,9 @@ internal static class TermdeHost
         services.AddSingleton<IPresetKeyBindingContributor>(services => services.GetRequiredService<FindCommands>());
         services.AddSingleton<IPresetKeyBindingContributor>(services => services.GetRequiredService<FileCommands>());
         services.AddSingleton<IPresetKeyBindingContributor>(services => services.GetRequiredService<ExplorerFileCommands>());
+
+        // The extensions' last, so the file finder's Ctrl+F wins over the find bar's
+        services.AddSingleton<IPresetKeyBindingContributor>(services => services.GetRequiredService<ExtensionHost>());
         services.AddSingleton<PresetLayer>();
 
         // Sets the default and preset layers when the host starts, after CommandRegistration has registered the commands
@@ -278,6 +309,7 @@ internal static class TermdeHost
         services.AddSingleton<WorkspaceService>();
         services.AddSingleton<IWorkspace>(services => services.GetRequiredService<WorkspaceService>());
         services.AddSingleton<WorkspaceSwitch>();
+        services.AddSingleton<IWorkspaceFiles, WorkspaceFiles>();
 
         // Each feature adds its settings here
         services.AddSingleton<ISettingContributor, KeymapSettings>();
@@ -335,6 +367,7 @@ internal static class TermdeHost
         services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<SidePanelViews>());
         services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<KeyBindingsView>());
         services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<WorkspaceCommands>());
+        services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<ExtensionHost>());
 
         // Adds the items when the host starts; they show while their commands are registered
         services.AddHostedService<MenuRegistration>();
@@ -366,6 +399,7 @@ internal static class TermdeHost
     {
         services.AddSingleton<EditorService>();
         services.AddSingleton<FileActions>();
+        services.AddSingleton<IFileOpener>(services => services.GetRequiredService<FileActions>());
         services.AddSingleton<IGitIgnoreChecker, GitIgnoreChecker>();
         services.AddSingleton<FileExplorer>();
         services.AddSingleton<ExplorerFileActions>();

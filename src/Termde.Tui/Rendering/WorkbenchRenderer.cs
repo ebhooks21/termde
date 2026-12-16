@@ -174,8 +174,9 @@ internal static class WorkbenchRenderer
     * Draws the open dialog: its box, covering what is behind it, with its border, its title
     * in the top border, and its lines across in the border's style; its lines of text, its
     * text field (or the placeholder, muted), a pick list's rows (the selected one from border
-    * to border in the selection's style), and a confirmation's buttons (the selected one in
-    * the selection's style), each where the core laid it out.
+    * to border, or to the line before a preview, in the selection's style) and its preview
+    * beside them, and a confirmation's buttons (the selected one in the selection's style),
+    * each where the core laid it out.
     * </summary>
     * <param name="context">The frame.</param>
     * <param name="theme">The theme.</param>
@@ -211,8 +212,14 @@ internal static class WorkbenchRenderer
             context.SetString(box.X, row, $"├{line}┤", border, box.Width);
         }
 
+        if (dialog.Preview is { } preview && preview.Divider > box.X && preview.Divider < box.Right - 1)
+        {
+            RenderPreview(context, theme, dialog, preview, border);
+        }
+
         int column = dialog.ContentColumn;
         int width = dialog.ContentWidth;
+        int listWidth = Math.Max(0, dialog.ListRight - 1 - column);
         foreach (DialogLineView text in dialog.Lines.Where(text => text.Row > box.Y && text.Row < box.Bottom - 1))
         {
             context.SetLine(column, text.Row, theme.ToTextLine(text.Text, StyleTokens.Dialog), width);
@@ -229,16 +236,52 @@ internal static class WorkbenchRenderer
             string layer = item.IsSelected ? StyleTokens.DialogSelected : StyleTokens.Default;
             if (item.IsSelected)
             {
-                Fill(context, new CellRectangle(box.X + 1, item.Row, inner, 1), theme.Get(string.Empty, layer, StyleTokens.Dialog));
+                Fill(context, new CellRectangle(box.X + 1, item.Row, Math.Max(0, dialog.ListRight - box.X - 1), 1), theme.Get(string.Empty, layer, StyleTokens.Dialog));
             }
 
-            context.SetLine(column, item.Row, theme.ToTextLine(item.Text, layer, StyleTokens.Dialog), width);
+            context.SetLine(column, item.Row, theme.ToTextLine(item.Text, layer, StyleTokens.Dialog), listWidth);
         }
 
         foreach (DialogButtonView button in dialog.Buttons.Where(button => button.Row > box.Y && button.Row < box.Bottom - 1 && button.Column < box.Right - 1))
         {
             string layer = button.IsSelected ? StyleTokens.DialogSelected : StyleTokens.Default;
             context.SetString(button.Column, button.Row, button.Text, theme.Get(string.Empty, layer, StyleTokens.Dialog), Math.Min(button.Width, box.Right - 1 - button.Column));
+        }
+    }
+
+    /**
+    * <summary>
+    * Draws a pick list's preview: the line down the box in the border's style, joining the
+    * line under the filter and the bottom border, and the preview's lines in the dialog's
+    * style beside it; nothing in a box with no row below that line.
+    * </summary>
+    * <param name="context">The frame.</param>
+    * <param name="theme">The theme.</param>
+    * <param name="dialog">The dialog, laid out.</param>
+    * <param name="preview">Its preview.</param>
+    * <param name="border">The border's style.</param>
+    */
+    private static void RenderPreview(RenderContext context, TuiTheme theme, DialogView dialog, DialogPreviewView preview, Style border)
+    {
+        CellRectangle box = dialog.Bounds;
+        int top = dialog.Separators.Count > 0 ? dialog.Separators[0] : box.Y;
+        if (top >= box.Bottom - 1)
+        {
+            // No row inside the box below the line across it, as the lines across are drawn only inside
+            return;
+        }
+
+        context.SetString(preview.Divider, top, top == box.Y ? "─" : "┬", border, 1);
+        for (int row = top + 1; row < box.Bottom - 1; row++)
+        {
+            context.SetString(preview.Divider, row, "│", border, 1);
+        }
+
+        context.SetString(preview.Divider, box.Bottom - 1, "┴", border, 1);
+        CellRectangle text = preview.Bounds;
+        for (int index = 0; index < preview.Lines.Count && text.Y + index < box.Bottom - 1; index++)
+        {
+            context.SetLine(text.X, text.Y + index, theme.ToTextLine(preview.Lines[index], StyleTokens.Dialog), text.Width);
         }
     }
 

@@ -29,7 +29,7 @@ To take a binding away, bind its keys to the command id with a `-` in front: `-a
 A built-in feature provides its default bindings through an `IKeyBindingContributor`, registered next to its `ICommandContributor` in `TermdeHost`. Every default and preset binding must work without Alt, Ctrl+Shift, and Super, or be an alternative to one that does: window managers and terminals often take those chords (`findings/0011`). A move that selects counts on its own: it needs such a key, or a move with one and selection mode ([editor.md](editor.md#selecting)). The host test `TheBuiltInBindingsWorkInEveryTerminal` checks every built-in binding.
 
 ## Presets
-The setting `keys.preset` chooses the bindings of the `Preset` layer: `standard`, the default, for conventional editing keys; Vim mode adds `vim` in Phase 7. A built-in feature gives its bindings for each preset through an `IPresetKeyBindingContributor` (`Termde.Sdk/Keymaps`, with the names in `KeymapPresets`), and `PresetLayer` (`Termde.Core/Keymaps`) fills the layer with every contributor's bindings for the preset chosen: when the host starts, right after the default layer, and again whenever the setting changes in a configuration file. The user's own bindings stay above it.
+The setting `keys.preset` chooses the bindings of the `Preset` layer: `standard`, the default, for conventional editing keys; Vim mode adds `vim` in Phase 7. A built-in feature gives its bindings for each preset through an `IPresetKeyBindingContributor` (`Termde.Sdk/Keymaps`, with the names in `KeymapPresets`), and `PresetLayer` (`Termde.Core/Keymaps`) fills the layer with every contributor's bindings for the preset chosen: when the host starts, right after the default layer (which `DefaultLayer` fills), and again whenever the setting changes in a configuration file. An extension's bindings come after the built-in features' in each layer, so they win over them for the same keys, and both layers are filled again when an extension is turned on or off, so its bindings come and go with it ([file-finder.md](file-finder.md#built-as-an-extension)). The user's own bindings stay above it.
 
 The standard preset binds:
 
@@ -41,7 +41,8 @@ The standard preset binds:
 | `tab`, `shift+tab` | Indent and outdent |
 | `ctrl+z`, `ctrl+y`, `ctrl+a`, `ctrl+g` | Undo, redo, select all, go to line ([editor.md](editor.md#editing)) |
 | `ctrl+x`, `ctrl+c`, `ctrl+v` | Cut, copy, and paste with the clipboard; `ctrl+v` pastes into a dialog's text field and the find bar's too ([editor.md](editor.md#the-clipboard)) |
-| `ctrl+f`, `ctrl+h`, `f3`, `shift+f3` | Find, find and replace, find next, and find previous; `escape` closes the find bar, before it cancels the selection ([editor.md](editor.md#find-and-replace)) |
+| `ctrl+f` | Open the File Finder, while it is on (the default); find, while it is off ([file-finder.md](file-finder.md)) |
+| `ctrl+shift+f`, `ctrl+h`, `f3`, `shift+f3` | Find (Ctrl+Shift+F while the File Finder has Ctrl+F), find and replace, find next, and find previous; `escape` closes the find bar, before it cancels the selection ([editor.md](editor.md#find-and-replace)) |
 | `ctrl+n`, `ctrl+o`, `ctrl+s` | New file, open a file, and save the file shown ([editor.md](editor.md#file-commands)) |
 | `ctrl+w` | Close the tab shown, asking first when its file has unsaved changes ([workbench.md](workbench.md#tabs)) |
 | `ctrl+k p` | Copy the path of the Explorer's selected item while it has the focus, and otherwise of the file shown ([explorer.md](explorer.md#files-and-folders)) |

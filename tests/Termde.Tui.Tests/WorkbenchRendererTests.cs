@@ -288,6 +288,56 @@ public sealed class WorkbenchRendererTests
 
     /**
     * <summary>
+    * A pick list with a preview draws a line down the box, joining the line under the filter
+    * and the bottom border, its selected row filled from the left border up to that line,
+    * its rows cut before it, and the preview's lines at the right in their styles; a box with
+    * no row for them draws no line down it.
+    * </summary>
+    */
+    [Fact]
+    public void APickListDrawsItsPreviewBesideItsRows()
+    {
+        DialogView dialog = new(
+            DialogKind.PickList,
+            new CellRectangle(0, 0, 30, 6),
+            "Go",
+            [new DialogLineView(1, StyledLine.Plain("> ", StyleTokens.DialogBorder))],
+            new DialogFieldView(4, 1, 24, "a", IsPlaceholder: false),
+            [
+                new DialogItemView(3, StyledLine.Plain("alpha/beta/gamma.txt"), IsSelected: true),
+                new DialogItemView(4, StyledLine.Plain("a.txt"), IsSelected: false),
+            ],
+            [],
+            [2],
+            new DialogPreviewView(14, new CellRectangle(16, 3, 12, 2), [new StyledLine([new StyledSpan("let", StyleTokens.Muted), new StyledSpan(" x = 1;")]), StyledLine.Plain("x")]));
+
+        CellTerminal screen = Draw(30, 6, View() with { Dialog = dialog });
+
+        Assert.Equal(
+            [
+                "┌─ Go ───────────────────────┐",
+                "│ > a                        │",
+                "├─────────────┬──────────────┤",
+                "│ alpha/beta/ │ let x = 1;   │",
+                "│ a.txt       │ x            │",
+                "└─────────────┴──────────────┘",
+            ],
+            Enumerable.Range(0, 6).Select(row => screen.Row(row)));
+        Assert.All(Enumerable.Range(1, 13), column => Assert.True(screen.StyleAt(column, 3).Decoration.HasFlag(Decoration.Invert)));
+        Assert.Equal(Color.Teal, screen.StyleAt(14, 3).Foreground);
+        Assert.Equal(Color.Teal, screen.StyleAt(14, 2).Foreground);
+        Assert.Equal(Color.Grey, screen.StyleAt(16, 3).Foreground);
+        Assert.Equal(Style.Plain, screen.StyleAt(20, 3));
+
+        // A box with no row below the line under its filter draws no line down it, inside or out
+        DialogView flat = dialog with { Bounds = new CellRectangle(0, 0, 30, 3), Items = [] };
+        screen = Draw(30, 6, View() with { Dialog = flat });
+        Assert.Equal(["┌─ Go ───────────────────────┐", "│ > a                        │", "└────────────────────────────┘"], Enumerable.Range(0, 3).Select(row => screen.Row(row)));
+        Assert.False("┬│┴".Contains(screen.Row(3).PadRight(30)[14], StringComparison.Ordinal), screen.Row(3));
+    }
+
+    /**
+    * <summary>
     * A confirmation's buttons are drawn where the core put them, the selected one in the
     * selection's style, and its message in the dialog's.
     * </summary>

@@ -85,6 +85,9 @@ public sealed class FileCommandsTests : IDisposable
     /** <summary>How many times quitting was asked for.</summary> */
     private int _quits;
 
+    /** <summary>What the file commands do.</summary> */
+    private readonly FileActions _actions;
+
     /**
     * <summary>
     * Creates the workbench with the editor, editing, tab, dialog, menu, file, and
@@ -110,6 +113,7 @@ public sealed class FileCommandsTests : IDisposable
         _workbench = new Workbench(_loop, _events, _context, _notifications, keymap, _registry, _dispatcher, new ThemeService([new WorkbenchThemeTokens()], _events), _settings, files, time);
         _buffers = new BufferManager(_settings, _notifications, _events, _loop, time, NullLogger<BufferManager>.Instance);
         FileActions actions = new(_buffers, _workbench, _workbench, _notifications, files, _loop);
+        _actions = actions;
         _service = new EditorService(_buffers, _workbench, _notifications, actions);
 
         object[] contributors = [new EditorCommands(_workbench), new EditingCommands(_workbench), new TabCommands(_workbench), new DialogCommands(_workbench), new MenuCommands(_workbench), new FileCommands(_workbench, actions, _workbench), new ApplicationCommands(_events, actions)];
@@ -210,6 +214,61 @@ public sealed class FileCommandsTests : IDisposable
         PressButton(FileActions.ConfirmButton);
         _loop.Until(() => editor.Buffer.Path == taken);
         Assert.Equal("a", File.ReadAllText(taken));
+    }
+
+    /**
+    * <summary>
+    * A file opened in the active tab takes the place of the file the tab shows, whose buffer
+    * stays open with its unsaved changes, without a tab, and shows them again when it is
+    * opened again; a file open already comes to the top in its own tab. With no tab open, or
+    * a binary file opened anyway, the placement holds too.
+    * </summary>
+    */
+    [Fact]
+    public void AFileOpenedInTheActiveTabTakesItsPlace()
+    {
+        string a = Write("a.txt", "a");
+        string b = Write("b.txt", "b");
+        string c = Write("c.txt", "c");
+        string bin = Path.Combine(_folder, "bin.dat");
+        File.WriteAllBytes(bin, [0, 1, 2, 0, 65]);
+        _loop.Run(() => Assert.True(_actions.OpenFile(a, EditorPlacement.ActiveTab)));
+        Assert.Equal(["a.txt"], Tabs());
+        _loop.Run(() => Assert.True(_actions.OpenFile(b)));
+        Type("x");
+        EditorBuffer changed = _workbench.ActiveEditor!.Buffer;
+
+        _loop.Run(() => Assert.True(_actions.OpenFile(c, EditorPlacement.ActiveTab)));
+        Assert.Equal(["a.txt", "c.txt"], Tabs());
+        Assert.Equal(c, _workbench.ActiveEditor?.Buffer.Path);
+        Assert.False(changed.IsClosed);
+        Assert.Equal([changed], _buffers.GetUnsaved());
+
+        _loop.Run(() => Assert.True(_actions.OpenFile(b, EditorPlacement.ActiveTab)));
+        Assert.Equal(["a.txt", "b.txt"], Tabs());
+        Assert.Equal("xb", _workbench.ActiveEditor?.Text.GetText());
+        Assert.NotNull(_buffers.Find(c));
+
+        _loop.Run(() => Assert.True(_actions.OpenFile(a, EditorPlacement.ActiveTab)));
+        Assert.Equal(["a.txt", "b.txt"], Tabs());
+        Assert.Equal(a, _workbench.ActiveEditor?.Buffer.Path);
+
+        _loop.Run(() => Assert.False(_actions.OpenFile(bin, EditorPlacement.ActiveTab)));
+        Assert.Equal("Binary File", Dialog.Title);
+        Press("left");
+        Press("enter");
+        Assert.Equal(["bin.dat", "b.txt"], Tabs());
+    }
+
+    /**
+    * <summary>
+    * The tab strip's titles, in order.
+    * </summary>
+    * <returns>The titles.</returns>
+    */
+    private string[] Tabs()
+    {
+        return [.. (_workbench.Current.Editor.Tabs?.Tabs ?? []).Select(tab => tab.Title)];
     }
 
     /**

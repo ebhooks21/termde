@@ -18,5 +18,7 @@ Opening a pipe for reading waits until a program opens it for writing (`fifo(7)`
 
 The type is known on Linux only; on macOS the check finds nothing until Phase 16.
 
+The File Finder's preview (Phase 5 `file-finder`) opens files by itself as the selection moves, so it would wait forever on a pipe in the workspace too, on a thread of the pool rather than the loop. It is written against the SDK only, which has no `SpecialFiles`, and .NET's `FileInfo` reports a pipe as a `Normal` file, so it opens only files with a length: pipes, sockets, and devices have none, and show as `Empty file` (`extensions/Termde.Extensions.FileFinder/FilePreview.cs`). `FilePreviewTests.ANamedPipeIsNotOpened` checks it.
+
 ## References
 - fifo(7), statx(2)
