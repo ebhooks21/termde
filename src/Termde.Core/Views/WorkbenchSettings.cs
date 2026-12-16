@@ -31,7 +31,7 @@ public sealed class WorkbenchSettings : ISettingContributor
         "workbench.icon-style",
         UnicodeIcons,
         "How icons are drawn: unicode for plain Unicode symbols, which every font has; nerd-font for Nerd Font glyphs, which need a Nerd Font as the terminal's font or its fallback; or ascii for letters.",
-        value => value is UnicodeIcons or NerdFontIcons or AsciiIcons ? null : "must be unicode, nerd-font, or ascii");
+        [UnicodeIcons, NerdFontIcons, AsciiIcons]);
 
     /**
     * <summary>

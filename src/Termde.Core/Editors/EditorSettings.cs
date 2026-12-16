@@ -116,7 +116,7 @@ public sealed class EditorSettings : ISettingContributor
         "editor.line-numbers",
         AbsoluteNumbers,
         "How the gutter numbers lines: absolute for each line's number, relative for each line's distance from the cursor's line (which shows its own number), or off.",
-        value => value is AbsoluteNumbers or RelativeNumbers or NoNumbers ? null : "must be absolute, relative, or off");
+        [AbsoluteNumbers, RelativeNumbers, NoNumbers]);
 
     /** <summary>Whether long lines wrap.</summary> */
     public static readonly Setting<bool> SoftWrap = new(
@@ -143,7 +143,7 @@ public sealed class EditorSettings : ISettingContributor
         "editor.cursor-style",
         BarCursor,
         "The text cursor's shape: bar, block, or underline.",
-        value => value is BarCursor or BlockCursor or UnderlineCursor ? null : "must be bar, block, or underline");
+        [BarCursor, BlockCursor, UnderlineCursor]);
 
     /** <summary>Whether the cursor blinks.</summary> */
     public static readonly Setting<bool> CursorBlink = new(
@@ -168,7 +168,7 @@ public sealed class EditorSettings : ISettingContributor
         "editor.auto-indent",
         BracketsIndent,
         "How Enter indents the new line: none; keep, as the line it breaks; or brackets, one level more after an opening bracket, with a closing bracket typed at the start of a line going back a level.",
-        value => value is NoAutoIndent or KeepIndent or BracketsIndent ? null : "must be none, keep, or brackets");
+        [NoAutoIndent, KeepIndent, BracketsIndent]);
 
     /** <summary>Whether typing an opening bracket adds the closing one. VS Code's editor.autoClosingBrackets.</summary> */
     public static readonly Setting<bool> AutoCloseBrackets = new(
