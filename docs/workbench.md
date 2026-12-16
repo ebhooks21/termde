@@ -210,7 +210,7 @@ A dialog asks the user something, in a box in the middle of the window, and hold
 └──────────────────────────────────────────────────────────┘
 ```
 
-Every kind answers null when the user closes it with Escape. The first was the question about a file changed on disk while its buffer had unsaved changes ([buffers.md](buffers.md#files-changed-on-disk)); the file commands ask about unsaved changes on close and quit, ask for Save As's path, and open files from a pick list that completes paths ([editor.md](editor.md#file-commands)). The pick list is also made for branches (Phase 10), colorschemes (Phase 6), and package versions (Phase 13). Notifications ([Notifications](#notifications)) are the short-lived messages that ask nothing.
+Every kind answers null when the user closes it with Escape. The first was the question about a file changed on disk while its buffer had unsaved changes ([buffers.md](buffers.md#files-changed-on-disk)); the file commands ask about unsaved changes on close and quit, ask for Save As's path, and open files from a pick list that completes paths ([editor.md](editor.md#file-commands)), and the File Finder is a large pick list with a preview ([file-finder.md](file-finder.md)). The pick list is also made for branches (Phase 10), colorschemes (Phase 6), and package versions (Phase 13). Notifications ([Notifications](#notifications)) are the short-lived messages that ask nothing.
 
 | Command | Default keys | What it does |
 |---|---|---|
@@ -228,9 +228,24 @@ They apply while a dialog is open (`dialogOpen`); those of a kind under `dialogH
 
 **With the mouse**, a click on a button presses it, a click on an item chooses it, and a click in the text field moves the cursor there; any other click does nothing, and does not close the dialog. The wheel moves a pick list's selection by an item.
 
-**The layout.** A dialog is at most 60 columns wide and centered in the window. A confirmation is as wide as its message and buttons need, its message wrapped at word boundaries, its buttons centered on its last row, and the default button selected when it opens. A prompt shows its message, then the field after `> `, and, when it has a check, the row for what is wrong with the text, in `text.error`; Enter does nothing while something is. A pick list shows the field, a line, and at most 10 items, each its title then its description in `text.muted`, and its keys at the right end in `text.keys`, scrolling to keep the selection in view; its top stays where the full list would put it, so it does not jump as the filter narrows it. When nothing matches it says `No matching items`, and a list without items `No items`. In a narrow window a dialog is as wide as the window leaves room for, its message wrapped to that width; in a short one it shows its message's first lines, and a pick list the items that fit. A title too long for the box is cut with `…`.
+**The layout.** A dialog is at most 60 columns wide and centered in the window, except a pick list with a preview (below). A confirmation is as wide as its message and buttons need, its message wrapped at word boundaries, its buttons centered on its last row, and the default button selected when it opens. A prompt shows its message, then the field after `> `, and, when it has a check, the row for what is wrong with the text, in `text.error`; Enter does nothing while something is. A pick list shows the field, a line, and at most 10 items, each its title then its description in `text.muted`, and its keys at the right end in `text.keys`, scrolling to keep the selection in view; its top stays where the full list would put it, so it does not jump as the filter narrows it. When nothing matches it says `No matching items`, and a list without items `No items`. In a narrow window a dialog is as wide as the window leaves room for, its message wrapped to that width; in a short one it shows its message's first lines, and a pick list the items that fit. A title too long for the box is cut with `…`.
 
-**The filter** matches the typed letters in order, not necessarily side by side, ignoring case, as fzf and VS Code's Quick Open do: `wbd` matches `WorkbenchDialogs`. Words separated by spaces must each match, in any order. Items rank by how well they match: letters at the start of the title, of a word, or of a part of a camelCase name, letters side by side, and the same case score higher, and gaps lower; the shorter title wins a tie, then the earlier. The letters matched are drawn in `dialog.match`. An empty filter shows every item in the order given.
+**The filter** matches the typed letters in order, not necessarily side by side, ignoring case, as fzf and VS Code's Quick Open do: `wbd` matches `WorkbenchDialogs`. Words separated by spaces must each match, in any order. Items rank by how well they match: letters at the start of the title, of a word, or of a part of a camelCase name, letters side by side, and the same case score higher, and gaps lower; the shorter title wins a tie, then the earlier. The letters matched are drawn in `dialog.match`. An empty filter shows every item in the order given. Filtering works out only the scores (`FuzzyMatcher.Filter`, in `Termde.Core/Text`), and the letters matched only for the rows shown, so a list of 100,000 paths filters in under a tenth of a second on the loop thread ([findings/0043](../findings/0043-fuzzy-filter-traced-every-match.md)).
+
+**A pick list with a preview** (`Preview`) is large: it takes the window less a tenth of it on each side, the filter across its top, and below the line its items at the left, as many as fit, and the selected item's preview at the right, past a line down the box. The preview shows where the window is 92 columns wide or more (each half keeps 36 columns); in a narrower one the items take the whole box. `Preview` gives the lines for an item; it is asked each time the selection changes, on the loop thread, with a token canceled when the selection changes again or the list closes, so slow work, such as reading a file, belongs on another thread. The preview shown stays until the next one arrives, one that arrives after its item is no longer selected is dropped, and one that fails shows nothing. Lines are cut to the preview's width, those below it are left out, and control characters show as their notation (`^I` for a tab), so a preview expands tabs itself. The File Finder is one ([file-finder.md](file-finder.md)):
+
+```
+┌─ Go to File ──────────────────────────────────────────────────┐
+│ > main                                                        │
+├──────────────────────────────┬────────────────────────────────┤
+│ src/main.cs                  │ class Main                     │
+│ tests/MainTests.cs           │ {                              │
+│                              │     int x;                     │
+│                              │ }                              │
+└──────────────────────────────┴────────────────────────────────┘
+```
+
+**A list's id** (`Id`) names it for key bindings: while it is open, the context key `pickList` holds it (`PickListContextKeys.Id`), so a binding with `when = "pickList == fileFinder"` and a command available in dialogs act in that list only, as the File Finder's Ctrl+T does: it notes that the file goes in a new tab, then answers the list as Enter does (`IWorkbench.AcceptDialog`).
 
 **In code**, a feature asks through `IDialogService`, registered in the container (the workbench implements it), from any thread. A dialog's records are in `Termde.Sdk/Views/Dialogs.cs`:
 
@@ -254,11 +269,11 @@ PickListItem<string>? picked = await dialogs.PickAsync(new PickList<string>
     Title = "Colorscheme",
     Placeholder = "colorscheme name",
     Items = [.. names.Select(name => new PickListItem<string>(name, name) { Description = DescribeScheme(name) })],
-    SelectionChanged = item => Preview(item?.Value),
+    SelectionChanged = item => Apply(item?.Value),
 });
 ```
 
-`Validate` returns what is wrong with the text, or null; `SelectionChanged` is told each time the selected item changes, and of the item selected when the list opens (null when nothing matches), for a preview. Both run on the loop thread. Each method takes a `CancellationToken` that takes the question back: the dialog closes, or never opens, and the task is canceled; closing the workbench cancels them all. `IWorkbench` has `AcceptDialog`, `CancelDialog`, `MoveDialogSelection`, `EditDialogText`, and `CompleteDialogText`, which the commands run.
+`Validate` returns what is wrong with the text, or null; `SelectionChanged` is told each time the selected item changes, and of the item selected when the list opens (null when nothing matches), as to try a colorscheme out; a preview beside the list is `Preview`'s (above). Both run on the loop thread. Each method takes a `CancellationToken` that takes the question back: the dialog closes, or never opens, and the task is canceled; closing the workbench cancels them all. `IWorkbench` has `AcceptDialog`, `CancelDialog`, `MoveDialogSelection`, `EditDialogText`, and `CompleteDialogText`, which the commands run.
 
 An item's `Keys` are shown at the right end of its row in `text.keys`, as a menu shows its items' keys, such as the keys that run a command in the command palette; a row too narrow for them and 12 cells of the title leaves them out.
 
@@ -324,6 +339,8 @@ Every view open in the editor area, an editor or a text view, has a tab on the a
  Program.cs ×  Startup.cs ×  Widget.cs (deleted) ●  Settings.cs ×
 ```
 
+**A file opened in the tab shown** takes that tab, in place of the file it showed, as the File Finder's Enter does ([file-finder.md](file-finder.md)) and as Vim's `:e` does: the buffer it showed stays open without a tab, with its unsaved changes, which quitting still asks about, and opening its file again shows it, in a tab once more. A file that already has a tab shows that tab instead.
+
 | Command | Default keys | What it does |
 |---|---|---|
 | `tabs.next`, `tabs.previous` | `ctrl+right`, `ctrl+left`, while the editor area has the focus (`editorFocus`) | Shows the next or the previous tab, going around at either end, and gives the editor area the focus |
@@ -347,7 +364,7 @@ The glyphs follow `workbench.icon-style`:
 | Unsaved changes | `●` | U+F111 | `*` |
 | Scroll buttons | `‹`, `›` | U+F104, U+F105 | `<`, `>` |
 
-**In code**, `Workbench` (in `Termde.Core/Views`) has `TabIds`, `NextTab(backward)`, `ShowTab(id)`, `CloseTab(id)`, `CloseActiveTab()`, and `ScrollTabs(count)`; closing an editor's tab raises `EditorCloseRequested`, which `EditorService` answers by closing the buffer, through `FileActions.CloseAsync` when it has unsaved changes (without `FileActions`, as in some tests, such a buffer stays open with a warning). `IWorkbench.CloseActiveView` closes the tab shown while the editor area has the focus. The snapshot's `AreaView.Tabs` is a `TabStripView`: the tabs shown, each a `TabView` laid out in window cells (id, title, mark, button, whether its buffer has unsaved changes, whether it is shown, column, and width), how many tabs are hidden on each side, and the scroll buttons' glyphs. The core lays the strip out and the frontend only draws it, so a click lands on the tab drawn.
+**In code**, `Workbench` (in `Termde.Core/Views`) has `TabIds`, `NextTab(backward)`, `ShowTab(id)`, `CloseTab(id)`, `CloseActiveTab()`, and `ScrollTabs(count)`; closing an editor's tab raises `EditorCloseRequested`, which `EditorService` answers by closing the buffer, through `FileActions.CloseAsync` when it has unsaved changes (without `FileActions`, as in some tests, such a buffer stays open with a warning). `IWorkbench.CloseActiveView` closes the tab shown while the editor area has the focus. Features open files through `IFileOpener` (`Termde.Sdk/Views`, implemented by `FileActions`): `OpenFile(path, EditorPlacement.OwnTab)` in a tab of its own, as everything else does, or `EditorPlacement.ActiveTab` in the tab shown; a binary file asks first, as Open File does. The snapshot's `AreaView.Tabs` is a `TabStripView`: the tabs shown, each a `TabView` laid out in window cells (id, title, mark, button, whether its buffer has unsaved changes, whether it is shown, column, and width), how many tabs are hidden on each side, and the scroll buttons' glyphs. The core lays the strip out and the frontend only draws it, so a click lands on the tab drawn.
 
 ## Context keys
 | Key | True when |
@@ -358,6 +375,7 @@ The glyphs follow `workbench.icon-style`:
 | `dialogHasList` | the open dialog is a pick list |
 | `dialogHasButtons` | the open dialog has buttons: a confirmation |
 | `dialogCanComplete` | the item selected in the open pick list completes its text, as a folder in Open File does |
+| `pickList` | not true or false but the open pick list's id, such as `fileFinder` ([file-finder.md](file-finder.md)); empty while none is open, or the one open has none |
 | `iconBarFocus` | the icon bar has the focus |
 | `editorFocus` | the editor area has the focus |
 | `sidePanelFocus` | the side panel has the focus |
