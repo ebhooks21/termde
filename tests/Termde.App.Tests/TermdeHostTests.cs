@@ -128,7 +128,8 @@ public sealed class TermdeHostTests : IDisposable
     * command through the key input, and --list-keys prints them without problems: the
     * application's, the workbench's view, layout, icon bar, tab, menu, dialog, tree, and
     * find commands, the Explorer's file commands, the key bindings view's, the editor's
-    * moves and edits, and the File Finder extension's, whose Ctrl+F comes before find's.
+    * moves and edits, the settings editor's, and the File Finder extension's, whose Ctrl+F
+    * comes before find's.
     * </summary>
     * <returns>A task that completes when the test is done.</returns>
     */
@@ -200,8 +201,10 @@ public sealed class TermdeHostTests : IDisposable
             ctrl+left         tabs.previous               Tabs: Previous Tab                           editorFocus                                    default
             ctrl+n            file.new                    File: New File                                                                              preset
             ctrl+o            file.open                   File: Open File...                                                                          preset
+            ctrl+o            settings.openFile           Preferences: Open Settings File              pickList == settings                           default
             ctrl+p            palette.show                View: Command Palette                                                                       default
             ctrl+q            app.quit                    File: Quit                                                                                  default
+            ctrl+r            settings.reset              Preferences: Reset Setting to Default        pickList == settings                           default
             ctrl+right        tabs.next                   Tabs: Next Tab                               editorFocus                                    default
             ctrl+s            file.save                   File: Save                                                                                  preset
             ctrl+shift+down   editor.cursorWordRight      Editor: Cursor Word Right { select = true }  editorTextFocus                                preset
@@ -217,6 +220,7 @@ public sealed class TermdeHostTests : IDisposable
             ctrl+v            dialog.paste                Dialog: Paste                                dialogHasInput                                 preset
             ctrl+v            editor.paste                Editor: Paste                                editorTextFocus                                preset
             ctrl+w            tabs.close                  Tabs: Close Tab                              editorFocus                                    preset
+            ctrl+w            settings.switchScope        Preferences: Switch Settings Scope           pickList == settings && workspaceTrusted       default
             ctrl+x            editor.cut                  Editor: Cut                                  editorTextFocus                                preset
             ctrl+y            editor.redo                 Editor: Redo                                 editorTextFocus                                preset
             ctrl+z            editor.undo                 Editor: Undo                                 editorTextFocus                                preset
@@ -243,6 +247,7 @@ public sealed class TermdeHostTests : IDisposable
             enter             find.toggleMatchCase        Find: Toggle Match Case                      findFocus && findPart == matchCase             default
             enter             find.replace                Find: Replace Match                          findFocus && findPart == replacement           default
             enter             find.next                   Find: Find Next                              findFocus && findPart == query                 default
+            enter             settings.change             Preferences: Change Setting                  pickList == settings                           default
             enter             dialog.accept               Dialog: Accept                               dialogOpen                                     default
             enter             menu.activate               Menu: Run Selected Menu Item                 menuOpen                                       default
             enter             editor.newLine              Editor: New Line                             editorTextFocus                                default
@@ -305,6 +310,7 @@ public sealed class TermdeHostTests : IDisposable
             space             find.toggleRegex            Find: Toggle Regular Expression              findFocus && findPart == regex                 default
             space             find.toggleWholeWord        Find: Toggle Whole Word                      findFocus && findPart == wholeWord             default
             space             find.toggleMatchCase        Find: Toggle Match Case                      findFocus && findPart == matchCase             default
+            space             settings.change             Preferences: Change Setting                  pickList == settings && !dialogHasText         default
             space             dialog.accept               Dialog: Accept                               dialogHasButtons                               default
             space             menu.activate               Menu: Run Selected Menu Item                 menuOpen                                       default
             space             iconBar.activate            View: Activate Icon                          iconBarFocus                                   default
@@ -352,10 +358,11 @@ public sealed class TermdeHostTests : IDisposable
     /**
     * <summary>
     * Starting the host adds the built-in menu items: the file commands, the File Finder's Go
-    * to File, Close Tab, and Quit in File, the editing and clipboard commands in Edit, the command palette, the views, the
-    * regions, the focus, and the tabs in View, trusting the workspace in Workspace, and Key
-    * Bindings in Help, each with its keys, and disabled where it does not apply; the other
-    * menus have no items yet.
+    * to File, Close Tab, and Quit in File, the editing, clipboard, and find commands and
+    * Settings in Edit, the command palette, the views, the regions, the focus, and the tabs
+    * in View, trusting the workspace in Workspace, and Key Bindings in Help, each with its
+    * keys, and disabled where it does not apply (all of Edit but Settings, with no editor);
+    * the other menus have no items yet.
     * </summary>
     * <returns>A task that completes when the test is done.</returns>
     */
@@ -375,9 +382,9 @@ public sealed class TermdeHostTests : IDisposable
         Assert.Equal([true, true, true, true, false, false, false, true, false, false, false, false, false, false, false, false, true], file.Select(row => row.IsEnabled));
 
         MenuRowView[] edit = MenuRows(workbench, Menus.Edit);
-        Assert.Equal(["Undo", "Redo", "", "Cut", "Copy", "Paste", "", "Select All", "Toggle Selection Mode", "", "Find", "Replace", "Find Next", "Find Previous", "", "Go to Line"], edit.Select(row => row.Title));
-        Assert.Equal(["ctrl+z", "ctrl+y", "", "ctrl+x", "ctrl+c", "ctrl+v", "", "ctrl+a", "ctrl+6", "", "ctrl+shift+f", "ctrl+h", "f3", "shift+f3", "", "ctrl+g"], edit.Select(row => row.Keys));
-        Assert.DoesNotContain(edit, row => row.IsEnabled);
+        Assert.Equal(["Undo", "Redo", "", "Cut", "Copy", "Paste", "", "Select All", "Toggle Selection Mode", "", "Find", "Replace", "Find Next", "Find Previous", "", "Go to Line", "", "Settings..."], edit.Select(row => row.Title));
+        Assert.Equal(["ctrl+z", "ctrl+y", "", "ctrl+x", "ctrl+c", "ctrl+v", "", "ctrl+a", "ctrl+6", "", "ctrl+shift+f", "ctrl+h", "f3", "shift+f3", "", "ctrl+g", "", ""], edit.Select(row => row.Keys));
+        Assert.Equal(["Settings..."], edit.Where(row => row.IsEnabled).Select(row => row.Title));
 
         MenuRowView[] view = MenuRows(workbench, Menus.View);
         Assert.Equal(

@@ -1047,8 +1047,8 @@ if started(t, "menu bar"):
                              and not s.is_reversed(2, 0) and s.is_reversed(8, 0) and s.is_reversed(2, 2) and not s.is_reversed(2, 3) and s.cursor() is None))
     t.send(b"\x1b[C")  # right
     # Find has Ctrl+Shift+F while the File Finder has Ctrl+F
-    report("Right opens the next menu, Edit, with the editing, clipboard, and find commands and the standard preset's keys",
-           t.wait_for_screen(lambda s: [s.part(r, 6, 46) for r in range(1, 19)] == ["┌──────────────────────────────────────┐", "│ Undo                    ctrl+z       │",
+    report("Right opens the next menu, Edit, with the editing, clipboard, and find commands and the standard preset's keys, and Settings",
+           t.wait_for_screen(lambda s: [s.part(r, 6, 46) for r in range(1, 21)] == ["┌──────────────────────────────────────┐", "│ Undo                    ctrl+z       │",
                                                                                       "│ Redo                    ctrl+y       │", "├──────────────────────────────────────┤",
                                                                                       "│ Cut                     ctrl+x       │", "│ Copy                    ctrl+c       │",
                                                                                       "│ Paste                   ctrl+v       │", "├──────────────────────────────────────┤",
@@ -1056,7 +1056,8 @@ if started(t, "menu bar"):
                                                                                       "├──────────────────────────────────────┤", "│ Find                    ctrl+shift+f │",
                                                                                       "│ Replace                 ctrl+h       │", "│ Find Next               f3           │",
                                                                                       "│ Find Previous           shift+f3     │", "├──────────────────────────────────────┤",
-                                                                                      "│ Go to Line              ctrl+g       │", "└──────────────────────────────────────┘"]
+                                                                                      "│ Go to Line              ctrl+g       │", "├──────────────────────────────────────┤",
+                                                                                      "│ Settings...                          │", "└──────────────────────────────────────┘"]
                              and "Close Tab" not in s.text()))
     t.send(b"\x1b[C\x1b[C")  # right, right
     # The folder opened is not a workspace: it can become one, and there is nothing to trust, so those items are disabled
