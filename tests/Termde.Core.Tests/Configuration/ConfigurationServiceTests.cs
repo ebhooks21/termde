@@ -48,7 +48,8 @@ public sealed class ConfigurationServiceTests : IDisposable
 
     /**
     * <summary>
-    * Creates the folder, registers the key binding settings, and creates the service.
+    * Creates the folder, registers the key binding settings, and creates the service, with
+    * the workspace's file let in.
     * </summary>
     */
     public ConfigurationServiceTests()
@@ -62,6 +63,9 @@ public sealed class ConfigurationServiceTests : IDisposable
         }
 
         _service = new ConfigurationService(_files, _kit.Settings, _kit.Keymap, _kit.Commands.Notifications, _kit.Commands.Events, _loop, TimeProvider.System, NullLogger<ConfigurationService>.Instance);
+
+        // As in a workspace the user trusts; TheWorkspaceFileAppliesOnlyWhenLetIn tests the rest
+        _service.SetWorkspaceFileApplies(true);
         _subscription = _kit.Commands.Events.Subscribe<ConfigurationChanged>(changed => _changes.Add(string.Join(",", changed.Keys)));
     }
 
@@ -128,6 +132,62 @@ public sealed class ConfigurationServiceTests : IDisposable
 
         _kit.Press("ctrl+t");
         Assert.Equal(["run: test.run"], _kit.Log);
+    }
+
+    /**
+    * <summary>
+    * The workspace's file applies only once it is let in, as in a workspace the user trusts:
+    * before Load, letting it in only says whether Load reads it; afterwards, letting it in
+    * reads and applies it at once, and taking it away empties the workspace's layers and
+    * announces the settings that change. Its problems are listed only while it applies.
+    * </summary>
+    */
+    [Fact]
+    public void TheWorkspaceFileAppliesOnlyWhenLetIn()
+    {
+        WriteWorkspace("""
+            keys.sequence-timeout = 250
+            keys.sequence-timout = 3
+
+            [[keys.bindings]]
+            keys = "ctrl+o"
+            command = "test.other"
+            """);
+        _service.SetWorkspaceFileApplies(false);
+        _service.Load();
+        Assert.False(_service.WorkspaceFileApplies);
+        Assert.Equal(["~/.config/termde/config.toml"], _service.Locations);
+        Assert.Equal(1000L, _kit.Settings.GetValue(KeymapSettings.SequenceTimeout));
+        Assert.DoesNotContain(_kit.Keymap.Bindings, binding => binding.Layer == KeymapLayer.Workspace);
+        Assert.Empty(_service.GetProblems());
+        Assert.Empty(_changes);
+
+        _service.SetWorkspaceFileApplies(true);
+        Assert.Equal(250L, _kit.Settings.GetValue(KeymapSettings.SequenceTimeout));
+        Assert.Single(_kit.Keymap.Bindings, binding => binding.Layer == KeymapLayer.Workspace);
+        Assert.Single(_service.GetProblems());
+        Assert.Single(_kit.Commands.Notifications.Recent);
+        Assert.Equal(["keys.sequence-timeout"], _changes);
+
+        // Letting it in again changes nothing
+        _service.SetWorkspaceFileApplies(true);
+        Assert.Single(_changes);
+
+        _service.SetWorkspaceFileApplies(false);
+        Assert.Equal(1000L, _kit.Settings.GetValue(KeymapSettings.SequenceTimeout));
+        Assert.DoesNotContain(_kit.Keymap.Bindings, binding => binding.Layer == KeymapLayer.Workspace);
+        Assert.Empty(_service.GetProblems());
+        Assert.Equal(["keys.sequence-timeout", "keys.sequence-timeout"], _changes);
+
+        // A reload while it is out leaves it out
+        _service.Reload();
+        _loop.RunAll();
+        Assert.Equal(1000L, _kit.Settings.GetValue(KeymapSettings.SequenceTimeout));
+
+        // Let in again, it applies as the first time, its problems posted again
+        _service.SetWorkspaceFileApplies(true);
+        Assert.Equal(250L, _kit.Settings.GetValue(KeymapSettings.SequenceTimeout));
+        Assert.Equal(2, _kit.Commands.Notifications.Recent.Count);
     }
 
     /**

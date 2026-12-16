@@ -26,6 +26,7 @@ using Termde.Core.Platform.Trash;
 using Termde.Core.Themes;
 using Termde.Core.Threading;
 using Termde.Core.Views;
+using Termde.Core.Workspaces;
 using Termde.Sdk.Commands;
 using Termde.Sdk.Configuration;
 using Termde.Sdk.Context;
@@ -63,8 +64,8 @@ public sealed class TermdeHostTests : IDisposable
     * <summary>
     * Every service resolves (the container also validates the wiring when it is built),
     * termde's lifetime replaces the Generic Host's console lifetime, no buffer is open, and
-    * the workbench is drawn in the default theme, which sets every token of the workbench
-    * and the Explorer.
+    * the workbench is drawn in the default theme, which sets every token of the workbench,
+    * the Explorer, and the workspace.
     * </summary>
     */
     [Fact]
@@ -81,7 +82,7 @@ public sealed class TermdeHostTests : IDisposable
         ThemeService themes = host.Services.GetRequiredService<ThemeService>();
         Assert.Same(themes, host.Services.GetRequiredService<IThemeService>());
         Assert.Same(themes.Default, host.Services.GetRequiredService<IWorkbench>().Current.Theme);
-        Assert.Equal(new WorkbenchThemeTokens().GetTokens().Concat(new ExplorerThemeTokens().GetTokens()).Select(token => token.Name).Order(StringComparer.Ordinal), themes.Tokens.Select(token => token.Name));
+        Assert.Equal(new WorkbenchThemeTokens().GetTokens().Concat(new ExplorerThemeTokens().GetTokens()).Concat(new WorkspaceThemeTokens().GetTokens()).Select(token => token.Name).Order(StringComparer.Ordinal), themes.Tokens.Select(token => token.Name));
     }
 
     /**
@@ -349,8 +350,9 @@ public sealed class TermdeHostTests : IDisposable
     * <summary>
     * Starting the host adds the built-in menu items: the file commands, Close Tab, and Quit
     * in File, the editing and clipboard commands in Edit, the command palette, the views, the
-    * regions, the focus, and the tabs in View, and Key Bindings in Help, each with its keys,
-    * and disabled where it does not apply; the other menus have no items yet.
+    * regions, the focus, and the tabs in View, trusting the workspace in Workspace, and Key
+    * Bindings in Help, each with its keys, and disabled where it does not apply; the other
+    * menus have no items yet.
     * </summary>
     * <returns>A task that completes when the test is done.</returns>
     */
@@ -384,7 +386,12 @@ public sealed class TermdeHostTests : IDisposable
         Assert.Equal(["Key Bindings"], help.Select(row => row.Title));
         Assert.Equal(["ctrl+k ctrl+s"], help.Select(row => row.Keys));
 
-        foreach (string empty in new[] { Menus.Workspace, Menus.Build, Menus.Run, Menus.Vcs, Menus.Tools })
+        // The folder opened is not a workspace, so there is nothing to trust
+        MenuRowView[] workspace = MenuRows(workbench, Menus.Workspace);
+        Assert.Equal(["Trust Workspace", "Stop Trusting Workspace"], workspace.Select(row => row.Title));
+        Assert.DoesNotContain(workspace, row => row.IsEnabled);
+
+        foreach (string empty in new[] { Menus.Build, Menus.Run, Menus.Vcs, Menus.Tools })
         {
             Assert.Equal([Workbench.EmptyMenuText], MenuRows(workbench, empty).Select(row => row.Title));
         }
@@ -497,7 +504,7 @@ public sealed class TermdeHostTests : IDisposable
             """
             Configuration files:
               ~/my-config.toml
-              ~/.termde/settings.toml (does not exist)
+              ~/.termde/settings.toml (not read: the folder is not a workspace)
 
             No problems found.
 
@@ -511,18 +518,106 @@ public sealed class TermdeHostTests : IDisposable
 
     /**
     * <summary>
-    * --check-config prints every problem of the files and exits with 1 when one is an error;
-    * the workspace's file is .termde/settings.toml in the folder opened.
+    * --check-config prints every problem of the files and exits with 1 when one is an error:
+    * the workspace's file, .termde/workspace.toml in the folder opened, and, in a workspace
+    * the user trusts, its settings file, .termde/settings.toml.
     * </summary>
     * <returns>A task that completes when the test is done.</returns>
     */
     [Fact]
     public async Task CheckingTheConfigurationReportsItsProblems()
     {
-        string workspaceFile = Path.Combine(_folder, ".termde", "settings.toml");
-        Directory.CreateDirectory(Path.GetDirectoryName(workspaceFile)!);
+        await WriteWorkspaceAsync();
+        using IHost host = BuildHost(new CommandLineOptions { CheckConfig = true }, logProvider: null);
+        host.Services.GetRequiredService<WorkspaceTrustStore>().SetTrust(_folder, true);
+        await StartHostedServicesAsync(host.Services);
+
+        using StringWriter output = new();
+        Assert.Equal(ExitCodes.Failure, Program.CheckConfig(host.Services, output));
+        Assert.Equal(
+            """
+            Workspace Shop:
+              ~/.termde/workspace.toml (trusted)
+
+            Configuration files:
+              ~/.config/termde/config.toml (does not exist)
+              ~/.termde/settings.toml
+
+            warning: ~/.termde/workspace.toml line 4: The folder ~/missing does not exist, so it is left out.
+            error: ~/.termde/settings.toml line 2: keys.sequence-timeout must be a whole number, not "slow"; it keeps the value it would have without this line.
+            warning: ~/.termde/settings.toml line 3: There is no setting keys.sequence-timout; did you mean keys.sequence-timeout?
+            warning: ~/.termde/settings.toml line 6: ctrl+t runs test.missing, which is not a command, so it does nothing.
+
+            1 error, 3 warnings.
+
+            """.ReplaceLineEndings(),
+            output.ToString());
+    }
+
+    /**
+    * <summary>
+    * In a workspace the user does not trust, or was not asked about yet, --check-config says
+    * so, and the workspace's settings file is not read, so its problems are not reported:
+    * nothing in it applies. Only printing, termde neither asks nor remembers the workspace.
+    * </summary>
+    * <returns>A task that completes when the test is done.</returns>
+    */
+    [Fact]
+    public async Task CheckingTheConfigurationLeavesOutAnUntrustedWorkspace()
+    {
+        await WriteWorkspaceAsync();
+        foreach (bool? answer in (bool?[])[null, false])
+        {
+            using IHost host = BuildHost(new CommandLineOptions { CheckConfig = true }, logProvider: null);
+            if (answer is { } trusted)
+            {
+                host.Services.GetRequiredService<WorkspaceTrustStore>().SetTrust(_folder, trusted);
+            }
+
+            await StartHostedServicesAsync(host.Services);
+            using StringWriter output = new();
+            Assert.Equal(ExitCodes.Success, Program.CheckConfig(host.Services, output));
+            Assert.Equal(
+                $"""
+                Workspace Shop:
+                  ~/.termde/workspace.toml ({(answer is null ? "not trusted yet: termde asks when it opens the workspace" : "not trusted")})
+
+                Configuration files:
+                  ~/.config/termde/config.toml (does not exist)
+                  ~/.termde/settings.toml (not read: the workspace is not trusted)
+
+                warning: ~/.termde/workspace.toml line 4: The folder ~/missing does not exist, so it is left out.
+
+                1 warning.
+
+                """.ReplaceLineEndings(),
+                output.ToString());
+            Assert.Equal(KeymapSettings.SequenceTimeout.Default, host.Services.GetRequiredService<ISettings>().GetValue(KeymapSettings.SequenceTimeout));
+            Assert.Empty(host.Services.GetRequiredService<RecentWorkspaces>().Get());
+        }
+    }
+
+    /**
+    * <summary>
+    * Makes the test's folder a workspace named Shop, whose file lists a folder that does
+    * not exist, with a settings file that has an error and two warnings.
+    * </summary>
+    * <returns>A task that completes when the files are written.</returns>
+    */
+    private async Task WriteWorkspaceAsync()
+    {
+        Directory.CreateDirectory(Path.Combine(_folder, ".termde"));
         await File.WriteAllTextAsync(
-            workspaceFile,
+            Path.Combine(_folder, ".termde", "workspace.toml"),
+            """
+            name = "Shop"
+
+            [[folders]]
+            path = "missing"
+            """,
+            TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(
+            Path.Combine(_folder, ".termde", "settings.toml"),
             """
             [keys]
             sequence-timeout = "slow"
@@ -533,25 +628,6 @@ public sealed class TermdeHostTests : IDisposable
             command = "test.missing"
             """,
             TestContext.Current.CancellationToken);
-        using IHost host = BuildHost(new CommandLineOptions { CheckConfig = true }, logProvider: null);
-        await StartHostedServicesAsync(host.Services);
-
-        using StringWriter output = new();
-        Assert.Equal(ExitCodes.Failure, Program.CheckConfig(host.Services, output));
-        Assert.Equal(
-            """
-            Configuration files:
-              ~/.config/termde/config.toml (does not exist)
-              ~/.termde/settings.toml
-
-            error: ~/.termde/settings.toml line 2: keys.sequence-timeout must be a whole number, not "slow"; it keeps the value it would have without this line.
-            warning: ~/.termde/settings.toml line 3: There is no setting keys.sequence-timout; did you mean keys.sequence-timeout?
-            warning: ~/.termde/settings.toml line 6: ctrl+t runs test.missing, which is not a command, so it does nothing.
-
-            1 error, 2 warnings.
-
-            """.ReplaceLineEndings(),
-            output.ToString());
     }
 
     /**

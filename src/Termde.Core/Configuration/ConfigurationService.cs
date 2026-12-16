@@ -2,7 +2,9 @@
 * ConfigurationService.cs
 * Author: Eric Hooks, 2026
 * Purpose: Loads the user's and the workspace's configuration files into the settings and the
-* keymap, reports their problems as notifications, and reloads them when they change.
+* keymap, reports their problems as notifications, and reloads them when they change. The
+* workspace's file applies only once the workspace service says so: in a workspace the user
+* trusts.
 */
 
 using Microsoft.Extensions.Logging;
@@ -19,7 +21,8 @@ namespace Termde.Core.Configuration;
 * Loads and reloads the configuration files. Each file sets its configuration layer's
 * settings and its keymap layer's bindings. A file that is not valid TOML, or cannot be read,
 * is not applied: what it applied last stays in effect. A file that does not exist sets
-* nothing. Files are read on a background thread and applied on the editor's loop.
+* nothing. Files are read on a background thread and applied on the editor's loop. The
+* workspace's file is left out until <see cref="SetWorkspaceFileApplies"/> lets it in.
 * </summary>
 */
 public sealed partial class ConfigurationService : IDisposable
@@ -32,6 +35,9 @@ public sealed partial class ConfigurationService : IDisposable
 
     /** <summary>Where notifications say they come from.</summary> */
     private const string NotificationSource = "Configuration";
+
+    /** <summary>The index of the workspace's file in the states.</summary> */
+    private const int WorkspaceIndex = 1;
 
     /** <summary>The files and how to name them.</summary> */
     private readonly ConfigurationFiles _files;
@@ -65,6 +71,9 @@ public sealed partial class ConfigurationService : IDisposable
 
     /** <summary>Watches the files once <see cref="StartWatching"/> was called.</summary> */
     private FileChangeWatcher? _watcher;
+
+    /** <summary>True once <see cref="Load"/> has run.</summary> */
+    private bool _isLoaded;
 
     /**
     * <summary>
@@ -104,8 +113,11 @@ public sealed partial class ConfigurationService : IDisposable
         ];
     }
 
-    /** <summary>The files read, as messages name them: the user's, then the workspace's.</summary> */
-    public IReadOnlyList<string> Locations => [.. _states.Select(state => state.Location)];
+    /** <summary>The files read, as messages name them: the user's, then the workspace's when it applies.</summary> */
+    public IReadOnlyList<string> Locations => [.. _states.Where(Applies).Select(state => state.Location)];
+
+    /** <summary>Whether the workspace's file applies: false until <see cref="SetWorkspaceFileApplies"/> says it does.</summary> */
+    public bool WorkspaceFileApplies { get; private set; }
 
     /**
     * <summary>
@@ -116,7 +128,45 @@ public sealed partial class ConfigurationService : IDisposable
     */
     public void Load()
     {
+        _isLoaded = true;
         Apply(ReadAll());
+    }
+
+    /**
+    * <summary>
+    * Lets the workspace's file apply, or takes it away: the workspace service calls it when
+    * a workspace opens that the user trusts, and when the user starts or stops trusting it.
+    * Before <see cref="Load"/>, it only says whether Load reads the file. Afterwards, letting
+    * it in reads and applies it now, and taking it away empties the workspace's layers, so
+    * its settings and key bindings no longer apply; the settings that change are announced
+    * as for a reload. Runs on the editor's loop (or at startup before it).
+    * </summary>
+    * <param name="applies">Whether the file applies.</param>
+    */
+    public void SetWorkspaceFileApplies(bool applies)
+    {
+        if (applies == WorkspaceFileApplies)
+        {
+            return;
+        }
+
+        WorkspaceFileApplies = applies;
+        _states[WorkspaceIndex].Forget();
+        if (!_isLoaded)
+        {
+            return;
+        }
+
+        if (applies)
+        {
+            Apply(ReadAll());
+            return;
+        }
+
+        IReadOnlyList<string> changed = _settings.SetLayer(ConfigurationLayer.Workspace, new Dictionary<string, object>());
+        _keymap.SetLayer(KeymapLayer.Workspace, []);
+        LogLeftOut(_states[WorkspaceIndex].Location);
+        Announce([.. changed]);
     }
 
     /**
@@ -153,7 +203,7 @@ public sealed partial class ConfigurationService : IDisposable
     {
         IReadOnlyList<KeymapDiagnostic> diagnostics = _keymap.GetDiagnostics();
         List<ConfigurationProblem> problems = [];
-        foreach (FileState state in _states)
+        foreach (FileState state in _states.Where(Applies))
         {
             problems.AddRange(state.Problems);
             problems.AddRange(diagnostics
@@ -217,7 +267,7 @@ public sealed partial class ConfigurationService : IDisposable
         {
             FileState state = _states[index];
             FileRead read = reads[index];
-            if (read.Number < state.ReadNumber || (state.ReadNumber > 0 && read.Text == state.Text && read.Error == state.Error))
+            if (!Applies(state) || read.Number < state.ReadNumber || (state.ReadNumber > 0 && read.Text == state.Text && read.Error == state.Error))
             {
                 continue;
             }
@@ -229,6 +279,17 @@ public sealed partial class ConfigurationService : IDisposable
             changed.AddRange(ApplyFile(state, read, isReload));
         }
 
+        Announce(changed);
+    }
+
+    /**
+    * <summary>
+    * Logs and publishes the settings whose values changed, if any.
+    * </summary>
+    * <param name="changed">Their keys, perhaps more than once each.</param>
+    */
+    private void Announce(List<string> changed)
+    {
         if (changed.Count > 0)
         {
             string[] keys = [.. changed.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
@@ -286,6 +347,18 @@ public sealed partial class ConfigurationService : IDisposable
 
     /**
     * <summary>
+    * Whether a file applies: the user's always, the workspace's when it was let in.
+    * </summary>
+    * <param name="state">The file.</param>
+    * <returns>True when it does.</returns>
+    */
+    private bool Applies(FileState state)
+    {
+        return state.Layer != ConfigurationLayer.Workspace || WorkspaceFileApplies;
+    }
+
+    /**
+    * <summary>
     * Describes what stays in effect when a file cannot be applied.
     * </summary>
     * <param name="state">The file's state.</param>
@@ -330,6 +403,13 @@ public sealed partial class ConfigurationService : IDisposable
     */
     [LoggerMessage(Level = LogLevel.Information, Message = "{Action} {Location} (exists: {Exists}): {Settings} settings, {Bindings} key bindings, {Problems} problems")]
     private partial void LogApplied(string action, string location, bool exists, int settings, int bindings, int problems);
+
+    /**
+    * <summary>Logs the workspace's file taken away.</summary>
+    * <param name="location">The file.</param>
+    */
+    [LoggerMessage(Level = LogLevel.Information, Message = "{Location} no longer applies")]
+    private partial void LogLeftOut(string location);
 
     /**
     * <summary>Logs changed settings.</summary>
@@ -386,5 +466,20 @@ public sealed partial class ConfigurationService : IDisposable
 
         /** <summary>The problems found when it was read last.</summary> */
         public IReadOnlyList<ConfigurationProblem> Problems { get; set; } = [];
+
+        /**
+        * <summary>
+        * Forgets what was read and applied, so the next read applies the file as the first
+        * read does.
+        * </summary>
+        */
+        public void Forget()
+        {
+            ReadNumber = 0;
+            Text = null;
+            Error = null;
+            HasApplied = false;
+            Problems = [];
+        }
     }
 }

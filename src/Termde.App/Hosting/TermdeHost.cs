@@ -28,6 +28,7 @@ using Termde.Core.Platform.Trash;
 using Termde.Core.Themes;
 using Termde.Core.Threading;
 using Termde.Core.Views;
+using Termde.Core.Workspaces;
 using Termde.Sdk.Commands;
 using Termde.Sdk.Configuration;
 using Termde.Sdk.Context;
@@ -37,6 +38,7 @@ using Termde.Sdk.Notifications;
 using Termde.Sdk.Themes;
 using Termde.Sdk.Threading;
 using Termde.Sdk.Views;
+using Termde.Sdk.Workspaces;
 using Termde.Tui;
 using Termde.Tui.Input;
 using Termde.Tui.Rendering;
@@ -193,6 +195,8 @@ internal static class TermdeHost
         services.AddSingleton<ICommandContributor>(services => services.GetRequiredService<ExplorerCommands>());
         services.AddSingleton<ExplorerFileCommands>();
         services.AddSingleton<ICommandContributor>(services => services.GetRequiredService<ExplorerFileCommands>());
+        services.AddSingleton<WorkspaceCommands>();
+        services.AddSingleton<ICommandContributor>(services => services.GetRequiredService<WorkspaceCommands>());
 
         // Registers the contributed commands when the host starts, before the frontend runs
         services.AddHostedService<CommandRegistration>();
@@ -244,8 +248,11 @@ internal static class TermdeHost
 
     /**
     * <summary>
-    * Adds the editor loop, the settings, and the configuration files: the user's and the
-    * workspace's files are read when the host starts and watched while termde runs.
+    * Adds the editor loop, the settings, the workspace, and the configuration files: the
+    * workspace is opened when the host starts, then the user's file and, in a workspace the
+    * user trusts, the workspace's are read, and all are watched while termde runs. What the
+    * user answered about trusting workspaces, and the workspaces opened lately, are kept in
+    * the state folder.
     * </summary>
     * <param name="services">The services.</param>
     */
@@ -262,6 +269,14 @@ internal static class TermdeHost
             Environment.CurrentDirectory,
             services.GetRequiredService<XdgBaseDirectories>().Home));
         services.AddSingleton<ConfigurationService>();
+        services.AddSingleton(services => new WorkspaceTrustStore(
+            Path.Combine(services.GetRequiredService<IAppDirectories>().StateDirectory, WorkspaceTrustStore.FileName),
+            services.GetRequiredService<ILogger<WorkspaceTrustStore>>()));
+        services.AddSingleton(services => new RecentWorkspaces(
+            Path.Combine(services.GetRequiredService<IAppDirectories>().StateDirectory, RecentWorkspaces.FileName),
+            services.GetRequiredService<ILogger<RecentWorkspaces>>()));
+        services.AddSingleton<WorkspaceService>();
+        services.AddSingleton<IWorkspace>(services => services.GetRequiredService<WorkspaceService>());
 
         // Each feature adds its settings here
         services.AddSingleton<ISettingContributor, KeymapSettings>();
@@ -272,6 +287,8 @@ internal static class TermdeHost
         services.AddSingleton<ISettingContributor, EditorSettings>();
         services.AddSingleton<ISettingContributor, ExplorerSettings>();
 
+        // Opens the workspace first, so the configuration is loaded knowing whether the workspace's file applies
+        services.AddHostedService<WorkspaceOpening>();
         // Loads the files when the host starts, after KeyBindingRegistration has set the default bindings
         services.AddHostedService<ConfigurationLoading>();
     }
@@ -288,6 +305,7 @@ internal static class TermdeHost
     {
         services.AddSingleton<IThemeTokenContributor, WorkbenchThemeTokens>();
         services.AddSingleton<IThemeTokenContributor, ExplorerThemeTokens>();
+        services.AddSingleton<IThemeTokenContributor, WorkspaceThemeTokens>();
         services.AddSingleton<ThemeService>();
         services.AddSingleton<IThemeService>(services => services.GetRequiredService<ThemeService>());
         services.AddSingleton<Workbench>();
@@ -315,6 +333,7 @@ internal static class TermdeHost
         services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<ExplorerFileCommands>());
         services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<SidePanelViews>());
         services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<KeyBindingsView>());
+        services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<WorkspaceCommands>());
 
         // Adds the items when the host starts; they show while their commands are registered
         services.AddHostedService<MenuRegistration>();

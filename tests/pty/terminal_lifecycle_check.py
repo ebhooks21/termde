@@ -978,8 +978,13 @@ if started(t, "menu bar"):
                                                                                       "│ Go to Line              ctrl+g   │", "└──────────────────────────────────┘"]
                              and "Close Tab" not in s.text()))
     t.send(b"\x1b[C\x1b[C")  # right, right
+    # The folder opened is not a workspace, so there is nothing to trust: both items are disabled
+    report("the Workspace menu trusts the workspace, its items disabled in a plain folder",
+           t.wait_for_screen(lambda s: s.part(2, 18, 45) == "│ Trust Workspace         │" and s.part(3, 18, 45) == "│ Stop Trusting Workspace │"
+                             and s.color(20, 2) == BRIGHT_BLACK and s.color(20, 3) == BRIGHT_BLACK and "Undo" not in s.text()))
+    t.send(b"\x1b[C")  # right
     report("a menu without items yet says so",
-           t.wait_for_screen(lambda s: s.part(2, 18, 30) == "│ No items │" and s.color(20, 2) == BRIGHT_BLACK and "Undo" not in s.text()))
+           t.wait_for_screen(lambda s: s.part(2, 29, 41) == "│ No items │" and s.color(31, 2) == BRIGHT_BLACK and "Trust" not in s.text()))
     t.send(b"\x1bh")  # alt+h
     report("Alt+H opens the Help menu, moved left to fit in the window",
            t.wait_for_screen(lambda s: s.part(2, 48) == "│ Key Bindings   ctrl+k ctrl+s │"))
