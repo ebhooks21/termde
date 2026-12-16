@@ -1,5 +1,5 @@
 # Configuration
-termde reads its settings and key bindings from TOML files that people edit by hand. This guide covers the files, how they combine, the settings, key bindings, how problems are reported, live reload, and how a feature defines its own settings. The full user-facing reference arrives with Phase 19.
+termde reads its settings and key bindings from TOML files, edited by hand or, for settings, through the settings editor (Edit > Settings). This guide covers the files, how they combine, the settings, the settings editor, key bindings, how problems are reported, live reload, and how a feature defines its own settings and changes them in the files. The full user-facing reference arrives with Phase 19.
 
 ## The files
 | File | Layer | Where |
@@ -55,6 +55,62 @@ keys.sequence-timeout = 500
 | `extensions.file-finder.enabled` | `true` or `false` | `true` | Whether the File Finder extension is on: Ctrl+F opens it in the standard preset, and Find moves to Ctrl+Shift+F; turned off, its command and keys go at once, and Ctrl+F opens the find bar ([file-finder.md](file-finder.md)). Each extension has such a setting, `extensions.<id>.enabled` |
 
 Each feature adds its settings to this table as it is built.
+
+## The settings editor
+Edit > Settings (`settings.open`, `Preferences: Open Settings` in the command palette) lists every setting, termde's own and those extensions contribute, in a large box over the workbench, and changes them in the files without touching anything else in them. It has no default key: VS Code's Ctrl+, reaches termde only through the kitty keyboard protocol. Any key can be bound to it:
+
+```toml
+[[keys.bindings]]
+keys = "ctrl+k ctrl+o"
+command = "settings.open"
+```
+
+```
+┌─ User Settings (~/.config/termde/config.toml) ───────────────────────────────┐
+│ > Type to find a setting                                                     │
+├──────────────────────────────────────────────┬───────────────────────────────┤
+│ editor.scroll-off  How many rows the edi…  5 │ editor.tab-size               │
+│ editor.soft-wrap  Whether lines too…   false │ How many cells apart tab      │
+│ editor.tab-size  How many cells…  • 8 (user) │ stops are, and the cells of   │
+│ editor.undo-limit  How many steps und…  1000 │ an indentation level; a       │
+│                                              │ file's .editorconfig          │
+│                                              │ tab_width, or indent_size,    │
+│                                              │ wins.                         │
+│                                              │                               │
+│                                              │ Default: 4                    │
+│                                              │ User: 8                       │
+│                                              │ Values: a whole number        │
+│                                              │                               │
+│                                              │ enter or space changes it;    │
+│                                              │ ctrl+r resets it; ctrl+o      │
+│                                              │ opens the file.               │
+└──────────────────────────────────────────────┴───────────────────────────────┘
+```
+
+**The list** has a row for each setting, by key, so a section's settings come together: the key, its description dimmed as far as it fits, and at the right the value. A `•` marks a value that is not the default, and `(user)` or `(workspace)` names the file it comes from; a value without one is the default. Typing filters the list as any pick list does ([workbench.md](workbench.md#dialogs)), and finds settings by their descriptions too: a setting whose key does not match stays when each word typed is part of its description, after those whose keys match, so `byte order mark` finds `files.encoding`. Beside the list, the selected setting is described in full: its description, its default, the value each file gives it, the value in effect when the workspace's differs, the values it allows, and the keys that change it.
+
+| Key | What it does |
+|---|---|
+| Enter | Changes the selected setting: switches a `true` or `false` one in place, picks one with a fixed set of values from a list of them, or asks for a number or text |
+| Space | The same, while nothing is typed in the filter; it types a space otherwise |
+| Ctrl+R | Resets the setting: takes its key out of the file, so the value below applies (the default, or the user's in the workspace's settings) |
+| Ctrl+O | Opens the file in an editor, closing the list |
+| Ctrl+W | Shows the other file's settings, the user's or the workspace's, in a workspace the user trusts |
+| Escape | Closes the list |
+
+These are bindings like any other, on the commands `settings.change`, `settings.reset`, `settings.openFile`, and `settings.switchScope`, with `when = "pickList == settings"` ([keymaps.md](keymaps.md)), so they can be moved. A click on a row changes its setting as Enter does.
+
+**Changing a value.** A `true` or `false` setting switches in place, and the list shows the new value at once. A setting with a fixed set of values, such as `editor.line-numbers`, opens a list of them with the current one selected and the default marked. A number or text opens a field that starts with the value, under the setting's description, and checks what is typed with the setting's own check, saying what is wrong (`It must be between 1 and 32 cells.`) before anything is written; Enter does nothing until it is right. After a choice, or Escape, the settings list opens again where it was, with its filter. A change applies at once, as a hand edit does: the file is read again as soon as it is written, so settings come in by one road. Choosing the value a setting would have without the file's key, such as its default, takes the key out rather than writing it, so the file keeps only what differs.
+
+**Two scopes**, as in VS Code. The user's settings (`config.toml`) open first. In a workspace the user trusts, Ctrl+W, or `Preferences: Open Workspace Settings` in the palette, shows the workspace's (`.termde/settings.toml`): each setting with the value in effect, from the workspace's file, or else the user's or the default, and changes go to the workspace's file. The user's settings say when the workspace's file wins over a value (`In effect: false, from the workspace's settings`), so a user setting hidden by the workspace is not a puzzle. When the user stops trusting the workspace, the list goes back to the user's settings. The title names the file the list changes.
+
+**How the file changes.** The editor changes the file's text in place, through Tomlyn's syntax tree, and only at the setting's key, so comments, order, blank lines, and the rest of the layout stay as they were:
+
+- A key the file has gets its value replaced, a comment after it kept; reset, its line is taken out.
+- A key the file lacks goes after the last key of its section's table when the file has one (`[editor]` for `editor.tab-size`, or `[extensions.file-finder]` for `extensions.file-finder.enabled`), with that key's indentation; otherwise as a dotted key (`editor.tab-size = 8`) after the file's last key outside tables, or at the end of a file without tables. A file of tables only gets a new table at its end.
+- A file that does not exist yet is made, with its folder. The file keeps its line endings (CRLF when it has them) and its byte order mark, and a file reached through a link is changed where it is, the link kept.
+
+The editor never writes over what it cannot change safely. A file that is not valid TOML is left alone: a change says so, with where the file first goes wrong, and offers to open the file (`Settings File Not Valid`, with Open the File and Cancel). A file that is not UTF-8 or is read-only is left alone too, with a notification saying why, and so is a key set in an inline table (`editor = { tab-size = 8 }`) that would have to grow or shrink. Key bindings are not in the list: they stay in the files and in the key bindings view (Ctrl+K Ctrl+S).
 
 ## Key bindings
 Key bindings are the list `keys.bindings`. Each binding has `keys` (written as in [keymaps.md](keymaps.md)), `command` (a command id, or `-id` to remove earlier bindings of it), and optionally `when` (a condition in the language of [commands.md](commands.md)) and `args` (a table of text, numbers, and `true` or `false`):
@@ -126,7 +182,22 @@ public sealed class KeymapSettings : ISettingContributor
 }
 ```
 
+A setting that takes one of a fixed set of values gives them instead of a check, and its check is made from them:
+
+```csharp
+public static readonly Setting<string> LineNumbersSetting = new(
+    "editor.line-numbers",
+    "absolute",
+    "How the gutter numbers lines: ...",
+    ["absolute", "relative", "off"]);   // refuses anything else: "must be absolute, relative, or off"
+```
+
+`SettingDefinition.AllowedValues` lists them (empty for a setting without such a set), and the settings editor offers them as a list. The values must be distinct and include the default.
+
 A built-in feature registers its `ISettingContributor` in `TermdeHost.AddConfiguration`; the settings are registered when the host starts, before the files are read, so the files are checked against them. Code reads a value with `ISettings.GetValue(KeymapSettings.SequenceTimeout)`, which is safe from any thread and always returns a valid value. A definition with an invalid key, an unsupported type, or a default its own check refuses throws when it is created, so the mistake shows at startup.
+
+## Changing a setting in a file
+`ConfigurationWriter` (`Termde.Core/Configuration`) is what the settings editor writes through. `SetAsync(layer, setting, value)` sets a setting in the user's or the workspace's file, or with a null value takes it out, as described above; it checks the value with the setting first, writes on a background thread, one change at a time in the order asked, with a safe save (a temporary file renamed over the old one), and then reads the files again, so the new value applies on the loop thread and `ConfigurationChanged` is published as after a hand edit. It is safe to call from any thread, and returns a `ConfigurationEdit`: `Changed`, `Unchanged` (the file already said so), `InvalidFile`, or `Failed`, with the reason as a sentence. `ConfigurationService.IsValidToml(layer)` tells beforehand whether a file can be changed, and `Settings.TryGetLayerValue(setting, layer, out value)` gives the value a file sets. The text itself is changed by `ConfigurationFileEditor.Set(text, key, value)`, which reads its result back and refuses a change that would alter anything but the key.
 
 ## Threads
 `IEditorLoop.Post` runs work on the editor's loop thread from any other thread (a file watcher, a timer, an external program's output). Work posted before the loop starts runs when it starts; work posted after it ended is dropped. The configuration service uses it to apply reloaded files, so the settings and the keymap change only on the loop thread. See [commands.md](commands.md#threads).
