@@ -4,8 +4,9 @@
 * Purpose: Tests for dialogs: confirmations, text prompts, and pick lists laid out in the
 * window, their keys, typed and pasted text (in order with the keys that run commands), the
 * mouse, the fuzzy filter and the selection it reports, items' keys at the right of their
-* rows, items that follow the text and complete it, as paths, dialogs waiting their turn and taken back, modality (only the
-* dialogs' commands run for the user), and small windows.
+* rows, items that follow the text and complete it, as paths, a large list with a preview of
+* its selected item and an id for key bindings, dialogs waiting their turn and taken back,
+* modality (only the dialogs' commands run for the user), and small windows.
 */
 
 using Microsoft.Extensions.Logging.Abstractions;
@@ -697,6 +698,129 @@ public sealed class WorkbenchDialogTests : IDisposable
     private static Confirmation Question(string title)
     {
         return new Confirmation { Title = title, Message = "Sure?", Buttons = [new DialogButton("yes", "Yes")] };
+    }
+
+    /**
+    * <summary>
+    * A pick list with a preview takes most of the window, a tenth left free on each side: its
+    * filter across the top, as many rows as fit at the left, a line down the middle, and the
+    * selected item's preview at the right, cut to fit. The preview follows the selection, and
+    * the list's id is in the context while it is open. A click on a row chooses it; a click
+    * on the preview does nothing.
+    * </summary>
+    */
+    [Fact]
+    public async Task APickListWithAPreviewIsLargeAndPreviewsTheSelectedItem()
+    {
+        _workbench.SetWindowSize(100, 30);
+        List<string> asked = [];
+        Task<PickListItem<int>?> answer = _workbench.PickAsync(new PickList<int>
+        {
+            Title = "Go to File",
+            Id = "finder",
+            Items = [.. Enumerable.Range(1, 40).Select(number => new PickListItem<int>(number, $"file{number:00}.txt"))],
+            Preview = (item, _) =>
+            {
+                asked.Add(item.Title);
+                return Task.FromResult<IReadOnlyList<StyledLine>>([StyledLine.Plain($"first line of {item.Title}, long enough to be cut at the edge of the preview"), StyledLine.Plain("\tsecond")]);
+            },
+        }, TestContext.Current.CancellationToken);
+
+        DialogView view = Dialog();
+        Assert.Equal(new CellRectangle(10, 3, 80, 24), view.Bounds);
+        Assert.Equal([5], view.Separators);
+        Assert.Equal(20, view.Items.Count);
+        Assert.Equal((6, "file01.txt", true), (view.Items[0].Row, view.Items[0].Text.Text, view.Items[0].IsSelected));
+        Assert.Equal(25, view.Items[^1].Row);
+        DialogPreviewView preview = Assert.IsType<DialogPreviewView>(view.Preview);
+        Assert.Equal(50, preview.Divider);
+        Assert.Equal(50, view.ListRight);
+        Assert.Equal(new CellRectangle(52, 6, 36, 20), preview.Bounds);
+        Assert.Equal(["first line of file01.txt, long enoug", "^Isecond"], preview.Lines.Select(line => line.Text));
+        Assert.Equal("finder", _context.GetValue(PickListContextKeys.Id));
+
+        Press("down");
+        Assert.Equal(["file01.txt", "file02.txt"], asked);
+        Assert.StartsWith("first line of file02.txt", Dialog().Preview!.Lines[0].Text, StringComparison.Ordinal);
+
+        Click(60, 7);
+        Assert.False(answer.IsCompleted);
+        Click(20, 8);
+        PickListItem<int>? chosen = await answer;
+        Assert.Equal(3, chosen?.Value);
+        Assert.Equal(string.Empty, _context.GetValue(PickListContextKeys.Id));
+    }
+
+    /**
+    * <summary>
+    * A preview's control characters show as their notation, and a narrow window shows a
+    * large list's rows across the box without a preview.
+    * </summary>
+    */
+    [Fact]
+    public void ANarrowWindowShowsALargeListWithoutItsPreview()
+    {
+        _ = _workbench.PickAsync(new PickList<int>
+        {
+            Title = "Go to File",
+            Items = [new PickListItem<int>(1, "a.txt")],
+            Preview = (_, _) => Task.FromResult<IReadOnlyList<StyledLine>>([StyledLine.Plain("a\tb")]),
+        }, TestContext.Current.CancellationToken);
+
+        DialogView view = Dialog();
+        Assert.Equal(new CellRectangle(8, 2, 64, 20), view.Bounds);
+        Assert.Null(view.Preview);
+        Assert.Equal(71, view.ListRight);
+        Assert.Equal(string.Empty, _context.GetValue(PickListContextKeys.Id));
+
+        _workbench.SetWindowSize(100, 30);
+        Assert.Equal("a^Ib", Dialog().Preview!.Lines[0].Text);
+    }
+
+    /**
+    * <summary>
+    * A preview is asked for each item selected, the request before canceled; one that
+    * arrives after its item is no longer selected is not shown, the last one shown stays
+    * until the next arrives, one that fails shows nothing, and closing the list cancels the
+    * one under way.
+    * </summary>
+    */
+    [Fact]
+    public async Task APreviewFollowsTheSelectionAndIsCanceledWhenItChanges()
+    {
+        _workbench.SetWindowSize(100, 30);
+        Dictionary<string, (TaskCompletionSource<IReadOnlyList<StyledLine>> Lines, CancellationToken Token)> asked = [];
+        Task<PickListItem<int>?> answer = _workbench.PickAsync(new PickList<int>
+        {
+            Title = "Go to File",
+            Items = [new PickListItem<int>(1, "one"), new PickListItem<int>(2, "two"), new PickListItem<int>(3, "three")],
+            Preview = (item, token) =>
+            {
+                // Completing it runs the workbench's wait for it at once, on the test's thread
+                TaskCompletionSource<IReadOnlyList<StyledLine>> lines = new();
+                asked[item.Title] = (lines, token);
+                return lines.Task;
+            },
+        }, TestContext.Current.CancellationToken);
+        Assert.Empty(Dialog().Preview!.Lines);
+
+        asked["one"].Lines.SetResult([StyledLine.Plain("1")]);
+        Assert.Equal(["1"], Dialog().Preview!.Lines.Select(line => line.Text));
+
+        Press("down");
+        Assert.Equal(["1"], Dialog().Preview!.Lines.Select(line => line.Text));
+        Press("down");
+        Assert.True(asked["two"].Token.IsCancellationRequested);
+        asked["two"].Lines.SetResult([StyledLine.Plain("2")]);
+        Assert.Equal(["1"], Dialog().Preview!.Lines.Select(line => line.Text));
+        asked["three"].Lines.SetException(new IOException("gone"));
+        Assert.Empty(Dialog().Preview!.Lines);
+
+        Press("up");
+        Assert.False(asked["two"].Token.IsCancellationRequested);
+        Press("escape");
+        Assert.True(asked["two"].Token.IsCancellationRequested);
+        Assert.Null(await answer);
     }
 
     /**

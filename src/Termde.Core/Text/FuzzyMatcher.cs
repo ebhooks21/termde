@@ -3,7 +3,8 @@
 * Author: Eric Hooks, 2026
 * Purpose: Fuzzy matching for pick lists: whether every word of what the user typed appears
 * in a text with its characters in order (not necessarily together), how well, and which
-* characters matched, so the best matches can come first and show what matched.
+* characters matched, so the best matches can come first and show what matched. Filtering a
+* list works out only the scores, quickly enough for a workspace's hundred thousand files.
 */
 
 namespace Termde.Core.Text;
@@ -89,36 +90,133 @@ public static class FuzzyMatcher
     * <summary>
     * Filters texts by a query and sorts those that match: the highest scores first, then the
     * shortest texts, then in the order given. With an empty query every text matches, in
-    * the order given.
+    * the order given. Only the scores are worked out, which is quick enough for a hundred
+    * thousand texts; <see cref="Match"/> gives the characters matched of those shown.
     * </summary>
     * <param name="query">What the user typed.</param>
     * <param name="texts">The texts.</param>
-    * <returns>The indexes of the texts that match, best first, with how each matched.</returns>
+    * <returns>The indexes of the texts that match, best first, with their scores.</returns>
     */
-    public static IReadOnlyList<(int Index, FuzzyMatch Match)> Filter(string query, IReadOnlyList<string> texts)
+    public static IReadOnlyList<(int Index, int Score)> Filter(string query, IReadOnlyList<string> texts)
     {
         ArgumentNullException.ThrowIfNull(query);
         ArgumentNullException.ThrowIfNull(texts);
-        List<(int Index, FuzzyMatch Match)> matches = [];
-        if (string.IsNullOrWhiteSpace(query))
+        string[] words = query.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (words.Length == 0)
         {
-            FuzzyMatch all = new(0, []);
-            return [.. Enumerable.Range(0, texts.Count).Select(index => (index, all))];
+            return [.. Enumerable.Range(0, texts.Count).Select(index => (index, 0))];
         }
 
+        List<(int Index, int Score)> matches = [];
+        int[] rows = [];
         for (int index = 0; index < texts.Count; index++)
         {
-            if (Match(query, texts[index]) is { } match)
+            string text = texts[index];
+            if (rows.Length < 2 * text.Length)
             {
-                matches.Add((index, match));
+                rows = new int[Math.Max(2 * text.Length, 256)];
+            }
+
+            int score = 0;
+            foreach (string word in words)
+            {
+                if (ScoreWord(word, text, rows) is not { } wordScore)
+                {
+                    score = None;
+                    break;
+                }
+
+                score += wordScore;
+            }
+
+            if (score != None)
+            {
+                matches.Add((index, score));
             }
         }
 
-        // A stable sort keeps the order given among equals
-        return [.. matches
-            .OrderByDescending(match => match.Match.Score)
-            .ThenBy(match => texts[match.Index].Length)
-            .ThenBy(match => match.Index)];
+        // Sorted in place, with the order given breaking ties, rather than by a slower stable sort
+        (int Index, int Score)[] sorted = [.. matches];
+        Array.Sort(sorted, (first, second) =>
+        {
+            int byScore = second.Score.CompareTo(first.Score);
+            if (byScore != 0)
+            {
+                return byScore;
+            }
+
+            int byLength = texts[first.Index].Length.CompareTo(texts[second.Index].Length);
+            return byLength != 0 ? byLength : first.Index.CompareTo(second.Index);
+        });
+        return sorted;
+    }
+
+    /**
+    * <summary>
+    * Works out the best score of one word in a text, as <see cref="MatchWord"/> does, without
+    * where its characters matched: two rows of scores, reused, rather than a table.
+    * </summary>
+    * <param name="word">The word, without spaces.</param>
+    * <param name="text">The text.</param>
+    * <param name="rows">Room for two rows as long as the text.</param>
+    * <returns>The score; null when the word's characters are not all in the text, in order.</returns>
+    */
+    private static int? ScoreWord(string word, string text, int[] rows)
+    {
+        if (!IsSubsequence(word, text))
+        {
+            return null;
+        }
+
+        int width = text.Length;
+        Span<int> above = rows.AsSpan(0, width);
+        Span<int> current = rows.AsSpan(width, width);
+        for (int at = 0; at < width; at++)
+        {
+            above[at] = Same(word[0], text[at]) ? CharacterScore(word[0], text, at) : None;
+        }
+
+        for (int index = 1; index < word.Length; index++)
+        {
+            int best = None;
+            for (int at = 0; at < width; at++)
+            {
+                if (at >= 2)
+                {
+                    best = best == None ? None : best - 1;
+                    int gapped = above[at - 2];
+                    if (gapped != None && gapped - GapPenalty - 1 > best)
+                    {
+                        best = gapped - GapPenalty - 1;
+                    }
+                }
+
+                current[at] = None;
+                if (!Same(word[index], text[at]))
+                {
+                    continue;
+                }
+
+                int adjacent = at >= 1 && above[at - 1] != None ? above[at - 1] + ConsecutiveBonus : None;
+                int before = Math.Max(adjacent, best);
+                if (before != None)
+                {
+                    current[at] = before + CharacterScore(word[index], text, at);
+                }
+            }
+
+            Span<int> swap = above;
+            above = current;
+            current = swap;
+        }
+
+        int score = None;
+        foreach (int last in above)
+        {
+            score = Math.Max(score, last);
+        }
+
+        return score == None ? null : score;
     }
 
     /**
