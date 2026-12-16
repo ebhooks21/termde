@@ -1,8 +1,9 @@
 /**
 * FileExplorer.cs
 * Author: Eric Hooks, 2026
-* Purpose: The Explorer: the workspace folder as a tree in the side panel. Each folder is
-* listed when it is expanded, folders first and then files by name, with what git ignores
+* Purpose: The Explorer: the workspace's folders as a tree in the side panel, the one folder's
+* entries at its top, or each folder as a top item when the workspace has several. Each folder
+* is listed when it is expanded, folders first and then files by name, with what git ignores
 * dimmed or left out and .git never shown; the folders in sight are watched, so the tree
 * follows files created, deleted, and renamed; and the active editor's file is selected as
 * editors change.
@@ -16,6 +17,7 @@ using Termde.Sdk.Configuration;
 using Termde.Sdk.Events;
 using Termde.Sdk.Threading;
 using Termde.Sdk.Views;
+using Termde.Sdk.Workspaces;
 
 namespace Termde.Core.Explorer;
 
@@ -67,10 +69,13 @@ public sealed partial class FileExplorer : ITreeDataProvider, IDisposable
     /** <summary>Watches the folders listed.</summary> */
     private readonly FolderWatcher _watcher;
 
-    /** <summary>The configuration change subscription.</summary> */
-    private readonly IDisposable _subscription;
+    /** <summary>The workspace, whose folders the tree shows.</summary> */
+    private readonly IWorkspace _workspace;
 
-    /** <summary>The folders whose entries the tree shows, the root among them: listed, and not collapsed since.</summary> */
+    /** <summary>The subscriptions to changed settings and a changed workspace.</summary> */
+    private readonly IDisposable[] _subscriptions;
+
+    /** <summary>The folders whose entries the tree shows, the workspace's among them: listed, and not collapsed since.</summary> */
     private readonly HashSet<string> _listed = new(FilePaths.Comparer);
 
     /** <summary>Stops the reveal under way when another starts.</summary> */
@@ -78,11 +83,12 @@ public sealed partial class FileExplorer : ITreeDataProvider, IDisposable
 
     /**
     * <summary>
-    * Creates the Explorer of the folder termde opened, and starts following the active
-    * editor; its tree opens when the side panel first shows it.
+    * Creates the Explorer of the workspace's folders, and starts following the active editor
+    * and the workspace; its tree opens when the side panel first shows it.
     * </summary>
     * <param name="workbench">The workbench whose side panel shows the tree.</param>
-    * <param name="files">Opens files, and gives the workspace folder.</param>
+    * <param name="files">Opens files.</param>
+    * <param name="workspace">The workspace, whose folders the tree shows.</param>
     * <param name="settings">The settings.</param>
     * <param name="events">Announces settings that change.</param>
     * <param name="loop">Runs work on the editor's loop.</param>
@@ -90,28 +96,48 @@ public sealed partial class FileExplorer : ITreeDataProvider, IDisposable
     * <param name="time">Times the updates after changes on disk.</param>
     * <param name="logger">The log.</param>
     */
-    public FileExplorer(Workbench workbench, FileActions files, ISettings settings, IEventBus events, IEditorLoop loop, IGitIgnoreChecker git, TimeProvider time, ILogger<FileExplorer> logger)
+    public FileExplorer(Workbench workbench, FileActions files, IWorkspace workspace, ISettings settings, IEventBus events, IEditorLoop loop, IGitIgnoreChecker git, TimeProvider time, ILogger<FileExplorer> logger)
     {
         _workbench = workbench;
         _files = files;
+        _workspace = workspace;
         _settings = settings;
         _loop = loop;
         _git = git;
         _logger = logger;
-        Root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(files.WorkspaceFolder));
         _watcher = new FolderWatcher(WatchDelay, time, changes => _loop.Post(() => OnDiskChanged(changes)), logger);
-        _subscription = events.Subscribe<ConfigurationChanged>(changed =>
-        {
-            if (changed.Keys.Contains(ExplorerSettings.HideGitIgnored.Key))
+        _subscriptions =
+        [
+            events.Subscribe<ConfigurationChanged>(changed =>
             {
-                _loop.Post(Refresh);
-            }
-        });
+                if (changed.Keys.Contains(ExplorerSettings.HideGitIgnored.Key))
+                {
+                    _loop.Post(Refresh);
+                }
+            }),
+            events.Subscribe<WorkspaceChanged>(_ => _loop.Post(OnWorkspaceChanged)),
+        ];
         _workbench.ActiveEditorChanged += OnActiveEditorChanged;
     }
 
-    /** <summary>The folder the tree shows: the workspace folder.</summary> */
-    public string Root { get; }
+    /** <summary>The workspace's folders, which the tree shows; the folder termde opened alone in a plain folder.</summary> */
+    public IReadOnlyList<WorkspaceFolder> Folders => _workspace.Folders;
+
+    /**
+    * <summary>
+    * Whether the tree's top items are the workspace's folders, which it does when there are
+    * several; with one, the tree shows that folder's entries at its top.
+    * </summary>
+    */
+    public bool ShowsFolders => Folders.Count > 1;
+
+    /**
+    * <summary>
+    * The workspace's first folder: the one whose entries are at the tree's top when it is
+    * the only one, and where a new file goes when nothing is selected.
+    * </summary>
+    */
+    public string Root => Folders[0].Path;
 
     /** <summary>The full path of the file or folder selected in the tree; null when none is, or the tree is not open.</summary> */
     public string? SelectedPath => _workbench.GetTreeSelection(WorkbenchRegion.SidePanel, ViewId);
@@ -157,7 +183,32 @@ public sealed partial class FileExplorer : ITreeDataProvider, IDisposable
     */
     public void RefreshFolder(string folder)
     {
-        _workbench.RefreshTree(WorkbenchRegion.SidePanel, ViewId, FilePaths.Comparer.Equals(folder, Root) ? null : folder);
+        _workbench.RefreshTree(WorkbenchRegion.SidePanel, ViewId, !ShowsFolders && FilePaths.Comparer.Equals(folder, Root) ? null : folder);
+    }
+
+    /**
+    * <summary>
+    * Finds the workspace folder a path is in.
+    * </summary>
+    * <param name="path">The full path.</param>
+    * <returns>The folder's path, or null when the path is in none of them.</returns>
+    */
+    public string? FolderOf(string path)
+    {
+        return Folders.FirstOrDefault(folder => FilePaths.IsAtOrBelow(path, folder.Path))?.Path;
+    }
+
+    /**
+    * <summary>
+    * Whether a path is one of the workspace's folders that the tree shows as its top items,
+    * which only the workspace file adds and takes away.
+    * </summary>
+    * <param name="path">The full path.</param>
+    * <returns>True when it is.</returns>
+    */
+    public bool IsWorkspaceFolder(string path)
+    {
+        return ShowsFolders && Folders.Any(folder => FilePaths.Comparer.Equals(folder.Path, path));
     }
 
     /**
@@ -180,23 +231,29 @@ public sealed partial class FileExplorer : ITreeDataProvider, IDisposable
     * under way is dropped.
     * </summary>
     * <param name="path">Its full path.</param>
-    * <returns>False when it is not in the workspace folder, is not shown (git ignores it and the setting leaves those out), or the tree is not open.</returns>
+    * <returns>False when it is not in the workspace's folders (or is the only one, which is no item), is not shown (git ignores it and the setting leaves those out), or the tree is not open.</returns>
     */
     public async Task<bool> RevealAsync(string path)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
-        string relative = Path.GetRelativePath(Root, Path.GetFullPath(path));
-        if (relative == "." || Path.IsPathRooted(relative) || relative == ".." || relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+        string full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+        if (FolderOf(full) is not { } folder)
         {
             return false;
         }
 
-        List<string> ids = [];
-        string current = Root;
-        foreach (string part in relative.Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
+        // A workspace folder is an item of its own only when the tree shows several
+        List<string> ids = ShowsFolders ? [folder] : [];
+        string current = folder;
+        foreach (string part in Path.GetRelativePath(folder, full).Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries).Where(part => part != "."))
         {
             current = Path.Combine(current, part);
             ids.Add(current);
+        }
+
+        if (ids.Count == 0)
+        {
+            return false;
         }
 
         // Not awaited, so no other reveal starts between stopping the last one and taking its place
@@ -219,6 +276,17 @@ public sealed partial class FileExplorer : ITreeDataProvider, IDisposable
     /** <inheritdoc/> */
     public async Task<IReadOnlyList<TreeItem>> GetChildrenAsync(string? parentId, CancellationToken cancellationToken)
     {
+        if (parentId is null && ShowsFolders)
+        {
+            return [.. Folders.Select(workspaceFolder => new TreeItem(workspaceFolder.Path, workspaceFolder.Name)
+            {
+                IsExpandable = true,
+                Icon = FileIcons.Folder,
+                ExpandedIcon = FileIcons.OpenFolder,
+                LabelToken = ExplorerThemeTokens.FolderToken,
+            })];
+        }
+
         string folder = parentId ?? Root;
         _listed.Add(folder);
         _watcher.Watch(folder);
@@ -282,7 +350,11 @@ public sealed partial class FileExplorer : ITreeDataProvider, IDisposable
     public void Dispose()
     {
         _workbench.ActiveEditorChanged -= OnActiveEditorChanged;
-        _subscription.Dispose();
+        foreach (IDisposable subscription in _subscriptions)
+        {
+            subscription.Dispose();
+        }
+
         _watcher.Dispose();
         _reveal?.Cancel();
     }
@@ -346,6 +418,23 @@ public sealed partial class FileExplorer : ITreeDataProvider, IDisposable
         {
             RefreshFolder(folder);
         }
+    }
+
+    /**
+    * <summary>
+    * Shows the workspace's folders anew after its file changed them: the folders listed
+    * that are in none of them now are no longer watched, and the tree's top is listed again.
+    * </summary>
+    */
+    private void OnWorkspaceChanged()
+    {
+        foreach (string folder in _listed.Where(listed => FolderOf(listed) is null).ToList())
+        {
+            _listed.Remove(folder);
+            _watcher.Unwatch(folder);
+        }
+
+        _workbench.RefreshTree(WorkbenchRegion.SidePanel, ViewId, null);
     }
 
     /**

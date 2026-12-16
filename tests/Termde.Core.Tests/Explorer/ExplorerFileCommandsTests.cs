@@ -23,6 +23,7 @@ using Termde.Core.Keymaps;
 using Termde.Core.Notifications;
 using Termde.Core.Platform.Clipboard;
 using Termde.Core.Platform.Trash;
+using Termde.Core.Tests.Workspaces;
 using Termde.Core.Themes;
 using Termde.Core.Views;
 using Termde.Sdk.Commands;
@@ -75,6 +76,9 @@ public sealed class ExplorerFileCommandsTests : IDisposable
     /** <summary>The clipboard.</summary> */
     private readonly FakeClipboard _clipboard = new();
 
+    /** <summary>The workspace, the folder alone until a test shows others.</summary> */
+    private readonly TestWorkspace _workspace;
+
     /** <summary>The Explorer.</summary> */
     private readonly FileExplorer _explorer;
 
@@ -109,7 +113,8 @@ public sealed class ExplorerFileCommandsTests : IDisposable
         _buffers = new BufferManager(settings, _notifications, _events, _loop, time, NullLogger<BufferManager>.Instance);
         FileActions actions = new(_buffers, _workbench, _workbench, _notifications, files, _loop);
         _editors = new EditorService(_buffers, _workbench, _notifications, actions);
-        _explorer = new FileExplorer(_workbench, actions, settings, _events, _loop, new NothingIgnored(), TimeProvider.System, NullLogger<FileExplorer>.Instance);
+        _workspace = new TestWorkspace(_folder, _events);
+        _explorer = new FileExplorer(_workbench, actions, _workspace, settings, _events, _loop, new NothingIgnored(), TimeProvider.System, NullLogger<FileExplorer>.Instance);
         ExplorerFileActions fileActions = new(_explorer, actions, _buffers, _workbench, _workbench, _notifications, _trash, NullLogger<ExplorerFileActions>.Instance);
 
         object[] contributors =
@@ -490,6 +495,42 @@ public sealed class ExplorerFileCommandsTests : IDisposable
         Press("ctrl+k", "p");
         Until(() => _notifications.Recent.Count == 1);
         Assert.Equal("Cannot copy the path: xclip failed.", _notifications.Recent[0].Message);
+    }
+
+    /**
+    * <summary>
+    * In a workspace of several folders, the folders at the tree's top are left alone, since
+    * only the workspace file adds and takes them away: renaming, moving, duplicating, or
+    * deleting one says so and asks nothing. Copy Relative Path goes from the folder the item
+    * is in.
+    * </summary>
+    */
+    [Fact]
+    public void TheWorkspacesFoldersAreLeftAlone()
+    {
+        Write("other/o.txt", "o");
+        _workspace.ShowFolders(At("src"), At("other"));
+        WaitFor("src", "other");
+
+        Select("src");
+        string[] keys = ["f2", "delete", "shift+delete"];
+        string[] doings = ["rename", "delete", "delete"];
+        for (int index = 0; index < keys.Length; index++)
+        {
+            Press(keys[index]);
+            Assert.Null(_workbench.Current.Dialog);
+            Assert.Equal($"Cannot {doings[index]} src here: it is a folder of the workspace, which .termde/workspace.toml lists.", _notifications.Recent[^1].Message);
+        }
+
+        Run(ExplorerFileCommands.MoveId);
+        Run(ExplorerFileCommands.DuplicateId);
+        Assert.Null(_workbench.Current.Dialog);
+        Assert.Equal(5, _notifications.Recent.Count);
+        Assert.True(Directory.Exists(At("src")));
+
+        Select("other", "other/o.txt");
+        Run(ExplorerFileCommands.CopyRelativePathId);
+        Until(() => _clipboard.Text == "o.txt");
     }
 
     /**

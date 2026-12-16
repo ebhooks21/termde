@@ -19,6 +19,7 @@ using Termde.Core.Explorer;
 using Termde.Core.Files;
 using Termde.Core.Keymaps;
 using Termde.Core.Notifications;
+using Termde.Core.Tests.Workspaces;
 using Termde.Core.Themes;
 using Termde.Core.Views;
 using Termde.Sdk.Commands;
@@ -66,6 +67,9 @@ public sealed class FileExplorerTests : IDisposable
     /** <summary>What git ignores.</summary> */
     private readonly FakeGit _git;
 
+    /** <summary>The workspace, the folder alone until a test shows others.</summary> */
+    private readonly TestWorkspace _workspace;
+
     /** <summary>The Explorer under test.</summary> */
     private readonly FileExplorer _explorer;
 
@@ -95,7 +99,8 @@ public sealed class FileExplorerTests : IDisposable
         _workbench = new Workbench(_loop, _events, context, notifications, keymap, registry, _dispatcher, themes, _settings, files, time);
         _buffers = new BufferManager(_settings, notifications, _events, _loop, time, NullLogger<BufferManager>.Instance);
         _files = new FileActions(_buffers, _workbench, _workbench, notifications, files, _loop);
-        _explorer = new FileExplorer(_workbench, _files, _settings, _events, _loop, _git, TimeProvider.System, NullLogger<FileExplorer>.Instance);
+        _workspace = new TestWorkspace(_folder, _events);
+        _explorer = new FileExplorer(_workbench, _files, _workspace, _settings, _events, _loop, _git, TimeProvider.System, NullLogger<FileExplorer>.Instance);
 
         LayoutCommands layout = new(_workbench);
         TreeCommands trees = new(_workbench);
@@ -295,6 +300,57 @@ public sealed class FileExplorerTests : IDisposable
 
         string outside = Path.Combine(Path.GetTempPath(), "outside.txt");
         Assert.False(RunAsync(() => _explorer.RevealAsync(outside)));
+        Assert.False(RunAsync(() => _explorer.RevealAsync(_folder)));
+    }
+
+    /**
+    * <summary>
+    * A workspace of several folders shows each as a top item, named and ordered as its file
+    * lists them, and listed when expanded; files are revealed in the folder they are in, and
+    * a path in none of them is not. When the workspace's folders change, the tree follows,
+    * keeping the folders expanded that it still shows, and the folders in none of them are
+    * no longer watched.
+    * </summary>
+    */
+    [Fact]
+    public void AWorkspaceOfSeveralFoldersShowsEachAsAnItem()
+    {
+        Write("app/src/a.cs");
+        string b = Write("lib/b.cs");
+        string notes = Write("notes.txt");
+        string src = Path.Combine(_folder, "app", "src");
+        string lib = Path.Combine(_folder, "lib");
+        Show();
+        WaitFor("▸ app", "▸ lib", "  notes.txt");
+        Assert.False(_explorer.ShowsFolders);
+        Assert.False(_explorer.IsWorkspaceFolder(_folder));
+
+        _workspace.ShowFolders(src, lib);
+        WaitFor("▸ src", "▸ lib");
+        Assert.True(_explorer.ShowsFolders);
+        Assert.Equal(src, _explorer.Root);
+        Assert.Equal(ExplorerThemeTokens.FolderToken, Label(Tree(), 0).Style);
+        Assert.Empty(_explorer.WatchedFolders);
+        Assert.True(_explorer.IsWorkspaceFolder(lib));
+        Assert.False(_explorer.IsWorkspaceFolder(b));
+        Assert.Equal(lib, _explorer.FolderOf(b));
+        Assert.Null(_explorer.FolderOf(notes));
+
+        Assert.True(RunAsync(() => _explorer.RevealAsync(b)));
+        WaitFor("▸ src", "▾ lib", "    b.cs");
+        Assert.Equal(b, _workbench.GetTreeSelection(WorkbenchRegion.SidePanel, FileExplorer.ViewId));
+        Assert.True(RunAsync(() => _explorer.RevealAsync(src)));
+        Assert.Equal(src, _workbench.GetTreeSelection(WorkbenchRegion.SidePanel, FileExplorer.ViewId));
+        Assert.False(RunAsync(() => _explorer.RevealAsync(notes)));
+        Assert.Equal([lib], _explorer.WatchedFolders);
+
+        Write("lib/c.cs");
+        WaitFor("▸ src", "▾ lib", "    b.cs", "    c.cs");
+
+        // lib stays expanded: the tree keeps what is expanded by path
+        _workspace.ShowFolders(_folder);
+        WaitFor("▸ app", "▾ lib", "    b.cs", "    c.cs", "  notes.txt");
+        Assert.False(_explorer.ShowsFolders);
         Assert.False(RunAsync(() => _explorer.RevealAsync(_folder)));
     }
 

@@ -7,7 +7,6 @@
 * They are the items of the Explorer's context menu.
 */
 
-using Termde.Core.Files;
 using Termde.Core.Platform.Clipboard;
 using Termde.Core.Views;
 using Termde.Sdk.Commands;
@@ -54,7 +53,7 @@ public sealed class ExplorerFileCommands(Workbench workbench, FileExplorer explo
     /** <summary>The id of the command that copies an item's full path.</summary> */
     public const string CopyPathId = "file.copyPath";
 
-    /** <summary>The id of the command that copies an item's path from the workspace folder.</summary> */
+    /** <summary>The id of the command that copies an item's path from the workspace folder it is in.</summary> */
     public const string CopyRelativePathId = "file.copyRelativePath";
 
     /** <summary>The category of the commands on the Explorer's items.</summary> */
@@ -200,13 +199,14 @@ public sealed class ExplorerFileCommands(Workbench workbench, FileExplorer explo
 
     /**
     * <summary>
-    * A path from the workspace folder.
+    * A path from the workspace's folder it is in, as VS Code gives it in a workspace of
+    * several folders.
     * </summary>
     * <param name="path">The full path.</param>
-    * <returns>The path from there, such as "src/a.txt"; the full path when it is not in that folder.</returns>
+    * <returns>The path from there, such as "src/a.txt"; the full path when it is in none of them.</returns>
     */
     private string RelativePath(string path)
     {
-        return FilePaths.IsAtOrBelow(path, explorer.Root) ? Path.GetRelativePath(explorer.Root, path) : path;
+        return explorer.FolderOf(path) is { } folder ? Path.GetRelativePath(folder, path) : path;
     }
 }
