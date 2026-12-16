@@ -27,10 +27,11 @@ namespace Termde.Core.Editors;
 * Opens, saves, and closes buffers, asking the user where the answer is theirs. It belongs to
 * the editor's loop thread: its methods start there, and their awaits come back there through
 * the loop's synchronization context. Every method reports what fails as a notification and
-* returns, so a command that runs one never fails because of a file.
+* returns, so a command that runs one never fails because of a file. It opens files for
+* features through <see cref="IFileOpener"/> too.
 * </summary>
 */
-public sealed class FileActions
+public sealed class FileActions : IFileOpener
 {
     /** <summary>The button that saves.</summary> */
     public const string SaveButton = "save";
@@ -127,14 +128,30 @@ public sealed class FileActions
     */
     public Editor? Open(string path)
     {
+        return Open(path, EditorPlacement.OwnTab);
+    }
+
+    /**
+    * <summary>
+    * Opens a file, or the buffer already open for it, in an editor on top, a new editor
+    * going where the placement says. A file that looks binary is asked about on the loop,
+    * after this returns, and opens there if the user agrees; a file that cannot be opened is
+    * reported.
+    * </summary>
+    * <param name="path">The file.</param>
+    * <param name="placement">Where a new editor goes: a tab of its own, or the tab on top.</param>
+    * <returns>The editor; null when the file did not open now.</returns>
+    */
+    public Editor? Open(string path, EditorPlacement placement)
+    {
         ArgumentException.ThrowIfNullOrEmpty(path);
         try
         {
-            return _workbench.ShowBuffer(_buffers.Open(path));
+            return _workbench.ShowBuffer(_buffers.Open(path), placement);
         }
         catch (NotTextFileException)
         {
-            _loop.Post(() => _ = OpenBinaryAsync(path));
+            _loop.Post(() => _ = OpenBinaryAsync(path, placement));
             return null;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or TextTooLongException)
@@ -142,6 +159,12 @@ public sealed class FileActions
             ReportCannot("open", path, exception);
             return null;
         }
+    }
+
+    /** <inheritdoc/> */
+    public bool OpenFile(string path, EditorPlacement placement = EditorPlacement.OwnTab)
+    {
+        return Open(path, placement) is not null;
     }
 
     /**
@@ -580,9 +603,10 @@ public sealed class FileActions
     * Asks before opening a file that looks binary, and opens it as text if the user agrees.
     * </summary>
     * <param name="path">The file.</param>
+    * <param name="placement">Where its editor goes.</param>
     * <returns>A task that completes when the user answered and the file opened, or not.</returns>
     */
-    private async Task OpenBinaryAsync(string path)
+    private async Task OpenBinaryAsync(string path, EditorPlacement placement)
     {
         Confirmation question = new()
         {
@@ -608,7 +632,7 @@ public sealed class FileActions
 
         try
         {
-            _workbench.ShowBuffer(_buffers.Open(path, allowBinary: true));
+            _workbench.ShowBuffer(_buffers.Open(path, allowBinary: true), placement);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or TextTooLongException)
         {

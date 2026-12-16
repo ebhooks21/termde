@@ -367,6 +367,7 @@ internal static class TermdeHost
     {
         services.AddSingleton<EditorService>();
         services.AddSingleton<FileActions>();
+        services.AddSingleton<IFileOpener>(services => services.GetRequiredService<FileActions>());
         services.AddSingleton<IGitIgnoreChecker, GitIgnoreChecker>();
         services.AddSingleton<FileExplorer>();
         services.AddSingleton<ExplorerFileActions>();

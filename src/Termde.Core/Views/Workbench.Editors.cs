@@ -77,6 +77,23 @@ public sealed partial class Workbench
     */
     public Editor ShowBuffer(EditorBuffer buffer)
     {
+        return ShowBuffer(buffer, EditorPlacement.OwnTab);
+    }
+
+    /**
+    * <summary>
+    * Shows a buffer in the editor area, with the focus there: a buffer with an editor comes
+    * to the top in its tab. Otherwise its new editor goes in a new tab after the others, or,
+    * for <see cref="EditorPlacement.ActiveTab"/>, in the tab on top in place of the editor it
+    * shows, whose buffer stays open without a tab, as Vim's <c>:e</c> keeps it; a tab on top
+    * that shows no editor, or none at all, gets a new tab.
+    * </summary>
+    * <param name="buffer">The buffer.</param>
+    * <param name="placement">Where a new editor goes.</param>
+    * <returns>The buffer's editor.</returns>
+    */
+    public Editor ShowBuffer(EditorBuffer buffer, EditorPlacement placement)
+    {
         ArgumentNullException.ThrowIfNull(buffer);
         List<OpenView> views = _views[WorkbenchRegion.Editor];
         int index = views.FindIndex(view => view is EditorOpenView open && open.Editor.Buffer == buffer);
@@ -85,6 +102,7 @@ public sealed partial class Workbench
         {
             shown = (EditorOpenView)views[index];
             views.RemoveAt(index);
+            views.Add(shown);
         }
         else
         {
@@ -93,10 +111,20 @@ public sealed partial class Workbench
             editor.SetSize(content.Width, EditorRows(content));
             editor.Changed += OnEditorChanged;
             shown = new EditorOpenView(editor);
-            _tabs.Add(shown);
+            if (placement == EditorPlacement.ActiveTab && views is [.., EditorOpenView replaced])
+            {
+                // The new editor takes the tab's place first, so the editor area is never without one
+                _tabs.Insert(_tabs.IndexOf(replaced), shown);
+                views.Add(shown);
+                Remove(views, views.Count - 2);
+            }
+            else
+            {
+                _tabs.Add(shown);
+                views.Add(shown);
+            }
         }
 
-        views.Add(shown);
         _focus = WorkbenchRegion.Editor;
         _find.HasFocus = false;
         Publish();
