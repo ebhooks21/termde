@@ -2,7 +2,8 @@
 * Settings.cs
 * Author: Eric Hooks, 2026
 * Purpose: Holds the registered settings and the values each configuration layer sets, and
-* gives every setting's value in effect: the workspace's, else the user's, else the default.
+* gives every setting's value in effect: the workspace's, else the user's, else the default;
+* and each layer's own value, for a settings editor.
 */
 
 using System.Collections.Frozen;
@@ -83,6 +84,30 @@ public sealed class Settings : ISettings
         }
 
         return layers.User.ContainsKey(setting.Key) ? ConfigurationLayer.User : ConfigurationLayer.Default;
+    }
+
+    /**
+    * <summary>
+    * Gets the value one layer gives a setting: its default, or the value the user's or the
+    * workspace's file sets, as last applied, whether or not a higher layer hides it, so a
+    * settings editor can show each file's value.
+    * </summary>
+    * <param name="setting">The setting.</param>
+    * <param name="layer">The layer.</param>
+    * <param name="value">The value, converted to the setting's type; null when the layer does not set it.</param>
+    * <returns>True when the layer sets it; always for the default layer.</returns>
+    */
+    public bool TryGetLayerValue(SettingDefinition setting, ConfigurationLayer layer, [NotNullWhen(true)] out object? value)
+    {
+        ArgumentNullException.ThrowIfNull(setting);
+        Layers layers = _layers;
+        value = layer switch
+        {
+            ConfigurationLayer.Default => setting.DefaultValue,
+            ConfigurationLayer.User => layers.User.GetValueOrDefault(setting.Key),
+            _ => layers.Workspace.GetValueOrDefault(setting.Key),
+        };
+        return value is not null;
     }
 
     /** <inheritdoc/> */

@@ -4,7 +4,8 @@
 * Purpose: Loads the user's and the workspace's configuration files into the settings and the
 * keymap, reports their problems as notifications, and reloads them when they change. The
 * workspace's file applies only once the workspace service says so: in a workspace the user
-* trusts.
+* trusts. It also names each layer's file, and says whether it was valid TOML, for a settings
+* editor.
 */
 
 using Microsoft.Extensions.Logging;
@@ -118,6 +119,49 @@ public sealed partial class ConfigurationService : IDisposable
 
     /** <summary>Whether the workspace's file applies: false until <see cref="SetWorkspaceFileApplies"/> says it does.</summary> */
     public bool WorkspaceFileApplies { get; private set; }
+
+    /**
+    * <summary>
+    * The file that sets a configuration layer.
+    * </summary>
+    * <param name="layer">The user or workspace layer.</param>
+    * <returns>The file, as a full path.</returns>
+    * <exception cref="ArgumentException">The layer is the default layer, which no file sets.</exception>
+    */
+    public string GetFile(ConfigurationLayer layer)
+    {
+        return State(layer).Path;
+    }
+
+    /**
+    * <summary>
+    * The file that sets a configuration layer, as messages name it, such as
+    * "~/.config/termde/config.toml".
+    * </summary>
+    * <param name="layer">The user or workspace layer.</param>
+    * <returns>The name.</returns>
+    * <exception cref="ArgumentException">The layer is the default layer, which no file sets.</exception>
+    */
+    public string GetLocation(ConfigurationLayer layer)
+    {
+        return State(layer).Location;
+    }
+
+    /**
+    * <summary>
+    * Whether a layer's file was valid TOML when it was last read, or did not exist; false
+    * while it has a mistake that keeps it from applying, so a settings editor leaves it to be
+    * fixed by hand. True before it was read, and for the workspace's file while it does not
+    * apply. Read on the editor's loop.
+    * </summary>
+    * <param name="layer">The user or workspace layer.</param>
+    * <returns>True unless it was read and is not valid TOML.</returns>
+    * <exception cref="ArgumentException">The layer is the default layer, which no file sets.</exception>
+    */
+    public bool IsValidToml(ConfigurationLayer layer)
+    {
+        return State(layer).IsValidToml;
+    }
 
     /**
     * <summary>
@@ -324,6 +368,7 @@ public sealed partial class ConfigurationService : IDisposable
         {
             ConfigurationFileContents contents = read.Text is null ? ConfigurationFileContents.Empty : ConfigurationReader.Read(read.Text, state.Location, _settings);
             problems.AddRange(contents.Problems);
+            state.IsValidToml = contents.IsValid;
             if (contents.IsValid)
             {
                 changed = _settings.SetLayer(state.Layer, contents.Values);
@@ -343,6 +388,19 @@ public sealed partial class ConfigurationService : IDisposable
             .Select(diagnostic => new ConfigurationProblem(diagnostic.Severity, diagnostic.Origin ?? state.Location, diagnostic.Message));
         Notify(state, [.. problems.Where(problem => problem.Severity != NotificationSeverity.Information), .. bindingProblems]);
         return changed;
+    }
+
+    /**
+    * <summary>
+    * The state of the file that sets a layer.
+    * </summary>
+    * <param name="layer">The user or workspace layer.</param>
+    * <returns>Its state.</returns>
+    * <exception cref="ArgumentException">The layer is the default layer, which no file sets.</exception>
+    */
+    private FileState State(ConfigurationLayer layer)
+    {
+        return _states.FirstOrDefault(state => state.Layer == layer) ?? throw new ArgumentException("Only the user and workspace layers have files.", nameof(layer));
     }
 
     /**
@@ -464,6 +522,9 @@ public sealed partial class ConfigurationService : IDisposable
         /** <summary>True once a version of it (or its absence) has been applied.</summary> */
         public bool HasApplied { get; set; }
 
+        /** <summary>False when it was last read and is not valid TOML.</summary> */
+        public bool IsValidToml { get; set; } = true;
+
         /** <summary>The problems found when it was read last.</summary> */
         public IReadOnlyList<ConfigurationProblem> Problems { get; set; } = [];
 
@@ -479,6 +540,7 @@ public sealed partial class ConfigurationService : IDisposable
             Text = null;
             Error = null;
             HasApplied = false;
+            IsValidToml = true;
             Problems = [];
         }
     }
