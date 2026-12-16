@@ -7,7 +7,8 @@
 * and completing it (as Open File's paths do), found by their descriptions, opened on one,
 * and filled again in place, its rows with their keys at the right, the preview of its
 * selected item, cut or wrapped, the mouse on it, answering it, and laying it out in cells in
-* the middle of the window, or over most of it for a list with a preview.
+* the middle of the window, or over most of it for a list with a preview, the rows taking
+* their share of its width.
 */
 
 using System.Text;
@@ -61,6 +62,9 @@ public sealed partial class Workbench : IDialogService
 
     /** <summary>The fewest cells a large pick list's rows keep beside a preview; a narrower list shows no preview.</summary> */
     public const int MinListWidthBesidePreview = 36;
+
+    /** <summary>The fewest cells a large pick list's preview takes, its line down included; with less room it is left out.</summary> */
+    public const int MinPreviewWidth = 24;
 
     /** <summary>The cells between two buttons.</summary> */
     private const int ButtonGap = 2;
@@ -131,6 +135,7 @@ public sealed partial class Workbench : IDialogService
             InitialIndex = list.SelectedIndex,
             SearchesDescriptions = list.SearchesDescriptions,
             WrapsPreview = list.WrapsPreview,
+            ListWidthPercent = Math.Clamp(list.ListWidthPercent, 20, 80),
         };
         return AskAsync<PickListItem<T>?>(dialog, cancellationToken);
     }
@@ -999,9 +1004,10 @@ public sealed partial class Workbench : IDialogService
     * <summary>
     * Lays a pick list with a preview out over most of the window, a tenth of it left free on
     * each side: its filter across the top, a line, then the matching items at the left, as
-    * many as fit, and, when the list keeps <see cref="MinListWidthBesidePreview"/> cells
-    * beside it and the box has rows for them, a line down and the preview of the selected
-    * item at the right.
+    * many as fit, in the list's share of the width, and, when the list keeps
+    * <see cref="MinListWidthBesidePreview"/> cells beside it, the preview keeps
+    * <see cref="MinPreviewWidth"/>, and the box has rows for them, a line down and the preview
+    * of the selected item at the right.
     * </summary>
     * <param name="dialog">The pick list.</param>
     * <returns>The dialog and the cursor.</returns>
@@ -1016,7 +1022,8 @@ public sealed partial class Workbench : IDialogService
             Math.Max(0, _windowColumns - (2 * marginColumns)),
             Math.Max(0, _windowRows - (2 * marginRows)));
         int inner = Math.Max(0, bounds.Width - 2);
-        int listWidth = inner / 2 >= MinListWidthBesidePreview ? inner / 2 : inner;
+        int share = inner * dialog.ListWidthPercent / 100;
+        int listWidth = share >= MinListWidthBesidePreview && inner - share >= MinPreviewWidth ? share : inner;
         int rows = Math.Max(0, bounds.Height - 4);
         int count = dialog.Matches.Count;
         dialog.Shown = Math.Min(count, rows);
@@ -1609,6 +1616,9 @@ public sealed partial class Workbench : IDialogService
 
         /** <summary>Whether the preview's lines wrap rather than being cut.</summary> */
         public bool WrapsPreview { get; init; }
+
+        /** <summary>The share of the box's width, in percent, that the rows take beside the preview.</summary> */
+        public int ListWidthPercent { get; init; } = 50;
 
         /** <summary>Whether the next layout scrolls the selected item to the middle of the rows, as when the list opens on it.</summary> */
         public bool CentersSelection { get; set; }

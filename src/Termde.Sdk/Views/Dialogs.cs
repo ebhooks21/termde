@@ -4,7 +4,8 @@
 * Purpose: The dialogs' contracts: what a feature asks with (a confirmation with buttons, a
 * text prompt, and a pick list filtered as the user types, whose items can follow the text
 * and complete it, as paths do, show the keys that run them, be found by their descriptions,
-* open with one selected, and be previewed beside the list), the service that shows them one
+* open with one selected, and be previewed beside the list, which can take more of the width
+* than the preview), the service that shows them one
 * at a time and returns the answers, and what a snapshot of the open dialog holds, laid out in
 * cells.
 */
@@ -218,6 +219,16 @@ public sealed record PickList<T>
     * </summary>
     */
     public bool WrapsPreview { get; init; }
+
+    /**
+    * <summary>
+    * The share of the box's width, in percent, that the list's rows take beside the
+    * preview: half by default, more for a list whose rows matter more than its preview, such
+    * as settings with their values. Kept between 20 and 80; the preview shows only while it
+    * and the list both have room.
+    * </summary>
+    */
+    public int ListWidthPercent { get; init; } = 50;
 }
 
 /**

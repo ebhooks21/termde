@@ -969,6 +969,39 @@ public sealed class WorkbenchDialogTests : IDisposable
 
     /**
     * <summary>
+    * A list can take more of the box's width than its preview, which shows while both have
+    * room: 60 percent of 78 cells is 46 for the rows, 29 for the preview's text; of 62, 37
+    * and 22; a list that leaves its preview fewer than 24 cells shows none.
+    * </summary>
+    */
+    [Fact]
+    public void APickListCanTakeMoreOfTheWidthThanItsPreview()
+    {
+        _workbench.SetWindowSize(100, 30);
+        PickList<int> list = new()
+        {
+            Title = "Settings",
+            Items = [new PickListItem<int>(1, "editor.tab-size") { Keys = "• 8 (user)" }],
+            Preview = (_, _) => Task.FromResult<IReadOnlyList<StyledLine>>([StyledLine.Plain("How many cells apart tab stops are")]),
+            ListWidthPercent = 60,
+        };
+        _ = _workbench.PickAsync(list, TestContext.Current.CancellationToken);
+        Assert.Equal(44, Dialog().Items[0].Text.Text.Length);
+        Assert.Equal(10 + 1 + 46, Dialog().Preview!.Divider);
+        Assert.Equal(29, Dialog().Preview!.Bounds.Width);
+
+        _workbench.SetWindowSize(80, 24);
+        Assert.Equal(8 + 1 + 37, Dialog().Preview!.Divider);
+        Assert.Equal(22, Dialog().Preview!.Bounds.Width);
+        Press("escape");
+
+        _ = _workbench.PickAsync(list with { ListWidthPercent = 70 }, TestContext.Current.CancellationToken);
+        Assert.Null(Dialog().Preview);
+        Assert.Equal(60, Dialog().Items[0].Text.Text.Length);
+    }
+
+    /**
+    * <summary>
     * The open dialog, which must be open.
     * </summary>
     * <returns>The dialog.</returns>
