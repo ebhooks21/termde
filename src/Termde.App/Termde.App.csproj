@@ -22,6 +22,7 @@ Purpose: The termde executable: the entry point that wires the core, the fronten
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\extensions\Termde.Extensions.FileFinder\Termde.Extensions.FileFinder.csproj" />
     <ProjectReference Include="..\Termde.Core\Termde.Core.csproj" />
     <ProjectReference Include="..\Termde.Sdk\Termde.Sdk.csproj" />
     <ProjectReference Include="..\Termde.Tui\Termde.Tui.csproj" />

@@ -30,10 +30,12 @@ using Termde.Core.Themes;
 using Termde.Core.Threading;
 using Termde.Core.Views;
 using Termde.Core.Workspaces;
+using Termde.Extensions.FileFinder;
 using Termde.Sdk.Commands;
 using Termde.Sdk.Configuration;
 using Termde.Sdk.Context;
 using Termde.Sdk.Events;
+using Termde.Sdk.Extensions;
 using Termde.Sdk.Keymaps;
 using Termde.Sdk.Notifications;
 using Termde.Sdk.Themes;
@@ -214,6 +216,9 @@ internal static class TermdeHost
     */
     private static void AddExtensions(IServiceCollection services)
     {
+        // termde's built-in extensions, registered as extensions only: the host adds what they bring while they are on
+        services.AddSingleton<IExtension, FileFinderExtension>();
+
         services.AddSingleton<ExtensionHost>();
         services.AddSingleton<ISettingContributor>(services => services.GetRequiredService<ExtensionHost>());
 

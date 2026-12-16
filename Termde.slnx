@@ -2,6 +2,9 @@
   <Folder Name="/benchmarks/">
     <Project Path="benchmarks/Termde.Benchmarks/Termde.Benchmarks.csproj" />
   </Folder>
+  <Folder Name="/extensions/">
+    <Project Path="extensions/Termde.Extensions.FileFinder/Termde.Extensions.FileFinder.csproj" />
+  </Folder>
   <Folder Name="/src/">
     <Project Path="src/Termde.App/Termde.App.csproj" />
     <Project Path="src/Termde.Core/Termde.Core.csproj" />
@@ -12,6 +15,7 @@
     <Project Path="tests/Termde.App.Tests/Termde.App.Tests.csproj" />
     <Project Path="tests/Termde.Architecture.Tests/Termde.Architecture.Tests.csproj" />
     <Project Path="tests/Termde.Core.Tests/Termde.Core.Tests.csproj" />
+    <Project Path="tests/Termde.Extensions.FileFinder.Tests/Termde.Extensions.FileFinder.Tests.csproj" />
     <Project Path="tests/Termde.Tui.Tests/Termde.Tui.Tests.csproj" />
   </Folder>
 </Solution>

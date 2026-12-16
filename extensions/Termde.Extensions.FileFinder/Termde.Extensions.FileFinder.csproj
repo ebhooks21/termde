@@ -1,0 +1,18 @@
+<!--
+Termde.Extensions.FileFinder.csproj
+Author: Eric Hooks, 2026
+Purpose: The File Finder, a built-in extension: a large pick list of the workspace's files,
+         ranked by fuzzy match, with a preview of the selected file. Written only against
+         Termde.Sdk, as a plugin would be, which the architecture tests enforce.
+-->
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Termde.Extensions.FileFinder.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Termde.Sdk\Termde.Sdk.csproj" />
+  </ItemGroup>
+
+</Project>

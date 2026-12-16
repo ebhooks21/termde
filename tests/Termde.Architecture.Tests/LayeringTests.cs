@@ -3,7 +3,8 @@
 * Author: Eric Hooks, 2026
 * Purpose: Enforces the dependency rules between termde assemblies. Most importantly, the
 * editor core must never depend on a user interface library, which keeps the planned
-* client/server architecture possible.
+* client/server architecture possible, and the built-in extensions use only the contracts,
+* as plugins do, with no library depending on them.
 */
 
 using System.Reflection;
@@ -35,6 +36,14 @@ public sealed class LayeringTests
 
     /**
     * <summary>
+    * Matches termde's built-in extensions, which only the application references: they are
+    * leaves, added to termde as a plugin would be.
+    * </summary>
+    */
+    private const string ExtensionsFamily = "Termde.Extensions.*";
+
+    /**
+    * <summary>
     * Each library and the assemblies it must not reference. A name ending in ".*" forbids
     * the whole family of assemblies with that prefix.
     * </summary>
@@ -42,13 +51,15 @@ public sealed class LayeringTests
     public static TheoryData<string, string[]> ForbiddenReferences => new()
     {
         // Contracts stand alone, so plugins can reference them without the rest of the editor
-        { "Termde.Sdk", ["Termde.Core", "Termde.Tui", AppAssembly, SpectreFamily] },
+        { "Termde.Sdk", ["Termde.Core", "Termde.Tui", AppAssembly, SpectreFamily, ExtensionsFamily] },
 
         // The core is headless: no frontend and no user interface library
-        { "Termde.Core", ["Termde.Tui", AppAssembly, SpectreFamily] },
+        { "Termde.Core", ["Termde.Tui", AppAssembly, SpectreFamily, ExtensionsFamily] },
 
         // Frontends never depend on the application host
-        { "Termde.Tui", [AppAssembly] },
+        { "Termde.Tui", [AppAssembly, ExtensionsFamily] },
+        // Built-in extensions are written only against the contracts, as plugins are
+        { "Termde.Extensions.FileFinder", ["Termde.Core", "Termde.Tui", AppAssembly, SpectreFamily] },
     };
 
     /**

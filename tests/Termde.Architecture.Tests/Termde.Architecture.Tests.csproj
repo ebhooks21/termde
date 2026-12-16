@@ -7,6 +7,7 @@ Purpose: Architecture tests that enforce the dependency rules between termde ass
 <Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <ProjectReference Include="..\..\extensions\Termde.Extensions.FileFinder\Termde.Extensions.FileFinder.csproj" />
     <ProjectReference Include="..\..\src\Termde.Core\Termde.Core.csproj" />
     <ProjectReference Include="..\..\src\Termde.Sdk\Termde.Sdk.csproj" />
     <ProjectReference Include="..\..\src\Termde.Tui\Termde.Tui.csproj" />

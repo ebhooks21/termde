@@ -32,10 +32,13 @@ its buttons, the keys and clicks that answer it, and the keys it holds back), ed
 the standard keys (typing, deleting, undo and redo, selecting by word in selection mode, a
 double click, Go to Line, and a bracketed paste), typing help (brackets and quotes closed in
 pairs, typed over, and deleted together, and Enter's and a closing bracket's indentation),
-find and replace (the find bar opened by Ctrl+F with the word at the cursor, the matches
-counted and marked, typing, Alt+W and a click on a toggle, Enter, F3, and Shift+F3, Ctrl+H,
-replacing one match and all of them in one undo step, and Escape, in the bar and in the
-editor), and the clipboard (Ctrl+C, Ctrl+X, and Ctrl+V through OSC 52, and the primary
+find and replace (the find bar opened by Ctrl+F with the File Finder turned off in the
+configuration file, with the word at the cursor, the matches counted and marked, typing,
+Alt+W and a click on a toggle, Enter, F3, and Shift+F3, Ctrl+H, replacing one match and all
+of them in one undo step, and Escape, in the bar and in the editor), the File Finder (Ctrl+F's
+large list of the workspace's files without those git ignores, filtering, the preview, Enter
+and Ctrl+T, Escape, Ctrl+Shift+F for the find bar as the kitty keyboard protocol sends it,
+turning it off and on in the configuration file, and a narrow window), and the clipboard (Ctrl+C, Ctrl+X, and Ctrl+V through OSC 52, and the primary
 selection pasted by a middle click). A small screen
 emulator reads what is on screen, the color each cell's text is drawn in, which cells are
 in reverse video, and the cursor, because frames rewrite only the cells that changed. These are the paths unit tests cannot reach,
@@ -359,7 +362,7 @@ BRIGHT_BLACK, CYAN, BLUE = 8, 6, 4
 MENU_TITLES = " File  Edit  View  Workspace  Build  Run  VCS  Tools  Help"
 # The File menu as it opens from column 0, 36 columns wide
 FILE_MENU = ["┌──────────────────────────────────┐", "│ New File                  ctrl+n │", "│ Open File...              ctrl+o │",
-             "│ Open Folder...                   │", "├──────────────────────────────────┤", "│ Save                      ctrl+s │", "│ Save As...                       │",
+             "│ Go to File...             ctrl+f │", "│ Open Folder...                   │", "├──────────────────────────────────┤", "│ Save                      ctrl+s │", "│ Save As...                       │",
              "│ Save All                         │", "├──────────────────────────────────┤", "│ Revert File                      │",
              "│ Reopen with Encoding...          │", "│ Save with Encoding...            │", "│ Change Line Ending...            │",
              "├──────────────────────────────────┤", "│ Close Tab                 ctrl+w │", "├──────────────────────────────────┤",
@@ -822,7 +825,8 @@ if started(t, "typing help"):
     report("Ctrl+Q asks about the unsaved changes, and Don't Save exits with 0", quit_discarding(t))
 
 print("=== find and replace ===")
-t = Termde(cols=80, rows=24, files={"f.txt": "one two one\nthree one\nfour\n"})
+# With the File Finder turned off, Ctrl+F opens the find bar, as it does in the standard preset without the finder
+t = Termde(cols=80, rows=24, config="[extensions.file-finder]\nenabled = false\n", files={"f.txt": "one two one\nthree one\nfour\n"})
 if started(t, "find"):
     TEXT = EDITOR + 6
     FIELD = EDITOR + 9  # after a space and the label's column
@@ -836,7 +840,7 @@ if started(t, "find"):
 
     t.wait_for_screen(lambda s: s.part(2, EDITOR) == "    1 one two one")
     t.send(b"\x06")  # ctrl+f
-    report("Ctrl+F opens the find bar at the foot of the editor area, with the word at the cursor and the matches counted",
+    report("with the File Finder off, Ctrl+F opens the find bar at the foot of the editor area, with the word at the cursor and the matches counted",
            t.wait_for_screen(lambda s: bar(s, " 1 of 3 ", "one") and s.part(22, 64) == " Aa  ab  .*  ×" and s.cursor() == (FIELD + 3, 22)))
     s = t.screen()
     report("the selected match is in reverse video, and the others are marked",
@@ -886,6 +890,75 @@ if started(t, "find"):
     report("Escape in the editor closes the bar before it cancels the selection",
            t.wait_for_screen(lambda s: "Find" not in s.text() and s.is_reversed(TEXT, 2)))
     report("Ctrl+Q asks about the unsaved changes, and Don't Save exits with 0", quit_discarding(t))
+
+print("=== the File Finder ===")
+t = Termde(args=("--log-level", "debug"), files={"a.txt": "alpha\n"},
+           setup={"src/main.cs": "class Main\n{\n\tint x;\n}\n", "docs/readme.md": "# Read me\n", "bin/out.dll": "x", ".gitignore": "bin/\n"})
+if started(t, "file finder"):
+    # The finder lists the files each time it opens, so the repository can come after termde starts
+    subprocess.run(["git", "init", "-q", t.workspace], check=True)
+
+
+    def logged_twice(needle, timeout=5.0):
+        """Whether the log says something a second time, as when the extension is turned on again."""
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if t.log_text().count(needle) >= 2:
+                return True
+            t.pump(0.05)
+        return False
+
+
+    t.wait_for_screen(lambda s: s.part(2, EDITOR) == "    1 alpha")
+    t.send(b"\x06")  # ctrl+f
+    # In 100 by 30 the box leaves a tenth free on each side: columns 10 to 89 and rows 3 to 26, the line down it in column 50
+    report("Ctrl+F opens Go to File over most of the window, the files listed without those git ignores and the first previewed beside them",
+           t.wait_for_screen(lambda s: s.part(3, 10, 90).startswith("┌─ Go to File ─") and s.part(4, 10, 90).startswith("│ > Type to find a file")
+                             and [s.part(r, 11, 50).strip() for r in range(6, 11)] == [".gitignore", "a.txt", "docs/readme.md", "src/main.cs", ""]
+                             and s.at(50, 5) == "┬" and s.at(50, 17) == "│" and s.at(50, 26) == "┴" and s.part(6, 52, 89).rstrip() == "bin/"
+                             and s.is_reversed(12, 6) and not s.is_reversed(52, 6)))
+    t.send(b"main")
+    report("typing filters the files, and the preview follows with its tabs expanded",
+           t.wait_for_screen(lambda s: [s.part(r, 11, 50).strip() for r in (6, 7)] == ["src/main.cs", ""]
+                             and [s.part(r, 52, 89).rstrip() for r in range(6, 10)] == ["class Main", "{", "    int x;", "}"]))
+    t.send(b"\r")
+    report("Enter opens the file in the current tab, in place of the one it showed",
+           t.wait_for_screen(lambda s: s.part(1, EDITOR) == " main.cs ×" and s.part(2, EDITOR) == "    1 class Main" and "Go to File" not in s.text()))
+    t.send(b"\x06")
+    t.wait_for_screen(lambda s: "Go to File" in s.text())
+    t.send(b"read\x14")  # ctrl+t
+    report("Ctrl+T opens the file chosen in a new tab",
+           t.wait_for_screen(lambda s: s.part(1, EDITOR) == " main.cs ×  readme.md ×" and s.part(2, EDITOR) == "    1 # Read me" and "Go to File" not in s.text()))
+    t.send(b"\x06")
+    t.wait_for_screen(lambda s: "Go to File" in s.text())
+    t.send(b"\x1b")
+    report("Escape closes it", t.wait_for_screen(lambda s: "Go to File" not in s.text() and s.part(2, EDITOR) == "    1 # Read me"))
+    t.send(b"\x1b[102;6u")  # ctrl+shift+f, as the kitty keyboard protocol sends it
+    report("Ctrl+Shift+F opens the find bar while the finder has Ctrl+F", t.wait_for_screen(lambda s: s.part(28, EDITOR).startswith(" Find ")))
+    t.send(b"\x1b")
+    t.wait_for_screen(lambda s: not s.part(28, EDITOR).startswith(" Find "))
+    t.write_config("[extensions.file-finder]\nenabled = false\n")
+    report("turned off in config.toml, the extension goes at once", t.wait_for_log("Turned off the extension file-finder"))
+    t.send(b"\x06")
+    report("and Ctrl+F opens the find bar again", t.wait_for_screen(lambda s: s.part(28, EDITOR).startswith(" Find ") and "Go to File" not in s.text()))
+    t.send(b"\x1b")
+    t.wait_for_screen(lambda s: not s.part(28, EDITOR).startswith(" Find "))
+    t.send(b"\x1b[21~")  # f10
+    report("and Go to File leaves the File menu", t.wait_for_screen(lambda s: "│ Open File..." in s.text() and "Go to File" not in s.text()))
+    t.send(b"\x1b")
+    t.wait_for_screen(lambda s: "│ Open File..." not in s.text())
+    t.resize(80, 24)
+    t.write_config("")
+    report("turned on again, it comes back at once", logged_twice("Turned on the extension file-finder"))
+    t.send(b"\x06")
+    # In 80 by 24 the box is in columns 8 to 71 and rows 2 to 21, too narrow for the preview
+    report("in a narrow window the list has the whole box, without a preview",
+           t.wait_for_screen(lambda s: s.part(2, 8, 72).startswith("┌─ Go to File ─") and s.part(4, 8, 72) == "├" + "─" * 62 + "┤"
+                             and s.part(5, 9, 71).strip() == ".gitignore" and s.part(21, 8, 72) == "└" + "─" * 62 + "┘"))
+    t.send(b"\x1b")
+    t.wait_for_screen(lambda s: "Go to File" not in s.text())
+    t.send(b"\x11")
+    report("Ctrl+Q exits with 0", t.wait_exit() == 0)
 
 print("=== the clipboard ===")
 t = Termde(cols=80, rows=24, files={"c.txt": "one two\nthree\n"})
@@ -970,19 +1043,20 @@ if started(t, "menu bar"):
     t.send(b"\x1b[21~")  # f10
     # The File menu is 36 columns wide from column 0, the file commands before Close Tab and Quit, New File selected
     report("F10 opens the File menu below its title, its title in the menu's style, the first item selected, and the cursor hidden",
-           t.wait_for_screen(lambda s: [s.part(r, 0, 36) for r in range(1, 19)] == FILE_MENU
+           t.wait_for_screen(lambda s: [s.part(r, 0, 36) for r in range(1, 20)] == FILE_MENU
                              and not s.is_reversed(2, 0) and s.is_reversed(8, 0) and s.is_reversed(2, 2) and not s.is_reversed(2, 3) and s.cursor() is None))
     t.send(b"\x1b[C")  # right
+    # Find has Ctrl+Shift+F while the File Finder has Ctrl+F
     report("Right opens the next menu, Edit, with the editing, clipboard, and find commands and the standard preset's keys",
-           t.wait_for_screen(lambda s: [s.part(r, 6, 42) for r in range(1, 19)] == ["┌──────────────────────────────────┐", "│ Undo                    ctrl+z   │",
-                                                                                      "│ Redo                    ctrl+y   │", "├──────────────────────────────────┤",
-                                                                                      "│ Cut                     ctrl+x   │", "│ Copy                    ctrl+c   │",
-                                                                                      "│ Paste                   ctrl+v   │", "├──────────────────────────────────┤",
-                                                                                      "│ Select All              ctrl+a   │", "│ Toggle Selection Mode   ctrl+6   │",
-                                                                                      "├──────────────────────────────────┤", "│ Find                    ctrl+f   │",
-                                                                                      "│ Replace                 ctrl+h   │", "│ Find Next               f3       │",
-                                                                                      "│ Find Previous           shift+f3 │", "├──────────────────────────────────┤",
-                                                                                      "│ Go to Line              ctrl+g   │", "└──────────────────────────────────┘"]
+           t.wait_for_screen(lambda s: [s.part(r, 6, 46) for r in range(1, 19)] == ["┌──────────────────────────────────────┐", "│ Undo                    ctrl+z       │",
+                                                                                      "│ Redo                    ctrl+y       │", "├──────────────────────────────────────┤",
+                                                                                      "│ Cut                     ctrl+x       │", "│ Copy                    ctrl+c       │",
+                                                                                      "│ Paste                   ctrl+v       │", "├──────────────────────────────────────┤",
+                                                                                      "│ Select All              ctrl+a       │", "│ Toggle Selection Mode   ctrl+6       │",
+                                                                                      "├──────────────────────────────────────┤", "│ Find                    ctrl+shift+f │",
+                                                                                      "│ Replace                 ctrl+h       │", "│ Find Next               f3           │",
+                                                                                      "│ Find Previous           shift+f3     │", "├──────────────────────────────────────┤",
+                                                                                      "│ Go to Line              ctrl+g       │", "└──────────────────────────────────────┘"]
                              and "Close Tab" not in s.text()))
     t.send(b"\x1b[C\x1b[C")  # right, right
     # The folder opened is not a workspace: it can become one, and there is nothing to trust, so those items are disabled
