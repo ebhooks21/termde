@@ -1,7 +1,9 @@
 # Explorer
-The Explorer shows the workspace folder as a tree in the side panel: the folder termde opened ([configuration.md](configuration.md#the-files)). This guide covers what it shows, its keys and mouse, creating, moving, and deleting files in it, how it follows the disk and the active editor, its settings, and how it is built. It is the first entry of the icon bar, so it is what the side panel shows when termde starts; View > Explorer, or a click on its icon, shows and hides it ([workbench.md](workbench.md#icon-bar)).
+The Explorer shows the workspace's folders as a tree in the side panel: the folder termde opened, or the folders its `.termde/workspace.toml` lists ([workspaces.md](workspaces.md#the-workspace-file)). This guide covers what it shows, its keys and mouse, creating, moving, and deleting files in it, how it follows the disk and the active editor, its settings, and how it is built. It is the first entry of the icon bar, so it is what the side panel shows when termde starts; View > Explorer, or a click on its icon, shows and hides it ([workbench.md](workbench.md#icon-bar)).
 
 ## What it shows
+With one folder, the tree's top rows are that folder's entries. With several, each folder is a top row of its own, named as the workspace file names it and in its order, and expanded like any folder. Those top folders belong to the workspace file, so Rename, Move, Duplicate, and Delete leave them alone and say so; change `.termde/workspace.toml` instead. When the file's folders change, the tree follows at once.
+
 Each folder is read when it is expanded, so a large workspace opens as fast as a small one. Folders come first and then files, each by name without regard to case. Hidden files are shown; `.git` is not. A link to a folder is shown as a folder, and is read only when it is expanded, so a link to a folder above it does no harm.
 
 - **Folders** have a mark before them, `▸` collapsed and `▾` expanded, and are drawn in `explorer.folder` (bold blue in the default theme).
@@ -48,7 +50,7 @@ These commands are for the file or folder selected, in the context menu and the 
 | Delete (`explorer.delete`) | `delete` | Asks, then moves it to the trash |
 | Delete Permanently (`explorer.deletePermanently`) | `shift+delete` | Asks, with Cancel selected, then deletes it for good |
 | Copy Path (`file.copyPath`) | `ctrl+k p` (standard preset) | Copies its full path; while the Explorer does not have the focus, the path of the file in the editor |
-| Copy Relative Path (`file.copyRelativePath`) | | The same, from the workspace folder, such as `src/Program.cs` |
+| Copy Relative Path (`file.copyRelativePath`) | | The same, from the workspace folder it is in, such as `src/Program.cs` |
 
 **Names** are checked as they are typed: one that exists, one open in another tab though it is not on disk yet, `.` and `..`, and one that starts or ends with a space are refused, saying why. New File and New Folder take folders before the name, which are made when they do not exist (`docs/guides/start.md`), and a New File name that ends with `/` makes a folder. Rename takes a name alone; Move is for another folder, which must exist.
 
@@ -81,7 +83,7 @@ The folders shown are watched, and a file or folder created, deleted, or renamed
 Some changes cannot be heard of: those another computer makes on a network drive, and changes to git's rules outside a `.gitignore`, such as `.git/info/exclude` or a file added with `git add -f`. `explorer.refresh` reads them.
 
 ## Following the active editor
-When another editor comes to the top of the editor area, its file is selected in the tree, with the folders down to it expanded and the row scrolled to the middle, unless `explorer.auto-reveal` is off. The focus stays where it is, and the row is drawn in bold rather than in reverse video while the tree does not have the focus. A file outside the workspace folder, or left out because git ignores it, leaves the tree as it is.
+When another editor comes to the top of the editor area, its file is selected in the tree, with the folders down to it expanded and the row scrolled to the middle, unless `explorer.auto-reveal` is off. The focus stays where it is, and the row is drawn in bold rather than in reverse video while the tree does not have the focus. A file outside the workspace's folders, or left out because git ignores it, leaves the tree as it is.
 
 ## Settings
 | Setting | Values | Default | What it does |
