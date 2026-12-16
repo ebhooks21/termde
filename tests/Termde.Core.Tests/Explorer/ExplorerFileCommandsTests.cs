@@ -564,7 +564,11 @@ public sealed class ExplorerFileCommandsTests : IDisposable
         File.Delete(At("c.txt"));
         Press("enter");
         Until(() => _notifications.Recent.Any(notice => notice.Message == "Cannot copy c.txt: c.txt no longer exists."));
+
+        // Seen gone, then back: a listing taken while it was gone would otherwise land after it is selected, moving the selection off it
+        WaitFor("src", "d.txt");
         Write("c.txt", "c");
+        WaitFor("src", "c.txt", "d.txt");
         Select("c.txt");
         Press("f2");
         Replace("e.txt");
