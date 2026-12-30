@@ -81,6 +81,12 @@ public sealed partial class FileExplorer : ITreeDataProvider, IDisposable
     /** <summary>Stops the reveal under way when another starts.</summary> */
     private CancellationTokenSource? _reveal;
 
+    /** <summary>Whether a reveal of the active editor's file is posted to the loop and has not run yet.</summary> */
+    private bool _revealPosted;
+
+    /** <summary>Whether <see cref="Dispose"/> ran, after which a reveal posted before does nothing.</summary> */
+    private bool _disposed;
+
     /** <summary>The folders to expand when the tree opens, asked for before it was; null when there are none.</summary> */
     private string[]? _toExpand;
 
@@ -386,6 +392,7 @@ public sealed partial class FileExplorer : ITreeDataProvider, IDisposable
     /** <summary>Stops watching and following the active editor.</summary> */
     public void Dispose()
     {
+        _disposed = true;
         _workbench.ActiveEditorChanged -= OnActiveEditorChanged;
         foreach (IDisposable subscription in _subscriptions)
         {
@@ -476,17 +483,31 @@ public sealed partial class FileExplorer : ITreeDataProvider, IDisposable
 
     /**
     * <summary>
-    * Selects the new active editor's file, when the setting says to.
+    * Selects the new active editor's file, when the setting says to, once the loop gets to
+    * it: editors shown one after another in one go, as a session restores them or the
+    * command line opens them, make one reveal, of the one left on top. Each revealed at once
+    * would expand the folders down to its file before the next took its place
+    * (findings/0046).
     * </summary>
     * <param name="sender">The workbench.</param>
     * <param name="editor">The active editor; null when there is none.</param>
     */
     private void OnActiveEditorChanged(object? sender, Editor? editor)
     {
-        if (editor?.Buffer.Path is { } path && _settings.GetValue(ExplorerSettings.AutoReveal))
+        if (editor?.Buffer.Path is null || _revealPosted || !_settings.GetValue(ExplorerSettings.AutoReveal))
         {
-            _ = RevealAsync(path);
+            return;
         }
+
+        _revealPosted = true;
+        _loop.Post(() =>
+        {
+            _revealPosted = false;
+            if (!_disposed && _settings.GetValue(ExplorerSettings.AutoReveal))
+            {
+                RevealActiveFile();
+            }
+        });
     }
 
     /**

@@ -376,6 +376,30 @@ public sealed class FileExplorerTests : IDisposable
 
     /**
     * <summary>
+    * Editors shown one after another in one go, as a session restores them, select only the
+    * file of the one left on top: the folders down to the others' files stay collapsed, also
+    * once the tree has listed them (findings/0046).
+    * </summary>
+    */
+    [Fact]
+    public void EditorsShownInOneGoRevealOnlyTheLast()
+    {
+        string c = Write("docs/c.md");
+        string a = Write("src/a.cs");
+        Show();
+        WaitFor("▸ docs", "▸ src");
+        _loop.Run(() =>
+        {
+            _files.Open(c);
+            _files.Open(a);
+        });
+
+        WaitFor("▸ docs", "▾ src", "    a.cs");
+        Assert.Equal(a, _workbench.GetTreeSelection(WorkbenchRegion.SidePanel, FileExplorer.ViewId));
+    }
+
+    /**
+    * <summary>
     * Folders asked to expand before the tree opens are given back as they are, and
     * expanded, a folder and the one below it, once it opens and lists them; a folder that is
     * not there is still waited for.
