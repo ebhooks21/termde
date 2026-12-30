@@ -50,7 +50,7 @@ public sealed partial class Editor
     private Selection BracketFrom(ITextSnapshot text, Selection selection)
     {
         int caret = selection.Active;
-        if (MatchingBrackets(text, caret, int.MaxValue) is { } pair)
+        if (MatchingBrackets(text, caret, int.MaxValue, IsCursorOnCharacter) is { } pair)
         {
             return Selection.Caret(pair.Match + (caret - pair.At));
         }
@@ -70,7 +70,7 @@ public sealed partial class Editor
     private List<TextSpan> MarkedBrackets(ITextSnapshot text, EditorOptions options)
     {
         Selection primary = Selections.Primary;
-        if (!options.MatchBrackets || !primary.IsCaret || MatchingBrackets(text, primary.Active, CharactersSearchedToMark) is not { } pair)
+        if (!options.MatchBrackets || !primary.IsCaret || MatchingBrackets(text, primary.Active, CharactersSearchedToMark, IsCursorOnCharacter) is not { } pair)
         {
             return [];
         }
@@ -86,12 +86,13 @@ public sealed partial class Editor
     * <param name="text">The text.</param>
     * <param name="caret">The caret.</param>
     * <param name="limit">The characters to search.</param>
+    * <param name="onlyAfter">True for only the bracket after the caret, the one under Vim's cursor.</param>
     * <returns>Where the bracket and its match are; null when there is none.</returns>
     */
-    private (int At, int Match)? MatchingBrackets(ITextSnapshot text, int caret, int limit)
+    private (int At, int Match)? MatchingBrackets(ITextSnapshot text, int caret, int limit, bool onlyAfter)
     {
         (char Open, char Close)[] brackets = Brackets();
-        foreach (int at in (ReadOnlySpan<int>)[caret - 1, caret])
+        foreach (int at in onlyAfter ? (ReadOnlySpan<int>)[caret] : [caret - 1, caret])
         {
             if (at < 0 || at >= text.Length)
             {

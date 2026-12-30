@@ -49,6 +49,7 @@ public sealed partial class Editor
             return;
         }
 
+        Act(EditorActionKind.Type, text);
         int start = Selections.Primary.Start;
         if (IsBlank(text[0]) && start > 0 && !IsBlank(Text[start - 1]))
         {
@@ -76,6 +77,7 @@ public sealed partial class Editor
         ThrowIfDisposed();
         if (text.Length > 0)
         {
+            Act(EditorActionKind.InsertText, text);
             Replace((_, selection) => new TextEdit(selection.Start, selection.End - selection.Start, text), mergeKey: null);
         }
     }
@@ -89,6 +91,7 @@ public sealed partial class Editor
     public void NewLine()
     {
         ThrowIfDisposed();
+        Act(EditorActionKind.NewLine);
         EditorOptions options = Options;
         ITextSnapshot text = Text;
         List<TextEdit> edits = [];
@@ -123,6 +126,7 @@ public sealed partial class Editor
     public void DeleteLeft()
     {
         ThrowIfDisposed();
+        Act(EditorActionKind.DeleteLeft);
         EditorOptions options = Options;
         Replace(
             (text, selection) =>
@@ -152,6 +156,7 @@ public sealed partial class Editor
     public void DeleteRight()
     {
         ThrowIfDisposed();
+        Act(EditorActionKind.DeleteRight);
         Replace(
             (text, selection) =>
             {
@@ -177,6 +182,7 @@ public sealed partial class Editor
     public void Indent()
     {
         ThrowIfDisposed();
+        Act(EditorActionKind.Indent);
         EditorOptions options = Options;
         ITextSnapshot text = Text;
         string level = options.InsertSpaces ? new string(' ', options.IndentSize) : "\t";
@@ -217,6 +223,7 @@ public sealed partial class Editor
     public void Outdent()
     {
         ThrowIfDisposed();
+        Act(EditorActionKind.Outdent);
         EditorOptions options = Options;
         ITextSnapshot text = Text;
         HashSet<int> lines = [];
@@ -239,24 +246,26 @@ public sealed partial class Editor
     * <summary>
     * Undoes the buffer's last step and puts back the selections from before it.
     * </summary>
+    * <param name="place">Where the selections go instead, from what the undo did; null to put them back.</param>
     * <returns>True when there was a step to undo.</returns>
     */
-    public bool Undo()
+    public bool Undo(Func<UndoResult, SelectionSet>? place = null)
     {
         ThrowIfDisposed();
-        return Restore(() => Buffer.History.Undo());
+        return Restore(() => Buffer.History.Undo(), place);
     }
 
     /**
     * <summary>
     * Redoes the last step undone and puts back the selections from after it.
     * </summary>
+    * <param name="place">Where the selections go instead, from what the redo did; null to put them back.</param>
     * <returns>True when there was a step to redo.</returns>
     */
-    public bool Redo()
+    public bool Redo(Func<UndoResult, SelectionSet>? place = null)
     {
         ThrowIfDisposed();
-        return Restore(() => Buffer.History.Redo());
+        return Restore(() => Buffer.History.Redo(), place);
     }
 
     /**
@@ -317,13 +326,14 @@ public sealed partial class Editor
     * <summary>
     * Sets the selections the user moved to, which ends a run of typing or deleting: the
     * next edit is an undo step of its own, even when the cursor came back to where the run
-    * ended. Anything but a cursor move also ends selection mode.
+    * ended. Anything but a cursor move also ends selection mode, and Vim's Visual one.
     * </summary>
     * <param name="selections">The selections.</param>
     * <param name="keepSelecting">True for a cursor move, which selection mode extends.</param>
     */
     private void MoveTo(SelectionSet selections, bool keepSelecting = false)
     {
+        Acting?.Invoke(this, new EditorAction(EditorActionKind.Move));
         Buffer.History.Break();
         _autoClosed.Clear();
         if (!keepSelecting)
@@ -336,14 +346,15 @@ public sealed partial class Editor
 
     /**
     * <summary>
-    * Ends selection mode, if the editor is in it.
+    * Ends selection mode, or Visual selecting, if the editor is in it.
     * </summary>
     */
     private void StopSelecting()
     {
-        if (IsSelecting)
+        if (IsSelecting || IsVisual)
         {
             IsSelecting = false;
+            IsVisual = false;
             NotifyChanged();
         }
     }
@@ -540,9 +551,10 @@ public sealed partial class Editor
     * cursor into view.
     * </summary>
     * <param name="restore">Undoes or redoes the step.</param>
+    * <param name="place">Where the selections go instead of where the step recorded them; null for there.</param>
     * <returns>True when there was a step.</returns>
     */
-    private bool Restore(Func<UndoResult?> restore)
+    private bool Restore(Func<UndoResult?> restore, Func<UndoResult, SelectionSet>? place)
     {
         EditorOptions options = Options;
         bool restored = false;
@@ -556,7 +568,7 @@ public sealed partial class Editor
             restored = true;
             _autoClosed.Clear();
             StopSelecting();
-            if (result.Selections is { } selections)
+            if ((place is null ? result.Selections : place(result)) is { } selections)
             {
                 _tracker.Set(selections);
             }
