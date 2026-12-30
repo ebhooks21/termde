@@ -8,7 +8,8 @@
 * deleted on disk, found by checks, by the terminal regaining focus, and by the file watcher,
 * files and folders moved or deleted by termde, which their buffers follow or close with, and
 * changes to a file's properties (read-only, encoding, line ending, by the disk or by
-* the user, and reopening in an encoding).
+* the user, and reopening in an encoding), and file types, detected as a buffer's path and
+* text change, or chosen.
 */
 
 using Microsoft.Extensions.Logging.Abstractions;
@@ -17,9 +18,11 @@ using Termde.Core.Buffers;
 using Termde.Core.Configuration;
 using Termde.Core.Events;
 using Termde.Core.Files;
+using Termde.Core.FileTypes;
 using Termde.Core.Notifications;
 using Termde.Core.Tests.Files;
 using Termde.Sdk.Configuration;
+using Termde.Sdk.FileTypes;
 using Termde.Sdk.Input;
 using Termde.Sdk.Notifications;
 using Termde.Sdk.Text;
@@ -481,6 +484,129 @@ public sealed class BufferManagerTests : IDisposable
 
     /**
     * <summary>
+    * A buffer's file type is detected as it opens, without a change of its own reported, and
+    * again whenever its path or text could say otherwise: saving under another name, saving a
+    * #! line into a file without an extension, reloading, and moving.
+    * </summary>
+    * <returns>A task that completes when the test is done.</returns>
+    */
+    [Fact]
+    public async Task FileTypesFollowThePathAndText()
+    {
+        CancellationToken cancel = TestContext.Current.CancellationToken;
+        EditorBuffer untitled = _manager.CreateUntitled();
+        EditorBuffer makefile = _manager.Open(Write("Makefile", "all:\n"));
+        Assert.Equal(("plaintext", FileTypeSource.None), (untitled.FileType.Id, untitled.FileTypeSource));
+        Assert.Equal(("makefile", FileTypeSource.FileName), (makefile.FileType.Id, makefile.FileTypeSource));
+        Assert.Equal(["1 Opened", "2 Opened"], _changes);
+
+        _changes.Clear();
+        untitled.Text.Insert(0, "#!/usr/bin/env python3\n");
+        await _manager.SaveAsAsync(untitled, Path.Combine(_folder, "tool"), cancel);
+        Assert.Equal(("python", FileTypeSource.Shebang), (untitled.FileType.Id, untitled.FileTypeSource));
+        Assert.Contains("1 FileTypeChanged", _changes);
+
+        _changes.Clear();
+        string script = Write("run", "echo hi\n");
+        EditorBuffer run = _manager.Open(script);
+        Assert.Equal("plaintext", run.FileType.Id);
+        run.Text.Insert(0, "#!/bin/sh\n");
+        await _manager.SaveAsync(run, cancellationToken: cancel);
+        Assert.Equal("shellscript", run.FileType.Id);
+
+        File.WriteAllText(script, "#!/usr/bin/perl\n");
+        _manager.Reload(run);
+        Assert.Equal("perl", run.FileType.Id);
+
+        string target = Path.Combine(_folder, "GNUmakefile.md");
+        await _manager.MoveAsync(makefile.Path!, target, () =>
+        {
+            File.Move(makefile.Path!, target);
+            return Task.CompletedTask;
+        });
+        Assert.Equal(("markdown", FileTypeSource.Extension), (makefile.FileType.Id, makefile.FileTypeSource));
+        Assert.Equal(3, _changes.Count(change => change.EndsWith(" FileTypeChanged", StringComparison.Ordinal)));
+    }
+
+    /**
+    * <summary>
+    * A file type chosen stays whatever happens to the path, until detection is asked for
+    * again; choosing reports a change only for another type, and only an open buffer's type
+    * can be chosen.
+    * </summary>
+    * <returns>A task that completes when the test is done.</returns>
+    */
+    [Fact]
+    public async Task AChosenFileTypeStays()
+    {
+        Assert.True(FileTypeRegistry.BuiltIn.TryGet("python", out FileTypeDefinition? python));
+        EditorBuffer buffer = _manager.Open(Write("a.txt", "text"));
+        _changes.Clear();
+
+        _manager.SetFileType(buffer, python);
+        _manager.SetFileType(buffer, python);
+        Assert.Equal(("python", FileTypeSource.Chosen), (buffer.FileType.Id, buffer.FileTypeSource));
+        Assert.Equal(["1 FileTypeChanged"], _changes);
+
+        await _manager.SaveAsAsync(buffer, Path.Combine(_folder, "b.md"), TestContext.Current.CancellationToken);
+        Assert.Equal("python", buffer.FileType.Id);
+
+        _manager.SetFileType(buffer, null);
+        Assert.Equal(("markdown", FileTypeSource.Extension), (buffer.FileType.Id, buffer.FileTypeSource));
+        _manager.Close(buffer);
+        Assert.Throws<ArgumentException>(() => _manager.SetFileType(buffer, python));
+    }
+
+    /**
+    * <summary>
+    * Once the associations change, the open buffers' file types are detected again, on the
+    * loop, except a type chosen.
+    * </summary>
+    */
+    [Fact]
+    public void AssociationsChangingDetectAgain()
+    {
+        FileTypeRegistry fileTypes = FileTypeRegistry.BuiltIn;
+        using BufferManager manager = Create(new FakeTimeProvider(), fileTypes);
+        EditorBuffer header = manager.Open(Write("a.h", "int a;"));
+        EditorBuffer chosen = manager.Open(Write("b.h", "int b;"));
+        Assert.True(fileTypes.TryGet("cpp", out FileTypeDefinition? cpp));
+        manager.SetFileType(chosen, cpp);
+        Assert.Equal("cpp", header.FileType.Id);
+
+        fileTypes.SetAssociations(ConfigurationLayer.User, [new FileAssociation("*.h", "c")]);
+        Assert.Equal("cpp", header.FileType.Id);
+        _loop.RunAll();
+        Assert.Equal(("c", FileTypeSource.Association), (header.FileType.Id, header.FileTypeSource));
+        Assert.Equal(("cpp", FileTypeSource.Chosen), (chosen.FileType.Id, chosen.FileTypeSource));
+    }
+
+    /**
+    * <summary>
+    * The save settings follow the buffer's file type: its own values, then those for every
+    * file.
+    * </summary>
+    * <returns>A task that completes when the test is done.</returns>
+    */
+    [Fact]
+    public async Task SavingFollowsTheSaveSettingsForTheFileType()
+    {
+        CancellationToken cancel = TestContext.Current.CancellationToken;
+        string text = Write("a.txt", "a  \nb");
+        string markdown = Write("a.md", "a  \nb");
+        _settings.SetLayer(
+            ConfigurationLayer.User,
+            new Dictionary<string, object> { [FileSettings.TrimTrailingWhitespace.Key] = true },
+            new Dictionary<string, IReadOnlyDictionary<string, object>> { ["markdown"] = new Dictionary<string, object> { [FileSettings.TrimTrailingWhitespace.Key] = false, [FileSettings.InsertFinalNewline.Key] = true } });
+
+        await _manager.SaveAsync(_manager.Open(text), cancellationToken: cancel);
+        await _manager.SaveAsync(_manager.Open(markdown), cancellationToken: cancel);
+        Assert.Equal("a\nb", File.ReadAllText(text));
+        Assert.Equal("a  \nb\n", File.ReadAllText(markdown));
+    }
+
+    /**
+    * <summary>
     * A buffer whose file was deleted stays open, modified, and saving writes the file again.
     * </summary>
     * <returns>A task that completes when the test is done.</returns>
@@ -781,11 +907,12 @@ public sealed class BufferManagerTests : IDisposable
     * Creates a manager over the test's settings, events, and loop.
     * </summary>
     * <param name="time">The time its watcher uses.</param>
+    * <param name="fileTypes">The file types; null for the built-in ones.</param>
     * <returns>The manager.</returns>
     */
-    private BufferManager Create(TimeProvider time)
+    private BufferManager Create(TimeProvider time, FileTypeRegistry? fileTypes = null)
     {
-        BufferManager manager = new(_settings, _notifications, _events, _loop, time, NullLogger<BufferManager>.Instance);
+        BufferManager manager = new(_settings, _notifications, _events, _loop, time, NullLogger<BufferManager>.Instance, fileTypes);
         manager.Changed += (_, change) => _changes.Add($"{change.Buffer.Id} {change.Kind}");
         return manager;
     }

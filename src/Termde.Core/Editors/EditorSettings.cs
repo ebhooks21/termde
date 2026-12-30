@@ -4,12 +4,13 @@
 * Purpose: The settings of editors (line numbers, soft wrap, the lines kept around the
 * cursor, the tab size, whether to indent with spaces and to follow a file's own indentation,
 * how Enter indents, which pairs close themselves, the cursor's shape, and whether the mouse
-* uses the primary selection), and the options an editor reads from them, with a file's
-* .editorconfig and detected indentation.
+* uses the primary selection), and the options an editor reads from them for a file's type,
+* with its .editorconfig and detected indentation.
 */
 
 using Termde.Core.Files;
 using Termde.Sdk.Configuration;
+using Termde.Sdk.FileTypes;
 using Termde.Sdk.Views;
 
 namespace Termde.Core.Editors;
@@ -223,17 +224,19 @@ public sealed class EditorSettings : ISettingContributor
     * <summary>
     * Reads the options in effect now for a file. Its .editorconfig wins for what it says;
     * then, with <see cref="DetectIndentation"/> on, the file's own indentation decides
-    * between tabs and spaces and the size of a level of spaces; then the settings.
+    * between tabs and spaces and the size of a level of spaces; then the settings for the
+    * file's type; then the settings for every file.
     * </summary>
     * <param name="settings">The settings.</param>
+    * <param name="fileType">The file's type; null for the settings for every file.</param>
     * <param name="editorConfig">The file's .editorconfig properties; null for none.</param>
     * <param name="detected">How the file's text is indented; null when nothing tells.</param>
     * <returns>The options.</returns>
     */
-    public static EditorOptions Read(ISettings settings, EditorConfigProperties? editorConfig = null, DetectedIndentation? detected = null)
+    public static EditorOptions Read(ISettings settings, FileTypeDefinition? fileType = null, EditorConfigProperties? editorConfig = null, DetectedIndentation? detected = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        LineNumbers numbers = settings.GetValue(LineNumbersSetting) switch
+        LineNumbers numbers = settings.GetValue(LineNumbersSetting, fileType) switch
         {
             RelativeNumbers => LineNumbers.Relative,
             NoNumbers => LineNumbers.Off,
@@ -245,26 +248,26 @@ public sealed class EditorSettings : ISettingContributor
             UnderlineCursor => CursorShape.Underline,
             _ => CursorShape.Bar,
         };
-        AutoIndent autoIndent = settings.GetValue(AutoIndentSetting) switch
+        AutoIndent autoIndent = settings.GetValue(AutoIndentSetting, fileType) switch
         {
             NoAutoIndent => AutoIndent.None,
             KeepIndent => AutoIndent.Keep,
             _ => AutoIndent.Brackets,
         };
-        int tabSize = editorConfig?.TabWidth ?? (int)settings.GetValue(TabSize);
-        DetectedIndentation? guess = settings.GetValue(DetectIndentation) ? detected : null;
+        int tabSize = editorConfig?.TabWidth ?? (int)settings.GetValue(TabSize, fileType);
+        DetectedIndentation? guess = settings.GetValue(DetectIndentation, fileType) ? detected : null;
         bool insertSpaces = (editorConfig?.IndentStyle ?? guess?.Style) switch
         {
             IndentStyle.Tab => false,
             IndentStyle.Space => true,
-            _ => settings.GetValue(InsertSpaces),
+            _ => settings.GetValue(InsertSpaces, fileType),
         };
 
         // A level of tabs is a tab, whatever size the file's spaces suggest
         int indentSize = editorConfig?.IndentSize ?? (insertSpaces ? guess?.Size : null) ?? tabSize;
         return new EditorOptions(
             numbers,
-            settings.GetValue(SoftWrap),
+            settings.GetValue(SoftWrap, fileType),
             (int)settings.GetValue(ScrollOff),
             tabSize,
             shape,
@@ -272,8 +275,8 @@ public sealed class EditorSettings : ISettingContributor
             insertSpaces,
             indentSize,
             autoIndent,
-            settings.GetValue(AutoCloseBrackets),
-            settings.GetValue(AutoCloseQuotes));
+            settings.GetValue(AutoCloseBrackets, fileType),
+            settings.GetValue(AutoCloseQuotes, fileType));
     }
 
     /** <inheritdoc/> */

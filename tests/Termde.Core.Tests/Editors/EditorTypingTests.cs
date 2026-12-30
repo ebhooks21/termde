@@ -6,7 +6,7 @@
 * the settings that turn it down), a closing bracket going back a level, brackets and quotes
 * closed in pairs, typed over, deleted together, and put around a selection, Backspace
 * through indentation of spaces, and where the indentation comes from: .editorconfig, then
-* the file's own, then the settings.
+* the file's own, then the settings for the file's type, then the settings for every file.
 */
 
 using Microsoft.Extensions.Logging.Abstractions;
@@ -15,8 +15,10 @@ using Termde.Core.Configuration;
 using Termde.Core.Editors;
 using Termde.Core.Events;
 using Termde.Core.Files;
+using Termde.Core.FileTypes;
 using Termde.Core.Notifications;
 using Termde.Sdk.Configuration;
+using Termde.Sdk.FileTypes;
 using Termde.Sdk.Text;
 using Termde.Sdk.Threading;
 
@@ -416,6 +418,38 @@ public sealed class EditorTypingTests : IDisposable
         Assert.Equal((true, 4), (tabs.Options.InsertSpaces, tabs.Options.IndentSize));
         Assert.Equal((true, 4), (two.Options.InsertSpaces, two.Options.IndentSize));
         Assert.Equal((false, 4), (configured.Options.InsertSpaces, configured.Options.IndentSize));
+    }
+
+    /**
+    * <summary>
+    * Under the file's own indentation, the settings for its file type come first: the user's
+    * over the type's own, which are over the settings for every file; a file type chosen for
+    * a buffer brings its settings with it.
+    * </summary>
+    */
+    [Fact]
+    public void TheFileTypesSettingsComeBeforeThoseForEveryFile()
+    {
+        Editor makefile = Open("Makefile", "all:\n");
+        Editor indented = Open("GNUmakefile", "all:\n  echo\n");
+        Editor yaml = Open("a.yaml", "a: 1\n");
+        Editor text = Open("a.txt", "a\n");
+        Set(EditorSettings.TabSize.Key, 3L);
+
+        Assert.Equal((false, 3), (makefile.Options.InsertSpaces, makefile.Options.TabSize));
+        Assert.Equal((true, 2), (indented.Options.InsertSpaces, indented.Options.IndentSize));
+        Assert.Equal((true, 2), (yaml.Options.InsertSpaces, yaml.Options.TabSize));
+        Assert.Equal((true, 3), (text.Options.InsertSpaces, text.Options.TabSize));
+
+        _settings.SetLayer(
+            ConfigurationLayer.User,
+            new Dictionary<string, object>(_userLayer),
+            new Dictionary<string, IReadOnlyDictionary<string, object>> { ["yaml"] = new Dictionary<string, object> { [EditorSettings.TabSize.Key] = 6L } });
+        Assert.Equal(6, yaml.Options.TabSize);
+
+        Assert.True(FileTypeRegistry.BuiltIn.TryGet("makefile", out FileTypeDefinition? type));
+        _buffers.SetFileType(text.Buffer, type);
+        Assert.False(text.Options.InsertSpaces);
     }
 
     /**

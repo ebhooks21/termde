@@ -2,11 +2,13 @@
 * EditorBuffer.cs
 * Author: Eric Hooks, 2026
 * Purpose: A buffer the editor has open: its stable number, its file (text, undo history,
-* encoding), and whether the file on disk still matches it.
+* encoding), its file type and what decided it, and whether the file on disk still matches it.
 */
 
 using Termde.Core.Files;
+using Termde.Core.FileTypes;
 using Termde.Core.Text;
+using Termde.Sdk.FileTypes;
 
 namespace Termde.Core.Buffers;
 
@@ -76,6 +78,12 @@ public sealed class EditorBuffer
 
     /** <summary>How the file on disk stands.</summary> */
     public DiskState DiskState { get; internal set; }
+
+    /** <summary>The file type, which decides the settings its editor and saves follow; plain text until one is detected or chosen.</summary> */
+    public FileTypeDefinition FileType { get; internal set; } = FileTypeRegistry.PlainTextType;
+
+    /** <summary>What decided the file type: <see cref="FileTypeSource.Chosen"/> keeps it until the user chooses again.</summary> */
+    public FileTypeSource FileTypeSource { get; internal set; }
 
     /** <summary>Whether the buffer was closed; its file is disposed.</summary> */
     public bool IsClosed { get; internal set; }

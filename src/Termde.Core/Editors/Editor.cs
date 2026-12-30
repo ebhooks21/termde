@@ -151,8 +151,8 @@ public sealed partial class Editor : IDisposable
     */
     public bool IsSelecting { get; private set; }
 
-    /** <summary>The options in effect: the settings, with the file's .editorconfig and its own indentation.</summary> */
-    public EditorOptions Options => EditorSettings.Read(_settings, Buffer.File.EditorConfig, Buffer.File.Indentation);
+    /** <summary>The options in effect: the settings for the buffer's file type, with the file's .editorconfig and its own indentation.</summary> */
+    public EditorOptions Options => EditorSettings.Read(_settings, Buffer.FileType, Buffer.File.EditorConfig, Buffer.File.Indentation);
 
     /**
     * <summary>
