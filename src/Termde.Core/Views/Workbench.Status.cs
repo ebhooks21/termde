@@ -61,7 +61,7 @@ public sealed partial class Workbench
     /** <summary>Marks a read-only file in the status bar.</summary> */
     public static readonly Icon ReadOnlyIcon = new("\uF023", "[RO]", "[RO]");
 
-    /** <summary>The priority of messages, the keys in progress, and the icon bar's selection: kept, shortened if need be, over the rest.</summary> */
+    /** <summary>The priority of messages, the keys in progress, and the icon bar's selection: kept, whole while anything else can make room, over the rest.</summary> */
     private const int MessagePriority = 300;
 
     /** <summary>The order and priority of the editor's mode: before the file's path, and kept over it.</summary> */
@@ -128,6 +128,7 @@ public sealed partial class Workbench
         {
             Priority = MessagePriority,
             Truncation = StatusTruncation.End,
+            KeepWhole = true,
         });
         ScheduleExpiry();
     }

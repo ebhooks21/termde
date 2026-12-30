@@ -55,3 +55,4 @@ Errors and issues found during development, one file per finding, so they can be
 | [0044](0044-explorer-test-selected-a-file-a-listing-removed.md) | An Explorer test selected a file that an older listing then removed | Resolved |
 | [0045](0045-startup-awaits-resumed-off-the-loop.md) | What the startup awaited resumed on the thread pool, beside the startup | Resolved |
 | [0046](0046-reveals-expanded-folders-of-editors-shown-in-passing.md) | Restoring a session expanded the folders of editors that were on top only in passing | Resolved |
+| [0047](0047-status-messages-cut-short-beside-more-segments.md) | Status messages were cut short once the status bar had more segments | Resolved |

@@ -3,8 +3,9 @@
 * Author: Eric Hooks, 2026
 * Purpose: Lays the status bar's segments out in its row: each end's segments in order, with
 * a separator between neighbors; when they do not all fit, the segments that may be shortened
-* are cut down to a few cells and the least important segments are left out, then the cells
-* left over go back to the shortened segments, the most important first.
+* are cut down to a few cells (one to be kept whole only once nothing less important is
+* left) and the least important segments are left out, then the cells left over go back to
+* the shortened segments, the most important first.
 */
 
 using Termde.Core.Text;
@@ -45,19 +46,20 @@ internal static class StatusBarLayout
         ];
 
         // Leave out the least important until the rest fit at their shortest
-        while (items.Count > 0 && Needed(items, item => item.Minimum) > width)
+        while (items.Count > 0 && Needed(items, item => Shortest(item, items)) > width)
         {
             int lowest = items.Min(item => item.Segment.Priority);
             items.RemoveAt(items.FindLastIndex(item => item.Segment.Priority == lowest));
         }
 
         // The cells left go back to the shortened segments, the most important first
-        int spare = width - Needed(items, item => item.Minimum);
-        foreach (Item item in items.Where(item => item.Width > item.Minimum).OrderByDescending(item => item.Segment.Priority).ToList())
+        Dictionary<Item, int> shortest = items.ToDictionary(item => item, item => Shortest(item, items));
+        int spare = width - Needed(items, item => shortest[item]);
+        foreach (Item item in items.Where(item => item.Width > shortest[item]).OrderByDescending(item => item.Segment.Priority).ToList())
         {
-            int given = Math.Min(spare, item.Width - item.Minimum);
+            int given = Math.Min(spare, item.Width - shortest[item]);
             spare -= given;
-            item.Shown = Shorten(item, item.Minimum + given - 2, ellipsis);
+            item.Shown = Shorten(item, shortest[item] + given - 2, ellipsis);
         }
 
         List<StatusItemView> shown = [];
@@ -66,6 +68,20 @@ internal static class StatusBarLayout
         List<Item> right = [.. items.Where(item => item.Segment.Alignment == StatusAlignment.Right)];
         Place(right, column + width - Needed(right, item => Measure(item.Shown) + 2), shown, separators);
         return new StatusBarView(shown, separators, separator);
+    }
+
+    /**
+    * <summary>
+    * The fewest cells a segment takes among others: one to be kept whole takes them all
+    * while a segment of lower priority is still there to be left out instead.
+    * </summary>
+    * <param name="item">The segment.</param>
+    * <param name="items">The segments still in the bar.</param>
+    * <returns>The cells, its padding included.</returns>
+    */
+    private static int Shortest(Item item, List<Item> items)
+    {
+        return item.Segment.KeepWhole && items.Exists(other => other.Segment.Priority < item.Segment.Priority) ? item.Width : item.Minimum;
     }
 
     /**
