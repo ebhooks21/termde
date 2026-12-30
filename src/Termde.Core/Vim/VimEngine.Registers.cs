@@ -245,14 +245,19 @@ public sealed partial class VimEngine
 
     /**
     * <summary>
-    * What a register holds, or says: the text last typed (.), or the name of the file (%) or
-    * of the one shown before it (#).
+    * What a register holds, or says: the text last typed (.), the last search (/), or the name
+    * of the file (%) or of the one shown before it (#).
     * </summary>
     * <param name="name">Its name; null for the unnamed one.</param>
     * <returns>The text; null for nothing.</returns>
     */
     private VimText? ReadRegister(char? name)
     {
+        if (name == '/')
+        {
+            return _search is { } search ? new VimText(SelectionKind.Character, [search.Pattern]) : null;
+        }
+
         string? path = name == '%' ? _editor?.Buffer.Path : name == '#' ? _pathBefore : null;
         return name is not ('%' or '#') ? _registers.Get(name)
             : path is null ? null

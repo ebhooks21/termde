@@ -126,6 +126,11 @@ public sealed partial class VimEngine : IEditorInput, IDisposable
                 {
                     Apply();
                 }
+
+                if (IsOn && (changed.Keys.Contains(VimSettings.IgnoreCase.Key) || changed.Keys.Contains(VimSettings.SmartCase.Key) || changed.Keys.Contains(VimSettings.HighlightSearch.Key)))
+                {
+                    MarkAgain();
+                }
             }),
             events.Subscribe<WorkbenchChanged>(_ => Settle()),
         ];
@@ -140,7 +145,13 @@ public sealed partial class VimEngine : IEditorInput, IDisposable
     public VimMode Mode => _mode;
 
     /** <inheritdoc/> */
-    public EditorInputView View => VimModes.Show(_mode, _input.Text) with { Note = _recording is { } name ? $"recording @{name}" : string.Empty };
+    public EditorInputView View => VimModes.Show(_mode, _input.Text) with
+    {
+        Note = _recording is { } name ? $"recording @{name}" : string.Empty,
+        Line = _line is { } line ? new EditorInputLine(line.Prompt, line.Field) : null,
+        Message = _message,
+        Highlight = _highlight,
+    };
 
     /**
     * <summary>
@@ -161,6 +172,7 @@ public sealed partial class VimEngine : IEditorInput, IDisposable
         {
             UpdateContext();
             _workbench.EditorInput = this;
+            _workbench.SetRegionVisible(WorkbenchRegion.CommandLine, true);
             return;
         }
 
@@ -169,12 +181,23 @@ public sealed partial class VimEngine : IEditorInput, IDisposable
         Leave();
         UpdateContext();
         _workbench.EditorInput = null;
+        _workbench.SetRegionVisible(WorkbenchRegion.CommandLine, false);
     }
 
     /** <inheritdoc/> */
     public bool Press(Editor editor, KeyChord chord)
     {
         ArgumentNullException.ThrowIfNull(editor);
+        if (_line is not null)
+        {
+            if (chord.Text is { } typed)
+            {
+                EditLine(field => field.Insert(typed));
+            }
+
+            return true;
+        }
+
         if (_mode == VimMode.Replace && chord.Text is { } text)
         {
             TypeOver(editor, text);
@@ -457,12 +480,19 @@ public sealed partial class VimEngine : IEditorInput, IDisposable
 
     /**
     * <summary>
-    * Goes back to Normal mode: ends typing, a Visual selection, or a command that is not
-    * complete.
+    * Goes back to Normal mode: ends typing, a Visual selection, a search being typed, or a
+    * command that is not complete. With nothing to end, the matches of the last search are
+    * not marked any more.
     * </summary>
     */
     public void Escape()
     {
+        if (_line is not null)
+        {
+            CancelSearch();
+            return;
+        }
+
         if (_input.WaitsForCharacter)
         {
             CancelCharacter();
@@ -471,6 +501,13 @@ public sealed partial class VimEngine : IEditorInput, IDisposable
 
         Act(editor =>
         {
+            _message = null;
+            if (_mode == VimMode.Normal && _input.IsEmpty)
+            {
+                _marksLast = false;
+                _highlight = null;
+            }
+
             _input.Clear();
             if (_typing is not null)
             {
@@ -527,6 +564,7 @@ public sealed partial class VimEngine : IEditorInput, IDisposable
         {
             if (!VimModes.IsTyping(_mode))
             {
+                _message = null;
                 command(editor, _input.Count);
                 _input.Clear();
                 if (_mode == VimMode.OperatorPending)
@@ -614,6 +652,12 @@ public sealed partial class VimEngine : IEditorInput, IDisposable
                     {
                         // The command being typed was for where the cursor was
                         _input.Clear();
+                        if (_line is not null)
+                        {
+                            _line = null;
+                            MarkLast();
+                        }
+
                         if (_mode == VimMode.OperatorPending)
                         {
                             _mode = VimMode.Normal;
@@ -714,6 +758,11 @@ public sealed partial class VimEngine : IEditorInput, IDisposable
     private void OnPlayed(object? sender, EventArgs args)
     {
         EndPlaying();
+        if (_line is { } line)
+        {
+            // It left a search to be typed on
+            ShowFound(line);
+        }
     }
 
     /**
@@ -740,6 +789,8 @@ public sealed partial class VimEngine : IEditorInput, IDisposable
     */
     private void Leave()
     {
+        CloseLine();
+        _message = null;
         _input.Clear();
         _left = null;
         _scrollRows = null;
@@ -776,9 +827,9 @@ public sealed partial class VimEngine : IEditorInput, IDisposable
     */
     private void UpdateContext()
     {
-        bool commands = IsOn && !VimModes.IsTyping(_mode) && !_input.WaitsForCharacter;
+        bool commands = IsOn && !VimModes.IsTyping(_mode) && !_input.WaitsForCharacter && _line is null;
         _context.SetValue(VimContextKeys.IsOn, IsOn);
-        _context.SetValue(VimContextKeys.State, !IsOn ? null : _input.WaitsForCharacter ? VimModes.WaitingForCharacter : VimModes.NameOf(_mode));
+        _context.SetValue(VimContextKeys.State, !IsOn ? null : _line is not null ? VimModes.TypingSearch : _input.WaitsForCharacter ? VimModes.WaitingForCharacter : VimModes.NameOf(_mode));
         _context.SetValue(VimContextKeys.TakesCommands, commands);
         _context.SetValue(VimContextKeys.IsVisual, commands && VimModes.IsVisual(_mode));
         _context.SetValue(VimContextKeys.HasCount, _input.IsTypingCount);

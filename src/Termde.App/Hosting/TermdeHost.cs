@@ -354,6 +354,7 @@ internal static class TermdeHost
         services.AddSingleton<ISettingContributor, WorkbenchSettings>();
         services.AddSingleton<ISettingContributor, EditorSettings>();
         services.AddSingleton<ISettingContributor, ExplorerSettings>();
+        services.AddSingleton<ISettingContributor, VimSettings>();
 
         // Opens the workspace first, so the configuration is loaded knowing whether the workspace's file applies
         services.AddHostedService<WorkspaceOpening>();

@@ -96,7 +96,7 @@ public sealed class WorkbenchThemeTokens : IThemeTokenContributor
     /** <summary>A search's matches, as Vim's search highlight has them.</summary> */
     public static readonly ThemeToken EditorFindMatch = new(
         StyleTokens.EditorFindMatch,
-        "Text an editor's search matched while the find bar is open, over the current line; the match selected is drawn as a selection.",
+        "Text matched by the find bar's query while the bar is open, or by Vim mode's last search, over the current line; the match selected is drawn as a selection.",
         new ThemeStyle { Foreground = ThemeColor.Black, Background = ThemeColor.Yellow });
 
     /** <summary>Matching brackets.</summary> */

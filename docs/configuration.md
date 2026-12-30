@@ -55,6 +55,9 @@ keys.sequence-timeout = 500
 | `explorer.hide-git-ignored` | `true` or `false` | `false` | Whether the Explorer leaves out the files and folders git ignores, which it otherwise shows dimmed ([explorer.md](explorer.md)) |
 | `explorer.auto-reveal` | `true` or `false` | `true` | Whether the Explorer selects the active editor's file whenever another editor comes to the top, expanding the folders down to it |
 | `extensions.file-finder.enabled` | `true` or `false` | `true` | Whether the File Finder extension is on: Ctrl+F opens it in the standard preset, and Find moves to Ctrl+Shift+F; turned off, its command and keys go at once, and Ctrl+F opens the find bar ([file-finder.md](file-finder.md)). Each extension has such a setting, `extensions.<id>.enabled` |
+| `vim.ignore-case` | `true` or `false` | `false` | Whether a search in Vim mode finds text in any case (Vim's `ignorecase`; [vim-mode.md](vim-mode.md#searching)) |
+| `vim.smart-case` | `true` or `false` | `false` | Whether a capital letter in a pattern makes a search in Vim mode match case, while `vim.ignore-case` is on (Vim's `smartcase`) |
+| `vim.highlight-search` | `true` or `false` | `true` | Whether the matches of the last search in Vim mode stay marked, until Escape in Normal mode (Vim's `hlsearch`) |
 
 Each feature adds its settings to this table as it is built.
 

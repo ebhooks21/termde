@@ -25,7 +25,25 @@ public sealed record EditorInputView(string Text, string Style, string Pending, 
 {
     /** <summary>What else it says beside the mode, such as that keys are recorded; empty for nothing.</summary> */
     public string Note { get; init; } = string.Empty;
+
+    /** <summary>The line it asks for in the command line, such as what to search for; null for none.</summary> */
+    public EditorInputLine? Line { get; init; }
+
+    /** <summary>What the command line says while no line is typed there, such as that a search found nothing; null for nothing.</summary> */
+    public StyledLine? Message { get; init; }
+
+    /** <summary>What the editor marks, such as a search's matches; null for nothing. The find bar's matches show instead while it is open and no line is typed.</summary> */
+    public IEditorHighlight? Highlight { get; init; }
 }
+
+/**
+* <summary>
+* A line of text a way of editing asks for in the command line.
+* </summary>
+* <param name="Prompt">What shows before it, such as /.</param>
+* <param name="Field">The text and its cursor. After changing it, the way of editing tells the workbench (<see cref="Workbench.RefreshEditorInput"/>).</param>
+*/
+public sealed record EditorInputLine(string Prompt, TextField Field);
 
 /**
 * <summary>

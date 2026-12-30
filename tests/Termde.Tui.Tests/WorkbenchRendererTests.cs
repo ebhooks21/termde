@@ -79,6 +79,20 @@ public sealed class WorkbenchRendererTests
         Assert.Equal(Style.Plain, screen.StyleAt(0, 19));
     }
 
+    /** <summary>What the command line says is on its row, in its style, cut at the window's edge.</summary> */
+    [Fact]
+    public void TheCommandLineIsDrawn()
+    {
+        Theme theme = Themes.CreateTheme("test", new Dictionary<string, ThemeStyle> { [StyleTokens.CommandLine] = new() { Background = ThemeColor.Indexed(236) } });
+        WorkbenchView view = View(theme: theme) with { CommandLine = StyledLine.Plain("Pattern not found: something long", StyleTokens.Error) };
+
+        CellTerminal screen = Draw(24, 10, view, LayoutPreferences.Default with { CommandLine = true });
+
+        Assert.Equal("Pattern not found: somet", screen.Row(9));
+        Assert.Equal(Color.FromInt32(236), screen.StyleAt(0, 9).Background);
+        Assert.NotEqual(screen.StyleAt(23, 8).Foreground, screen.StyleAt(0, 9).Foreground);
+    }
+
     /**
     * <summary>
     * The side panel's view shows its title on the panel's first row and its lines below,

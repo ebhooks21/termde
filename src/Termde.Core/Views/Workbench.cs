@@ -556,6 +556,7 @@ public sealed partial class Workbench : IWorkbench, IDisposable
         IconBarView iconBar = BuildIconBar();
         AreaView editor = BuildArea(WorkbenchRegion.Editor);
         (DialogView? dialog, CursorView? dialogCursor) = BuildDialog();
+        StyledLine? commandLine = BuildCommandLine();
         return new WorkbenchView(
             version,
             _focus,
@@ -569,7 +570,8 @@ public sealed partial class Workbench : IWorkbench, IDisposable
             [.. _notifications.Select(shown => shown.Notification)],
             _themes.Current,
             dialog is null ? BuildCursor() : dialogCursor,
-            dialog);
+            dialog,
+            commandLine);
     }
 
     /**
@@ -588,9 +590,12 @@ public sealed partial class Workbench : IWorkbench, IDisposable
         switch (views.Count > 0 ? views[^1] : null)
         {
             case EditorOpenView editor:
-                return _find.IsOpen
-                    ? new AreaView(editor.Editor.Build(_find.Search), [], tabs, BuildFindBar(editor.Editor))
-                    : new AreaView(editor.Editor.Build(), [], tabs);
+                EditorInputView? input = _editorInput?.View;
+                return new AreaView(
+                    _find.IsOpen && input?.Line is null ? editor.Editor.Build(_find.Search) : editor.Editor.Build(highlight: input?.Highlight),
+                    [],
+                    tabs,
+                    _find.IsOpen ? BuildFindBar(editor.Editor) : null);
             case TextOpenView view:
                 StyledLine[] visible = [.. view.Lines.Skip(view.TopLine).Take(VisibleRows(region))];
                 return new AreaView(new TextView(view.Id, view.Title, view.Lines.Count, view.TopLine, visible), [], tabs);
