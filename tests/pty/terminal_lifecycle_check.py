@@ -373,7 +373,7 @@ FILE_MENU = ["┌─────────────────────
              "│ Go to File...             ctrl+f │", "│ Open Folder...                   │", "├──────────────────────────────────┤", "│ Save                      ctrl+s │", "│ Save As...                       │",
              "│ Save All                         │", "├──────────────────────────────────┤", "│ Revert File                      │",
              "│ Reopen with Encoding...          │", "│ Save with Encoding...            │", "│ Change Line Ending...            │",
-             "├──────────────────────────────────┤", "│ Close Tab                 ctrl+w │", "├──────────────────────────────────┤",
+             "│ Change File Type...              │", "├──────────────────────────────────┤", "│ Close Tab                 ctrl+w │", "├──────────────────────────────────┤",
              "│ Quit                      ctrl+q │", "└──────────────────────────────────┘"]
 
 
@@ -1122,7 +1122,7 @@ if started(t, "menu bar"):
     t.send(b"\x1b[21~")  # f10
     # The File menu is 36 columns wide from column 0, the file commands before Close Tab and Quit, New File selected
     report("F10 opens the File menu below its title, its title in the menu's style, the first item selected, and the cursor hidden",
-           t.wait_for_screen(lambda s: [s.part(r, 0, 36) for r in range(1, 20)] == FILE_MENU
+           t.wait_for_screen(lambda s: [s.part(r, 0, 36) for r in range(1, 21)] == FILE_MENU
                              and not s.is_reversed(2, 0) and s.is_reversed(8, 0) and s.is_reversed(2, 2) and not s.is_reversed(2, 3) and s.cursor() is None))
     t.send(b"\x1b[C")  # right
     # Find has Ctrl+Shift+F while the File Finder has Ctrl+F

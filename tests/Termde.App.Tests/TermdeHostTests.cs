@@ -378,9 +378,9 @@ public sealed class TermdeHostTests : IDisposable
 
         // No tab is open, so the commands on a file, the tab commands, and the editing commands do not apply; the keys are the standard preset's, Ctrl+F the finder's and Ctrl+Shift+F find's
         MenuRowView[] file = MenuRows(workbench, Menus.File);
-        Assert.Equal(["New File", "Open File...", "Go to File...", "Open Folder...", "", "Save", "Save As...", "Save All", "", "Revert File", "Reopen with Encoding...", "Save with Encoding...", "Change Line Ending...", "", "Close Tab", "", "Quit"], file.Select(row => row.Title));
-        Assert.Equal(["ctrl+n", "ctrl+o", "ctrl+f", "", "", "ctrl+s", "", "", "", "", "", "", "", "", "ctrl+w", "", "ctrl+q"], file.Select(row => row.Keys));
-        Assert.Equal([true, true, true, true, false, false, false, true, false, false, false, false, false, false, false, false, true], file.Select(row => row.IsEnabled));
+        Assert.Equal(["New File", "Open File...", "Go to File...", "Open Folder...", "", "Save", "Save As...", "Save All", "", "Revert File", "Reopen with Encoding...", "Save with Encoding...", "Change Line Ending...", "Change File Type...", "", "Close Tab", "", "Quit"], file.Select(row => row.Title));
+        Assert.Equal(["ctrl+n", "ctrl+o", "ctrl+f", "", "", "ctrl+s", "", "", "", "", "", "", "", "", "", "ctrl+w", "", "ctrl+q"], file.Select(row => row.Keys));
+        Assert.Equal([true, true, true, true, false, false, false, true, false, false, false, false, false, false, false, false, false, true], file.Select(row => row.IsEnabled));
 
         MenuRowView[] edit = MenuRows(workbench, Menus.Edit);
         Assert.Equal(["Undo", "Redo", "", "Cut", "Copy", "Paste", "", "Select All", "Toggle Selection Mode", "", "Find", "Replace", "Find Next", "Find Previous", "", "Go to Line", "", "Settings..."], edit.Select(row => row.Title));

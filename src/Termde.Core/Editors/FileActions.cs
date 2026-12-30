@@ -6,15 +6,17 @@
 * hold, and a read-only file with questions), Save As (asking for the path, and before
 * replacing a file), saving every buffer, closing a buffer and quitting with unsaved changes
 * (Save, Don't Save, or Cancel), reverting, reopening in an encoding, saving in an encoding,
-* and changing the line ending. Failures are reported as notifications, never thrown. A
+* changing the line ending, and choosing the file type. Failures are reported as notifications, never thrown. A
 * question already open is not asked again, as when a key is pressed twice before it opens.
 */
 
 using Termde.Core.Buffers;
 using Termde.Core.Configuration;
 using Termde.Core.Files;
+using Termde.Core.FileTypes;
 using Termde.Core.Text;
 using Termde.Core.Views;
+using Termde.Sdk.FileTypes;
 using Termde.Sdk.Notifications;
 using Termde.Sdk.Text;
 using Termde.Sdk.Threading;
@@ -86,6 +88,9 @@ public sealed class FileActions : IFileOpener
 
     /** <summary>Whether the question before quitting is open.</summary> */
     private bool _quitting;
+
+    /** <summary>The title of the item of Change File Type that has the file type detected again.</summary> */
+    public const string AutoDetectTitle = "Auto Detect";
 
     /**
     * <summary>
@@ -497,6 +502,63 @@ public sealed class FileActions : IFileOpener
         };
         PickListItem<LineEnding>? chosen = await _dialogs.PickAsync(list, cancellationToken);
         return chosen is not null && !buffer.IsClosed && _buffers.ChangeLineEnding(buffer, chosen.Value);
+    }
+
+    /**
+    * <summary>
+    * Asks for a buffer's file type: Auto Detect first, to have it detected from the file
+    * again, then every file type by name, found by name or id. The type chosen stays the
+    * buffer's whatever happens to its path or text.
+    * </summary>
+    * <param name="buffer">The buffer.</param>
+    * <param name="cancellationToken">Takes the question back.</param>
+    * <returns>True when a choice was made.</returns>
+    */
+    public async Task<bool> ChangeFileTypeAsync(EditorBuffer buffer, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(buffer);
+        bool chosen = buffer.FileTypeSource == FileTypeSource.Chosen;
+        string current = buffer.FileType.Id;
+        PickList<FileTypeDefinition?> list = new()
+        {
+            Title = "Change File Type",
+            Placeholder = "Type to search file types",
+            SearchesDescriptions = true,
+            Items =
+            [
+                new PickListItem<FileTypeDefinition?>(null, AutoDetectTitle) { Description = chosen ? "detect from the file's name and text" : $"current: {DescribeSource(buffer.FileTypeSource)}" },
+                .. _buffers.FileTypes.All.Select(type => new PickListItem<FileTypeDefinition?>(type, type.Name) { Description = type.Id == current && chosen ? $"{type.Id}, current" : type.Id }),
+            ],
+        };
+        PickListItem<FileTypeDefinition?>? answer = await _dialogs.PickAsync(list, cancellationToken);
+        if (answer is null || buffer.IsClosed)
+        {
+            return false;
+        }
+
+        _buffers.SetFileType(buffer, answer.Value);
+        return true;
+    }
+
+    /**
+    * <summary>
+    * Says what decided a file type detected, for the Auto Detect item.
+    * </summary>
+    * <param name="source">What decided it.</param>
+    * <returns>The words.</returns>
+    */
+    private static string DescribeSource(FileTypeSource source)
+    {
+        return source switch
+        {
+            FileTypeSource.Association => "from files.associations",
+            FileTypeSource.FileName => "from the file's name",
+            FileTypeSource.Extension => "from the file's extension",
+            FileTypeSource.Shebang => "from its #! line",
+            FileTypeSource.Modeline => "from its modeline",
+            FileTypeSource.Content => "from its first line",
+            _ => "nothing tells, so plain text",
+        };
     }
 
     /**

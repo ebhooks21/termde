@@ -2,16 +2,19 @@
 * EditorSession.cs
 * Author: Eric Hooks, 2026
 * Purpose: The editors' part of the session: the files open in tabs, in the tabs' order, each
-* with its selections and its scroll position, and the order they were last shown in, the one
-* on top first. A file deleted since is left out; an untitled buffer is not kept.
+* with its selections, its scroll position, and the file type chosen for it, and the order
+* they were last shown in, the one on top first. A file deleted since is left out; an
+* untitled buffer is not kept.
 */
 
 using Microsoft.Extensions.Logging;
 using Termde.Core.Buffers;
 using Termde.Core.Files;
+using Termde.Core.FileTypes;
 using Termde.Core.Sessions;
 using Termde.Core.Text;
 using Termde.Core.Views;
+using Termde.Sdk.FileTypes;
 using Termde.Sdk.Text;
 using Termde.Sdk.Views;
 
@@ -59,6 +62,9 @@ public sealed partial class EditorSession(Workbench workbench, BufferManager buf
     /** <summary>The key of the cell at the text's left edge.</summary> */
     private const string LeftCellKey = "left-cell";
 
+    /** <summary>The key of the file type chosen for the tab's file; absent when its type is detected.</summary> */
+    private const string FileTypeKey = "file-type";
+
     /** <inheritdoc/> */
     public string Name => PartName;
 
@@ -87,6 +93,10 @@ public sealed partial class EditorSession(Workbench workbench, BufferManager buf
             tab.Set(TopLineKey, editor.TopLine);
             tab.Set(TopRowKey, editor.TopRow);
             tab.Set(LeftCellKey, editor.LeftCell);
+            if (editor.Buffer.FileTypeSource == FileTypeSource.Chosen)
+            {
+                tab.Set(FileTypeKey, editor.Buffer.FileType.Id);
+            }
         }
 
         // The workbench lists its editors as last shown, the one on top last
@@ -95,8 +105,9 @@ public sealed partial class EditorSession(Workbench workbench, BufferManager buf
 
     /**
     * <summary>
-    * Opens each tab's file in a tab of its own, in order, with its selections and scroll
-    * position as far as the file still has them, then shows them again from the least
+    * Opens each tab's file in a tab of its own, in order, with the file type chosen for it
+    * while termde still has that type, and its selections and scroll position as far as the
+    * file still has them, then shows them again from the least
     * recently shown, so the one on top is on top again and switching tabs by recency goes
     * as it did.
     * </summary>
@@ -113,6 +124,11 @@ public sealed partial class EditorSession(Workbench workbench, BufferManager buf
             restored.Add(editor);
             if (editor is not null)
             {
+                if (tab.GetString(FileTypeKey) is { } id && buffers.FileTypes.TryGet(id, out FileTypeDefinition? fileType))
+                {
+                    buffers.SetFileType(editor.Buffer, fileType);
+                }
+
                 Place(editor, tab);
             }
         }
