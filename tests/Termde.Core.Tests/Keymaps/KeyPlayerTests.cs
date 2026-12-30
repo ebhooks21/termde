@@ -79,7 +79,7 @@ public sealed class KeyPlayerTests
     public void CtrlCEndsAnEndlessMacro()
     {
         _does["p"] = () => Assert.True(_player.Play(Keys("ap"), 1));
-        _loop.Post(() => _player.Type(KeyChord.Parse("ctrl+c")));
+        _loop.Post(EndOnceDeep);
 
         Type("p");
 
@@ -88,6 +88,19 @@ public sealed class KeyPlayerTests
         Assert.True(_handled.Count > KeyPlayer.MostNested);
         Type("z");
         Assert.Equal("z", _handled[^1]);
+
+        void EndOnceDeep()
+        {
+            // How many keys a turn plays depends on the machine
+            if (_handled.Count > KeyPlayer.MostNested)
+            {
+                _player.Type(KeyChord.Parse("ctrl+c"));
+            }
+            else
+            {
+                _loop.Post(EndOnceDeep);
+            }
+        }
     }
 
     /** <summary>Without keys being played, Ctrl+C is a key like any other.</summary> */

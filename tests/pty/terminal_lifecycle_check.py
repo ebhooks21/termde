@@ -755,7 +755,9 @@ if os.path.isdir("/dev/shm") and os.stat("/dev/shm").st_dev != os.stat(tempfile.
     t = Termde(cols=80, rows=24, files={"a.txt": "alpha\n"}, data_in="/dev/shm")
     if started(t, "a trash out of reach"):
         t.wait_for_screen(lambda s: shows(s, "  a.txt"))
-        t.send(b"\x1b[17~\x1b[17~\x1b[3~")  # f6 twice, delete
+        t.send(b"\x1b[17~\x1b[17~")  # f6 twice
+        t.wait_for_screen(lambda s: s.is_reversed(SIDE_PANEL + 2, 2))  # the open file is selected a moment after it is listed
+        t.send(b"\x1b[3~")  # delete
         t.wait_for_screen(lambda s: "[ Move to Trash ]" in s.text())
         t.send(b"\r")
         report("a file the trash cannot take is offered to be deleted permanently, saying why",
