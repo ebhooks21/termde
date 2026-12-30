@@ -40,7 +40,10 @@ public sealed class SettingChanger(ISettings settings, ConfigurationWriter write
         ArgumentNullException.ThrowIfNull(setting);
         ConfigurationLayer layer = settings.GetLayer(setting) == ConfigurationLayer.Workspace ? ConfigurationLayer.Workspace : ConfigurationLayer.User;
         object? written = layer == ConfigurationLayer.User && value.Equals(setting.Default) ? null : value;
-        ConfigurationEdit edit = await writer.SetAsync(layer, setting, written, cancellationToken);
+
+        // The new value waits on the loop to be applied; going on there even when the file is already written goes on after it
+        ConfigurationEdit edit = await writer.SetAsync(layer, setting, written, cancellationToken)
+            .ConfigureAwait(ConfigureAwaitOptions.ContinueOnCapturedContext | ConfigureAwaitOptions.ForceYielding);
         if (edit.Outcome is ConfigurationEditOutcome.InvalidFile or ConfigurationEditOutcome.Failed)
         {
             notifications.Post(NotificationSeverity.Error, $"Cannot change {setting.Key} in {configuration.GetLocation(layer)}: {edit.Problem}", source);
