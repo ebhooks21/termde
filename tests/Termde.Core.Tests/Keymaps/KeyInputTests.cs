@@ -6,6 +6,7 @@
 */
 
 using Termde.Core.Keymaps;
+using Termde.Core.Tests.Commands;
 using Termde.Sdk.Commands;
 using Termde.Sdk.Configuration;
 using Termde.Sdk.Keymaps;
@@ -65,6 +66,30 @@ public sealed class KeyInputTests : IDisposable
         _kit.Press("x ctrl+e");
 
         Assert.Equal(["not bound: x", "not bound: ctrl+e"], _kit.Log);
+    }
+
+    /**
+    * <summary>
+    * A key replayed after a command is resolved in the state the command left: with a mapping
+    * that waits for a second key, a command that leaves a mode takes its bindings with it
+    * (findings/0052).
+    * </summary>
+    */
+    [Fact]
+    public void AReplayedKeyIsResolvedAfterTheCommandBeforeIt()
+    {
+        _kit.Commands.Context.SetValue("mode", "command");
+        using IDisposable insert = _kit.Commands.Registry.Register(CommandTestKit.Command("test.insert", CommandDefinition.Run(_ => _kit.Commands.Context.SetValue("mode", "insert"))));
+        _kit.Keymap.SetLayer(KeymapLayer.User,
+        [
+            new KeyBindingDefinition { Keys = "i", Command = "test.insert", When = "mode == command" },
+            new KeyBindingDefinition { Keys = "i j", Command = "test.j", When = "mode == command" },
+            new KeyBindingDefinition { Keys = "g", Command = "test.g", When = "mode == command" },
+        ]);
+
+        _kit.Press("i g");
+
+        Assert.Equal(["not bound: g"], _kit.Log);
     }
 
     /**
