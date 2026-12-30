@@ -317,7 +317,8 @@ public sealed partial class ExplorerFileActions(
 
     /**
     * <summary>
-    * Moves an item on disk with the buffers open for it, and selects it at its new place.
+    * Moves an item on disk with the buffers open for it, and selects it at its new place,
+    * a folder expanded as it was, with the folders below it.
     * </summary>
     * <param name="doing">What is being done: "rename" or "move".</param>
     * <param name="path">Its full path.</param>
@@ -327,6 +328,7 @@ public sealed partial class ExplorerFileActions(
     private async Task MoveAsync(string doing, string path, string target)
     {
         string was = Display(path);
+        string[] expanded = [.. explorer.ExpandedFolders.Where(folder => FilePaths.IsAtOrBelow(folder, path))];
         workbench.ShowStatusMessage($"Moving {was}...", WorkingDuration);
         try
         {
@@ -340,6 +342,7 @@ public sealed partial class ExplorerFileActions(
             return;
         }
 
+        explorer.ExpandFolders(expanded.Select(folder => FilePaths.Comparer.Equals(folder, path) ? target : Path.Combine(target, Path.GetRelativePath(path, folder))));
         explorer.RefreshFolder(Path.GetDirectoryName(path)!);
         await explorer.RevealAsync(target);
     }

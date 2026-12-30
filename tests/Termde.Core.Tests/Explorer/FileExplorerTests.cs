@@ -376,6 +376,28 @@ public sealed class FileExplorerTests : IDisposable
 
     /**
     * <summary>
+    * Folders asked to expand before the tree opens are given back as they are, and
+    * expanded, a folder and the one below it, once it opens and lists them; a folder that is
+    * not there is still waited for.
+    * </summary>
+    */
+    [Fact]
+    public void FoldersExpandedBeforeTheTreeOpensExpandWhenItDoes()
+    {
+        Write("src/lib/a.cs");
+        Write("src/b.cs");
+        Write("docs/c.md");
+        string[] folders = [Path.Combine(_folder, "src"), Path.Combine(_folder, "src", "lib"), Path.Combine(_folder, "gone")];
+        _loop.Run(() => _explorer.ExpandFolders(folders));
+        Assert.Equal(folders, _explorer.ExpandedFolders);
+
+        Show();
+        WaitFor("▸ docs", "▾ src", "  ▾ lib", "      a.cs", "    b.cs");
+        Assert.Equal(folders, _explorer.ExpandedFolders);
+    }
+
+    /**
+    * <summary>
     * File icons go by whole name first, then by extension, case ignored, then the default.
     * </summary>
     */

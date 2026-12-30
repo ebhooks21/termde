@@ -81,6 +81,9 @@ public sealed partial class FileExplorer : ITreeDataProvider, IDisposable
     /** <summary>Stops the reveal under way when another starts.</summary> */
     private CancellationTokenSource? _reveal;
 
+    /** <summary>The folders to expand when the tree opens, asked for before it was; null when there are none.</summary> */
+    private string[]? _toExpand;
+
     /**
     * <summary>
     * Creates the Explorer of the workspace's folders, and starts following the active editor
@@ -142,6 +145,15 @@ public sealed partial class FileExplorer : ITreeDataProvider, IDisposable
     /** <summary>The full path of the file or folder selected in the tree; null when none is, or the tree is not open.</summary> */
     public string? SelectedPath => _workbench.GetTreeSelection(WorkbenchRegion.SidePanel, ViewId);
 
+    /**
+    * <summary>
+    * The full paths of the folders expanded in the tree: those in sight, from the top, then
+    * those waiting to be listed (see <see cref="ExpandFolders"/>). Before the tree opens,
+    * those it will expand when it does.
+    * </summary>
+    */
+    public IReadOnlyList<string> ExpandedFolders => _toExpand ?? _workbench.GetExpandedTreeItems(WorkbenchRegion.SidePanel, ViewId);
+
     /** <summary>The folders watched, for tests: those whose entries the tree shows.</summary> */
     internal IReadOnlyList<string> WatchedFolders => _watcher.Folders;
 
@@ -155,9 +167,34 @@ public sealed partial class FileExplorer : ITreeDataProvider, IDisposable
     public void Show()
     {
         _workbench.OpenTreeView(WorkbenchRegion.SidePanel, ViewId, Title, this, EmptyText);
+        if (_toExpand is not null)
+        {
+            _workbench.ExpandTreeItems(WorkbenchRegion.SidePanel, ViewId, _toExpand);
+            _toExpand = null;
+        }
+
         if (_settings.GetValue(ExplorerSettings.AutoReveal))
         {
             RevealActiveFile();
+        }
+    }
+
+    /**
+    * <summary>
+    * Expands folders in the tree, each once the folder it is in is listed, so a folder and
+    * folders below it come back in one go: as when termde starts again in a workspace, or a
+    * folder that was expanded is renamed. Before the tree opens, they are expanded when it
+    * does.
+    * </summary>
+    * <param name="folders">The folders' full paths.</param>
+    */
+    public void ExpandFolders(IEnumerable<string> folders)
+    {
+        ArgumentNullException.ThrowIfNull(folders);
+        string[] paths = [.. folders];
+        if (!_workbench.ExpandTreeItems(WorkbenchRegion.SidePanel, ViewId, paths))
+        {
+            _toExpand = [.. (_toExpand ?? []).Concat(paths).Distinct(FilePaths.Comparer)];
         }
     }
 
