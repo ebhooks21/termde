@@ -18,6 +18,7 @@ using Termde.Core;
 using Termde.Core.Configuration;
 using Termde.Core.Keymaps;
 using Termde.Core.Platform;
+using Termde.Core.Sessions;
 using Termde.Core.Threading;
 using Termde.Core.Workspaces;
 using Termde.Sdk.Commands;
@@ -313,6 +314,9 @@ internal static partial class Program
 
             TerminalFrontend frontend = host.Services.GetRequiredService<TerminalFrontend>();
             FrontendExitReason reason = frontend.Run(applicationLifetime.ApplicationStopping);
+
+            // However termde stopped, short of a crash, with the editors still open; only a workspace has a session
+            host.Services.GetRequiredService<SessionService>().Save();
             exitCode = ChooseExitCode(reason, lifetime.ReceivedSignal);
             if (reason == FrontendExitReason.UserQuit && lifetime.ReceivedSignal is null)
             {

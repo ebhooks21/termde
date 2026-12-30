@@ -26,6 +26,7 @@ using Termde.Core.Platform;
 using Termde.Core.Platform.Clipboard;
 using Termde.Core.Platform.Processes;
 using Termde.Core.Platform.Trash;
+using Termde.Core.Sessions;
 using Termde.Core.Themes;
 using Termde.Core.Threading;
 using Termde.Core.Views;
@@ -397,8 +398,8 @@ internal static class TermdeHost
     * Registers the editor service, which shows buffers in the workbench's editors, the file
     * actions, which open, save, and close files and ask the user's questions about them, the
     * Explorer and what its file commands do, the question about files changed on disk while
-    * their buffers had unsaved changes, the primary selection, and the opening of the files
-    * named on the command line.
+    * their buffers had unsaved changes, the primary selection, the session, and the opening
+    * of the files named on the command line.
     * </summary>
     * <param name="services">The services.</param>
     */
@@ -419,8 +420,30 @@ internal static class TermdeHost
         services.AddSingleton<PrimarySelection>();
         services.AddHostedService<PrimarySelectionWatching>();
 
+        AddSession(services);
+
         // Opens the files when the host starts, after IconBarRegistration, so a file is on top with the focus
         services.AddHostedService<FileOpening>();
+    }
+
+    /**
+    * <summary>
+    * Registers the session: the features that keep part of it, and its restoring when the
+    * host starts in a workspace. Program saves it as termde exits.
+    * </summary>
+    * <param name="services">The services.</param>
+    */
+    private static void AddSession(IServiceCollection services)
+    {
+        // The parts are restored in this order: the workbench's last, as it gives the focus back after the editors took it
+        services.AddSingleton<ISessionPart>(services => services.GetRequiredService<CommandPalette>());
+        services.AddSingleton<ISessionPart>(services => services.GetRequiredService<FileExplorer>());
+        services.AddSingleton<ISessionPart, EditorSession>();
+        services.AddSingleton<ISessionPart, WorkbenchSession>();
+        services.AddSingleton<SessionService>();
+
+        // Restores it after DiskChangeWatching, so the buffers it opens are watched, and before FileOpening
+        services.AddHostedService<SessionRestoring>();
     }
 
     /**

@@ -23,6 +23,7 @@ using Termde.Core.Platform;
 using Termde.Core.Platform.Clipboard;
 using Termde.Core.Platform.Processes;
 using Termde.Core.Platform.Trash;
+using Termde.Core.Sessions;
 using Termde.Core.Themes;
 using Termde.Core.Threading;
 using Termde.Core.Views;
@@ -705,6 +706,60 @@ public sealed class TermdeHostTests : IDisposable
         Assert.Equal(2, host.Services.GetRequiredService<BufferManager>().Buffers.Count);
         Notification error = Assert.Single(host.Services.GetRequiredService<INotificationService>().Recent, notification => notification.Severity == NotificationSeverity.Error);
         Assert.StartsWith($"Cannot open {folder}: ", error.Message, StringComparison.Ordinal);
+    }
+
+    /**
+    * <summary>
+    * Starting the host in a workspace restores its session, at the window's size, before the
+    * files named on the command line open, so the last of those is on top; saving writes them
+    * all back. A plain folder's session file is not read.
+    * </summary>
+    * <returns>A task that completes when the test is done.</returns>
+    */
+    [Fact]
+    public async Task StartingTheHostRestoresTheSessionBeforeTheFilesNamed()
+    {
+        foreach (string name in new[] { "a.txt", "b.txt", "c.txt" })
+        {
+            File.WriteAllText(Path.Combine(_folder, name), name);
+        }
+
+        string state = Directory.CreateDirectory(Path.Combine(_folder, ".termde", "state")).FullName;
+        File.WriteAllText(Path.Combine(state, SessionService.FileName), """
+            version = 1
+            [editors]
+            recent = [1, 0]
+            [[editors.tabs]]
+            path = "a.txt"
+            selections = [[0, 1, 0, 2]]
+            [[editors.tabs]]
+            path = "b.txt"
+            [workbench]
+            side-panel-width = 41
+            focus = "editor"
+
+            """);
+        using (IHost plain = BuildHost(new CommandLineOptions(), logProvider: null))
+        {
+            await StartHostedServicesAsync(plain.Services);
+            Assert.Empty(plain.Services.GetRequiredService<Workbench>().Editors);
+        }
+
+        File.WriteAllText(Path.Combine(_folder, ".termde", "workspace.toml"), "name = \"Session\"\n");
+        using IHost host = BuildHost(new CommandLineOptions { Paths = [_folder, Path.Combine(_folder, "c.txt")] }, logProvider: null);
+        await StartHostedServicesAsync(host.Services);
+
+        Workbench workbench = host.Services.GetRequiredService<Workbench>();
+        Assert.Equal(80, workbench.Current.Layout.StatusBar.Bounds.Width);
+        Assert.Equal(["a.txt", "b.txt", "c.txt"], workbench.Editors.Select(editor => editor.Buffer.Name));
+        Assert.Equal("c.txt", workbench.ActiveEditor!.Buffer.Name);
+        Assert.Equal(new Termde.Sdk.Text.Selection(1, 2), workbench.Editors[0].Selections.Primary);
+        Assert.Equal(41, workbench.GetPanelSize(WorkbenchRegion.SidePanel));
+
+        Assert.True(host.Services.GetRequiredService<SessionService>().Save());
+        string saved = File.ReadAllText(Path.Combine(state, SessionService.FileName));
+        Assert.Contains("path = \"c.txt\"", saved);
+        Assert.Contains("recent = [2, 1, 0]", saved);
     }
 
     /**
