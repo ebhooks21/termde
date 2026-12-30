@@ -1,0 +1,35 @@
+/**
+* language-configuration.json (cmake)
+* Author: Eric Hooks, 2026
+* Purpose: How termde's typing help works in CMake files: the comments, the brackets
+* and quotes typed in pairs, and the commands that indent the lines after them (if,
+* foreach, function, ...) and the ones that go back a level (else, endif, ...).
+* JSON with comments, as VS Code reads it.
+*/
+{
+	"comments": {
+		"lineComment": "#",
+		"blockComment": ["#[[", "]]"]
+	},
+	"brackets": [
+		["(", ")"],
+		["{", "}"],
+		["[", "]"]
+	],
+	"autoClosingPairs": [
+		{ "open": "(", "close": ")" },
+		{ "open": "{", "close": "}" },
+		{ "open": "[", "close": "]" },
+		{ "open": "\"", "close": "\"", "notIn": ["string", "comment"] }
+	],
+	"surroundingPairs": [
+		["(", ")"],
+		["{", "}"],
+		["[", "]"],
+		["\"", "\""]
+	],
+	"indentationRules": {
+		"increaseIndentPattern": "^\\s*(?i:if|elseif|else|foreach|while|function|macro|block)\\s*\\(.*\\)\\s*(#.*)?$",
+		"decreaseIndentPattern": "^\\s*(?i:elseif|else|endif|endforeach|endwhile|endfunction|endmacro|endblock)\\b"
+	}
+}

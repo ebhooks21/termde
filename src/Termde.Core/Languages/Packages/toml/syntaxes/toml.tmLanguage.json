@@ -1,0 +1,277 @@
+{
+	"name": "TOML",
+	"scopeName": "source.toml",
+	"comment": "termde's own grammar for TOML 1.0: comments, tables and arrays of tables, keys, and values (strings, numbers, booleans, dates and times, arrays, and inline tables).",
+	"patterns": [
+		{
+			"include": "#comment"
+		},
+		{
+			"include": "#table"
+		},
+		{
+			"include": "#key"
+		},
+		{
+			"include": "#value"
+		}
+	],
+	"repository": {
+		"comment": {
+			"name": "comment.line.number-sign.toml",
+			"match": "(#).*$",
+			"captures": {
+				"1": {
+					"name": "punctuation.definition.comment.toml"
+				}
+			}
+		},
+		"table": {
+			"patterns": [
+				{
+					"name": "meta.table.array.toml",
+					"match": "^\\s*(\\[\\[)\\s*((?:[A-Za-z0-9_-]+|\"(?:[^\"\\\\]|\\\\.)*\"|'[^']*')(?:\\s*\\.\\s*(?:[A-Za-z0-9_-]+|\"(?:[^\"\\\\]|\\\\.)*\"|'[^']*'))*)\\s*(\\]\\])",
+					"captures": {
+						"1": {
+							"name": "punctuation.definition.table.array.begin.toml"
+						},
+						"2": {
+							"name": "entity.name.tag.table.array.toml"
+						},
+						"3": {
+							"name": "punctuation.definition.table.array.end.toml"
+						}
+					}
+				},
+				{
+					"name": "meta.table.toml",
+					"match": "^\\s*(\\[)\\s*((?:[A-Za-z0-9_-]+|\"(?:[^\"\\\\]|\\\\.)*\"|'[^']*')(?:\\s*\\.\\s*(?:[A-Za-z0-9_-]+|\"(?:[^\"\\\\]|\\\\.)*\"|'[^']*'))*)\\s*(\\])",
+					"captures": {
+						"1": {
+							"name": "punctuation.definition.table.begin.toml"
+						},
+						"2": {
+							"name": "entity.name.tag.table.toml"
+						},
+						"3": {
+							"name": "punctuation.definition.table.end.toml"
+						}
+					}
+				}
+			]
+		},
+		"key": {
+			"match": "(?:^|(?<=[{,]))\\s*((?:[A-Za-z0-9_-]+|\"(?:[^\"\\\\]|\\\\.)*\"|'[^']*')(?:\\s*\\.\\s*(?:[A-Za-z0-9_-]+|\"(?:[^\"\\\\]|\\\\.)*\"|'[^']*'))*)\\s*(=)",
+			"captures": {
+				"1": {
+					"name": "support.type.property-name.toml"
+				},
+				"2": {
+					"name": "punctuation.separator.key-value.toml"
+				}
+			}
+		},
+		"value": {
+			"patterns": [
+				{
+					"include": "#string"
+				},
+				{
+					"include": "#datetime"
+				},
+				{
+					"include": "#number"
+				},
+				{
+					"include": "#boolean"
+				},
+				{
+					"include": "#array"
+				},
+				{
+					"include": "#inline-table"
+				}
+			]
+		},
+		"string": {
+			"patterns": [
+				{
+					"name": "string.quoted.triple.basic.toml",
+					"begin": "\"\"\"",
+					"end": "\"{3,5}",
+					"beginCaptures": {
+						"0": {
+							"name": "punctuation.definition.string.begin.toml"
+						}
+					},
+					"endCaptures": {
+						"0": {
+							"name": "punctuation.definition.string.end.toml"
+						}
+					},
+					"patterns": [
+						{
+							"include": "#escape"
+						}
+					]
+				},
+				{
+					"name": "string.quoted.triple.literal.toml",
+					"begin": "'''",
+					"end": "'{3,5}",
+					"beginCaptures": {
+						"0": {
+							"name": "punctuation.definition.string.begin.toml"
+						}
+					},
+					"endCaptures": {
+						"0": {
+							"name": "punctuation.definition.string.end.toml"
+						}
+					}
+				},
+				{
+					"name": "string.quoted.double.basic.toml",
+					"begin": "\"",
+					"end": "\"|$",
+					"beginCaptures": {
+						"0": {
+							"name": "punctuation.definition.string.begin.toml"
+						}
+					},
+					"endCaptures": {
+						"0": {
+							"name": "punctuation.definition.string.end.toml"
+						}
+					},
+					"patterns": [
+						{
+							"include": "#escape"
+						}
+					]
+				},
+				{
+					"name": "string.quoted.single.literal.toml",
+					"begin": "'",
+					"end": "'|$",
+					"beginCaptures": {
+						"0": {
+							"name": "punctuation.definition.string.begin.toml"
+						}
+					},
+					"endCaptures": {
+						"0": {
+							"name": "punctuation.definition.string.end.toml"
+						}
+					}
+				}
+			]
+		},
+		"escape": {
+			"patterns": [
+				{
+					"name": "constant.character.escape.toml",
+					"match": "\\\\(?:[btnfre\"\\\\]|x[0-9A-Fa-f]{2}|u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{8}|\\s*$)"
+				},
+				{
+					"name": "invalid.illegal.escape.toml",
+					"match": "\\\\."
+				}
+			]
+		},
+		"datetime": {
+			"patterns": [
+				{
+					"name": "constant.other.datetime.toml",
+					"match": "(?<![\\w.:-])\\d{4}-\\d{2}-\\d{2}(?:[Tt ]\\d{2}:\\d{2}(?::\\d{2}(?:\\.\\d+)?)?(?:[Zz]|[+-]\\d{2}:\\d{2})?)?(?![\\w.:-])"
+				},
+				{
+					"name": "constant.other.time.toml",
+					"match": "(?<![\\w.:-])\\d{2}:\\d{2}(?::\\d{2}(?:\\.\\d+)?)?(?![\\w.:-])"
+				}
+			]
+		},
+		"number": {
+			"patterns": [
+				{
+					"name": "constant.numeric.hex.toml",
+					"match": "(?<![\\w.])0x[0-9A-Fa-f](?:_?[0-9A-Fa-f])*(?![\\w.])"
+				},
+				{
+					"name": "constant.numeric.octal.toml",
+					"match": "(?<![\\w.])0o[0-7](?:_?[0-7])*(?![\\w.])"
+				},
+				{
+					"name": "constant.numeric.binary.toml",
+					"match": "(?<![\\w.])0b[01](?:_?[01])*(?![\\w.])"
+				},
+				{
+					"name": "constant.numeric.float.toml",
+					"match": "(?<![\\w.])[+-]?(?:inf|nan)(?![\\w.])"
+				},
+				{
+					"name": "constant.numeric.toml",
+					"match": "(?<![\\w.])[+-]?(?:0|[1-9](?:_?\\d)*)(?:\\.\\d(?:_?\\d)*)?(?:[eE][+-]?\\d(?:_?\\d)*)?(?![\\w.])"
+				}
+			]
+		},
+		"boolean": {
+			"name": "constant.language.boolean.toml",
+			"match": "(?<![\\w.-])(?:true|false)(?![\\w.-])"
+		},
+		"array": {
+			"name": "meta.array.toml",
+			"begin": "\\[",
+			"end": "\\]",
+			"beginCaptures": {
+				"0": {
+					"name": "punctuation.definition.array.begin.toml"
+				}
+			},
+			"endCaptures": {
+				"0": {
+					"name": "punctuation.definition.array.end.toml"
+				}
+			},
+			"patterns": [
+				{
+					"include": "#comment"
+				},
+				{
+					"include": "#value"
+				},
+				{
+					"name": "punctuation.separator.array.toml",
+					"match": ","
+				}
+			]
+		},
+		"inline-table": {
+			"name": "meta.inline-table.toml",
+			"begin": "\\{",
+			"end": "\\}",
+			"beginCaptures": {
+				"0": {
+					"name": "punctuation.definition.inline-table.begin.toml"
+				}
+			},
+			"endCaptures": {
+				"0": {
+					"name": "punctuation.definition.inline-table.end.toml"
+				}
+			},
+			"patterns": [
+				{
+					"include": "#key"
+				},
+				{
+					"include": "#value"
+				},
+				{
+					"name": "punctuation.separator.inline-table.toml",
+					"match": ","
+				}
+			]
+		}
+	}
+}

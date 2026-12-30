@@ -1,0 +1,28 @@
+/**
+* language-configuration.json (toml)
+* Author: Eric Hooks, 2026
+* Purpose: How termde's typing help works in TOML files: the comment, the brackets,
+* and the quotes typed in pairs.
+* JSON with comments, as VS Code reads it.
+*/
+{
+	"comments": {
+		"lineComment": "#"
+	},
+	"brackets": [
+		["{", "}"],
+		["[", "]"]
+	],
+	"autoClosingPairs": [
+		{ "open": "{", "close": "}" },
+		{ "open": "[", "close": "]" },
+		{ "open": "\"", "close": "\"", "notIn": ["string", "comment"] },
+		{ "open": "'", "close": "'", "notIn": ["string", "comment"] }
+	],
+	"surroundingPairs": [
+		["{", "}"],
+		["[", "]"],
+		["\"", "\""],
+		["'", "'"]
+	]
+}

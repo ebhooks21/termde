@@ -100,17 +100,36 @@ public sealed class FileTypeRegistry : IFileTypes
 
     /**
     * <summary>
-    * Creates the registry with the file types of every contributor.
+    * Creates the registry with the file types of every contributor. A type whose id an
+    * earlier contributor gave is left out, so the first contributor's stands, as a file name
+    * two types list goes to the first: the built-in types come before those of language
+    * packages. One contributor giving an id twice is a mistake.
     * </summary>
-    * <param name="contributors">The contributors.</param>
+    * <param name="contributors">The contributors, in order.</param>
+    * <exception cref="ArgumentException">A type is not valid, or one contributor gives an id twice.</exception>
     */
     public FileTypeRegistry(IEnumerable<IFileTypeContributor> contributors)
     {
         ArgumentNullException.ThrowIfNull(contributors);
-        foreach (FileTypeDefinition definition in contributors.SelectMany(contributor => contributor.GetFileTypes()))
+        HashSet<string> earlier = new(StringComparer.Ordinal);
+        foreach (IFileTypeContributor contributor in contributors)
         {
-            Check(definition);
-            _definitions.Add(definition);
+            HashSet<string> own = new(StringComparer.Ordinal);
+            foreach (FileTypeDefinition definition in contributor.GetFileTypes())
+            {
+                Check(definition);
+                if (!own.Add(definition.Id))
+                {
+                    throw new ArgumentException($"The file type '{definition.Id}' is given twice by {contributor.GetType().Name}.", nameof(contributors));
+                }
+
+                if (!earlier.Contains(definition.Id))
+                {
+                    _definitions.Add(definition);
+                }
+            }
+
+            earlier.UnionWith(own);
         }
 
         _index = new Index(_definitions, _associations);
