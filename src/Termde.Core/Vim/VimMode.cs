@@ -145,10 +145,18 @@ internal static class VimModes
     * </summary>
     * <param name="mode">The mode.</param>
     * <param name="pending">What is typed of a command that is not complete.</param>
+    * <param name="returnsTo">The mode it goes back to after one command; null for none.</param>
     * <returns>What the workbench shows.</returns>
     */
-    public static EditorInputView Show(VimMode mode, string pending)
+    public static EditorInputView Show(VimMode mode, string pending, VimMode? returnsTo)
     {
+        if (returnsTo is { } typing)
+        {
+            EditorInputView shown = Show(mode, pending, returnsTo: null);
+            string name = $"({Show(typing, pending, returnsTo: null).Text})";
+            return shown with { Text = IsVisual(mode) ? $"{name} {shown.Text}" : name };
+        }
+
         return mode switch
         {
             VimMode.Normal => new EditorInputView("NORMAL", StyleTokens.StatusBarModeNormal, pending, CursorShape.Block),

@@ -30,42 +30,61 @@ public sealed partial class VimEngine
     {
         WithRegister(_input.Register, () => Command((editor, count) =>
         {
-            if (_input.Operator is not null || ReadRegister(_register) is null)
+            VimText? text = ReadRegister(_register);
+            Put(editor, count, after);
+            if (_returnsTo is not null && text is { Kind: SelectionKind.Character, Lines: [{ Length: > 0 }] })
             {
-                if (_register != VimRegisters.BlackHole)
-                {
-                    Fail();
-                }
+                // Typing goes on after the text
+                editor.SetSelections(SelectionSet.Caret(TextMotions.NextClusterBoundary(editor.Text, editor.Selections.Primary.Active)));
+            }
+        }));
+    }
 
-                return;
+    /**
+    * <summary>
+    * Puts a register's text, which is there to be read.
+    * </summary>
+    * <param name="editor">The editor.</param>
+    * <param name="count">How often; null for once.</param>
+    * <param name="after">Whether after the cursor.</param>
+    */
+    private void Put(Editor editor, int? count, bool after)
+    {
+        if (_input.Operator is not null || ReadRegister(_register) is null)
+        {
+            if (_register != VimRegisters.BlackHole)
+            {
+                Fail();
             }
 
-            if (!editor.IsVisual)
-            {
-                Make(
-                    editor,
-                    new VimChange((at, times) =>
-                    {
-                        ReadRegister(_register)?.Put(at, after, Math.Min(times ?? 1, MostRepetitions));
-                        return true;
-                    }),
-                    count);
-                return;
-            }
+            return;
+        }
 
+        if (!editor.IsVisual)
+        {
             Make(
                 editor,
-                OnSelection(editor, (at, range, times) =>
+                new VimChange((at, times) =>
                 {
-                    VimText replaced = VimText.Of(at.Text, range);
-                    ReadRegister(_register)?.PutOver(at, range, Math.Min(times ?? 1, MostRepetitions));
-                    if (after)
-                    {
-                        _registers.Delete(null, replaced, numbered: false);
-                    }
+                    ReadRegister(_register)?.Put(at, after, Math.Min(times ?? 1, MostRepetitions));
+                    return true;
                 }),
                 count);
-        }));
+            return;
+        }
+
+        Make(
+            editor,
+            OnSelection(editor, (at, range, times) =>
+            {
+                VimText replaced = VimText.Of(at.Text, range);
+                ReadRegister(_register)?.PutOver(at, range, Math.Min(times ?? 1, MostRepetitions));
+                if (after)
+                {
+                    _registers.Delete(null, replaced, numbered: false);
+                }
+            }),
+            count);
     }
 
     /**
@@ -76,7 +95,7 @@ public sealed partial class VimEngine
     */
     public void ReplaceCharacter()
     {
-        Await('r', character => Command((editor, count) =>
+        Await("r", character => Command((editor, count) =>
         {
             if (editor.IsVisual)
             {

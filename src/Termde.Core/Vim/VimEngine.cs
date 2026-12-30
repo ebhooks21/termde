@@ -145,7 +145,7 @@ public sealed partial class VimEngine : IEditorInput, IDisposable
     public VimMode Mode => _mode;
 
     /** <inheritdoc/> */
-    public EditorInputView View => VimModes.Show(_mode, _input.Text) with
+    public EditorInputView View => VimModes.Show(_mode, _input.Text, _returnsTo?.Mode) with
     {
         Note = _recording is { } name ? $"recording @{name}" : string.Empty,
         Line = _line is { } line ? new EditorInputLine(line.Prompt, line.Field) : null,
@@ -195,6 +195,12 @@ public sealed partial class VimEngine : IEditorInput, IDisposable
                 EditLine(field => field.Insert(typed));
             }
 
+            return true;
+        }
+
+        if (VimModes.IsTyping(_mode) && _input.Awaited is not null)
+        {
+            TakeRegister(chord);
             return true;
         }
 
@@ -288,7 +294,7 @@ public sealed partial class VimEngine : IEditorInput, IDisposable
     */
     public void Find(VimFind find)
     {
-        Await(find.Key, character =>
+        Await(find.Key.ToString(), character =>
         {
             _found = (find, character);
             Move(find.To(character, again: false));
@@ -304,7 +310,7 @@ public sealed partial class VimEngine : IEditorInput, IDisposable
     */
     public void SelectObject(bool around)
     {
-        Await(around ? 'a' : 'i', character => Command((editor, count) =>
+        Await(around ? "a" : "i", character => Command((editor, count) =>
         {
             if (VimObjects.Named(character) is not { } named)
             {
@@ -402,7 +408,7 @@ public sealed partial class VimEngine : IEditorInput, IDisposable
     * <param name="key">The command's key.</param>
     * <param name="take">Runs it with the character.</param>
     */
-    private void Await(char key, Action<string> take)
+    private void Await(string key, Action<string> take)
     {
         Act(_ =>
         {
@@ -423,8 +429,19 @@ public sealed partial class VimEngine : IEditorInput, IDisposable
     {
         if (_input.WaitsForCharacter)
         {
-            Command((_, _) => { });
+            Act(_ => DropCommand());
         }
+    }
+
+    /**
+    * <summary>
+    * Forgets what is typed of a command.
+    * </summary>
+    */
+    private void DropCommand()
+    {
+        _input.Clear();
+        _mode = _mode == VimMode.OperatorPending ? VimMode.Normal : _mode;
     }
 
     /**
@@ -505,6 +522,7 @@ public sealed partial class VimEngine : IEditorInput, IDisposable
 
         Act(editor =>
         {
+            EndCompletion();
             _message = null;
             if (_mode == VimMode.Normal && _input.IsEmpty)
             {
@@ -515,7 +533,7 @@ public sealed partial class VimEngine : IEditorInput, IDisposable
             _input.Clear();
             if (_typing is not null)
             {
-                EndTyping(editor);
+                EndTyping(editor, goesOn: false);
             }
             else if (editor.IsVisual)
             {
@@ -602,7 +620,13 @@ public sealed partial class VimEngine : IEditorInput, IDisposable
         {
             editor.Update(() =>
             {
+                bool isOne = _returnsTo is not null;
                 action(editor);
+                if (isOne)
+                {
+                    TypeOn(editor);
+                }
+
                 SettleIn(editor);
                 RememberSelection(editor);
                 _marks.EndJump(PlaceOf(editor));
@@ -656,6 +680,7 @@ public sealed partial class VimEngine : IEditorInput, IDisposable
                     {
                         // The command being typed was for where the cursor was
                         _input.Clear();
+                        EndCompletion();
                         if (_line is not null)
                         {
                             _line = null;
@@ -799,6 +824,8 @@ public sealed partial class VimEngine : IEditorInput, IDisposable
         _left = null;
         _scrollRows = null;
         _mode = VimMode.Normal;
+        _returnsTo = null;
+        _completion = null;
         if (_typing is { } typing)
         {
             _typing = null;

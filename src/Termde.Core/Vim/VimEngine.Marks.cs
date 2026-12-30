@@ -35,7 +35,7 @@ public sealed partial class VimEngine
     */
     public void SetMark()
     {
-        Await('m', character => Command((editor, _) =>
+        Await("m", character => Command((editor, _) =>
         {
             if (character is not [var name] || !_marks.Set(name, PlaceOf(editor)))
             {
@@ -52,7 +52,7 @@ public sealed partial class VimEngine
     */
     public void GoToMark(bool byLine)
     {
-        Await(byLine ? '\'' : '`', character =>
+        Await(byLine ? "'" : "`", character =>
         {
             VimPlace? place = character is [var name] && _editor is { } shown ? _marks.Get(name, shown.Buffer) : null;
             if (place is not null && place.Buffer != _editor?.Buffer)

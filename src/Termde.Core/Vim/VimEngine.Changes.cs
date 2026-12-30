@@ -258,18 +258,31 @@ public sealed partial class VimEngine
                 return;
             }
 
-            int cursor = editor.Selections.Primary.Active;
-            if (typing.TypedOver.TryPop(out (int Length, string Replaced) over))
-            {
-                int start = cursor - over.Length;
-                typing.Typed.RemoveAt(typing.Typed.Count - 1);
-                editor.Edit([new TextEdit(start, over.Length, over.Replaced)], _ => SelectionSet.Caret(start));
-                return;
-            }
-
-            typing.NoteMove();
-            editor.SetSelections(SelectionSet.Caret(TextMotions.PreviousClusterBoundary(editor.Text, cursor)));
+            EndCompletion();
+            BackOver(editor, typing);
         });
+    }
+
+    /**
+    * <summary>
+    * Goes back one character in Replace mode.
+    * </summary>
+    * <param name="editor">The editor.</param>
+    * <param name="typing">What was typed.</param>
+    */
+    private static void BackOver(Editor editor, VimTyping typing)
+    {
+        int cursor = editor.Selections.Primary.Active;
+        if (typing.TypedOver.TryPop(out (int Length, string Replaced) over))
+        {
+            int start = cursor - over.Length;
+            typing.Typed.RemoveAt(typing.Typed.Count - 1);
+            editor.Edit([new TextEdit(start, over.Length, over.Replaced)], _ => SelectionSet.Caret(start));
+            return;
+        }
+
+        typing.NoteMove();
+        editor.SetSelections(SelectionSet.Caret(TextMotions.PreviousClusterBoundary(editor.Text, cursor)));
     }
 
     /**
@@ -375,7 +388,10 @@ public sealed partial class VimEngine
             int cursor = at.Selections.Primary.Active;
             Go(at, cursor == TextMotions.LineStart(snapshot, cursor) ? VimInsertPlace.Before : VimInsertPlace.After);
             at.InsertText(text);
-            StepBack(at);
+            if (_returnsTo is null)
+            {
+                StepBack(at);
+            }
         });
         return true;
     }
@@ -727,7 +743,7 @@ public sealed partial class VimEngine
         change = change with { Indents = change.Indents || _leftIndentation };
         if (change.Types is { } mode)
         {
-            _typing = new VimTyping(change);
+            _typing = new VimTyping(change, editor.Selections.Primary.Active);
             _mode = mode;
         }
         else
@@ -759,18 +775,19 @@ public sealed partial class VimEngine
     * and the change is done.
     * </summary>
     * <param name="editor">The editor.</param>
+    * <param name="goesOn">Whether it goes on after one command (Ctrl-O): the count is dropped then, and the cursor stays, but on a character.</param>
     */
-    private void EndTyping(Editor editor)
+    private void EndTyping(Editor editor, bool goesOn)
     {
         VimTyping typing = _typing!;
         _typing = null;
-        if (!typing.Moved)
+        if (!typing.Moved && !goesOn)
         {
             TypeAgain(editor, typing.Change, typing.Typed, first: 1);
         }
 
         _marks.Of(editor.Buffer).Set('^', VimPlace.At(editor.Buffer, editor.Text, editor.Selections.Selections[0].Active));
-        AfterTyping(editor, typing.Moved ? TypeAtCursor : typing.Change, typing.Typed);
+        AfterTyping(editor, typing.Moved ? TypeAtCursor : typing.Change, typing.Typed, goesOn);
         EndStep(editor);
         Remember(typing);
     }
@@ -785,6 +802,12 @@ public sealed partial class VimEngine
     */
     private void Remember(VimTyping typing)
     {
+        if (typing is { Typed.Count: 0, Change.IsAfterCommand: true })
+        {
+            // The command it went on after is what . does again
+            return;
+        }
+
         _last = typing.Moved
             ? TypeAtCursor with { Typed = [.. typing.Typed.Select(action => action.Kind == EditorActionKind.Overtype ? action with { Kind = EditorActionKind.InsertText } : action)] }
             : typing.Change with { Typed = [.. typing.Typed] };
@@ -813,6 +836,14 @@ public sealed partial class VimEngine
                     break;
                 case EditorActionKind.DeleteLeft:
                     text.Length = Math.Max(0, text.Length - 1);
+                    break;
+                case EditorActionKind.DeleteWordLeft:
+                case EditorActionKind.DeleteToLineStart:
+                    string all = text.ToString();
+                    int line = all.LastIndexOf('\n') + 1;
+                    text.Length = line == all.Length ? Math.Max(0, line - 1)
+                        : action.Kind == EditorActionKind.DeleteToLineStart ? line
+                        : line + VimWords.StartOfLast(all[line..]);
                     break;
                 case EditorActionKind.Indent:
                     text.Append('\t');
@@ -865,9 +896,11 @@ public sealed partial class VimEngine
                 between(editor);
             }
 
+            VimTyping again = new(change, editor.Selections.Primary.Active);
             foreach (EditorAction action in typed)
             {
-                editor.Perform(action);
+                again.Note(action, editor.Text, editor.Selections.Primary.Active);
+                Perform(editor, action, again.From);
             }
         }
     }
@@ -880,8 +913,9 @@ public sealed partial class VimEngine
     * <param name="editor">The editor.</param>
     * <param name="change">The change.</param>
     * <param name="typed">What was typed.</param>
+    * <param name="goesOn">Whether typing goes on after one command, so the cursor goes back only from after the line's last character.</param>
     */
-    private void AfterTyping(Editor editor, VimChange change, IReadOnlyList<EditorAction> typed)
+    private void AfterTyping(Editor editor, VimChange change, IReadOnlyList<EditorAction> typed, bool goesOn = false)
     {
         if (change.EndsAtBlock)
         {
@@ -890,8 +924,12 @@ public sealed partial class VimEngine
         }
 
         TrimIndentation(editor, change, typed);
-        editor.SetSelections(SelectionSet.Caret(editor.Selections.Selections[0].Active));
-        StepBack(editor);
+        int cursor = editor.Selections.Selections[0].Active;
+        editor.SetSelections(SelectionSet.Caret(cursor));
+        if (!goesOn || cursor == TextMotions.LineEnd(editor.Text, cursor))
+        {
+            StepBack(editor);
+        }
     }
 
     /**
@@ -940,6 +978,18 @@ public sealed partial class VimEngine
     private void TypeOver(Editor editor, string text)
     {
         Settle();
+        Overtype(editor, text);
+    }
+
+    /**
+    * <summary>
+    * Does the same, with the mode and the editor in line already.
+    * </summary>
+    * <param name="editor">The editor.</param>
+    * <param name="text">The text.</param>
+    */
+    private void Overtype(Editor editor, string text)
+    {
         ITextSnapshot before = editor.Text;
         int cursor = editor.Selections.Primary.Active;
         int end = Math.Min(TextMotions.NextClusterBoundary(before, cursor), TextMotions.LineEnd(before, cursor));
@@ -964,9 +1014,9 @@ public sealed partial class VimEngine
     */
     private void OnActing(object? sender, EditorAction action)
     {
-        if (!_busy)
+        if (!_busy && _typing is { } typing && _editor is { } editor)
         {
-            _typing?.Note(action);
+            typing.Note(action, editor.Text, editor.Selections.Primary.Active);
         }
     }
 }

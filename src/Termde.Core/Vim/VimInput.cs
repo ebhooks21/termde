@@ -17,7 +17,7 @@ namespace Termde.Core.Vim;
 * <param name="Key">Its key.</param>
 * <param name="Take">Runs it with the character.</param>
 */
-internal sealed record VimAwaited(char Key, Action<string> Take);
+internal sealed record VimAwaited(string Key, Action<string> Take);
 
 /**
 * <summary>

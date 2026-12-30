@@ -51,7 +51,8 @@ chosen and written into config.toml, and exact colors brought down to 256 and 16
 out for a terminal that shows none), Vim mode (turned on from the View menu, which writes it
 into config.toml, the mode at the left of the status bar, the cursor's shape in each mode, an
 operator waiting, typing undone in one step, a Visual selection, a macro recorded, played, and one without an
-end stopped by Ctrl+C, a mark, the clipboard's register, a search shown while it is typed, and off again),
+end stopped by Ctrl+C, a mark, the clipboard's register, a search shown while it is typed,
+a word completed, a register typed, and one command run while typing, and off again),
 a workspace's session (quit and opened again with its tabs, the
 cursor and scroll position, the side panel's width, the Explorer's expanded folders, and
 the palette's recent commands back, in .termde/state beside its .gitignore, and a plain
@@ -1745,7 +1746,17 @@ if started(t, "Vim mode"):
     t.send(b"\x1b")
     report("Escape in Normal mode takes the marks and the message away",
            t.wait_for_screen(lambda s: "zzz" not in s.text() and s.background_at(s.line(3).index("three") + 4, 3) == s.background_at(s.line(3).index("three"), 3)))
-    t.send(b"gg")
+    t.send(b"oth\x10")
+    report("Ctrl+P completes a word while typing", t.wait_for_screen(lambda s: s.text().count("three") == 2 and "Word 1 of 1" in s.line(23)))
+    t.send(b"\x15two\x0f")
+    report("Ctrl+U deletes it, and Ctrl+O waits for one command", t.wait_for_screen(lambda s: s.text().count("three") == 1 and s.line(22).lstrip().startswith("(INSERT)") and s.cursor_style in BLOCK))
+    t.send(b"0\x12")
+    report("which runs, and Ctrl+R waits for a register", t.wait_for_screen(lambda s: s.line(22).lstrip().startswith("INSERT") and "^R" in s.line(22)))
+    t.send(b"/")
+    report("whose text it types", t.wait_for_screen(lambda s: "zzztwo" in s.text()))
+    t.send(b"\x1bu")
+    t.wait_for_screen(lambda s: "zzz" not in s.text())
+    t.send(b"ugg")
     t.wait_for_screen(lambda s: (s.cursor() or (0, 0))[1] == 2)
     t.send(b"\x1bv")
     t.wait_for_screen(lambda s: "Vim Mode" in s.text())

@@ -6,6 +6,7 @@
 * an empty line is a word too. The text objects iw and aw walk with it too. Standard editing's words are in WordMotions.
 */
 
+using System.Globalization;
 using System.Text;
 using Termde.Core.Text;
 using Termde.Sdk.Text;
@@ -446,14 +447,51 @@ internal sealed class VimWords(ITextSnapshot text, int cursor, bool isBig)
         Rune rune = char.IsHighSurrogate(first) && Position + 1 < text.Length && char.IsLowSurrogate(text[Position + 1])
             ? new Rune(first, text[Position + 1])
             : Rune.IsValid(first) ? new Rune(first) : Rune.ReplacementChar;
+        return isBig && !Rune.IsWhiteSpace(rune) ? Symbol : KindOf(rune);
+    }
+
+    /**
+    * <summary>
+    * Where the word before a line's end starts, blanks after it passed over, as Ctrl-W deletes it.
+    * </summary>
+    * <param name="line">The line, up to the cursor.</param>
+    * <returns>Where in the line; 0 when it has only blanks.</returns>
+    */
+    public static int StartOfLast(string line)
+    {
+        int[] starts = StringInfo.ParseCombiningCharacters(line);
+        int index = starts.Length;
+        while (index > 0 && KindAt(index - 1) == Blank)
+        {
+            index--;
+        }
+
+        int kind = index > 0 ? KindAt(index - 1) : Blank;
+        while (index > 0 && KindAt(index - 1) == kind)
+        {
+            index--;
+        }
+
+        return index < starts.Length ? starts[index] : line.Length;
+
+        int KindAt(int at)
+        {
+            return KindOf(Rune.TryGetRuneAt(line, starts[at], out Rune rune) ? rune : Rune.ReplacementChar);
+        }
+    }
+
+    /**
+    * <summary>
+    * What a character is: a blank, a symbol, or of a word, by its script.
+    * </summary>
+    * <param name="rune">The character.</param>
+    * <returns>A number that is the same for characters of one word.</returns>
+    */
+    private static int KindOf(Rune rune)
+    {
         if (Rune.IsWhiteSpace(rune))
         {
             return Blank;
-        }
-
-        if (isBig)
-        {
-            return Symbol;
         }
 
         int script = Array.FindIndex(Scripts, range => rune.Value >= range.First && rune.Value <= range.Last);
