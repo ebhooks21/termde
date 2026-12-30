@@ -70,3 +70,4 @@ Errors and issues found during development, one file per finding, so they can be
 | [0059](0059-pty-waits-hid-escape-read-as-alt.md) | A terminal check hid that Escape was read as Alt | Resolved |
 | [0060](0060-settings-went-on-before-they-applied.md) | A changed setting could be used before it applied | Resolved |
 | [0061](0061-new-lists-in-views-published-forever.md) | A list made anew in the editor input's view published forever | Resolved |
+| [0062](0062-vim-comparison-ran-in-ex-mode.md) | The comparison with Vim ran in Ex mode, where lines mean something else | Resolved |
