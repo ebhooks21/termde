@@ -139,6 +139,63 @@ public sealed partial class Workbench
     }
 
     /** <inheritdoc/> */
+    public IReadOnlyList<string> GetExpandedTreeItems(WorkbenchRegion region, string id)
+    {
+        return FindTree(region, id) is { } tree
+            ? [.. tree.Rows.Where(node => node.Expanded).Select(node => node.Id!).Concat(tree.WaitingToExpand)]
+            : [];
+    }
+
+    /** <inheritdoc/> */
+    public bool ExpandTreeItems(WorkbenchRegion region, string id, IEnumerable<string> itemIds)
+    {
+        ArgumentNullException.ThrowIfNull(itemIds);
+        if (FindTree(region, id) is not { } tree)
+        {
+            return false;
+        }
+
+        bool expanded = false;
+        foreach (string itemId in itemIds)
+        {
+            if (string.IsNullOrEmpty(itemId))
+            {
+                continue;
+            }
+
+            if (!tree.Nodes.TryGetValue(itemId, out TreeNode? node))
+            {
+                if (!tree.WaitingToExpand.Contains(itemId))
+                {
+                    tree.WaitingToExpand.Add(itemId);
+                }
+            }
+            else if (node.Item?.IsExpandable == true && !node.Expanded)
+            {
+                // One out of sight is asked for its children when it comes into sight
+                if (IsShown(tree, node))
+                {
+                    _ = ExpandNode(tree, node);
+                }
+                else
+                {
+                    node.Expanded = true;
+                }
+
+                expanded = true;
+            }
+        }
+
+        if (expanded)
+        {
+            UpdateTreeRows(tree);
+            Publish();
+        }
+
+        return true;
+    }
+
+    /** <inheritdoc/> */
     public bool MoveTreeSelection(ScrollUnit unit, int count)
     {
         if (FocusedTree() is not { } tree)
@@ -255,6 +312,8 @@ public sealed partial class Workbench
             node.Expanded = false;
         }
 
+        tree.WaitingToExpand.Clear();
+
         TreeNode? selected = tree.Selected;
         while (selected?.Parent is { } parent && parent != tree.Root)
         {
@@ -365,7 +424,8 @@ public sealed partial class Workbench
     * <summary>
     * Expands an item, showing the children it has, and asks the provider for them again, and
     * for the children of every expanded item below it that comes into sight, which may have
-    * changed while they were out of it. The caller publishes.
+    * changed while they were out of it, or never been asked for: an item expanded while out
+    * of sight (see <see cref="ExpandTreeItems"/>). The caller publishes.
     * </summary>
     * <param name="tree">The tree.</param>
     * <param name="node">The item.</param>
@@ -379,10 +439,10 @@ public sealed partial class Workbench
         Stack<TreeNode> below = new(node.Children ?? []);
         while (below.TryPop(out TreeNode? child))
         {
-            if (child.Expanded && child.Children is not null)
+            if (child.Expanded)
             {
                 _ = LoadChildrenAsync(tree, child);
-                foreach (TreeNode grandchild in child.Children)
+                foreach (TreeNode grandchild in child.Children ?? [])
                 {
                     below.Push(grandchild);
                 }
@@ -411,9 +471,9 @@ public sealed partial class Workbench
     * <summary>
     * Asks the provider for an item's children, or the top-level items, and puts them in the
     * tree when they come, unless the answer to a later request came first, the item was
-    * removed, or the view was closed. Then it publishes. An answer counts even when a later
-    * request is under way, so an item asked about faster than its provider answers still
-    * changes.
+    * removed, or the view was closed. Then it publishes, and asks for the children of the
+    * new items that were waiting to expand. An answer counts even when a later request is
+    * under way, so an item asked about faster than its provider answers still changes.
     * </summary>
     * <param name="tree">The tree.</param>
     * <param name="node">The item, or the tree's root for the top-level items.</param>
@@ -443,9 +503,18 @@ public sealed partial class Workbench
         }
 
         node.Loaded = load;
-        SetChildren(tree, node, items ?? []);
+        List<TreeNode> expanded = SetChildren(tree, node, items ?? []);
         UpdateTreeRows(tree);
         Publish();
+
+        // Items that waited to expand: one out of sight is asked when it comes into sight
+        foreach (TreeNode child in expanded)
+        {
+            if (IsShown(tree, child))
+            {
+                _ = LoadChildrenAsync(tree, child);
+            }
+        }
     }
 
     /**
@@ -453,14 +522,16 @@ public sealed partial class Workbench
     * Puts an item's children in the tree, in the order given. An item it had already, by its
     * id, keeps its expansion and its own children; one no longer given is removed with
     * everything below it, the provider told when it was expanded. An item whose id is in the
-    * tree already elsewhere is left out.
+    * tree already elsewhere is left out. A new item waiting to expand is expanded.
     * </summary>
     * <param name="tree">The tree.</param>
     * <param name="node">The item, or the tree's root.</param>
     * <param name="items">The children.</param>
+    * <returns>The new items expanded because they were waiting to be, whose children nobody asked for yet.</returns>
     */
-    private static void SetChildren(TreeOpenView tree, TreeNode node, IReadOnlyList<TreeItem> items)
+    private static List<TreeNode> SetChildren(TreeOpenView tree, TreeNode node, IReadOnlyList<TreeItem> items)
     {
+        List<TreeNode> expanded = [];
         Dictionary<string, TreeNode> previous = new(StringComparer.Ordinal);
         foreach (TreeNode child in node.Children ?? [])
         {
@@ -492,6 +563,13 @@ public sealed partial class Workbench
                 TreeNode added = new(item, node);
                 tree.Nodes[item.Id] = added;
                 children.Add(added);
+
+                // A waiting id is used up even by an item that cannot expand
+                if (tree.WaitingToExpand.Remove(item.Id) && item.IsExpandable)
+                {
+                    added.Expanded = true;
+                    expanded.Add(added);
+                }
             }
         }
 
@@ -501,6 +579,7 @@ public sealed partial class Workbench
         }
 
         node.Children = children;
+        return expanded;
     }
 
     /**
@@ -783,6 +862,9 @@ public sealed partial class Workbench
 
         /** <summary>The items in sight, in the order of their rows.</summary> */
         public List<TreeNode> Rows { get; } = [];
+
+        /** <summary>The ids of items to expand when the provider gives them, in the order asked.</summary> */
+        public List<string> WaitingToExpand { get; } = [];
 
         /** <summary>The selected item, always one in sight; null when none is.</summary> */
         public TreeNode? Selected { get; set; }

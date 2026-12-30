@@ -369,6 +369,75 @@ public sealed class WorkbenchTreeTests : IDisposable
 
     /**
     * <summary>
+    * The expanded items in sight are given from the top, then the ids still waiting.
+    * Expanding by ids expands an item the tree has at once and one it has not yet when its
+    * parent's children come, so a folder and one below it come back in one go, without the
+    * selection or the focus moving; a file is not expanded. Collapse All forgets the waiting
+    * ids. An item out of sight is expanded without being asked about, and shows expanded,
+    * asked about, when its parent is expanded. A tree that is not open gives nothing.
+    * </summary>
+    */
+    [Fact]
+    public void ExpandedItemsAreGivenAndExpandedAgain()
+    {
+        Open();
+        Assert.Empty(Expanded());
+        _loop.Run(() => Assert.True(_workbench.ExpandTreeItems(WorkbenchRegion.SidePanel, TreeId, ["src/sub", "src", "README.md", "gone"])));
+        Assert.Equal(["▾ src", "  ▾ sub", "      deep.txt", "    a.cs", "▸ empty", "  README.md"], Rows(Tree()));
+        Assert.Equal(["src", "src/sub", "gone"], Expanded());
+        Assert.Equal(-1, Tree().SelectedLine);
+        Assert.Equal(WorkbenchRegion.Editor, _workbench.Current.Focus);
+
+        _loop.Run(() =>
+        {
+            _workbench.Focus(WorkbenchRegion.SidePanel);
+            _workbench.CollapseTree();
+        });
+        Assert.Equal(["▸ src", "▸ empty", "  README.md"], Rows(Tree()));
+        Assert.Empty(Expanded());
+
+        // "sub" is out of sight under "src": expanded, but asked about only once in sight
+        _provider.Asked.Clear();
+        _loop.Run(() => _workbench.ExpandTreeItems(WorkbenchRegion.SidePanel, TreeId, ["src/sub"]));
+        Assert.Equal(["▸ src", "▸ empty", "  README.md"], Rows(Tree()));
+        Assert.Empty(_provider.Asked);
+        _loop.Run(() => _workbench.ExpandTreeItems(WorkbenchRegion.SidePanel, TreeId, ["src"]));
+        Assert.Equal(["src", "src/sub"], _provider.Asked);
+        Assert.Equal(["▾ src", "  ▾ sub", "      deep.txt", "    a.cs", "▸ empty", "  README.md"], Rows(Tree()));
+
+        _loop.Run(() =>
+        {
+            Assert.False(_workbench.ExpandTreeItems(WorkbenchRegion.SidePanel, "other", ["src"]));
+            Assert.Empty(_workbench.GetExpandedTreeItems(WorkbenchRegion.SidePanel, "other"));
+        });
+    }
+
+    /**
+    * <summary>
+    * Ids expanded before the tree has its items wait for them: one that comes as a folder is
+    * expanded and asked about, one that comes as a file is forgotten, and the folder's own
+    * children show once they come.
+    * </summary>
+    */
+    [Fact]
+    public void ItemsWaitToExpandUntilTheyCome()
+    {
+        _provider.Holding = true;
+        Open();
+        _loop.Run(() => _workbench.ExpandTreeItems(WorkbenchRegion.SidePanel, TreeId, ["README.md", "src"]));
+        Assert.Equal(["README.md", "src"], Expanded());
+
+        _loop.Run(() => _provider.Answer(0, Folder("src"), File("README.md")));
+        Assert.Equal([null, "src"], _provider.Asked);
+        Assert.Equal(["▾ src", "  README.md"], Rows(Tree()));
+        Assert.Equal(["src"], Expanded());
+
+        _loop.Run(() => _provider.Answer(1, File("src/a.cs")));
+        Assert.Equal(["▾ src", "    a.cs", "  README.md"], Rows(Tree()));
+    }
+
+    /**
+    * <summary>
     * Items' icons follow the icon style, an expanded folder's its own; marks are chevrons
     * with Nerd Font glyphs and plus and minus in ASCII; a style without a glyph shows no
     * icon. A tree without items says its empty text. Opening the same tree again keeps it
@@ -425,6 +494,17 @@ public sealed class WorkbenchTreeTests : IDisposable
     private TreeView Tree()
     {
         return Assert.IsType<TreeView>(_workbench.Current.SidePanel.ActiveView);
+    }
+
+    /**
+    * <summary>
+    * The test tree's expanded items, and those waiting to be.
+    * </summary>
+    * <returns>Their ids.</returns>
+    */
+    private IReadOnlyList<string> Expanded()
+    {
+        return _workbench.GetExpandedTreeItems(WorkbenchRegion.SidePanel, TreeId);
     }
 
     /**
