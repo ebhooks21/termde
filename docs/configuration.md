@@ -24,7 +24,7 @@ keys.sequence-timeout = 500
 
 | Setting | Type | Default | Meaning |
 |---|---|---|---|
-| `keys.preset` | text: `standard` | `"standard"` | The set of key bindings under your own: `standard` for conventional editing keys (Ctrl+Z to undo, Shift with the arrows to select); Vim mode adds `vim` in Phase 7 ([keymaps.md](keymaps.md#presets)) |
+| `keys.preset` | text: `standard` or `vim` | `"standard"` | The set of key bindings under your own: `standard` for conventional editing keys (Ctrl+Z to undo, Shift with the arrows to select), `vim` for Vim mode, which View > Vim Mode turns on and off ([vim-mode.md](vim-mode.md), [keymaps.md](keymaps.md#presets)) |
 | `keys.sequence-timeout` | whole number, 0 to 10000 | `1000` | How long a key sequence, such as `ctrl+k ctrl+s`, waits for its next key, in milliseconds; `0` waits until the next key (Vim's `timeoutlen`) |
 | `input.escape-timeout` | whole number, 0 to 1000 | `50` | How long a lone Escape waits for the rest of an escape sequence before it counts as the Escape key, in milliseconds (Vim's `ttimeoutlen`); `0` does not wait, so sequences split between reads arrive as separate keys. Not used with the kitty keyboard protocol, where Escape is unambiguous |
 | `input.mouse` | `true` or `false` | `true` | Whether the terminal sends mouse clicks, drags, and the wheel to termde; while on, most terminals select text with Shift held |

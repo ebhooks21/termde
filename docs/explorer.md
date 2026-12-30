@@ -26,15 +26,7 @@ F6 moves the focus to the side panel. Then:
 | `explorer.revealActiveFile` | | Shows the Explorer with the focus, and selects the active editor's file in it |
 | `explorer.refresh` | | Reads every folder shown again |
 
-The `tree` commands work any tree view with the focus (the condition `treeFocus`). All of these are in the command palette where they apply, and any key can be bound to them ([keymaps.md](keymaps.md)), such as Vim's `j` and `k` until the Vim preset brings them in Phase 7:
-
-```toml
-[[keys.bindings]]
-keys = "j"
-command = "tree.down"
-when = "treeFocus"
-```
-
+The `tree` commands work any tree view with the focus (the condition `treeFocus`). All of these are in the command palette where they apply, and any key can be bound to them ([keymaps.md](keymaps.md)); the Vim preset binds `h`, `j`, `k`, `l`, `g g`, and `G` ([vim-mode.md](vim-mode.md)).
 A click on a file opens it and keeps the focus in the tree; a click on a folder expands or collapses it. The wheel scrolls without moving the selection. A right click selects the row under it and opens the context menu there, and Shift+F10 opens it by the row selected; below the last row, a right click selects nothing, so New File is for the workspace folder.
 
 ## Files and folders
