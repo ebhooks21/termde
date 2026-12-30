@@ -219,4 +219,22 @@ public sealed class TextFieldTests
         Assert.True(field.DeleteToStart());
         Assert.Equal(string.Empty, field.Text);
     }
+
+    /** <summary>Text before the cursor is replaced from a place on, and the text after the cursor stays.</summary> */
+    [Theory]
+    [InlineData(0, "xyz", "xyzcd", 3)]
+    [InlineData(1, "long\tone", "along onecd", 9)]
+    [InlineData(2, "x", "abxcd", 3)]
+    public void TextBeforeTheCursorIsReplaced(int start, string text, string expected, int cursor)
+    {
+        TextField field = new("abcd");
+        field.Move(right: false);
+        field.Move(right: false);
+
+        field.ReplaceBeforeCursor(start, text);
+
+        Assert.Equal(expected, field.Text);
+        Assert.Equal(cursor, field.Cursor);
+        Assert.Throws<ArgumentOutOfRangeException>(() => field.ReplaceBeforeCursor(cursor + 1, text));
+    }
 }

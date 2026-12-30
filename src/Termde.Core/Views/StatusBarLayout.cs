@@ -180,7 +180,7 @@ internal static class StatusBarLayout
     * <param name="text">The text.</param>
     * <returns>The text to show.</returns>
     */
-    private static string Printable(string text)
+    public static string Printable(string text)
     {
         return text.Any(char.IsControl)
             ? string.Concat(text.Select(character => char.IsControl(character) ? TextCells.GetControlNotation(character) : character.ToString()))
@@ -194,7 +194,7 @@ internal static class StatusBarLayout
     * <param name="text">The text.</param>
     * <returns>The cells.</returns>
     */
-    private static int Measure(string text)
+    public static int Measure(string text)
     {
         return TextCells.GetLineWidth(text, 1);
     }

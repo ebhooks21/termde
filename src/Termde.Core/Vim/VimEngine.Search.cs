@@ -17,35 +17,6 @@ namespace Termde.Core.Vim;
 
 /**
 * <summary>
-* An edit of the line a search is typed in.
-* </summary>
-*/
-public enum VimLineEdit
-{
-    /** <summary>The cursor a character left.</summary> */
-    Left,
-
-    /** <summary>The cursor a character right.</summary> */
-    Right,
-
-    /** <summary>The cursor to the start.</summary> */
-    Start,
-
-    /** <summary>The cursor to the end.</summary> */
-    End,
-
-    /** <summary>The character after the cursor deleted.</summary> */
-    DeleteRight,
-
-    /** <summary>The word before the cursor deleted.</summary> */
-    DeleteWord,
-
-    /** <summary>Everything before the cursor deleted.</summary> */
-    DeleteToStart,
-}
-
-/**
-* <summary>
 * The part of the <see cref="VimEngine"/> that searches.
 * </summary>
 */
@@ -62,26 +33,21 @@ public sealed partial class VimEngine
     * A search being typed, and what the editor showed before it.
     * </summary>
     * <param name="Backward">Whether it goes to the text's start (?).</param>
-    * <param name="Field">What is typed.</param>
     * <param name="Text">The editor's text.</param>
     * <param name="Selections">The editor's selections.</param>
     * <param name="IsVisual">Whether they are of a Visual mode.</param>
     * <param name="View">Where the editor was scrolled to: its top line, that line's row, and its left cell.</param>
+    * <param name="History">What was searched for before.</param>
     */
-    private sealed record SearchLine(bool Backward, TextField Field, ITextSnapshot Text, SelectionSet Selections, bool IsVisual, (int Line, int Row, int Cell) View)
+    private sealed record SearchLine(bool Backward, ITextSnapshot Text, SelectionSet Selections, bool IsVisual, (int Line, int Row, int Cell) View, InputHistory History)
+        : VimLine(PromptOf(Backward), History)
     {
         /** <summary>How many matches on from the first one it shows; negative for back.</summary> */
         public int Further { get; set; }
-
-        /** <summary>What the command line shows before the text.</summary> */
-        public string Prompt => PromptOf(Backward);
     }
 
     /** <summary>What was searched for before.</summary> */
     private readonly InputHistory _searches = new();
-
-    /** <summary>The search being typed; null for none.</summary> */
-    private SearchLine? _line;
 
     /** <summary>The last search, which n and N repeat; null before the first.</summary> */
     private VimSearch? _search;
@@ -94,9 +60,6 @@ public sealed partial class VimEngine
 
     /** <summary>Whether the matches of the last search are marked, when no other is typed and the settings do not leave it out.</summary> */
     private bool _marksLast;
-
-    /** <summary>What the command line says; null for nothing.</summary> */
-    private StyledLine? _message;
 
     /** <summary>The text last searched, which is a string only for that: it goes when memory is needed.</summary> */
     private (WeakReference<ITextSnapshot> Snapshot, WeakReference<string> Text)? _searched;
@@ -115,7 +78,7 @@ public sealed partial class VimEngine
             {
                 _message = null;
                 _searches.Reset();
-                _line = new SearchLine(backward, new TextField(), editor.Text, editor.Selections, editor.IsVisual, (editor.TopLine, editor.TopRow, editor.LeftCell));
+                _line = new SearchLine(backward, editor.Text, editor.Selections, editor.IsVisual, (editor.TopLine, editor.TopRow, editor.LeftCell), _searches);
             }
         });
     }
@@ -124,14 +87,11 @@ public sealed partial class VimEngine
     * <summary>
     * Searches for what was typed, from where the cursor was, and closes the line.
     * </summary>
+    * <param name="line">What was typed.</param>
     */
-    public void AcceptSearch()
+    private void AcceptSearch(SearchLine line)
     {
-        if (CloseLine() is not { } line)
-        {
-            return;
-        }
-
+        CloseLine();
         string typed = line.Field.Text;
         _searches.Add(typed);
         List<VimSearch> searches = VimSearch.Read(typed, line.Backward, out string? error);
@@ -155,79 +115,13 @@ public sealed partial class VimEngine
 
     /**
     * <summary>
-    * Closes the line without searching, and puts the cursor and the view back; the command it
-    * was for is dropped, and a Visual selection stays.
-    * </summary>
-    */
-    public void CancelSearch()
-    {
-        if (CloseLine() is not null)
-        {
-            Command((_, _) => { });
-        }
-    }
-
-    /**
-    * <summary>
-    * Edits the line, and shows what it finds now.
-    * </summary>
-    * <param name="edit">The edit.</param>
-    */
-    public void EditSearch(VimLineEdit edit)
-    {
-        EditLine(field => edit switch
-        {
-            VimLineEdit.Left => field.Move(right: false),
-            VimLineEdit.Right => field.Move(right: true),
-            VimLineEdit.Start => field.MoveToEdge(end: false),
-            VimLineEdit.End => field.MoveToEdge(end: true),
-            VimLineEdit.DeleteRight => field.Delete(after: true),
-            VimLineEdit.DeleteWord => field.DeleteWordBefore(),
-            _ => field.DeleteToStart(),
-        });
-    }
-
-    /**
-    * <summary>
-    * Deletes the character before the line's cursor; in an empty line, closes it.
-    * </summary>
-    */
-    public void BackInSearch()
-    {
-        if (_line is { Field.Text.Length: 0 })
-        {
-            CancelSearch();
-            return;
-        }
-
-        EditLine(field => field.Delete(after: false));
-    }
-
-    /**
-    * <summary>
-    * Shows an older or a newer search that starts as the typed one does.
-    * </summary>
-    * <param name="older">True for an older one.</param>
-    */
-    public void StepSearches(bool older)
-    {
-        if (_line is { } line && _searches.Step(older, line.Field.Text) is { } text)
-        {
-            line.Field.SetText(text);
-            line.Further = 0;
-            ShowFound(line);
-        }
-    }
-
-    /**
-    * <summary>
     * Shows the match after or before the one shown, while the search is typed; Enter goes there.
     * </summary>
     * <param name="back">True for the one before.</param>
     */
     public void StepFound(bool back)
     {
-        if (_line is { } line)
+        if (_line is SearchLine line)
         {
             line.Further += back == line.Backward ? 1 : -1;
             ShowFound(line);
@@ -485,18 +379,6 @@ public sealed partial class VimEngine
 
     /**
     * <summary>
-    * Says something in the command line, until the next command.
-    * </summary>
-    * <param name="text">What to say.</param>
-    * <param name="style">Its style.</param>
-    */
-    private void Say(string text, string style)
-    {
-        _message = StyledLine.Plain(text, style);
-    }
-
-    /**
-    * <summary>
     * Marks the matches of a pattern in the editor, unless the settings leave that out.
     * </summary>
     * <param name="pattern">The pattern.</param>
@@ -518,28 +400,6 @@ public sealed partial class VimEngine
         {
             MarkLast();
             _workbench.RefreshEditorInput();
-        }
-    }
-
-    /**
-    * <summary>
-    * Edits the line a search is typed in, and shows what it finds now.
-    * </summary>
-    * <param name="edit">The edit; it says whether anything changed.</param>
-    */
-    private void EditLine(Func<TextField, bool> edit)
-    {
-        if (_line is { } line)
-        {
-            string before = line.Field.Text;
-            edit(line.Field);
-            if (line.Field.Text != before)
-            {
-                line.Further = 0;
-                _searches.Reset();
-            }
-
-            ShowFound(line);
         }
     }
 
@@ -616,29 +476,6 @@ public sealed partial class VimEngine
         }
 
         return found;
-    }
-
-    /**
-    * <summary>
-    * Closes the line, and puts back what the editor showed before it.
-    * </summary>
-    * <returns>The line; null when none was open.</returns>
-    */
-    private SearchLine? CloseLine()
-    {
-        if (_line is not { } line)
-        {
-            return null;
-        }
-
-        _line = null;
-        MarkLast();
-        if (_editor is { } editor && _workbench.Editors.Contains(editor))
-        {
-            Change(editor, () => PutBack(editor, line));
-        }
-
-        return line;
     }
 
     /**

@@ -37,10 +37,29 @@ public sealed class SettingChanger(ISettings settings, ConfigurationWriter write
     public async Task<bool> ChangeAsync<T>(Setting<T> setting, T value, string source, CancellationToken cancellationToken)
         where T : notnull
     {
+        return await ChangeAsync((SettingDefinition)setting, value, source, cancellationToken);
+    }
+
+    /**
+    * <summary>
+    * Writes a value of a setting known only by its key, as the other does.
+    * </summary>
+    * <param name="setting">The setting.</param>
+    * <param name="value">The value, of the setting's type and accepted by it.</param>
+    * <param name="source">What a message about a failure comes from.</param>
+    * <param name="cancellationToken">Cancels the wait for changes written before.</param>
+    * <returns>True when the value is in use; false when it could not be written, and the reason is posted.</returns>
+    */
+    public async Task<bool> ChangeAsync(SettingDefinition setting, object value, string source, CancellationToken cancellationToken)
+    {
         ArgumentNullException.ThrowIfNull(setting);
+        ArgumentNullException.ThrowIfNull(value);
         ConfigurationLayer layer = settings.GetLayer(setting) == ConfigurationLayer.Workspace ? ConfigurationLayer.Workspace : ConfigurationLayer.User;
-        object? written = layer == ConfigurationLayer.User && value.Equals(setting.Default) ? null : value;
-        ConfigurationEdit edit = await writer.SetAsync(layer, setting, written, cancellationToken);
+        object? written = layer == ConfigurationLayer.User && value.Equals(setting.DefaultValue) ? null : value;
+
+        // The new value waits on the loop to be applied; going on there even when the file is already written goes on after it
+        ConfigurationEdit edit = await writer.SetAsync(layer, setting, written, cancellationToken)
+            .ConfigureAwait(ConfigureAwaitOptions.ContinueOnCapturedContext | ConfigureAwaitOptions.ForceYielding);
         if (edit.Outcome is ConfigurationEditOutcome.InvalidFile or ConfigurationEditOutcome.Failed)
         {
             notifications.Post(NotificationSeverity.Error, $"Cannot change {setting.Key} in {configuration.GetLocation(layer)}: {edit.Problem}", source);

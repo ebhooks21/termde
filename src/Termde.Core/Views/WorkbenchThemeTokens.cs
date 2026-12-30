@@ -339,6 +339,12 @@ public sealed class WorkbenchThemeTokens : IThemeTokenContributor
         "Vim's Replace mode, in the status bar.",
         new ThemeStyle { Foreground = ThemeColor.Red });
 
+    /** <summary>The completion chosen for the command line, in the status bar.</summary> */
+    public static readonly ThemeToken StatusBarChoice = new(
+        StyleTokens.StatusBarChoice,
+        "The completion chosen for the command line, among the others in the status bar's row.",
+        new ThemeStyle { Bold = true, Reverse = false });
+
     /** <summary>The file the editor area shows.</summary> */
     public static readonly ThemeToken StatusBarFile = new(
         StyleTokens.StatusBarFile,
@@ -420,7 +426,7 @@ public sealed class WorkbenchThemeTokens : IThemeTokenContributor
             Editor, Tabs, TabsActive, TabsModified, TabsDiskChanged, EditorGutter, EditorLineNumber, EditorLineNumberCurrent, EditorCurrentLine, EditorSelection, EditorControlCharacter, EditorFindMatch, EditorBracketMatch,
             Find, FindField, FindToggle, FindSelected,
             Text, TextHeading, TextMuted, TextKeys, TextError, TextWarning,
-            StatusBar, StatusBarPendingKeys, StatusBarMessage, StatusBarMode, StatusBarModeNormal, StatusBarModeInsert, StatusBarModeVisual, StatusBarModeReplace, StatusBarFile, StatusBarPosition, StatusBarIndentation, StatusBarFileType, StatusBarEncoding,
+            StatusBar, StatusBarPendingKeys, StatusBarMessage, StatusBarMode, StatusBarModeNormal, StatusBarModeInsert, StatusBarModeVisual, StatusBarModeReplace, StatusBarChoice, StatusBarFile, StatusBarPosition, StatusBarIndentation, StatusBarFileType, StatusBarEncoding,
             Notification, NotificationInfo, NotificationWarning, NotificationError,
             Dialog, DialogBorder, DialogSelected, DialogMatch,
             Tree, TreeSelected, TreeSelectedInactive,

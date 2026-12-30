@@ -46,6 +46,7 @@ internal sealed class VimTestKit : IDisposable
         ["BS"] = "backspace",
         ["Del"] = "delete",
         ["Tab"] = "tab",
+        ["S-Tab"] = "shift+tab",
         ["Space"] = "space",
         ["lt"] = "<",
         ["bar"] = "|",
@@ -84,6 +85,7 @@ internal sealed class VimTestKit : IDisposable
             .Concat(new BufferSettings().GetSettings())
             .Concat(new EditorSettings().GetSettings())
             .Concat(new KeymapSettings().GetSettings())
+            .Concat(new WorkbenchSettings().GetSettings())
             .Concat(new VimSettings().GetSettings()))
         {
             Settings.Register(setting);
@@ -97,18 +99,23 @@ internal sealed class VimTestKit : IDisposable
         Dispatcher = new CommandDispatcher(registry, Context, Notifications, Events, NullLogger<CommandDispatcher>.Instance);
         Keys = new KeyInput(Keymap, Dispatcher, Context, Events, Settings, NullLogger<KeyInput>.Instance, player);
         ConfigurationFiles files = ConfigurationFiles.Locate(null, Path.Combine(_home, "config"), _home, _home, _home);
-        Workbench = new Workbench(Loop, Events, Context, Notifications, Keymap, registry, Dispatcher, new ThemeService([new WorkbenchThemeTokens()], Events), Settings, files, time);
+        ThemeService themes = new([new WorkbenchThemeTokens()], Events);
+        Workbench = new Workbench(Loop, Events, Context, Notifications, Keymap, registry, Dispatcher, themes, Settings, files, time);
         Buffers = new BufferManager(Settings, Notifications, Events, Loop, time, NullLogger<BufferManager>.Instance);
         _configuration = new ConfigurationService(files, Settings, Keymap, Notifications, Events, Loop, TimeProvider.System, NullLogger<ConfigurationService>.Instance);
         _writer = new ConfigurationWriter(_configuration, NullLogger<ConfigurationWriter>.Instance);
-        Engine = new VimEngine(Workbench, Settings, Context, Events, player, Clipboards, Notifications, new FileActions(Buffers, Workbench, Workbench, Notifications, files, Loop), files);
+        FileActions actions = new(Buffers, Workbench, Workbench, Notifications, files, Loop);
+        SettingChanger changer = new(Settings, _writer, _configuration, Notifications);
+        ExCommands commands = new(actions, Buffers, Workbench, Settings, changer, new ColorschemeCatalog(Path.Combine(_home, "config"), files, themes));
+        Commands = new ExCommandTable([commands]);
+        Engine = new VimEngine(Workbench, Settings, Context, Events, player, Clipboards, Notifications, actions, files, Commands);
 
         object[] contributors =
         [
             new EditorCommands(Workbench),
             new EditingCommands(Workbench),
             new TabCommands(Workbench),
-            new VimCommands(Engine, Workbench, new SettingChanger(Settings, _writer, _configuration, Notifications)),
+            new VimCommands(Engine, Workbench, changer),
             new FindCommands(Workbench),
         ];
         foreach (CommandDefinition command in contributors.OfType<ICommandContributor>().SelectMany(contributor => contributor.GetCommands()))
@@ -158,6 +165,18 @@ internal sealed class VimTestKit : IDisposable
 
     /** <summary>The engine under test.</summary> */
     public VimEngine Engine { get; }
+
+    /** <summary>The commands of the command line.</summary> */
+    public ExCommandTable Commands { get; }
+
+    /** <summary>The folder paths start from, which is the workspace's and the user's home.</summary> */
+    public string Home => _home;
+
+    /** <summary>The user's settings file.</summary> */
+    public string SettingsFile => _configuration.GetFile(ConfigurationLayer.User);
+
+    /** <summary>What the status bar's row shows, such as what can complete the command line; the one chosen in brackets.</summary> */
+    public string Choices => string.Join(' ', Workbench.Current.StatusBar.Items.Where(item => item.Id == ChoiceBarLayout.ItemId).Select(item => item.Style == StyleTokens.StatusBarChoice ? $"[{item.Text}]" : item.Text));
 
     /** <summary>The editor shown.</summary> */
     public Editor Editor => Workbench.ActiveEditor!;
@@ -290,6 +309,19 @@ internal sealed class VimTestKit : IDisposable
             Settings.SetLayer(ConfigurationLayer.User, _user);
             Events.Publish(new ConfigurationChanged([setting.Key]));
         });
+    }
+
+    /**
+    * <summary>
+    * Reads the settings from the user's file, as termde does when it starts, so what commands
+    * write there applies. The file turns Vim mode on.
+    * </summary>
+    */
+    public void ReadSettings()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(SettingsFile)!);
+        File.WriteAllText(SettingsFile, "keys.preset = \"vim\"\n");
+        Loop.Run(_configuration.Load);
     }
 
     /**

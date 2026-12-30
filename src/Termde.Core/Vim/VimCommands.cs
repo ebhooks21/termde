@@ -37,8 +37,14 @@ public sealed class VimCommands(VimEngine engine, IWorkbench workbench, SettingC
     /** <summary>What the messages about Vim mode come from, and the category of its commands.</summary> */
     private const string Category = "Vim";
 
-    /** <summary>When Vim's bindings hold: an editor has the focus, and Vim mode is on.</summary> */
-    private const string InEditor = $"{Workbench.EditorTextFocusKey} && {VimContextKeys.IsOn}";
+    /** <summary>The command that runs or searches for what is typed in the command line.</summary> */
+    public const string AcceptLineId = "vim.lineAccept";
+
+    /** <summary>When the command line can take keys: an editor has the focus, or the editor area without one, where files are opened from too.</summary> */
+    private const string Focus = $"({Workbench.EditorTextFocusKey} || ({Workbench.EditorFocusKey} && !{Workbench.ActiveEditorKey}))";
+
+    /** <summary>When Escape is Vim's: an editor has the focus, and Vim mode is on, or a line is typed.</summary> */
+    private const string InEditor = $"({Workbench.EditorTextFocusKey} && {VimContextKeys.IsOn}) || {InLine} || {AwaitsCharacter}";
 
     /** <summary>When motions and operators apply.</summary> */
     private const string TakesCommands = $"{Workbench.EditorTextFocusKey} && {VimContextKeys.TakesCommands}";
@@ -59,10 +65,19 @@ public sealed class VimCommands(VimEngine engine, IWorkbench workbench, SettingC
     private const string InTyping = $"{Workbench.EditorTextFocusKey} && ({VimContextKeys.State} == insert || {VimContextKeys.State} == replace)";
 
     /** <summary>When a command waits for a character.</summary> */
-    private const string AwaitsCharacter = $"{Workbench.EditorTextFocusKey} && {VimContextKeys.State} == {VimModes.WaitingForCharacter}";
+    private const string AwaitsCharacter = $"{Focus} && {VimContextKeys.State} == {VimModes.WaitingForCharacter}";
 
     /** <summary>When a search is typed.</summary> */
     private const string InSearch = $"{Workbench.EditorTextFocusKey} && {VimContextKeys.State} == {VimModes.TypingSearch}";
+
+    /** <summary>When a command is typed.</summary> */
+    private const string InCommand = $"{Focus} && {VimContextKeys.State} == {VimModes.TypingCommand}";
+
+    /** <summary>When either is typed.</summary> */
+    private const string InLine = $"{Focus} && ({VimContextKeys.State} == {VimModes.TypingSearch} || {VimContextKeys.State} == {VimModes.TypingCommand})";
+
+    /** <summary>When a command can be typed: where the commands of Normal mode that also work from a Visual one apply, or with no editor open.</summary> */
+    private const string OpensLine = $"{Focus} && ({VimContextKeys.State} == normal || {VimContextKeys.IsVisual})";
 
     /** <summary>When an operator waits for the text it acts on.</summary> */
     private const string OperatorWaits = $"{Workbench.EditorTextFocusKey} && {VimContextKeys.State} == operatorPending";
@@ -113,6 +128,7 @@ public sealed class VimCommands(VimEngine engine, IWorkbench workbench, SettingC
         ("vim.tillCharacterBack", "Till Character Back in Line", TakesCommands, ["T"], () => engine.Find(new VimFind(Backward: true, Till: true))),
         ("vim.findAgain", "Find Character Again", TakesCommands, [";"], () => engine.FindAgain(opposite: false)),
         ("vim.findAgainBack", "Find Character Again, Other Way", TakesCommands, [","], () => engine.FindAgain(opposite: true)),
+        ("vim.commandLine", "Command Line", OpensLine, [":"], engine.OpenCommandLine),
         ("vim.searchForward", "Search", TakesCommands, ["/"], () => engine.Search(backward: false)),
         ("vim.searchBackward", "Search Back", TakesCommands, ["?"], () => engine.Search(backward: true)),
         ("vim.searchAgain", "Search Again", TakesCommands, ["n"], () => engine.SearchAgain(opposite: false)),
@@ -121,19 +137,21 @@ public sealed class VimCommands(VimEngine engine, IWorkbench workbench, SettingC
         ("vim.searchWordBack", "Search Back for Word at Cursor", TakesCommands, ["#"], () => engine.SearchWord(backward: true, whole: true)),
         ("vim.searchPart", "Search for Word at Cursor, Also in Words", TakesCommands, ["g *"], () => engine.SearchWord(backward: false, whole: false)),
         ("vim.searchPartBack", "Search Back for Word at Cursor, Also in Words", TakesCommands, ["g #"], () => engine.SearchWord(backward: true, whole: false)),
-        ("vim.acceptSearch", "Go to What Is Typed", InSearch, ["enter"], engine.AcceptSearch),
         ("vim.searchNextFound", "Show Next Match", InSearch, ["tab", "ctrl+g"], () => engine.StepFound(back: false)),
         ("vim.searchPreviousFound", "Show Previous Match", InSearch, ["shift+tab", "ctrl+t"], () => engine.StepFound(back: true)),
-        ("vim.searchOlder", "Older Search", InSearch, ["up", "pageup", "ctrl+p"], () => engine.StepSearches(older: true)),
-        ("vim.searchNewer", "Newer Search", InSearch, ["down", "pagedown", "ctrl+n"], () => engine.StepSearches(older: false)),
-        ("vim.searchCursorLeft", "Search: Cursor Left", InSearch, ["left"], () => engine.EditSearch(VimLineEdit.Left)),
-        ("vim.searchCursorRight", "Search: Cursor Right", InSearch, ["right"], () => engine.EditSearch(VimLineEdit.Right)),
-        ("vim.searchCursorStart", "Search: Cursor to Start", InSearch, ["home", "ctrl+home", "ctrl+b"], () => engine.EditSearch(VimLineEdit.Start)),
-        ("vim.searchCursorEnd", "Search: Cursor to End", InSearch, ["end", "ctrl+end", "ctrl+e"], () => engine.EditSearch(VimLineEdit.End)),
-        ("vim.searchDeleteLeft", "Search: Delete Left", InSearch, ["backspace"], engine.BackInSearch),
-        ("vim.searchDeleteRight", "Search: Delete Right", InSearch, ["delete"], () => engine.EditSearch(VimLineEdit.DeleteRight)),
-        ("vim.searchDeleteWord", "Search: Delete Word Left", InSearch, ["ctrl+w"], () => engine.EditSearch(VimLineEdit.DeleteWord)),
-        ("vim.searchDeleteToStart", "Search: Delete to Start", InSearch, ["ctrl+u"], () => engine.EditSearch(VimLineEdit.DeleteToStart)),
+        ("vim.completeLine", "Command Line: Complete, or Next Completion", InCommand, ["tab"], () => engine.CompleteLine(back: false)),
+        ("vim.completeLineBack", "Command Line: Complete, or Previous Completion", InCommand, ["shift+tab"], () => engine.CompleteLine(back: true)),
+        ("vim.lineOlder", "Command Line: Older Entry", InLine, ["up", "pageup", "ctrl+p"], () => engine.StepHistory(older: true)),
+        ("vim.lineNewer", "Command Line: Newer Entry", InLine, ["down", "pagedown", "ctrl+n"], () => engine.StepHistory(older: false)),
+        ("vim.lineCursorLeft", "Command Line: Cursor Left", InLine, ["left"], () => engine.EditTyped(VimLineEdit.Left)),
+        ("vim.lineCursorRight", "Command Line: Cursor Right", InLine, ["right"], () => engine.EditTyped(VimLineEdit.Right)),
+        ("vim.lineCursorStart", "Command Line: Cursor to Start", InLine, ["home", "ctrl+home", "ctrl+b"], () => engine.EditTyped(VimLineEdit.Start)),
+        ("vim.lineCursorEnd", "Command Line: Cursor to End", InLine, ["end", "ctrl+end", "ctrl+e"], () => engine.EditTyped(VimLineEdit.End)),
+        ("vim.lineDeleteLeft", "Command Line: Delete Left", InLine, ["backspace"], engine.BackInLine),
+        ("vim.lineDeleteRight", "Command Line: Delete Right", InLine, ["delete"], () => engine.EditTyped(VimLineEdit.DeleteRight)),
+        ("vim.lineDeleteWord", "Command Line: Delete Word Left", InLine, ["ctrl+w"], () => engine.EditTyped(VimLineEdit.DeleteWord)),
+        ("vim.lineDeleteToStart", "Command Line: Delete to Start", InLine, ["ctrl+u"], () => engine.EditTyped(VimLineEdit.DeleteToStart)),
+        ("vim.lineInsertRegister", "Command Line: Insert Register", InLine, ["ctrl+r"], engine.AwaitRegisterInLine),
         ("vim.takeTab", "Take Tab as Character", AwaitsCharacter, ["tab"], () => engine.TakeCharacter("\t")),
         ("vim.takeEnter", "Take Enter as Character", AwaitsCharacter, ["enter"], () => engine.TakeCharacter("\n")),
         ("vim.innerObject", "Inside Text Object", TakesObjects, ["i"], () => engine.SelectObject(around: false)),
@@ -188,6 +206,15 @@ public sealed class VimCommands(VimEngine engine, IWorkbench workbench, SettingC
             Handler = (_, cancellationToken) => new ValueTask(ToggleAsync(cancellationToken)),
         };
 
+        yield return new CommandDefinition
+        {
+            Id = AcceptLineId,
+            Title = "Command Line: Run or Search",
+            Category = Category,
+            Enablement = InLine,
+            Handler = (_, _) => new ValueTask(engine.AcceptLineAsync()),
+        };
+
         foreach (VimMotion motion in VimMotions.All)
         {
             yield return Command(motion.Id, motion.Title, TakesCommands, () => engine.Move(motion));
@@ -222,6 +249,7 @@ public sealed class VimCommands(VimEngine engine, IWorkbench workbench, SettingC
             .. VimOperators.All.SelectMany(action => Bind(action.Id, TakesCommands, action.Keys)),
             .. VimOperators.All.SelectMany(action => Bind(action.Id, InVisual, action.VisualKeys)),
             .. VimOperators.All.Where(action => action.Keys.Length > 1).SelectMany(action => Bind(OnLines(action), OperatorWaits, action.LastKey)),
+            .. Bind(AcceptLineId, InLine, "enter"),
             .. _commands.SelectMany(command => Bind(command.Id, command.When, command.Keys)),
         ];
     }

@@ -38,6 +38,7 @@ magenta = "#ffa8ff"
 "statusbar.mode.insert" = { fg = "bg", bg = "green" }
 "statusbar.mode.visual" = { fg = "bg", bg = "magenta" }
 "statusbar.mode.replace" = { fg = "bg", bg = "red" }
+"statusbar.choice" = { fg = "bright", bg = "selection", bold = true, underline = true }
 # The rows selected in lists keep their own colors, so an underline marks them as well as the background
 "menu.selected" = { fg = "bright", bg = "selection", bold = true, underline = true }
 "dialog.selected" = { fg = "bright", bg = "selection", bold = true, underline = true }

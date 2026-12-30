@@ -29,7 +29,7 @@ public sealed partial class Workbench
     {
         _commandLineCursor = null;
         CellRectangle bounds = _layout.CommandLine.Bounds;
-        if (bounds.IsEmpty || _editorInput?.View is not { } input || ActiveEditor is null)
+        if (bounds.IsEmpty || _editorInput?.View is not { } input)
         {
             return null;
         }

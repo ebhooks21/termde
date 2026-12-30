@@ -87,7 +87,7 @@ public sealed partial class VimEngine
     /**
     * <summary>
     * Plays the keys in the register the next character names, as often as the count; @ names
-    * the one played last.
+    * the one played last, and : runs the last command line again.
     * </summary>
     */
     public void PlayRegister()
@@ -104,7 +104,8 @@ public sealed partial class VimEngine
                 }
 
                 _played = register;
-                Play(editor, VimKeys.Read(string.Join('\n', text.Lines) + (text.Kind == SelectionKind.Line ? "\n" : string.Empty)), count ?? 1);
+                string keys = string.Join('\n', text.Lines) + (text.Kind == SelectionKind.Line ? "\n" : string.Empty);
+                Play(editor, VimKeys.Read(register == ':' ? $":{keys}\n" : keys), count ?? 1);
             }));
         });
     }
@@ -245,7 +246,8 @@ public sealed partial class VimEngine
 
     /**
     * <summary>
-    * What a register holds, or says: the text last typed (.), the last search (/), or the name
+    * What a register holds, or says: the text last typed (.), the last search (/), the last command
+    * line (:), or the name
     * of the file (%) or of the one shown before it (#).
     * </summary>
     * <param name="name">Its name; null for the unnamed one.</param>
@@ -256,6 +258,11 @@ public sealed partial class VimEngine
         if (name == '/')
         {
             return _search is { } search ? new VimText(SelectionKind.Character, [search.Pattern]) : null;
+        }
+
+        if (name == ':')
+        {
+            return _lastCommand is { } command ? new VimText(SelectionKind.Character, [command]) : null;
         }
 
         string? path = name == '%' ? _editor?.Buffer.Path : name == '#' ? _pathBefore : null;

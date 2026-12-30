@@ -189,7 +189,8 @@ public sealed partial class Workbench
     /**
     * <summary>
     * Lays out the status bar: the selected icon bar entry's title while the icon bar has the
-    * focus, the segments set, and those for the view the editor area shows.
+    * focus, the segments set, and those for the view the editor area shows. While the line
+    * typed in the command line is completed, what it can become takes the row, as in Vim.
     * </summary>
     * <param name="iconBar">What the icon bar shows.</param>
     * <param name="editorView">The view the editor area shows; null for none.</param>
@@ -197,9 +198,14 @@ public sealed partial class Workbench
     */
     private StatusBarView BuildStatus(IconBarView iconBar, ContentView? editorView)
     {
+        CellRectangle bar = _layout.StatusBar.Bounds;
+        if (_editorInput?.View.Line is { Choices.Count: > 0 } line)
+        {
+            return ChoiceBarLayout.LayOut(line.Choices, line.Selected, bar.X, bar.Width);
+        }
+
         StatusSegment[] selection = BuildIconBarSelection(iconBar) is { } segment ? [segment] : [];
         IconStyle style = CurrentIconStyle();
-        CellRectangle bar = _layout.StatusBar.Bounds;
         return StatusBarLayout.LayOut(
             [.. selection, .. _status, .. BuildViewStatus(editorView, style)],
             bar.X,

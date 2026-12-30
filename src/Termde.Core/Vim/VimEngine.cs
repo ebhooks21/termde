@@ -64,6 +64,9 @@ public sealed partial class VimEngine : IEditorInput, IDisposable
     /** <summary>The subscriptions to changes of the settings and the workbench.</summary> */
     private readonly IDisposable[] _subscriptions;
 
+    /** <summary>What the command line runs.</summary> */
+    private readonly ExCommandTable _commands;
+
     /** <summary>What is typed of a command.</summary> */
     private readonly VimInput _input = new();
 
@@ -95,6 +98,7 @@ public sealed partial class VimEngine : IEditorInput, IDisposable
     * <param name="notifications">Says what went wrong.</param>
     * <param name="opener">Opens the files of marks and jumps.</param>
     * <param name="files">Says how a file's path is shown.</param>
+    * <param name="commands">What the command line runs.</param>
     */
     public VimEngine(
         Workbench workbench,
@@ -105,7 +109,8 @@ public sealed partial class VimEngine : IEditorInput, IDisposable
         Clipboards clipboards,
         INotificationService notifications,
         IFileOpener opener,
-        ConfigurationFiles files)
+        ConfigurationFiles files,
+        ExCommandTable commands)
     {
         ArgumentNullException.ThrowIfNull(player);
         ArgumentNullException.ThrowIfNull(events);
@@ -117,6 +122,7 @@ public sealed partial class VimEngine : IEditorInput, IDisposable
         _notifications = notifications;
         _opener = opener;
         _files = files;
+        _commands = commands;
         _player.Ended += OnPlayed;
         _subscriptions =
         [
@@ -148,7 +154,7 @@ public sealed partial class VimEngine : IEditorInput, IDisposable
     public EditorInputView View => VimModes.Show(_mode, _input.Text, _returnsTo?.Mode) with
     {
         Note = _recording is { } name ? $"recording @{name}" : string.Empty,
-        Line = _line is { } line ? new EditorInputLine(line.Prompt, line.Field) : null,
+        Line = ShowLine(),
         Message = _message,
         Highlight = _highlight,
     };
@@ -185,17 +191,25 @@ public sealed partial class VimEngine : IEditorInput, IDisposable
     }
 
     /** <inheritdoc/> */
-    public bool Press(Editor editor, KeyChord chord)
+    public bool Press(Editor? editor, KeyChord chord)
     {
-        ArgumentNullException.ThrowIfNull(editor);
         if (_line is not null)
         {
-            if (chord.Text is { } typed)
+            if (_line.AwaitsRegister)
+            {
+                TakeCharacter(chord.Text ?? string.Empty);
+            }
+            else if (chord.Text is { } typed)
             {
                 EditLine(field => field.Insert(typed));
             }
 
             return true;
+        }
+
+        if (editor is null)
+        {
+            return false;
         }
 
         if (VimModes.IsTyping(_mode) && _input.Awaited is not null)
@@ -392,6 +406,12 @@ public sealed partial class VimEngine : IEditorInput, IDisposable
     */
     public void TakeCharacter(string character)
     {
+        if (_line is { AwaitsRegister: true } line)
+        {
+            TypeRegister(line, character);
+            return;
+        }
+
         if (_input.Awaited is { } awaited)
         {
             awaited.Take(character);
@@ -427,6 +447,13 @@ public sealed partial class VimEngine : IEditorInput, IDisposable
     */
     public void CancelCharacter()
     {
+        if (_line is { AwaitsRegister: true } line)
+        {
+            line.AwaitsRegister = false;
+            ShowTyped(line);
+            return;
+        }
+
         if (_input.WaitsForCharacter)
         {
             Act(_ => DropCommand());
@@ -501,22 +528,22 @@ public sealed partial class VimEngine : IEditorInput, IDisposable
 
     /**
     * <summary>
-    * Goes back to Normal mode: ends typing, a Visual selection, a search being typed, or a
-    * command that is not complete. With nothing to end, the matches of the last search are
+    * Goes back to Normal mode: ends typing, a Visual selection, a line being typed in the
+    * command line, or a command that is not complete. With nothing to end, the matches of the last search are
     * not marked any more.
     * </summary>
     */
     public void Escape()
     {
-        if (_line is not null)
+        if (_input.WaitsForCharacter || _line is { AwaitsRegister: true })
         {
-            CancelSearch();
+            CancelCharacter();
             return;
         }
 
-        if (_input.WaitsForCharacter)
+        if (_line is not null)
         {
-            CancelCharacter();
+            CancelLine();
             return;
         }
 
@@ -789,8 +816,8 @@ public sealed partial class VimEngine : IEditorInput, IDisposable
         EndPlaying();
         if (_line is { } line)
         {
-            // It left a search to be typed on
-            ShowFound(line);
+            // It left a line to be typed on
+            ShowTyped(line);
         }
     }
 
@@ -860,9 +887,26 @@ public sealed partial class VimEngine : IEditorInput, IDisposable
     {
         bool commands = IsOn && !VimModes.IsTyping(_mode) && !_input.WaitsForCharacter && _line is null;
         _context.SetValue(VimContextKeys.IsOn, IsOn);
-        _context.SetValue(VimContextKeys.State, !IsOn ? null : _line is not null ? VimModes.TypingSearch : _input.WaitsForCharacter ? VimModes.WaitingForCharacter : VimModes.NameOf(_mode));
+        _context.SetValue(VimContextKeys.State, !IsOn ? null : StateName());
         _context.SetValue(VimContextKeys.TakesCommands, commands);
         _context.SetValue(VimContextKeys.IsVisual, commands && VimModes.IsVisual(_mode));
         _context.SetValue(VimContextKeys.HasCount, _input.IsTypingCount);
+    }
+
+    /**
+    * <summary>
+    * Names what the keys do now, for the conditions of key bindings.
+    * </summary>
+    * <returns>The name.</returns>
+    */
+    private string StateName()
+    {
+        return _line switch
+        {
+            { AwaitsRegister: true } => VimModes.WaitingForCharacter,
+            SearchLine => VimModes.TypingSearch,
+            not null => VimModes.TypingCommand,
+            null => _input.WaitsForCharacter ? VimModes.WaitingForCharacter : VimModes.NameOf(_mode),
+        };
     }
 }
