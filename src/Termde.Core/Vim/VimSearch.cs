@@ -60,7 +60,7 @@ internal sealed record VimSearch(string Pattern, bool Backward, VimSearchOffset?
                 return searches;
             }
 
-            (string pattern, int at) = ReadPattern(typed, backward ? '?' : '/');
+            (string pattern, int at, _) = ReadPattern(typed, backward ? '?' : '/');
             searches.Add(new VimSearch(pattern, backward, ReadOffset(typed, ref at)));
             if (at >= typed.Length || typed[at] != ';')
             {
@@ -155,9 +155,9 @@ internal sealed record VimSearch(string Pattern, bool Backward, VimSearchOffset?
     * </summary>
     * <param name="typed">The text.</param>
     * <param name="delimiter">What ends it.</param>
-    * <returns>The pattern, and where what follows it starts.</returns>
+    * <returns>The pattern, where what follows it starts, and whether something ended it.</returns>
     */
-    private static (string Pattern, int End) ReadPattern(string typed, char delimiter)
+    public static (string Pattern, int End, bool IsClosed) ReadPattern(string typed, char delimiter)
     {
         StringBuilder pattern = new();
         bool isMagic = true;
@@ -167,7 +167,7 @@ internal sealed record VimSearch(string Pattern, bool Backward, VimSearchOffset?
             char character = typed[at];
             if (character == delimiter)
             {
-                return (pattern.ToString(), at + 1);
+                return (pattern.ToString(), at + 1, true);
             }
 
             bool isEscaped = character == '\\' && at + 1 < typed.Length;
@@ -194,7 +194,7 @@ internal sealed record VimSearch(string Pattern, bool Backward, VimSearchOffset?
             pattern.Append(character);
         }
 
-        return (pattern.ToString(), typed.Length);
+        return (pattern.ToString(), typed.Length, false);
     }
 
     /**
@@ -238,7 +238,7 @@ internal sealed record VimSearch(string Pattern, bool Backward, VimSearchOffset?
     * <param name="at">Where the offset starts; then where it ends.</param>
     * <returns>The offset; none is the match's start.</returns>
     */
-    private static VimSearchOffset ReadOffset(string typed, ref int at)
+    public static VimSearchOffset ReadOffset(string typed, ref int at)
     {
         char first = at < typed.Length ? typed[at] : '\0';
         bool isLine = first is '+' or '-' || char.IsAsciiDigit(first);
@@ -334,7 +334,7 @@ internal sealed record VimSearch(string Pattern, bool Backward, VimSearchOffset?
     * <param name="matches">The matches.</param>
     * <returns>The first; null for none.</returns>
     */
-    private static TextSpan? First(IEnumerable<TextSpan> matches)
+    public static TextSpan? First(IEnumerable<TextSpan> matches)
     {
         foreach (TextSpan match in matches)
         {
