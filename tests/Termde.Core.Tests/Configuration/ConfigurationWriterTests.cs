@@ -14,6 +14,8 @@ using Termde.Core.Configuration;
 using Termde.Core.Keymaps;
 using Termde.Core.Tests.Keymaps;
 using Termde.Sdk.Configuration;
+using Termde.Sdk.Keymaps;
+using Termde.Sdk.Notifications;
 using Termde.Sdk.Threading;
 
 namespace Termde.Core.Tests.Configuration;
@@ -112,6 +114,37 @@ public sealed class ConfigurationWriterTests : IDisposable
         _loop.RunAll();
         Assert.Equal((string.Empty, 500L), (File.ReadAllText(_files.WorkspaceFile), _kit.Settings.GetValue(KeymapSettings.SequenceTimeout)));
         Assert.False(_kit.Settings.TryGetLayerValue(KeymapSettings.SequenceTimeout, ConfigurationLayer.Workspace, out _));
+    }
+
+    /**
+    * <summary>
+    * A setting changed by <see cref="SettingChanger"/> is written where it is set: the user's
+    * file, which loses a default, or the workspace's when that sets it, which keeps one. A
+    * file that cannot be changed is told in a notification.
+    * </summary>
+    */
+    [Fact]
+    public async Task ASettingIsChangedWhereItIsSet()
+    {
+        SettingChanger changer = new(_kit.Settings, _writer, _service, _kit.Commands.Notifications);
+        Assert.True(await changer.ChangeAsync(KeymapSettings.Preset, KeymapPresets.Vim, "Test", TestContext.Current.CancellationToken));
+        Assert.Equal("keys.preset = \"vim\"\n", File.ReadAllText(_files.UserFile));
+        _loop.RunAll();
+        Assert.True(await changer.ChangeAsync(KeymapSettings.Preset, KeymapPresets.Standard, "Test", TestContext.Current.CancellationToken));
+        Assert.Equal(string.Empty, File.ReadAllText(_files.UserFile));
+        _loop.RunAll();
+
+        await _writer.SetAsync(ConfigurationLayer.Workspace, KeymapSettings.Preset, KeymapPresets.Vim, TestContext.Current.CancellationToken);
+        _loop.RunAll();
+        Assert.True(await changer.ChangeAsync(KeymapSettings.Preset, KeymapPresets.Standard, "Test", TestContext.Current.CancellationToken));
+        Assert.Equal((string.Empty, "keys.preset = \"standard\"\n"), (File.ReadAllText(_files.UserFile), File.ReadAllText(_files.WorkspaceFile)));
+        _loop.RunAll();
+
+        File.WriteAllText(_files.WorkspaceFile, "[keys\n");
+        Assert.False(await changer.ChangeAsync(KeymapSettings.Preset, KeymapPresets.Vim, "Test", TestContext.Current.CancellationToken));
+        Assert.Equal("[keys\n", File.ReadAllText(_files.WorkspaceFile));
+        Notification told = Assert.Single(_kit.Commands.Notifications.Recent);
+        Assert.StartsWith("Cannot change keys.preset in ", told.Message, StringComparison.Ordinal);
     }
 
     /**

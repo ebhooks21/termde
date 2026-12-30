@@ -83,6 +83,7 @@ public sealed class WorkbenchTreeTests : IDisposable
         }
 
         keymap.SetLayer(KeymapLayer.Default, [.. layout.GetKeyBindings(), .. trees.GetKeyBindings()]);
+        keymap.SetLayer(KeymapLayer.Preset, trees.GetKeyBindings(KeymapPresets.Vim));
         _provider.Add(null, Folder("src"), Folder("empty"), File("README.md"));
         _provider.Add("src", Folder("src/sub"), File("src/a.cs"));
         _provider.Add("src/sub", File("src/sub/deep.txt"));
@@ -168,6 +169,35 @@ public sealed class WorkbenchTreeTests : IDisposable
         _loop.Run(() => _workbench.Focus(WorkbenchRegion.Editor));
         Assert.Equal(StyleTokens.TreeSelectedInactive, Tree().Rows[0].Highlight);
         Assert.Equal(false, _context.GetValue(Workbench.TreeFocusKey));
+    }
+
+    /**
+    * <summary>
+    * In the Vim preset h, j, k, l, g g, and G move in a tree as the arrows, Home, and End do;
+    * the standard one has none of them.
+    * </summary>
+    */
+    [Fact]
+    public void VimsKeysMoveInATree()
+    {
+        Assert.Empty(new TreeCommands(_workbench).GetKeyBindings(KeymapPresets.Standard));
+        Open();
+        _loop.Run(() => _workbench.Focus(WorkbenchRegion.SidePanel));
+
+        Press("j");
+        Press("l");
+        Press("j");
+        Press("j");
+        Assert.Equal("src/a.cs", _workbench.GetTreeSelection(WorkbenchRegion.SidePanel, TreeId));
+        Press("k");
+        Assert.Equal("src/sub", _workbench.GetTreeSelection(WorkbenchRegion.SidePanel, TreeId));
+        Press("G");
+        Assert.Equal("README.md", _workbench.GetTreeSelection(WorkbenchRegion.SidePanel, TreeId));
+        Press("g");
+        Press("g");
+        Assert.Equal("src", _workbench.GetTreeSelection(WorkbenchRegion.SidePanel, TreeId));
+        Press("h");
+        Assert.Equal(["▸ src", "▸ empty", "  README.md"], Rows(Tree()));
     }
 
     /**

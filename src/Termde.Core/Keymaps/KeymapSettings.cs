@@ -29,7 +29,7 @@ public sealed class KeymapSettings : ISettingContributor
     public static readonly Setting<string> Preset = new(
         "keys.preset",
         KeymapPresets.Standard,
-        "The set of key bindings under your own: standard, for conventional editing keys (Ctrl+Z to undo, Shift with the arrows to select).",
+        "The set of key bindings under your own: standard, for conventional editing keys (Ctrl+Z to undo, Shift with the arrows to select); or vim, for Vim's modes and keys.",
         KeymapPresets.All);
 
     /** <inheritdoc/> */

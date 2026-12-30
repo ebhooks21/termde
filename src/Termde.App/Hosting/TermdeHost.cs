@@ -32,6 +32,7 @@ using Termde.Core.Syntax;
 using Termde.Core.Themes;
 using Termde.Core.Threading;
 using Termde.Core.Views;
+using Termde.Core.Vim;
 using Termde.Core.Workspaces;
 using Termde.Core;
 using Termde.Extensions.FileFinder;
@@ -209,6 +210,9 @@ internal static class TermdeHost
         services.AddSingleton<SettingsEditor>();
         services.AddSingleton<ICommandContributor>(services => services.GetRequiredService<SettingsEditor>());
         services.AddSingleton<ICommandContributor>(services => services.GetRequiredService<ColorschemePicker>());
+        services.AddSingleton<VimEngine>();
+        services.AddSingleton<VimCommands>();
+        services.AddSingleton<ICommandContributor>(services => services.GetRequiredService<VimCommands>());
 
         // Registers the contributed commands when the host starts, before the frontend runs
         services.AddHostedService<CommandRegistration>();
@@ -277,6 +281,10 @@ internal static class TermdeHost
         services.AddSingleton<IPresetKeyBindingContributor>(services => services.GetRequiredService<EditingCommands>());
         services.AddSingleton<IPresetKeyBindingContributor>(services => services.GetRequiredService<ClipboardCommands>());
         services.AddSingleton<IPresetKeyBindingContributor>(services => services.GetRequiredService<TabCommands>());
+        services.AddSingleton<IPresetKeyBindingContributor>(services => services.GetRequiredService<TreeCommands>());
+
+        // Before the find bar's, whose Escape in Normal mode closes the bar
+        services.AddSingleton<IPresetKeyBindingContributor>(services => services.GetRequiredService<VimCommands>());
         services.AddSingleton<IPresetKeyBindingContributor>(services => services.GetRequiredService<FindCommands>());
         services.AddSingleton<IPresetKeyBindingContributor>(services => services.GetRequiredService<FileCommands>());
         services.AddSingleton<IPresetKeyBindingContributor>(services => services.GetRequiredService<ExplorerFileCommands>());
@@ -403,6 +411,7 @@ internal static class TermdeHost
         services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<WorkspaceCommands>());
         services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<SettingsEditor>());
         services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<ColorschemePicker>());
+        services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<VimCommands>());
         services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<ExtensionHost>());
 
         // Adds the items when the host starts; they show while their commands are registered

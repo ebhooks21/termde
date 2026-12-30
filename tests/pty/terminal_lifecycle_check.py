@@ -48,7 +48,9 @@ a comment opened by typing coloring the lines below to the end of a long file, a
 colorschemes (a user's scheme coloring every cell, changed while termde runs, and kept while its
 file is not valid TOML, the picker showing each scheme as its selection moves, Escape, a scheme
 chosen and written into config.toml, and exact colors brought down to 256 and 16 colors, or left
-out for a terminal that shows none),
+out for a terminal that shows none), Vim mode (turned on from the View menu, which writes it
+into config.toml, the mode at the left of the status bar, the cursor's shape in each mode, an
+operator waiting, typing undone in one step, a Visual selection, and off again),
 a workspace's session (quit and opened again with its tabs, the
 cursor and scroll position, the side panel's width, the Explorer's expanded folders, and
 the palette's recent commands back, in .termde/state beside its .gitignore, and a plain
@@ -1666,6 +1668,38 @@ if started(t, "no color"):
            t.wait_for_screen(lambda s: s.is_reversed(1, 23) and s.all_backgrounds() == {None}))
     t.send(b"\x11")
     report("Ctrl+Q exits with 0", t.wait_exit() == 0)
+
+print("=== Vim mode ===")
+BLOCK, UNDERLINE, BAR = (1, 2), (3, 4), (5, 6)  # DECSCUSR's numbers, blinking and steady
+t = Termde(cols=80, rows=24, args=("a.txt",), files={"a.txt": "one two\nthree\n"})
+if started(t, "Vim mode"):
+    t.wait_for_screen(lambda s: "one two" in s.text() and s.cursor_style in BAR)
+    t.send(b"\x1bv")  # alt+v: the View menu
+    t.wait_for_screen(lambda s: "Vim Mode" in s.text())
+    t.send(b"\x1b[A" * 5 + b"\r")  # up from the first item, around the end: Vim Mode
+    report("View > Vim Mode shows NORMAL at the left of the status bar, with a block cursor",
+           t.wait_for_screen(lambda s: s.line(23).lstrip().startswith("NORMAL") and s.cursor_style in BLOCK))
+    report("and writes the preset in config.toml", 'keys.preset = "vim"' in open(t.config_file()).read())
+    t.send(b"d")
+    report("an operator waits for its motion, with an underline cursor", t.wait_for_screen(lambda s: s.cursor_style in UNDERLINE))
+    t.send(b"dA!")
+    report("dd deletes the line, and A types at the end of the next, with a bar cursor",
+           t.wait_for_screen(lambda s: s.line(23).lstrip().startswith("INSERT") and "three!" in s.text() and "one two" not in s.text() and s.cursor_style in BAR))
+    t.send(b"?\x1b")
+    t.wait_for_screen(lambda s: "three!?" in s.text() and s.line(23).lstrip().startswith("NORMAL"))
+    t.send(b"u")
+    report("Escape goes back, and u undoes all that was typed", t.wait_for_screen(lambda s: "three" in s.text() and "three!" not in s.text()))
+    t.send(b"u0vl")
+    report("v selects with the cursor's character", t.wait_for_screen(lambda s: s.line(23).lstrip().startswith("VISUAL") and "one two" in s.text()))
+    t.send(b"d.")
+    report("d deletes it, and . deletes as much again", t.wait_for_screen(lambda s: "two" in s.text() and "one" not in s.text() and "e two" not in s.text()))
+    t.send(b"\x1bv")
+    t.wait_for_screen(lambda s: "Vim Mode" in s.text())
+    t.send(b"\x1b[A" * 5 + b"\r")
+    report("View > Vim Mode turns it off again", t.wait_for_screen(lambda s: "NORMAL" not in s.line(23) and s.cursor_style in BAR))
+    t.send(b"x")
+    report("and keys type", t.wait_for_screen(lambda s: "xtwo" in s.text() or "x two" in s.text()))
+    report("Ctrl+Q asks about the unsaved changes, and Don't Save exits with 0", quit_discarding(t))
 
 print("=== input: the kitty keyboard protocol ===")
 t = Termde(args=("--log-level", "debug"), config="""

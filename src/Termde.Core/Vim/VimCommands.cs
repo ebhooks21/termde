@@ -1,0 +1,189 @@
+/**
+* VimCommands.cs
+* Author: Eric Hooks, 2026
+* Purpose: Vim mode as commands: turning it on and off (also in the View menu), its motions and
+* operators, the ways into its other modes and back, x, undo, redo, and ., with the keys the
+* preset vim binds them to.
+*/
+
+using Termde.Core.Configuration;
+using Termde.Core.Keymaps;
+using Termde.Core.Views;
+using Termde.Sdk.Commands;
+using Termde.Sdk.Keymaps;
+using Termde.Sdk.Text;
+using Termde.Sdk.Views;
+
+namespace Termde.Core.Vim;
+
+/**
+* <summary>
+* Contributes Vim mode's commands, their keys in the preset <see cref="KeymapPresets.Vim"/>,
+* and View > Vim Mode.
+* </summary>
+* <param name="engine">Does what the commands say.</param>
+* <param name="workbench">Shows that Vim mode was turned on or off.</param>
+* <param name="settings">Writes the preset.</param>
+*/
+public sealed class VimCommands(VimEngine engine, IWorkbench workbench, SettingChanger settings) : ICommandContributor, IPresetKeyBindingContributor, IMenuContributor
+{
+    /** <summary>The command that turns Vim mode on or off.</summary> */
+    public const string ToggleId = "view.toggleVimMode";
+
+    /** <summary>The command that goes back to Normal mode.</summary> */
+    public const string EscapeId = "vim.escape";
+
+    /** <summary>What the messages about Vim mode come from, and the category of its commands.</summary> */
+    private const string Category = "Vim";
+
+    /** <summary>When Vim's bindings hold: an editor has the focus, and Vim mode is on.</summary> */
+    private const string InEditor = $"{Workbench.EditorTextFocusKey} && {VimContextKeys.IsOn}";
+
+    /** <summary>When motions and operators apply.</summary> */
+    private const string TakesCommands = $"{Workbench.EditorTextFocusKey} && {VimContextKeys.TakesCommands}";
+
+    /** <summary>When the commands only of Normal mode apply.</summary> */
+    private const string InNormal = $"{Workbench.EditorTextFocusKey} && {VimContextKeys.State} == normal";
+
+    /** <summary>When the commands on a Visual selection apply.</summary> */
+    private const string InVisual = $"{Workbench.EditorTextFocusKey} && {VimContextKeys.IsVisual}";
+
+    /** <summary>When the commands of Normal mode that also work from a Visual one apply.</summary> */
+    private const string InNormalOrVisual = $"{Workbench.EditorTextFocusKey} && ({VimContextKeys.State} == normal || {VimContextKeys.IsVisual})";
+
+    /** <summary>When Backspace goes back in Replace mode.</summary> */
+    private const string InReplace = $"{Workbench.EditorTextFocusKey} && {VimContextKeys.State} == replace";
+
+    /** <summary>When 0 is the motion, not a digit of a count.</summary> */
+    private const string WithoutCount = $"{TakesCommands} && !{VimContextKeys.HasCount}";
+
+    /** <summary>How long the status bar says that Vim mode was turned on or off.</summary> */
+    private static readonly TimeSpan MessageDuration = TimeSpan.FromSeconds(5);
+
+    /** <summary>The commands besides the motions and operators: id, title, when they apply, keys, and what they do.</summary> */
+    private readonly (string Id, string Title, string When, string[] Keys, Action Run)[] _commands =
+    [
+        (EscapeId, "Normal Mode", InEditor, ["escape", "ctrl+c"], engine.Escape),
+        ("vim.insertBefore", "Insert Before Cursor", InNormal, ["i", "insert"], () => engine.Insert(VimInsertPlace.Before)),
+        ("vim.insertAfter", "Insert After Cursor", InNormal, ["a"], () => engine.Insert(VimInsertPlace.After)),
+        ("vim.insertAtLineStart", "Insert at Line Start", InNormal, ["I"], () => engine.Insert(VimInsertPlace.LineStart)),
+        ("vim.insertAtLineEnd", "Insert at Line End", InNormal, ["A"], () => engine.Insert(VimInsertPlace.LineEnd)),
+        ("vim.openLineBelow", "Insert on New Line Below", InNormal, ["o"], () => engine.Insert(VimInsertPlace.LineBelow)),
+        ("vim.openLineAbove", "Insert on New Line Above", InNormal, ["O"], () => engine.Insert(VimInsertPlace.LineAbove)),
+        ("vim.insertBeforeSelection", "Insert Before Selection", InVisual, ["I"], () => engine.InsertAtSelection(after: false)),
+        ("vim.insertAfterSelection", "Insert After Selection", InVisual, ["A"], () => engine.InsertAtSelection(after: true)),
+        ("vim.replaceMode", "Replace Mode", InNormal, ["R"], engine.Replace),
+        ("vim.backInReplace", "Put Back Replaced Character", InReplace, ["backspace"], engine.BackInReplace),
+        ("vim.visual", "Visual Mode", InNormalOrVisual, ["v"], () => engine.Select(SelectionKind.Character)),
+        ("vim.visualLine", "Visual Line Mode", InNormalOrVisual, ["V"], () => engine.Select(SelectionKind.Line)),
+        ("vim.visualBlock", "Visual Block Mode", InNormalOrVisual, ["ctrl+v"], () => engine.Select(SelectionKind.Block)),
+        ("vim.otherEnd", "Other End of Selection", InVisual, ["o"], () => engine.SwapEnds(sameLine: false)),
+        ("vim.otherSide", "Other Side of Block", InVisual, ["O"], () => engine.SwapEnds(sameLine: true)),
+        ("vim.deleteCharacter", "Delete Character", TakesCommands, ["x", "delete"], engine.DeleteCharacters),
+        ("vim.undo", "Undo", InNormal, ["u"], () => engine.Undo(redo: false)),
+        ("vim.redo", "Redo", InNormal, ["ctrl+r"], () => engine.Undo(redo: true)),
+        ("vim.repeat", "Repeat Last Change", InNormal, ["."], engine.Repeat),
+    ];
+
+    /** <inheritdoc/> */
+    public IEnumerable<CommandDefinition> GetCommands()
+    {
+        yield return new CommandDefinition
+        {
+            Id = ToggleId,
+            Title = "Toggle Vim Mode",
+            Category = "View",
+            Handler = (_, cancellationToken) => new ValueTask(ToggleAsync(cancellationToken)),
+        };
+
+        foreach (VimMotion motion in VimMotions.All)
+        {
+            yield return Command(motion.Id, motion.Title, TakesCommands, () => engine.Move(motion));
+        }
+
+        foreach (VimOperator action in VimOperators.All)
+        {
+            yield return Command(action.Id, action.Title, TakesCommands, () => engine.Operate(action));
+        }
+
+        foreach ((string id, string title, string when, string[] _, Action run) in _commands)
+        {
+            yield return Command(id, title, when, run);
+        }
+    }
+
+    /** <inheritdoc/> */
+    public IEnumerable<KeyBindingDefinition> GetKeyBindings(string preset)
+    {
+        if (preset != KeymapPresets.Vim)
+        {
+            return [];
+        }
+
+        return
+        [
+            .. VimMotions.All.SelectMany(motion => Bind(motion.Id, motion == VimMotions.LineStart ? WithoutCount : TakesCommands, motion.Keys)),
+            .. VimOperators.All.SelectMany(action => Bind(action.Id, TakesCommands, action.Keys)),
+            .. _commands.SelectMany(command => Bind(command.Id, command.When, command.Keys)),
+        ];
+    }
+
+    /** <inheritdoc/> */
+    public IEnumerable<MenuItemDefinition> GetMenuItems()
+    {
+        // After what the window shows
+        yield return new MenuItemDefinition { Menu = Menus.View, Command = ToggleId, Title = "Vim Mode", Group = 20, Order = 500 };
+    }
+
+    /**
+    * <summary>
+    * Makes one of Vim mode's commands.
+    * </summary>
+    * <param name="id">Its id.</param>
+    * <param name="title">Its title.</param>
+    * <param name="when">When it applies.</param>
+    * <param name="run">What it does.</param>
+    * <returns>The command.</returns>
+    */
+    private static CommandDefinition Command(string id, string title, string when, Action run)
+    {
+        return new CommandDefinition
+        {
+            Id = id,
+            Title = title,
+            Category = Category,
+            Enablement = when,
+            Handler = CommandDefinition.Run(_ => run()),
+        };
+    }
+
+    /**
+    * <summary>
+    * Binds keys to a command.
+    * </summary>
+    * <param name="id">The command.</param>
+    * <param name="when">When the bindings hold.</param>
+    * <param name="keys">The keys.</param>
+    * <returns>The bindings.</returns>
+    */
+    private static IEnumerable<KeyBindingDefinition> Bind(string id, string when, params string[] keys)
+    {
+        return keys.Select(key => new KeyBindingDefinition { Keys = key, Command = id, When = when });
+    }
+
+    /**
+    * <summary>
+    * Turns Vim mode on, or off again, by writing the preset in the settings, and says so.
+    * </summary>
+    * <param name="cancellationToken">Cancels the wait for settings written before.</param>
+    * <returns>A task that completes when it is done.</returns>
+    */
+    private async Task ToggleAsync(CancellationToken cancellationToken)
+    {
+        bool on = !engine.IsOn;
+        if (await settings.ChangeAsync(KeymapSettings.Preset, on ? KeymapPresets.Vim : KeymapPresets.Standard, Category, cancellationToken))
+        {
+            workbench.ShowStatusMessage(on ? "Vim mode is on" : "Vim mode is off", MessageDuration);
+        }
+    }
+}

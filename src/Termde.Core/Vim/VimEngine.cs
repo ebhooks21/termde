@@ -1,0 +1,538 @@
+/**
+* VimEngine.cs
+* Author: Eric Hooks, 2026
+* Purpose: Vim mode: the mode the editor is in and how keys change it. It turns itself on and
+* off with the setting keys.preset, takes the keys nothing is bound to (counts, registers, and
+* those Normal mode ignores), moves the cursor and Visual selections by motions, and keeps the
+* mode true to what the mouse, the menus, and other commands do in the editor, and the
+* context keys true to the mode. VimEngine.Changes.cs has what changes the text.
+*/
+
+using Termde.Core.Editors;
+using Termde.Core.Keymaps;
+using Termde.Core.Text;
+using Termde.Core.Views;
+using Termde.Sdk.Configuration;
+using Termde.Sdk.Context;
+using Termde.Sdk.Events;
+using Termde.Sdk.Keymaps;
+using Termde.Sdk.Keys;
+using Termde.Sdk.Text;
+using Termde.Sdk.Views;
+
+namespace Termde.Core.Vim;
+
+/**
+* <summary>
+* Vim's modes over the workbench's editors. The keys are key bindings of the preset
+* <see cref="KeymapPresets.Vim"/> that run <see cref="VimCommands"/>, so they can be changed
+* like any other; the engine is what those commands do. It has one mode, for the editor the
+* editor area shows, which is Normal again when another editor is shown. Belongs to the
+* editor's loop.
+* </summary>
+*/
+public sealed partial class VimEngine : IEditorInput, IDisposable
+{
+    /** <summary>The workbench whose editors it works in.</summary> */
+    private readonly Workbench _workbench;
+
+    /** <summary>Holds the preset, which turns Vim mode on.</summary> */
+    private readonly ISettings _settings;
+
+    /** <summary>Tells key bindings the mode.</summary> */
+    private readonly IContextKeys _context;
+
+    /** <summary>The subscriptions to changes of the settings and the workbench.</summary> */
+    private readonly IDisposable[] _subscriptions;
+
+    /** <summary>What is typed of a command.</summary> */
+    private readonly VimInput _input = new();
+
+    /** <summary>The editor the mode is for; null while none is shown.</summary> */
+    private Editor? _editor;
+
+    /** <summary>The mode.</summary> */
+    private VimMode _mode;
+
+    /** <summary>Where the cursor and the text were after the last command; when they are elsewhere, something else moved them.</summary> */
+    private (SelectionSet Selections, ITextSnapshot Text)? _left;
+
+    /** <summary>Whether the engine itself is changing the editor.</summary> */
+    private bool _busy;
+
+    /**
+    * <summary>
+    * Creates the engine, on when the settings say so, and follows them from now on.
+    * </summary>
+    * <param name="workbench">The workbench.</param>
+    * <param name="settings">Holds the preset.</param>
+    * <param name="context">Tells key bindings the mode.</param>
+    * <param name="events">Where changes of the settings and the workbench are published.</param>
+    */
+    public VimEngine(Workbench workbench, ISettings settings, IContextKeys context, IEventBus events)
+    {
+        ArgumentNullException.ThrowIfNull(events);
+        _workbench = workbench;
+        _settings = settings;
+        _context = context;
+        _subscriptions =
+        [
+            events.Subscribe<ConfigurationChanged>(changed =>
+            {
+                if (changed.Keys.Contains(KeymapSettings.Preset.Key))
+                {
+                    Apply();
+                }
+            }),
+            events.Subscribe<WorkbenchChanged>(_ => Settle()),
+        ];
+        _context.SetValue(VimContextKeys.IsOn, false);
+        Apply();
+    }
+
+    /** <summary>Whether Vim mode is on.</summary> */
+    public bool IsOn { get; private set; }
+
+    /** <summary>The mode.</summary> */
+    public VimMode Mode => _mode;
+
+    /** <inheritdoc/> */
+    public EditorInputView View => VimModes.Show(_mode, _input.Text);
+
+    /**
+    * <summary>
+    * Turns Vim mode on or off as the settings say. Off, the text typed so far stays as one
+    * undo step, a Visual selection stays selected, and nothing else of the editor changes.
+    * </summary>
+    */
+    public void Apply()
+    {
+        bool on = _settings.GetValue(KeymapSettings.Preset) == KeymapPresets.Vim;
+        if (on == IsOn)
+        {
+            return;
+        }
+
+        IsOn = on;
+        if (on)
+        {
+            UpdateContext();
+            _workbench.EditorInput = this;
+            return;
+        }
+
+        Leave();
+        UpdateContext();
+        _workbench.EditorInput = null;
+    }
+
+    /** <inheritdoc/> */
+    public bool Press(Editor editor, KeyChord chord)
+    {
+        ArgumentNullException.ThrowIfNull(editor);
+        if (_mode == VimMode.Replace && chord.Text is { } text)
+        {
+            TypeOver(editor, text);
+            return true;
+        }
+
+        if (VimModes.IsTyping(_mode))
+        {
+            return false;
+        }
+
+        Act(_ =>
+        {
+            if (!_input.Take(chord) && _mode == VimMode.OperatorPending)
+            {
+                _mode = VimMode.Normal;
+            }
+        });
+        return true;
+    }
+
+    /**
+    * <summary>
+    * Moves the cursor by a motion, extends the Visual selection by it, or gives the operator
+    * that waits its text.
+    * </summary>
+    * <param name="motion">The motion.</param>
+    */
+    public void Move(VimMotion motion)
+    {
+        ArgumentNullException.ThrowIfNull(motion);
+        Command((editor, count) =>
+        {
+            if (_input.Operator is { } waiting)
+            {
+                _mode = VimMode.Normal;
+                Operate(editor, waiting, (at, times) => Between(at, motion, times, waiting), count, indents: motion.Kind == VimMotionKind.Linewise);
+                return;
+            }
+
+            if (motion.Find(QueryAt(editor, count, pastEnd: editor.IsVisual)) is not { } target)
+            {
+                return;
+            }
+
+            if (editor.IsVisual)
+            {
+                editor.SelectVisually(editor.Selections.Primary.ExtendTo(target.Offset, target.DesiredCell));
+            }
+            else
+            {
+                editor.SetSelections(SelectionSet.Of(Selection.Caret(target.Offset, target.DesiredCell)));
+            }
+        });
+    }
+
+    /**
+    * <summary>
+    * Starts selecting from the cursor by characters, lines, or a block; in the Visual mode of
+    * that kind it goes back to Normal mode, and in another it changes what is selected.
+    * </summary>
+    * <param name="kind">What to select.</param>
+    */
+    public void Select(SelectionKind kind)
+    {
+        Command((editor, _) =>
+        {
+            Selection selection = editor.Selections.Primary;
+            if (editor.IsVisual && selection.Kind == kind)
+            {
+                editor.SetSelections(SelectionSet.Caret(selection.Active));
+                return;
+            }
+
+            // After $, a block started here reaches each line's end too
+            editor.SelectVisually((editor.IsVisual ? selection : Selection.Caret(selection.Active, selection.DesiredCell)) with { Kind = kind });
+        });
+    }
+
+    /**
+    * <summary>
+    * Moves the cursor to the other end of the Visual selection, so motions move that one.
+    * </summary>
+    * <param name="sameLine">True to stay on the line of a block and go to its other side.</param>
+    */
+    public void SwapEnds(bool sameLine)
+    {
+        Command((editor, _) =>
+        {
+            if (!editor.IsVisual)
+            {
+                return;
+            }
+
+            Selection selection = editor.Selections.Primary;
+            if (sameLine && selection.Kind == SelectionKind.Block)
+            {
+                ITextSnapshot text = editor.Text;
+                int tabSize = editor.Options.TabSize;
+                int anchorCell = TextMotions.GetCell(text, selection.Anchor, tabSize);
+                int activeCell = TextMotions.GetCell(text, selection.Active, tabSize);
+                int anchor = TextMotions.MoveVertically(text, selection.Anchor, 0, activeCell, tabSize).Offset;
+                int active = TextMotions.MoveVertically(text, selection.Active, 0, anchorCell, tabSize).Offset;
+                editor.SelectVisually(new Selection(anchor, active, selection.Kind));
+                return;
+            }
+
+            editor.SelectVisually(selection with { Anchor = selection.Active, Active = selection.Anchor, DesiredCell = null });
+        });
+    }
+
+    /**
+    * <summary>
+    * Goes back to Normal mode: ends typing, a Visual selection, or a command that is not
+    * complete.
+    * </summary>
+    */
+    public void Escape()
+    {
+        Act(editor =>
+        {
+            _input.Clear();
+            if (_typing is not null)
+            {
+                EndTyping(editor);
+            }
+            else if (editor.IsVisual)
+            {
+                editor.SetSelections(SelectionSet.Caret(editor.Selections.Primary.Active));
+            }
+
+            _mode = VimMode.Normal;
+        });
+    }
+
+    /** <inheritdoc/> */
+    public void Dispose()
+    {
+        foreach (IDisposable subscription in _subscriptions)
+        {
+            subscription.Dispose();
+        }
+
+        Detach();
+    }
+
+    /**
+    * <summary>
+    * Asks a motion from an editor's cursor.
+    * </summary>
+    * <param name="editor">The editor.</param>
+    * <param name="count">The count; null for none.</param>
+    * <param name="pastEnd">Whether the motion may end after a line's last character.</param>
+    * <returns>What to ask.</returns>
+    */
+    private static VimMotionQuery QueryAt(Editor editor, int? count, bool pastEnd)
+    {
+        Selection primary = editor.Selections.Primary;
+        return new VimMotionQuery(editor.Text, primary.Active, primary.DesiredCell, count, editor.Options.TabSize, pastEnd);
+    }
+
+    /**
+    * <summary>
+    * Runs a command of Normal mode, the Visual modes, or one an operator waits for, with the
+    * count typed before it. What was typed of the command is done with afterwards; while
+    * text is being typed, the command does nothing.
+    * </summary>
+    * <param name="command">What it does.</param>
+    */
+    private void Command(Action<Editor, int?> command)
+    {
+        Act(editor =>
+        {
+            if (!VimModes.IsTyping(_mode))
+            {
+                command(editor, _input.Count);
+                _input.Clear();
+                if (_mode == VimMode.OperatorPending)
+                {
+                    _mode = VimMode.Normal;
+                }
+            }
+        });
+    }
+
+    /**
+    * <summary>
+    * Does something in the editor with the focus, as one change of what it shows, and brings
+    * the mode, the cursor, and the context keys in line with it.
+    * </summary>
+    * <param name="action">What to do.</param>
+    */
+    private void Act(Action<Editor> action)
+    {
+        if (!IsOn || _busy || _workbench.TypingEditor is not { } editor)
+        {
+            return;
+        }
+
+        Settle();
+        EditorInputView before = View;
+        _busy = true;
+        try
+        {
+            editor.Update(() =>
+            {
+                action(editor);
+                SettleIn(editor);
+                editor.IsCursorOnCharacter = !VimModes.IsTyping(_mode);
+            });
+        }
+        finally
+        {
+            _busy = false;
+        }
+
+        _left = (editor.Selections, editor.Text);
+        UpdateContext();
+        if (View != before)
+        {
+            _workbench.RefreshEditorInput();
+        }
+    }
+
+    /**
+    * <summary>
+    * Follows what happened outside the engine: another editor shown, whose mode is Normal, and
+    * the cursor moved, text selected, or the text changed by the mouse, a menu, or another
+    * command. Waits while a dialog or the find bar has the keyboard, which works with
+    * selections of its own.
+    * </summary>
+    */
+    private void Settle()
+    {
+        if (!IsOn || _busy)
+        {
+            return;
+        }
+
+        EditorInputView before = View;
+        if (_workbench.ActiveEditor != _editor)
+        {
+            Leave();
+            Attach(_workbench.ActiveEditor);
+        }
+
+        if (_editor is { } editor && editor == _workbench.TypingEditor)
+        {
+            _busy = true;
+            try
+            {
+                editor.Update(() =>
+                {
+                    if (_left is not { } left || !ReferenceEquals(left.Text, editor.Text) || !left.Selections.Equals(editor.Selections))
+                    {
+                        // The command being typed was for where the cursor was
+                        _input.Clear();
+                        if (_mode == VimMode.OperatorPending)
+                        {
+                            _mode = VimMode.Normal;
+                        }
+                    }
+
+                    SettleIn(editor);
+                    editor.IsCursorOnCharacter = !VimModes.IsTyping(_mode);
+                });
+            }
+            finally
+            {
+                _busy = false;
+            }
+
+            _left = (editor.Selections, editor.Text);
+        }
+
+        UpdateContext();
+        if (View != before)
+        {
+            _workbench.RefreshEditorInput();
+        }
+    }
+
+    /**
+    * <summary>
+    * Brings the mode and an editor's selections in line, outside Insert and Replace mode:
+    * text selected by something else is a Visual selection, the end of a Visual selection
+    * is Normal mode, and Normal mode's one cursor is on a character.
+    * </summary>
+    * <param name="editor">The editor.</param>
+    */
+    private void SettleIn(Editor editor)
+    {
+        if (VimModes.IsTyping(_mode))
+        {
+            return;
+        }
+
+        Selection primary = editor.Selections.Primary;
+        if (!editor.IsVisual && (!primary.IsCaret || editor.IsSelecting))
+        {
+            // Standard editing's selection ends after its last character, where Vim's cursor is on it; the mouse's is on it already
+            ITextSnapshot text = editor.Text;
+            Selection covering = _workbench.IsDraggingSelection || primary.IsCaret ? primary
+                : primary.IsReversed ? new Selection(TextMotions.PreviousClusterBoundary(text, primary.Anchor), primary.Active)
+                : new Selection(primary.Anchor, TextMotions.PreviousClusterBoundary(text, primary.Active));
+            editor.SelectVisually(covering);
+        }
+
+        if (editor.IsVisual)
+        {
+            _mode = VimModes.For(editor.Selections.Primary.Kind);
+            return;
+        }
+
+        if (VimModes.IsVisual(_mode))
+        {
+            _mode = VimMode.Normal;
+        }
+
+        int last = VimMotions.LastCharacter(editor.Text, primary.Active);
+        if (editor.Selections.Count > 1 || primary.Active > last)
+        {
+            editor.SetSelections(SelectionSet.Of(Selection.Caret(Math.Min(primary.Active, last), primary.DesiredCell)));
+        }
+    }
+
+    /**
+    * <summary>
+    * Starts following an editor, in Normal mode.
+    * </summary>
+    * <param name="editor">The editor; null for none.</param>
+    */
+    private void Attach(Editor? editor)
+    {
+        _editor = editor;
+        if (editor is not null)
+        {
+            editor.Acting += OnActing;
+        }
+    }
+
+    /**
+    * <summary>
+    * Stops following the editor.
+    * </summary>
+    */
+    private void Detach()
+    {
+        if (_editor is { } editor)
+        {
+            editor.Acting -= OnActing;
+            editor.IsCursorOnCharacter = false;
+            _editor = null;
+        }
+    }
+
+    /**
+    * <summary>
+    * Leaves the editor in Normal mode, as when another is shown or Vim mode is turned off:
+    * what was typed is one undo step, and a Visual selection stays selected as standard
+    * editing has it.
+    * </summary>
+    */
+    private void Leave()
+    {
+        _input.Clear();
+        _left = null;
+        _mode = VimMode.Normal;
+        if (_typing is { } typing)
+        {
+            _typing = null;
+            Remember(typing);
+            _editor?.Buffer.History.EndGroup();
+        }
+
+        if (_editor is { IsVisual: true } editor && _workbench.Editors.Contains(editor))
+        {
+            _busy = true;
+            try
+            {
+                editor.CoverSelections();
+            }
+            finally
+            {
+                _busy = false;
+            }
+        }
+
+        Detach();
+    }
+
+    /**
+    * <summary>
+    * Tells key bindings the mode.
+    * </summary>
+    */
+    private void UpdateContext()
+    {
+        bool commands = IsOn && !VimModes.IsTyping(_mode) && !_input.WaitsForRegister;
+        _context.SetValue(VimContextKeys.IsOn, IsOn);
+        _context.SetValue(VimContextKeys.State, !IsOn ? null : _input.WaitsForRegister ? VimModes.WaitingForCharacter : VimModes.NameOf(_mode));
+        _context.SetValue(VimContextKeys.TakesCommands, commands);
+        _context.SetValue(VimContextKeys.IsVisual, commands && VimModes.IsVisual(_mode));
+        _context.SetValue(VimContextKeys.HasCount, _input.IsTypingCount);
+    }
+}

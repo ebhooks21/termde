@@ -2,7 +2,7 @@
 * KeymapPresets.cs
 * Author: Eric Hooks, 2026
 * Purpose: The keymap presets, the sets of key bindings the user chooses between with the
-* setting keys.preset (standard editing now, Vim from Phase 7), and the contract through which
+* setting keys.preset (standard editing, or Vim), and the contract through which
 * features add their bindings to a preset's layer.
 */
 
@@ -20,8 +20,11 @@ public static class KeymapPresets
     /** <summary>Conventional editing keys: Ctrl+Z to undo, Shift with the arrows to select, typing to insert.</summary> */
     public const string Standard = "standard";
 
+    /** <summary>Vim's keys and modes: letters are commands until Insert mode types them.</summary> */
+    public const string Vim = "vim";
+
     /** <summary>Every preset, in the order the setting's description lists them.</summary> */
-    public static IReadOnlyList<string> All { get; } = [Standard];
+    public static IReadOnlyList<string> All { get; } = [Standard, Vim];
 }
 
 /**

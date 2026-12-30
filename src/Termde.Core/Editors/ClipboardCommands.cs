@@ -4,7 +4,7 @@
 * Purpose: The commands that copy, cut, and paste in the editor the editor area shows, through
 * the clipboard the session uses, and paste into an open dialog's text field or the find bar's
 * field. The standard
-* preset binds Ctrl+C, Ctrl+X, and Ctrl+V; Cut, Copy, and Paste are in the Edit menu. A copy
+* preset binds Ctrl+C, Ctrl+X, and Ctrl+V, and every preset Ctrl+V in those fields; Cut, Copy, and Paste are in the Edit menu. A copy
 * of whole lines, made without a selection, pastes back as lines, as in VS Code.
 */
 
@@ -80,14 +80,14 @@ public sealed class ClipboardCommands(Workbench workbench, Clipboards clipboards
     /** <inheritdoc/> */
     public IEnumerable<KeyBindingDefinition> GetKeyBindings(string preset)
     {
-        if (preset != KeymapPresets.Standard)
+        if (preset == KeymapPresets.Standard)
         {
-            yield break;
+            yield return new KeyBindingDefinition { Keys = "ctrl+x", Command = CutId, When = EditorTextFocus };
+            yield return new KeyBindingDefinition { Keys = "ctrl+c", Command = CopyId, When = EditorTextFocus };
+            yield return new KeyBindingDefinition { Keys = "ctrl+v", Command = PasteId, When = EditorTextFocus };
         }
 
-        yield return new KeyBindingDefinition { Keys = "ctrl+x", Command = CutId, When = EditorTextFocus };
-        yield return new KeyBindingDefinition { Keys = "ctrl+c", Command = CopyId, When = EditorTextFocus };
-        yield return new KeyBindingDefinition { Keys = "ctrl+v", Command = PasteId, When = EditorTextFocus };
+        // Dialogs and the find bar are typed in the same way in every preset
         yield return new KeyBindingDefinition { Keys = "ctrl+v", Command = DialogPasteId, When = Workbench.DialogHasInputKey };
         yield return new KeyBindingDefinition { Keys = "ctrl+v", Command = FindPasteId, When = Workbench.FindFieldFocusKey };
     }
