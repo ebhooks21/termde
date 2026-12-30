@@ -755,7 +755,9 @@ if os.path.isdir("/dev/shm") and os.stat("/dev/shm").st_dev != os.stat(tempfile.
     t = Termde(cols=80, rows=24, files={"a.txt": "alpha\n"}, data_in="/dev/shm")
     if started(t, "a trash out of reach"):
         t.wait_for_screen(lambda s: shows(s, "  a.txt"))
-        t.send(b"\x1b[17~\x1b[17~\x1b[3~")  # f6 twice, delete
+        t.send(b"\x1b[17~\x1b[17~")  # f6 twice
+        t.wait_for_screen(lambda s: s.is_reversed(SIDE_PANEL + 2, 2))  # the open file is selected a moment after it is listed
+        t.send(b"\x1b[3~")  # delete
         t.wait_for_screen(lambda s: "[ Move to Trash ]" in s.text())
         t.send(b"\r")
         report("a file the trash cannot take is offered to be deleted permanently, saying why",
@@ -1774,6 +1776,12 @@ if started(t, "Vim mode"):
     report(":e opens a file", t.wait_for_screen(lambda s: "b.txt" in s.line(22) and "three" not in s.text()))
     t.send(b":b workspace-\t\r")
     report("and :b goes back to the first by a part of its path", t.wait_for_screen(lambda s: "a.txt" in s.line(22) and "three" in s.text()))
+    t.send(b":/thr/|zz\r")
+    report("a pattern goes to a line, and the command after | runs", t.wait_for_screen(lambda s: "Not an editor command: zz" in s.line(23) and (s.cursor() or (0, 0))[1] == 3))
+    t.send(b"V:")
+    report(": over a selection starts with its lines", t.wait_for_screen(lambda s: s.line(23) == ":'<,'>"))
+    t.send(b"\x151\r")
+    report("and a number goes to that line", t.wait_for_screen(lambda s: s.line(23).strip() == "" and (s.cursor() or (0, 0))[1] == 2 and s.line(22).lstrip().startswith("NORMAL")))
     t.send(b"\x1bv")
     t.wait_for_screen(lambda s: "Vim Mode" in s.text())
     t.send(b"\x1b[A" * 5 + b"\r")

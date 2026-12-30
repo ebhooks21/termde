@@ -81,7 +81,7 @@ def main() -> int:
 
         (root / "cases.json").write_text(json.dumps(asked), encoding="utf-8")
         (root / "run.vim").write_text(SCRIPT, encoding="utf-8")
-        subprocess.run(["vim", "-u", "NONE", "-i", "NONE", "-es", "-S", "run.vim"], cwd=root, timeout=60, check=False)
+        subprocess.run(["vim", "-u", "NONE", "-i", "NONE", "-n", "--not-a-term", "-S", "run.vim"], cwd=root, timeout=60, check=False, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         results = json.loads((root / "results.json").read_text(encoding="utf-8"))
 
     different = 0
