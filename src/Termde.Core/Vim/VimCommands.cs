@@ -1,12 +1,13 @@
 /**
 * VimCommands.cs
 * Author: Eric Hooks, 2026
-* Purpose: Vim mode as commands: turning it on and off (also in the View menu), its motions and
-* operators, the ways into its other modes and back, x, undo, redo, and ., with the keys the
+* Purpose: Vim mode as commands: turning it on and off (also in the View menu), its motions,
+* operators, and scrolling, the ways into its other modes and back, x, undo, redo, and ., with the keys the
 * preset vim binds them to.
 */
 
 using Termde.Core.Configuration;
+using Termde.Core.Editors;
 using Termde.Core.Keymaps;
 using Termde.Core.Views;
 using Termde.Sdk.Commands;
@@ -54,8 +55,14 @@ public sealed class VimCommands(VimEngine engine, IWorkbench workbench, SettingC
     /** <summary>When Backspace goes back in Replace mode.</summary> */
     private const string InReplace = $"{Workbench.EditorTextFocusKey} && {VimContextKeys.State} == replace";
 
+    /** <summary>When a command waits for a character.</summary> */
+    private const string AwaitsCharacter = $"{Workbench.EditorTextFocusKey} && {VimContextKeys.State} == {VimModes.WaitingForCharacter}";
+
     /** <summary>When 0 is the motion, not a digit of a count.</summary> */
     private const string WithoutCount = $"{TakesCommands} && !{VimContextKeys.HasCount}";
+
+    /** <summary>The keys that are bound in every preset, or edit, and are no character to find.</summary> */
+    private static readonly string[] NotCharacters = ["enter", "backspace", "delete", "shift+tab", "left", "right", "up", "down", "home", "end", "pageup", "pagedown", "ctrl+home", "ctrl+end"];
 
     /** <summary>How long the status bar says that Vim mode was turned on or off.</summary> */
     private static readonly TimeSpan MessageDuration = TimeSpan.FromSeconds(5);
@@ -80,6 +87,21 @@ public sealed class VimCommands(VimEngine engine, IWorkbench workbench, SettingC
         ("vim.otherEnd", "Other End of Selection", InVisual, ["o"], () => engine.SwapEnds(sameLine: false)),
         ("vim.otherSide", "Other Side of Block", InVisual, ["O"], () => engine.SwapEnds(sameLine: true)),
         ("vim.deleteCharacter", "Delete Character", TakesCommands, ["x", "delete"], engine.DeleteCharacters),
+        ("vim.findCharacter", "Find Character in Line", TakesCommands, ["f"], () => engine.Find(new VimFind(Backward: false, Till: false))),
+        ("vim.findCharacterBack", "Find Character Back in Line", TakesCommands, ["F"], () => engine.Find(new VimFind(Backward: true, Till: false))),
+        ("vim.tillCharacter", "Till Character in Line", TakesCommands, ["t"], () => engine.Find(new VimFind(Backward: false, Till: true))),
+        ("vim.tillCharacterBack", "Till Character Back in Line", TakesCommands, ["T"], () => engine.Find(new VimFind(Backward: true, Till: true))),
+        ("vim.findAgain", "Find Character Again", TakesCommands, [";"], () => engine.FindAgain(opposite: false)),
+        ("vim.findAgainBack", "Find Character Again, Other Way", TakesCommands, [","], () => engine.FindAgain(opposite: true)),
+        ("vim.takeTab", "Take Tab as Character", AwaitsCharacter, ["tab"], () => engine.TakeCharacter("\t")),
+        ("vim.cancelCharacter", "Cancel Waiting for Character", AwaitsCharacter, NotCharacters, engine.CancelCharacter),
+        ("vim.scrollHalfPageDown", "Scroll Down Half a Page", TakesCommands, ["ctrl+d"], () => engine.ScrollHalfPage(up: false)),
+        ("vim.scrollHalfPageUp", "Scroll Up Half a Page", TakesCommands, ["ctrl+u"], () => engine.ScrollHalfPage(up: true)),
+        ("vim.scrollPageDown", "Scroll Down a Page", TakesCommands, ["ctrl+f", "pagedown"], () => engine.ScrollPage(up: false)),
+        ("vim.scrollPageUp", "Scroll Up a Page", TakesCommands, ["ctrl+b", "pageup"], () => engine.ScrollPage(up: true)),
+        ("vim.scrollCursorToTop", "Scroll Cursor's Line to Top", TakesCommands, ["z t"], () => engine.ScrollCursorTo(ViewPlace.Top)),
+        ("vim.scrollCursorToMiddle", "Scroll Cursor's Line to Middle", TakesCommands, ["z z"], () => engine.ScrollCursorTo(ViewPlace.Middle)),
+        ("vim.scrollCursorToBottom", "Scroll Cursor's Line to Bottom", TakesCommands, ["z b"], () => engine.ScrollCursorTo(ViewPlace.Bottom)),
         ("vim.undo", "Undo", InNormal, ["u"], () => engine.Undo(redo: false)),
         ("vim.redo", "Redo", InNormal, ["ctrl+r"], () => engine.Undo(redo: true)),
         ("vim.repeat", "Repeat Last Change", InNormal, ["."], engine.Repeat),

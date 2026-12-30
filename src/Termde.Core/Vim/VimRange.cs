@@ -26,17 +26,19 @@ public sealed record VimRange(SelectionKind Kind, int Origin, int FirstLine, int
 {
     /**
     * <summary>
-    * The text between the cursor and where a motion ended. An exclusive motion on to a line's
-    * first column takes no part of that line: the text ends with the line before, and is
-    * whole lines when only blanks come before it, as in Vim (:help exclusive-linewise).
+    * The text between the cursor and where a motion ended. An exclusive motion whose text
+    * ends at a line's first column takes no part of that line: the text ends with the line
+    * before, and is whole lines when only blanks come before it, as in Vim
+    * (:help exclusive-linewise).
     * </summary>
     * <param name="text">The text.</param>
     * <param name="kind">What the motion takes.</param>
     * <param name="cursor">The cursor.</param>
     * <param name="target">Where the motion ended.</param>
+    * <param name="takesLineBreak">Whether the line break before that first column is taken all the same.</param>
     * <returns>The range.</returns>
     */
-    public static VimRange Between(ITextSnapshot text, VimMotionKind kind, int cursor, int target)
+    public static VimRange Between(ITextSnapshot text, VimMotionKind kind, int cursor, int target, bool takesLineBreak)
     {
         int start = Math.Min(cursor, target);
         int end = Math.Max(cursor, target);
@@ -46,7 +48,7 @@ public sealed record VimRange(SelectionKind Kind, int Origin, int FirstLine, int
         }
 
         int endLine = text.GetPosition(end).Line;
-        if (kind == VimMotionKind.Exclusive && end == target && end == text.GetLineStart(endLine) && endLine > text.GetPosition(start).Line)
+        if (kind == VimMotionKind.Exclusive && !takesLineBreak && end == text.GetLineStart(endLine) && endLine > text.GetPosition(start).Line)
         {
             return TextMotions.FirstNonBlank(text, start) >= start
                 ? Lines(text, start, endLine - 1)

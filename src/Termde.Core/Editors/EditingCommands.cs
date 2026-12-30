@@ -81,7 +81,7 @@ public sealed class EditingCommands(Workbench workbench) : ICommandContributor, 
     private const string EditorTextFocus = Workbench.EditorTextFocusKey;
 
     /** <summary>When Vim's preset indents with Tab: while keys type text.</summary> */
-    private const string TypingInVim = $"{Workbench.EditorTextFocusKey} && !{VimContextKeys.TakesCommands}";
+    private const string TypingInVim = $"{Workbench.EditorTextFocusKey} && ({VimContextKeys.State} == insert || {VimContextKeys.State} == replace)";
 
     /** <inheritdoc/> */
     public IEnumerable<CommandDefinition> GetCommands()

@@ -2,10 +2,11 @@
 * VimEngine.cs
 * Author: Eric Hooks, 2026
 * Purpose: Vim mode: the mode the editor is in and how keys change it. It turns itself on and
-* off with the setting keys.preset, takes the keys nothing is bound to (counts, registers, and
-* those Normal mode ignores), moves the cursor and Visual selections by motions, and keeps the
-* mode true to what the mouse, the menus, and other commands do in the editor, and the
-* context keys true to the mode. VimEngine.Changes.cs has what changes the text.
+* off with the setting keys.preset, takes the keys nothing is bound to (counts, registers, the
+* characters f and t find, and those Normal mode ignores), moves the cursor and Visual
+* selections by motions, and keeps the mode true to what the mouse, the menus, and other
+* commands do in the editor, and the context keys true to the mode. VimEngine.Changes.cs has what changes the text, and
+* VimEngine.Scrolling.cs what scrolls.
 */
 
 using Termde.Core.Editors;
@@ -56,6 +57,9 @@ public sealed partial class VimEngine : IEditorInput, IDisposable
 
     /** <summary>Where the cursor and the text were after the last command; when they are elsewhere, something else moved them.</summary> */
     private (SelectionSet Selections, ITextSnapshot Text)? _left;
+
+    /** <summary>What f, F, t, or T last looked for, for ; and , to find again; null before the first.</summary> */
+    private (VimFind Find, string Character)? _found;
 
     /** <summary>Whether the engine itself is changing the editor.</summary> */
     private bool _busy;
@@ -141,6 +145,12 @@ public sealed partial class VimEngine : IEditorInput, IDisposable
             return false;
         }
 
+        if (_input.Awaited is not null && chord.Text is { } character)
+        {
+            TakeCharacter(character);
+            return true;
+        }
+
         Act(_ =>
         {
             if (!_input.Take(chord) && _mode == VimMode.OperatorPending)
@@ -175,15 +185,76 @@ public sealed partial class VimEngine : IEditorInput, IDisposable
                 return;
             }
 
-            if (editor.IsVisual)
+            Place(editor, target);
+        });
+    }
+
+    /**
+    * <summary>
+    * Waits for the character to find in the cursor's line; the motion to it is then the
+    * command's.
+    * </summary>
+    * <param name="find">Which way to look, and where to stop.</param>
+    */
+    public void Find(VimFind find)
+    {
+        Act(_ =>
+        {
+            if (!VimModes.IsTyping(_mode))
             {
-                editor.SelectVisually(editor.Selections.Primary.ExtendTo(target.Offset, target.DesiredCell));
-            }
-            else
-            {
-                editor.SetSelections(SelectionSet.Of(Selection.Caret(target.Offset, target.DesiredCell)));
+                _input.Await(find);
             }
         });
+    }
+
+    /**
+    * <summary>
+    * Finds the character last found again.
+    * </summary>
+    * <param name="opposite">True to look the other way.</param>
+    */
+    public void FindAgain(bool opposite)
+    {
+        if (_found is { } found)
+        {
+            Move((found.Find with { Backward = found.Find.Backward != opposite }).To(found.Character, again: true));
+            return;
+        }
+
+        // Without one the command does nothing, and is done with
+        Command((_, _) => { });
+    }
+
+    /**
+    * <summary>
+    * Takes the character a command waits for: the one to find, or a register's name.
+    * </summary>
+    * <param name="character">The character.</param>
+    */
+    public void TakeCharacter(string character)
+    {
+        if (_input.Awaited is { } find)
+        {
+            _found = (find, character);
+            Move(find.To(character, again: false));
+            return;
+        }
+
+        CancelCharacter();
+    }
+
+    /**
+    * <summary>
+    * Drops a command that waits for a character, when a key that is none is pressed; a Visual
+    * selection stays.
+    * </summary>
+    */
+    public void CancelCharacter()
+    {
+        if (_input.WaitsForCharacter)
+        {
+            Command((_, _) => { });
+        }
     }
 
     /**
@@ -249,6 +320,12 @@ public sealed partial class VimEngine : IEditorInput, IDisposable
     */
     public void Escape()
     {
+        if (_input.WaitsForCharacter)
+        {
+            CancelCharacter();
+            return;
+        }
+
         Act(editor =>
         {
             _input.Clear();
@@ -283,12 +360,13 @@ public sealed partial class VimEngine : IEditorInput, IDisposable
     * <param name="editor">The editor.</param>
     * <param name="count">The count; null for none.</param>
     * <param name="pastEnd">Whether the motion may end after a line's last character.</param>
+    * <param name="waiting">The operator that waits for it; null for a move.</param>
     * <returns>What to ask.</returns>
     */
-    private static VimMotionQuery QueryAt(Editor editor, int? count, bool pastEnd)
+    private static VimMotionQuery QueryAt(Editor editor, int? count, bool pastEnd, VimOperator? waiting = null)
     {
         Selection primary = editor.Selections.Primary;
-        return new VimMotionQuery(editor.Text, primary.Active, primary.DesiredCell, count, editor.Options.TabSize, pastEnd);
+        return new VimMotionQuery(editor, waiting, primary.Active, primary.DesiredCell, count, pastEnd);
     }
 
     /**
@@ -497,6 +575,7 @@ public sealed partial class VimEngine : IEditorInput, IDisposable
     {
         _input.Clear();
         _left = null;
+        _scrollRows = null;
         _mode = VimMode.Normal;
         if (_typing is { } typing)
         {
@@ -528,9 +607,9 @@ public sealed partial class VimEngine : IEditorInput, IDisposable
     */
     private void UpdateContext()
     {
-        bool commands = IsOn && !VimModes.IsTyping(_mode) && !_input.WaitsForRegister;
+        bool commands = IsOn && !VimModes.IsTyping(_mode) && !_input.WaitsForCharacter;
         _context.SetValue(VimContextKeys.IsOn, IsOn);
-        _context.SetValue(VimContextKeys.State, !IsOn ? null : _input.WaitsForRegister ? VimModes.WaitingForCharacter : VimModes.NameOf(_mode));
+        _context.SetValue(VimContextKeys.State, !IsOn ? null : _input.WaitsForCharacter ? VimModes.WaitingForCharacter : VimModes.NameOf(_mode));
         _context.SetValue(VimContextKeys.TakesCommands, commands);
         _context.SetValue(VimContextKeys.IsVisual, commands && VimModes.IsVisual(_mode));
         _context.SetValue(VimContextKeys.HasCount, _input.IsTypingCount);
