@@ -16,6 +16,7 @@ The workbench is what termde shows: the regions of the window (the menu bar, ico
 | `StatusBar` | The status bar, laid out: the segments that fit, each with its text, token, column, and width, and the separators between them (see [Status bar](#status-bar)) |
 | `Notifications` | The notifications on screen, newest last |
 | `Theme` | The theme to draw it in; a new theme makes a new snapshot |
+| `CommandLine` | What the command line says or has typed in it, styled, while Vim mode shows it; null for nothing |
 | `Cursor` | Where the text cursor shows, in the window's cells, its shape, and whether it blinks; null while it is hidden, as it is unless the editor area has the focus and shows an editor's cursor ([editor.md](editor.md#the-cursor)), or a dialog with a text field is open, whose field has it; while the keyboard is in the find bar, it is in the bar's field, as a blinking bar, or on its toggle or button |
 | `Dialog` | The open dialog, laid out in cells: its kind, box, and title, its message's lines, its text field, the items of a pick list shown, the buttons, and the rows of the lines across it (see [Dialogs](#dialogs)); null while none is open |
 
@@ -48,7 +49,7 @@ The core lays the window out in terminal cells (`WorkbenchLayoutCalculator`), so
 | Editor area | The rest of the middle; the tab strip on its first row | Always |
 | Bottom panel | Under the editor area, 10 rows, its first row a border that carries a view's title | No |
 | Status bar | The row under them | Always |
-| Command line | The bottom row, under the status bar | No; Vim mode shows it (Phase 8 `ex-command-line`) |
+| Command line | The bottom row, under the status bar | No; Vim mode shows it, for searches ([vim-mode.md](vim-mode.md#searching)) and, from Phase 8 on, commands |
 
 Regions give way to the editor area. A panel keeps its size while the editor area keeps at least 20 columns and 4 rows, then narrows or shortens down to its own least (12 columns, or 4 rows), and then is not shown; it is still turned on, and comes back when the window grows. The icon bar needs 26 columns, its own 6 and the editor area's 20; the menu bar needs 2 rows above the status bar and the command line, its own and one for the editor area; the status bar is the last to go. `WorkbenchLayout.RegionAt(column, row)` says which region a cell belongs to.
 
@@ -444,12 +445,12 @@ The workbench lays the segments out in cells (`StatusBarLayout`), as it does the
  …s/PieceTable.cs  Ln 42/311 13% │ 42:8
 ```
 
-Control characters in a segment's text are shown as `^X`. The separator is `│` (`|` with ASCII icons), in the status bar's style. In Vim mode the status bar sits above the command line (Phase 8).
+Control characters in a segment's text are shown as `^X`. The separator is `│` (`|` with ASCII icons), in the status bar's style. In Vim mode the status bar sits above the command line.
 
 The branch (version control, Phase 10) will be a segment at the left before the file, and the file type (`filetype-detection`, Phase 6) one at the right between the cursor and the encoding, each set by its feature.
 
 ## A way of editing with modes
-`Workbench.EditorInput` takes an `IEditorInput`, a way of editing that has the first say in the editor with the focus: keys nothing is bound to go to its `Press`, which types them (false) or not, and pastes to its `Paste`. Its `View` says what the status bar shows as the mode, beside it, and as pending, and the cursor's shape. `RefreshEditorInput` redraws them. Vim mode is one ([vim-mode.md](vim-mode.md#how-it-works)); without one, keys are typed.
+`Workbench.EditorInput` takes an `IEditorInput`, a way of editing that has the first say in the editor with the focus: keys nothing is bound to go to its `Press`, which types them (false) or not, and pastes to its `Paste`. Its `View` says what the status bar shows as the mode, beside it, and as pending, and the cursor's shape. It can also ask for a line of text (`Line`: a prompt and a `TextField`), which shows in the command line with the text cursor in it, say something there while no line is typed (`Message`), and have text marked in the editor (`Highlight`, an `IEditorHighlight`), which the find bar's matches replace while it is open. `InputHistory` keeps the lines typed before. `RefreshEditorInput` redraws all of it. Vim mode is one ([vim-mode.md](vim-mode.md#how-it-works)); without one, keys are typed.
 
 ## Notifications
 Every notification (`NotificationPosted`, and those posted before the frontend started) is shown, at most three at a time, for 5 seconds (information), 10 seconds (warnings), or 15 seconds (errors). All of them stay in the log and in `INotificationService.Recent`.
@@ -458,4 +459,4 @@ Every notification (`NotificationPosted`, and those posted before the frontend s
 `Current` can be read from any thread. Everything else, like the rest of the editor's state, belongs to the loop thread, including `SetWindowSize` and `HandleMouse`, which the frontend calls from its loop: code on another thread hands its change to the loop with `IEditorLoop.Post` ([commands.md](commands.md#threads)). The workbench does so itself for the events it follows, so they may be published from any thread, and for dialogs, which may be asked for from any thread; code that asks on the loop thread continues there with the answer. The hosted services start on the loop thread before the frontend's loop runs, under an `EditorLoopSynchronizationContext`, so what they await resumes on the loop once it runs and not on the thread pool (`findings/0045`).
 
 ## What comes later
-The command line joins the model with Vim mode (Phase 8). Each phase adds its commands to the menus as it adds them. Version control replaces Source Control's view in Phase 10.
+The command line takes commands from Phase 8 on. Each phase adds its commands to the menus as it adds them. Version control replaces Source Control's view in Phase 10.

@@ -34,7 +34,7 @@ The workbench's tokens, with how the default theme draws them:
 | `editor.selection` | Selected text, over the current line | reverse |
 | `editor.control-character` | A control character, shown as `^A` or `<85>` | `cyan` |
 | `editor.bracket-match` | The bracket next to the cursor, and the one it goes with | bold, underlined |
-| `editor.find-match` | A match of the find bar's query, other than the one selected, which is drawn as selected text | `black` on `yellow` |
+| `editor.find-match` | A match of the find bar's query or of Vim mode's last search. The one selected, or shown while a search is typed, is drawn as selected text | `black` on `yellow` |
 | `editor.find` | The find bar at the foot of the editor area: its background, labels, and status, under its line (in `border`), fields, and buttons | nothing of its own: the editor's style |
 | `editor.find.field` | The cells of the find bar's query and replacement, under their text (selected text in `editor.selection`) | underlined |
 | `editor.find.toggle` | A find toggle (`Aa`, `ab`, `.*`) that is on; one that is off is in `text.muted` | reverse |
@@ -60,7 +60,7 @@ The workbench's tokens, with how the default theme draws them:
 | `statusbar.indentation` | The indentation in effect in the editor: `Spaces: 4`, or `Tabs: 8` with the tab's width | reverse |
 | `statusbar.file-type` | The file's type, such as `Python` | reverse |
 | `statusbar.encoding` | The file's encoding and line ending | reverse |
-| `commandline` | The command line, under the status bar in Vim mode | the terminal's colors |
+| `commandline` | The command line, under the status bar in Vim mode; what went wrong is in `error`, and a search that went around in `warning` | the terminal's colors |
 | `border` | The lines between regions (the icon bar's and side panel's right column, the bottom panel's top row), drawn over the region they belong to, so they keep its background | `bright-black` |
 | `border.focused` | The border of the region with the focus | `cyan` |
 | `notification` | A notification box: its text and background | the terminal's colors |
