@@ -97,6 +97,25 @@ public sealed class LanguageConfigurationReaderTests
 
     /**
     * <summary>
+    * A language says that its indentation matters with its folding.
+    * </summary>
+    * <param name="json">The configuration.</param>
+    * <param name="matters">Whether it does.</param>
+    */
+    [Theory]
+    [InlineData("""{ "folding": { "offSide": true } }""", true)]
+    [InlineData("""{ "folding": { "offSide": false } }""", false)]
+    [InlineData("""{ "folding": { "markers": {} } }""", false)]
+    [InlineData("""{ "folding": [] }""", false)]
+    [InlineData("{}", false)]
+    public void FoldingSaysWhetherIndentationMatters(string json, bool matters)
+    {
+        Assert.Equal(matters, Read(json, out List<string> problems).IndentationMatters);
+        Assert.Empty(problems);
+    }
+
+    /**
+    * <summary>
     * An entry that cannot be used is left out with a message naming it: a pair that is not
     * two strings, a pattern .NET cannot read, a rule without its parts, and an unknown
     * indent action.

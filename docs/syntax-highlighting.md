@@ -49,7 +49,7 @@ So the folder of a VS Code language extension works as it is, when its grammars 
 
 - **`languages`** become file types: `id`, `aliases` (the first is the name shown), `extensions`, `filenames`, `filenamePatterns`, `firstLine`, and `configuration`. The id then works in `[files.associations]` and `[file-types.<id>]` as any other does. A language whose id termde already knows keeps termde's names and extensions; use `[files.associations]` to give it more.
 - **`grammars`** have a `scopeName`, a `path`, and the `language` they color. One with `injectTo` adds its rules inside other grammars. A grammar for a language or a scope name that is bundled takes the bundled one's place.
-- **`configuration`** is VS Code's `language-configuration.json`, comments allowed. termde reads `brackets`, `autoClosingPairs` (with `notIn`), `autoCloseBefore`, `surroundingPairs`, `indentationRules`, `onEnterRules`, and `comments`.
+- **`configuration`** is VS Code's `language-configuration.json`, comments allowed. termde reads `brackets`, `autoClosingPairs` (with `notIn`), `autoCloseBefore`, `surroundingPairs`, `indentationRules`, `onEnterRules`, `comments`, and `folding.offSide`, which says that indentation has a meaning, so lines are not indented again.
 
 The packages are read when termde starts. One that is wrong is left out, or the part of it that is, with a warning in the log that says what is wrong. Grammars in the older `.plist` form are not read.
 

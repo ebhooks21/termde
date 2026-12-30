@@ -3,7 +3,7 @@
 * Author: Eric Hooks, 2026
 * Purpose: Vim mode: the mode the editor is in and how keys change it. It turns itself on and
 * off with the setting keys.preset, takes the keys nothing is bound to (counts, registers, the
-* characters f and t find, and those Normal mode ignores), moves the cursor and Visual
+* characters f, r, and text objects take, and those Normal mode ignores), moves the cursor and Visual
 * selections by motions, and keeps the mode true to what the mouse, the menus, and other
 * commands do in the editor, and the context keys true to the mode. VimEngine.Changes.cs has what changes the text, and
 * VimEngine.Scrolling.cs what scrolls.
@@ -176,7 +176,7 @@ public sealed partial class VimEngine : IEditorInput, IDisposable
             if (_input.Operator is { } waiting)
             {
                 _mode = VimMode.Normal;
-                Operate(editor, waiting, (at, times) => Between(at, motion, times, waiting), count, indents: motion.Kind == VimMotionKind.Linewise);
+                Operate(editor, waiting, (at, times) => Between(at, motion, times, waiting), count);
                 return;
             }
 
@@ -198,13 +198,47 @@ public sealed partial class VimEngine : IEditorInput, IDisposable
     */
     public void Find(VimFind find)
     {
-        Act(_ =>
+        Await(find.Key, character =>
         {
-            if (!VimModes.IsTyping(_mode))
-            {
-                _input.Await(find);
-            }
+            _found = (find, character);
+            Move(find.To(character, again: false));
         });
+    }
+
+    /**
+    * <summary>
+    * Waits for the character that names a text object, and selects it, or gives it to the
+    * operator that waits.
+    * </summary>
+    * <param name="around">True to take what surrounds it too (a), false for its inside (i).</param>
+    */
+    public void SelectObject(bool around)
+    {
+        Await(around ? 'a' : 'i', character => Command((editor, count) =>
+        {
+            if (VimObjects.Named(character) is not { } named)
+            {
+                return;
+            }
+
+            if (_input.Operator is { } waiting)
+            {
+                _mode = VimMode.Normal;
+                Operate(editor, waiting, (at, times) => ObjectAt(at, named, times, around, waiting), count);
+                return;
+            }
+
+            Selection selection = editor.Selections.Primary;
+            if (editor.IsVisual && named.Find(new VimObjectQuery(editor, selection.Active, selection.Anchor, selection.Kind, count ?? 1, around)) is { } match)
+            {
+                // The character at the end is under the cursor of a Visual selection, so it is always part of it
+                int end = match.Kind == VimMotionKind.Exclusive && match.End > match.Start ? TextMotions.PreviousClusterBoundary(editor.Text, match.End) : match.End;
+                SelectionKind kind = match.Extends || (named.KeepsBlock && selection.Kind == SelectionKind.Block) ? selection.Kind
+                    : match.Kind == VimMotionKind.Linewise ? SelectionKind.Line
+                    : SelectionKind.Character;
+                editor.SelectVisually(new Selection(match.Start, end, kind));
+            }
+        }));
     }
 
     /**
@@ -227,20 +261,38 @@ public sealed partial class VimEngine : IEditorInput, IDisposable
 
     /**
     * <summary>
-    * Takes the character a command waits for: the one to find, or a register's name.
+    * Takes the character a command waits for, such as the one to find; Enter's is a line
+    * break. As a register's name it was no key's, so that command is dropped.
     * </summary>
     * <param name="character">The character.</param>
     */
     public void TakeCharacter(string character)
     {
-        if (_input.Awaited is { } find)
+        if (_input.Awaited is { } awaited)
         {
-            _found = (find, character);
-            Move(find.To(character, again: false));
+            awaited.Take(character);
             return;
         }
 
         CancelCharacter();
+    }
+
+    /**
+    * <summary>
+    * Waits for the character that completes a command.
+    * </summary>
+    * <param name="key">The command's key.</param>
+    * <param name="take">Runs it with the character.</param>
+    */
+    private void Await(char key, Action<string> take)
+    {
+        Act(_ =>
+        {
+            if (!VimModes.IsTyping(_mode))
+            {
+                _input.Await(new VimAwaited(key, take));
+            }
+        });
     }
 
     /**

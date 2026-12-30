@@ -12,6 +12,15 @@ namespace Termde.Core.Vim;
 
 /**
 * <summary>
+* A command that a character completes, such as f and the text objects.
+* </summary>
+* <param name="Key">Its key.</param>
+* <param name="Take">Runs it with the character.</param>
+*/
+internal sealed record VimAwaited(char Key, Action<string> Take);
+
+/**
+* <summary>
 * The command being typed in Normal or a Visual mode. Counts before the register, after it,
 * and after the operator multiply, as in Vim: <c>2d3j</c> is <c>d6j</c>.
 * </summary>
@@ -45,8 +54,8 @@ internal sealed class VimInput
     /** <summary>Whether the next key names a register.</summary> */
     public bool WaitsForRegister { get; private set; }
 
-    /** <summary>What the next key's character is to be found by; null when it is not one to find.</summary> */
-    public VimFind? Awaited { get; private set; }
+    /** <summary>What waits for the next key's character; null when nothing does, or a register's name is waited for.</summary> */
+    public VimAwaited? Awaited { get; private set; }
 
     /** <summary>Whether the next key is a character of the command, not one of its own.</summary> */
     public bool WaitsForCharacter => WaitsForRegister || Awaited is not null;
@@ -106,19 +115,19 @@ internal sealed class VimInput
     {
         EndCount();
         Operator = pending;
-        _text.Append(pending.Keys);
+        _text.Append(pending.Shown);
     }
 
     /**
     * <summary>
-    * Waits for the character to find.
+    * Waits for a character that completes a command.
     * </summary>
-    * <param name="find">Which way it will be looked for.</param>
+    * <param name="awaited">What waits for it.</param>
     */
-    public void Await(VimFind find)
+    public void Await(VimAwaited awaited)
     {
-        Awaited = find;
-        _text.Append(find.Key);
+        Awaited = awaited;
+        _text.Append(awaited.Key);
     }
 
     /**

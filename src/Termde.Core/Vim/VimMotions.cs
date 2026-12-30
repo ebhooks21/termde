@@ -92,16 +92,22 @@ public static class VimMotions
     /** <summary>To the line's first column; its key belongs to a count while one is typed.</summary> */
     public static readonly VimMotion LineStart = new("vim.lineStart", "To Line Start", VimMotionKind.Exclusive, ["0"], query => new VimTarget(TextMotions.LineStart(query.Text, query.Cursor)));
 
+    /** <summary>To the left (h), which X deletes too.</summary> */
+    public static readonly VimMotion Left = new("vim.left", "Left", VimMotionKind.Exclusive, ["h", "left"], query => InLine(query, MoveLeft(query)));
+
+    /** <summary>To the line's end ($), which D and C take the text to.</summary> */
+    public static readonly VimMotion LineEnd = new("vim.lineEnd", "To Line End", VimMotionKind.Inclusive, ["$", "end"], MoveToLineEnd);
+
     /** <summary>Every motion.</summary> */
     public static IReadOnlyList<VimMotion> All { get; } =
     [
-        new VimMotion("vim.left", "Left", VimMotionKind.Exclusive, ["h", "left"], query => InLine(query, MoveLeft(query))),
+        Left,
         new VimMotion("vim.down", "Down", VimMotionKind.Linewise, ["j", "down"], query => MoveLines(query, query.Times)),
         new VimMotion("vim.up", "Up", VimMotionKind.Linewise, ["k", "up"], query => MoveLines(query, -query.Times)),
         Right,
         LineStart,
         new VimMotion("vim.firstNonBlank", "To First Character of Line", VimMotionKind.Exclusive, ["^"], query => new VimTarget(FirstNonBlank(query.Text, query.Cursor))),
-        new VimMotion("vim.lineEnd", "To Line End", VimMotionKind.Inclusive, ["$", "end"], MoveToLineEnd),
+        LineEnd,
         new VimMotion("vim.home", "Home", VimMotionKind.Exclusive, ["home"], query => new VimTarget(TextMotions.LineStart(query.Text, query.Cursor))),
         new VimMotion("vim.nextCharacter", "Next Character", VimMotionKind.Exclusive, ["space"], MoveOn),
         new VimMotion("vim.previousCharacter", "Previous Character", VimMotionKind.Exclusive, ["backspace"], MoveBack) { TakesLineBreak = true },

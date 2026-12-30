@@ -3,7 +3,7 @@
 * Author: Eric Hooks, 2026
 * Purpose: Vim's words: where w, b, e, and ge go, and W, B, E, and gE, whose words end only at
 * blanks. A word is a run of letters, digits, and underscores, or a run of other symbols, and
-* an empty line is a word too. Standard editing's words are in WordMotions.
+* an empty line is a word too. The text objects iw and aw walk with it too. Standard editing's words are in WordMotions.
 */
 
 using System.Text;
@@ -64,6 +64,9 @@ internal sealed class VimWords(ITextSnapshot text, int cursor, bool isBig)
     /** <summary>Where the walk is.</summary> */
     public int Position { get; private set; } = cursor;
 
+    /** <summary>Whether the walk is on a blank or a line's end.</summary> */
+    public bool IsOnBlank => Kind() == Blank;
+
     /** <summary>Whether the walk is on an empty line.</summary> */
     private bool IsOnEmptyLine => IsAtLineEnd(Position) && IsAtLineStart(Position);
 
@@ -73,8 +76,9 @@ internal sealed class VimWords(ITextSnapshot text, int cursor, bool isBig)
     * </summary>
     * <param name="count">How many words.</param>
     * <param name="stopsAtLineEnd">Whether the last word ends at its line's end, as for an operator, which takes no line break after it.</param>
+    * <returns>False when it started at the text's last character or after it.</returns>
     */
-    public void ToNextStart(int count, bool stopsAtLineEnd)
+    public bool ToNextStart(int count, bool stopsAtLineEnd)
     {
         while (count-- > 0)
         {
@@ -82,9 +86,14 @@ internal sealed class VimWords(ITextSnapshot text, int cursor, bool isBig)
             int kind = Kind();
             bool isLastLine = IsOnLastLine();
             Step step = Forward();
-            if (step == Step.None || (step == Step.LineEdge && (isLastLine || stops)))
+            if (step == Step.None || (step == Step.LineEdge && isLastLine))
             {
-                return;
+                return false;
+            }
+
+            if (step == Step.LineEdge && stops)
+            {
+                return true;
             }
 
             while (kind != Blank && Kind() == kind)
@@ -92,7 +101,7 @@ internal sealed class VimWords(ITextSnapshot text, int cursor, bool isBig)
                 step = Forward();
                 if (step == Step.None || (step == Step.LineEdge && stops))
                 {
-                    return;
+                    return true;
                 }
             }
 
@@ -102,10 +111,12 @@ internal sealed class VimWords(ITextSnapshot text, int cursor, bool isBig)
                 step = Forward();
                 if (step == Step.None || (step == Step.LineEdge && isLastLine))
                 {
-                    return;
+                    return true;
                 }
             }
         }
+
+        return true;
     }
 
     /**
@@ -114,34 +125,51 @@ internal sealed class VimWords(ITextSnapshot text, int cursor, bool isBig)
     * </summary>
     * <param name="count">How many words.</param>
     * <param name="staysInWord">Whether the word the cursor is on counts even from its last character, as for cw.</param>
+    * <param name="stopsOnEmptyLine">Whether an empty line on the way is where it ends.</param>
+    * <returns>False when the text ended first.</returns>
     */
-    public void ToEnd(int count, bool staysInWord)
+    public bool ToEnd(int count, bool staysInWord, bool stopsOnEmptyLine = false)
     {
         for (; count > 0; count--, staysInWord = false)
         {
             int kind = Kind();
             if (Forward() == Step.None)
             {
-                return;
+                return false;
             }
 
             if (kind != Blank && Kind() == kind)
             {
                 if (!Skip(kind, Forward))
                 {
-                    return;
+                    return false;
                 }
             }
             else if (!staysInWord || kind == Blank)
             {
-                if (!Skip(Blank, Forward) || !Skip(Kind(), Forward))
+                while (Kind() == Blank && !(stopsOnEmptyLine && IsOnEmptyLine))
                 {
-                    return;
+                    if (Forward() == Step.None)
+                    {
+                        return false;
+                    }
+                }
+
+                if (Kind() == Blank)
+                {
+                    continue;
+                }
+
+                if (!Skip(Kind(), Forward))
+                {
+                    return false;
                 }
             }
 
             Back();
         }
+
+        return true;
     }
 
     /**
@@ -216,6 +244,132 @@ internal sealed class VimWords(ITextSnapshot text, int cursor, bool isBig)
         }
 
         return true;
+    }
+
+    /**
+    * <summary>
+    * Goes back to the start of the word or the blanks it is in, within the line.
+    * </summary>
+    */
+    public void ToStartInLine()
+    {
+        int kind = Kind();
+        while (!IsAtLineStart(Position))
+        {
+            Back();
+            if (Kind() != kind)
+            {
+                Forward();
+                return;
+            }
+        }
+    }
+
+    /**
+    * <summary>
+    * Goes back to the start of the word it is in, or from blanks to that of the word before;
+    * at a word's start it stays.
+    * </summary>
+    * <returns>False at the text's start.</returns>
+    */
+    public bool ToStart()
+    {
+        int kind = Kind();
+        if (Back() == Step.None)
+        {
+            return false;
+        }
+
+        if (kind == Blank || Kind() == kind)
+        {
+            while (Kind() == Blank)
+            {
+                if (IsOnEmptyLine || Back() == Step.None)
+                {
+                    return true;
+                }
+            }
+
+            if (!Skip(Kind(), Back))
+            {
+                return true;
+            }
+        }
+
+        Forward();
+        return true;
+    }
+
+    /**
+    * <summary>
+    * Goes back over the word or the blanks it is in, to where they start in their line.
+    * </summary>
+    * <returns>False at the text's start.</returns>
+    */
+    public bool ToEndBefore()
+    {
+        int kind = Kind();
+        Step step = Back();
+        if (step == Step.None)
+        {
+            return false;
+        }
+
+        while (step == Step.Character && kind != Blank && Kind() == kind)
+        {
+            step = Back();
+        }
+
+        while (step == Step.Character && Kind() == Blank && !IsOnEmptyLine)
+        {
+            step = Back();
+        }
+
+        if (step != Step.None)
+        {
+            StepOn();
+        }
+
+        return true;
+    }
+
+    /**
+    * <summary>
+    * Steps on to the next character, passing over the end of a line that is not empty.
+    * </summary>
+    * <returns>False at the text's end.</returns>
+    */
+    public bool StepOn()
+    {
+        VimSteps steps = new(text, Position);
+        bool stepped = steps.ForwardOverLineEnd();
+        Position = steps.Offset;
+        return stepped;
+    }
+
+    /**
+    * <summary>
+    * Steps back to the character before, passing over the end of a line that is not empty.
+    * </summary>
+    * <returns>False at the text's start.</returns>
+    */
+    public bool StepBack()
+    {
+        VimSteps steps = new(text, Position);
+        bool stepped = steps.BackOverLineEnd();
+        Position = steps.Offset;
+        return stepped;
+    }
+
+    /**
+    * <summary>
+    * Steps back to the character before in the line.
+    * </summary>
+    * <returns>False at the line's start.</returns>
+    */
+    public bool StepBackInLine()
+    {
+        return !IsAtLineStart(Position) && Back() != Step.None;
     }
 
     /**

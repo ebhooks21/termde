@@ -94,7 +94,9 @@ public sealed record VimRange(SelectionKind Kind, int Origin, int FirstLine, int
         Selection selection = editor.Selections.Primary;
         if (selection.Kind == SelectionKind.Line)
         {
-            int origin = selection.IsReversed ? selection.Active : TextMotions.LineStart(text, selection.Start);
+            // Only a cursor above the line the selection starts from keeps its column
+            bool above = text.GetPosition(selection.Active).Line < text.GetPosition(selection.Anchor).Line;
+            int origin = above ? selection.Active : TextMotions.LineStart(text, selection.Start);
             return Lines(text, origin, text.GetPosition(selection.End).Line);
         }
 

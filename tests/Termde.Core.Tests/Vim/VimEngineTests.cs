@@ -11,6 +11,7 @@ using Termde.Core.Editors;
 using Termde.Core.Keymaps;
 using Termde.Core.Views;
 using Termde.Core.Vim;
+using Termde.Sdk.FileTypes;
 using Termde.Sdk.Input;
 using Termde.Sdk.Keymaps;
 using Termde.Sdk.Views;
@@ -62,6 +63,15 @@ public sealed class VimEngineTests : IDisposable
     [InlineData("vf<CR>", "VISUAL", "", "visual")]
     [InlineData("2d<Esc>", "NORMAL", "", "normal")]
     [InlineData("dq", "NORMAL", "", "normal")]
+    [InlineData("2di", "NORMAL", "2di", "character")]
+    [InlineData("gU", "NORMAL", "gU", "operatorPending")]
+    [InlineData("gUa", "NORMAL", "gUa", "character")]
+    [InlineData("va", "VISUAL", "a", "character")]
+    [InlineData("3r", "NORMAL", "3r", "character")]
+    [InlineData("dix", "NORMAL", "", "normal")]
+    [InlineData("vix", "VISUAL", "", "visual")]
+    [InlineData("di<Esc>", "NORMAL", "", "normal")]
+    [InlineData("guu", "NORMAL", "", "normal")]
     [InlineData("v<Esc>", "NORMAL", "", "normal")]
     [InlineData("i<C-c>", "NORMAL", "", "normal")]
     public void TheStatusBarShowsTheModeAndTheCommand(string keys, string mode, string pending, string state)
@@ -73,6 +83,71 @@ public sealed class VimEngineTests : IDisposable
         Assert.Equal((mode, pending), (_kit.ShownMode, _kit.Pending));
         Assert.Equal(Workbench.ModeSegmentId, _kit.Workbench.Current.StatusBar.Items[0].Id);
         Assert.Equal(state, _kit.Context.GetValue(VimContextKeys.State));
+    }
+
+    /**
+    * <summary>
+    * A character that names no text object, or a key that is none, drops the command with it,
+    * rather than doing what the key does on its own.
+    * </summary>
+    * <param name="keys">The keys, as Vim writes them.</param>
+    */
+    [Theory]
+    [InlineData("dix")]
+    [InlineData("caD")]
+    [InlineData("di<Left>")]
+    [InlineData("r<Esc>")]
+    [InlineData("r<Del>")]
+    [InlineData("d<Esc>")]
+    public void AnUnknownObjectDropsTheCommand(string keys)
+    {
+        Editor editor = _kit.Open("on|e two");
+
+        _kit.Press(keys);
+
+        Assert.Equal("on|e two", _kit.Shown);
+        Assert.False(editor.IsVisual);
+        Assert.Equal("NORMAL", _kit.ShownMode);
+    }
+
+    /**
+    * <summary>
+    * Unlike Vim's, . after p or P over a selection puts the text again, not only deletes.
+    * </summary>
+    */
+    [Fact]
+    public void RepeatingAPutOverASelectionPutsAgain()
+    {
+        _kit.Open("o|ne two six");
+
+        _kit.Press("yiwwviwPw.");
+
+        Assert.Equal("one one on|e", _kit.Shown);
+    }
+
+    /**
+    * <summary>
+    * = indents lines as their language has them, as one step to undo, and leaves text of no
+    * language as it is.
+    * </summary>
+    * <param name="name">The file's type, by its id.</param>
+    * <param name="expected">The text and cursor after.</param>
+    */
+    [Theory]
+    [InlineData("csharp", "{\n    |a();\n    b();\n}")]
+    [InlineData("plaintext", "{\n|a();\n        b();\n}")]
+    public void ReindentingUsesTheLanguage(string name, string expected)
+    {
+        _kit.Set(EditorSettings.DetectIndentation, false);
+        Editor editor = _kit.Open("{\na|();\n        b();\n}");
+        Assert.True(_kit.Buffers.FileTypes.TryGet(name, out FileTypeDefinition? type));
+        _kit.Buffers.SetFileType(editor.Buffer, type);
+
+        _kit.Press("=j");
+
+        Assert.Equal(expected, _kit.Shown);
+        _kit.Press("u");
+        Assert.Equal("{\na();\n        b();\n}", editor.Text.GetText());
     }
 
     /**
