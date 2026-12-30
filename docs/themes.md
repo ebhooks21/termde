@@ -139,7 +139,7 @@ Colors (`ThemeColor`) are written in any case as:
 | `#rrggbb` | An exact color |
 
 ## The default theme
-The default theme uses only the terminal's default colors and its 16 palette colors, the ones the user's terminal theme sets, so termde matches the terminal, light or dark, until a colorscheme is chosen. Palette colors are sent as palette numbers (`ESC[38;5;1m`, or `ESC[31m` on a 16-color terminal), so the terminal's own red is the red shown. Exact colors are sent as they are to terminals with true color and brought down to the nearest of the 256 or 16 colors elsewhere, by what termde detects at startup (`TerminalColors`, from `COLORTERM`, `TERM`, and `NO_COLOR`).
+The default theme uses only the terminal's default colors and its 16 palette colors, the ones the user's terminal theme sets, so termde matches the terminal, light or dark, until a colorscheme is chosen. Palette colors are sent as palette numbers (`ESC[38;5;1m`, or `ESC[31m` on a 16-color terminal), so the terminal's own red is the red shown. Exact colors are sent as they are to terminals with true color and brought down to the nearest of the 256 or 16 colors elsewhere, by what termde detects at startup (`TerminalColors`, from `COLORTERM`, `TERM`, and `NO_COLOR`; `findings/0051`).
 
 ## In code
 `IThemeService` (in `Termde.Sdk/Themes`) has the theme in use (`Current`) and every token defined (`Tokens`). Features define tokens as they define settings, and register an `IThemeTokenContributor`:
