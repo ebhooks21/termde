@@ -83,7 +83,7 @@ files.trim-trailing-whitespace = false
 
 These settings can differ by file type:
 
-- `editor.line-numbers`, `editor.soft-wrap`, `editor.tab-size`, `editor.insert-spaces`, `editor.detect-indentation`, `editor.auto-indent`, `editor.auto-close-brackets`, and `editor.auto-close-quotes`;
+- `editor.line-numbers`, `editor.soft-wrap`, `editor.tab-size`, `editor.insert-spaces`, `editor.detect-indentation`, `editor.auto-indent`, `editor.auto-close-brackets`, `editor.auto-close-quotes`, and `editor.match-brackets`;
 - `files.trim-trailing-whitespace` and `files.insert-final-newline`.
 
 For a buffer, each setting's value comes from the first of these that sets it:
@@ -112,6 +112,8 @@ Batch (`bat`), C (`c`), C# (`csharp`), C++ (`cpp`), CMake (`cmake`), CSS (`css`)
 
 Their extensions and file names are mostly VS Code's, with a few common additions such as `.h` as C++, `tsconfig.json` as JSON with Comments, `.csproj` and the other MSBuild files as XML, and shell dotfiles such as `.bashrc` as Shell Script. No two built-in file types claim the same name, extension, or interpreter, which a test checks. `src/Termde.Core/FileTypes/BuiltInFileTypes.cs` lists them all.
 
+Language packages add more: the ones bundled for syntax highlighting, and your own, each of whose languages becomes a file type ([syntax-highlighting.md](syntax-highlighting.md#adding-a-grammar)). A package's language with the id of a built-in type leaves that type as it is.
+
 ## In code
 The contract is in `Termde.Sdk.FileTypes`:
 
@@ -126,6 +128,6 @@ The contract is in `Termde.Sdk.FileTypes`:
 - `Detect(path, head, tail)` gives the type and the step that decided it (`FileTypeSource`).
 - `Changed` is raised when the file types or the associations change.
 
-`Register` refuses an id already taken, an id that is not lowercase words joined by hyphens, an extension without its dot, and a `FirstLine` that is not a valid expression.
+Of two contributors that give the same id, the first one's file type stands. `Register` refuses an id already taken, an id that is not lowercase words joined by hyphens, an extension without its dot, and a `FirstLine` that is not a valid expression.
 
 `BufferManager` keeps each buffer's `FileType` and `FileTypeSource` and detects them as above. `SetFileType(buffer, type)` chooses one, and a null type detects it again. A new type is reported as `BufferChangeKind.FileTypeChanged`, on which the buffer's editor and tab are refreshed. A setting marked `PerFileType = true` can be set for a file type, and `ISettings.GetValue(setting, fileType)` reads it in the order above, before `.editorconfig` and the file's own indentation, which `EditorSettings.Read(settings, fileType, editorConfig, detected)` lays on top. `ConfigurationReader` reads `[file-types.<id>]` into `ConfigurationFileContents.FileTypeValues` and `[files.associations]` into `Associations`, checking the ids against the `IFileTypes` given. `TermdeHost.AddConfiguration` registers the built-in file types as an `IFileTypeContributor`, and the registry as both `FileTypeRegistry` and `IFileTypes`.

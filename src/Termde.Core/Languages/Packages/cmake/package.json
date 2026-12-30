@@ -1,0 +1,23 @@
+{
+	"name": "cmake",
+	"displayName": "CMake",
+	"description": "termde's grammar and configuration for CMake files.",
+	"contributes": {
+		"languages": [
+			{
+				"id": "cmake",
+				"aliases": ["CMake", "cmake"],
+				"extensions": [".cmake"],
+				"filenames": ["CMakeLists.txt"],
+				"configuration": "./language-configuration.json"
+			}
+		],
+		"grammars": [
+			{
+				"language": "cmake",
+				"scopeName": "source.cmake",
+				"path": "./syntaxes/cmake.tmLanguage.json"
+			}
+		]
+	}
+}

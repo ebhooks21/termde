@@ -57,6 +57,9 @@ public static class StyleTokens
     /** <summary>Text an editor's search matched, other than the selected match, while the find bar is open.</summary> */
     public const string EditorFindMatch = "editor.find-match";
 
+    /** <summary>The bracket next to an editor's cursor, and the one it goes with.</summary> */
+    public const string EditorBracketMatch = "editor.bracket-match";
+
     /** <summary>The find bar at the bottom of the editor area: its rows, under its labels, fields, and buttons.</summary> */
     public const string Find = "editor.find";
 

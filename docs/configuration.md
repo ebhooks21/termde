@@ -43,9 +43,10 @@ keys.sequence-timeout = 500
 | `editor.tab-size` | whole number, 1 to 32 | `4` | How many cells apart tab stops are, and how many spaces a level of indentation is; a file's `.editorconfig` `tab_width`, or `indent_size`, wins, and for the level, the file's own indentation |
 | `editor.insert-spaces` | `true` or `false` | `true` | Whether Tab and Enter indent with spaces rather than tab characters; a file's `.editorconfig` `indent_style`, or its own indentation, wins ([editor.md](editor.md#typing-help)) |
 | `editor.detect-indentation` | `true` or `false` | `true` | Whether a file already indented with tabs, or with spaces in levels of some size, keeps to it, over the two settings above (VS Code's `editor.detectIndentation`) |
-| `editor.auto-indent` | text: `none`, `keep`, or `brackets` | `"brackets"` | How Enter indents the new line: not at all; as the line it breaks; or also one level more after an opening bracket, with a closing bracket typed at the start of a line going back a level |
+| `editor.auto-indent` | text: `none`, `keep`, `brackets`, or `full` | `"full"` | How Enter indents the new line: not at all; as the line it breaks; also one level more after an opening bracket, with a closing bracket typed at the start of a line going back a level; or also by the rules of the file type's language, such as a level more after a colon in Python ([editor.md](editor.md#typing-help)) |
 | `editor.auto-close-brackets` | `true` or `false` | `true` | Whether typing `(`, `[`, or `{` adds the closing bracket, and goes around selected text |
 | `editor.auto-close-quotes` | `true` or `false` | `true` | Whether typing a quote adds the one that ends it (not right after a letter or digit), and goes around selected text |
+| `editor.match-brackets` | `true` or `false` | `true` | Whether the bracket next to the cursor and the one it goes with are marked ([syntax-highlighting.md](syntax-highlighting.md#matching-brackets)) |
 | `editor.primary-selection` | `true` or `false` | `true` | Whether text selected with the mouse goes to the primary selection, and a middle click pastes it, as in other X11 and Wayland programs ([editor.md](editor.md#the-clipboard)) |
 | `editor.cursor-style` | text: `bar`, `block`, or `underline` | `"bar"` | The text cursor's shape |
 | `editor.cursor-blink` | `true` or `false` | `true` | Whether the text cursor blinks |
@@ -56,7 +57,7 @@ keys.sequence-timeout = 500
 
 Each feature adds its settings to this table as it is built.
 
-The editor settings that shape how a file is edited (`editor.line-numbers`, `editor.soft-wrap`, `editor.tab-size`, `editor.insert-spaces`, `editor.detect-indentation`, `editor.auto-indent`, `editor.auto-close-brackets`, `editor.auto-close-quotes`) and the two save settings (`files.trim-trailing-whitespace`, `files.insert-final-newline`) can also be set for one file type, in a `[file-types.<id>]` table, and `[files.associations]` maps file names and paths to file types. [file-types.md](file-types.md) covers both:
+The editor settings that shape how a file is edited (`editor.line-numbers`, `editor.soft-wrap`, `editor.tab-size`, `editor.insert-spaces`, `editor.detect-indentation`, `editor.auto-indent`, `editor.auto-close-brackets`, `editor.auto-close-quotes`, `editor.match-brackets`) and the two save settings (`files.trim-trailing-whitespace`, `files.insert-final-newline`) can also be set for one file type, in a `[file-types.<id>]` table, and `[files.associations]` maps file names and paths to file types. [file-types.md](file-types.md) covers both:
 
 ```toml
 [files.associations]

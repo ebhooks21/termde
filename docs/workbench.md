@@ -167,7 +167,7 @@ The built-in items:
 | Menu | Items |
 |---|---|
 | File | New File, Open File, Open Folder ([workspaces.md](workspaces.md#opening-another-folder)); Save, Save As, Save All; Revert File, Reopen with Encoding, Save with Encoding, Change Line Ending (those on the file shown while the editor area shows an editor; [editor.md](editor.md#file-commands)); Close Tab (while a tab is open); Quit |
-| Edit | Undo, Redo; Cut, Copy, Paste; Select All, Toggle Selection Mode; Find, Replace, Find Next, Find Previous; Go to Line (while an editor has the focus; [editor.md](editor.md#editing), [Find and replace](editor.md#find-and-replace)) |
+| Edit | Undo, Redo; Cut, Copy, Paste; Select All, Toggle Selection Mode; Find, Replace, Find Next, Find Previous; Go to Line, Go to Bracket (while an editor has the focus; [editor.md](editor.md#editing), [Find and replace](editor.md#find-and-replace)) |
 | View | Command Palette ([Command palette](#command-palette)); Explorer and Source Control, which do what a click on their icons does; Toggle Menu Bar, Toggle Icon Bar, Toggle Side Panel, Toggle Bottom Panel; Focus Next Region, Focus Previous Region; Next Tab, Previous Tab (while a tab is open) |
 | Workspace | Open Recent Workspace; Initialize Workspace (in a plain folder), Open Workspace File (in a workspace); Trust Workspace, Stop Trusting Workspace (in a workspace, the one that changes its trust; [workspaces.md](workspaces.md#commands)) |
 | Help | Key Bindings |

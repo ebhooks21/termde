@@ -99,6 +99,12 @@ public sealed class WorkbenchThemeTokens : IThemeTokenContributor
         "Text an editor's search matched while the find bar is open, over the current line; the match selected is drawn as a selection.",
         new ThemeStyle { Foreground = ThemeColor.Black, Background = ThemeColor.Yellow });
 
+    /** <summary>Matching brackets.</summary> */
+    public static readonly ThemeToken EditorBracketMatch = new(
+        StyleTokens.EditorBracketMatch,
+        "The bracket next to the cursor in an editor, and the one it goes with, over the current line.",
+        new ThemeStyle { Bold = true, Underline = true });
+
     /** <summary>The find bar.</summary> */
     public static readonly ThemeToken Find = new(
         StyleTokens.Find,
@@ -387,7 +393,7 @@ public sealed class WorkbenchThemeTokens : IThemeTokenContributor
         return
         [
             MenuBar, MenuBarMnemonic, Menu, MenuSelected, MenuDisabled, MenuKeys, IconBar, IconBarItem, IconBarItemActive, IconBarSelected, SidePanel, SidePanelTitle, BottomPanel, BottomPanelTitle, CommandLine, Border, BorderFocused,
-            Editor, Tabs, TabsActive, TabsModified, TabsDiskChanged, EditorGutter, EditorLineNumber, EditorLineNumberCurrent, EditorCurrentLine, EditorSelection, EditorControlCharacter, EditorFindMatch,
+            Editor, Tabs, TabsActive, TabsModified, TabsDiskChanged, EditorGutter, EditorLineNumber, EditorLineNumberCurrent, EditorCurrentLine, EditorSelection, EditorControlCharacter, EditorFindMatch, EditorBracketMatch,
             Find, FindField, FindToggle, FindSelected,
             Text, TextHeading, TextMuted, TextKeys, TextError, TextWarning,
             StatusBar, StatusBarPendingKeys, StatusBarMessage, StatusBarMode, StatusBarFile, StatusBarPosition, StatusBarIndentation, StatusBarFileType, StatusBarEncoding,

@@ -25,6 +25,7 @@ using Termde.Core.Platform.Clipboard;
 using Termde.Core.Platform.Processes;
 using Termde.Core.Platform.Trash;
 using Termde.Core.Sessions;
+using Termde.Core.Syntax;
 using Termde.Core.Themes;
 using Termde.Core.Threading;
 using Termde.Core.Views;
@@ -85,7 +86,7 @@ public sealed class TermdeHostTests : IDisposable
         ThemeService themes = host.Services.GetRequiredService<ThemeService>();
         Assert.Same(themes, host.Services.GetRequiredService<IThemeService>());
         Assert.Same(themes.Default, host.Services.GetRequiredService<IWorkbench>().Current.Theme);
-        Assert.Equal(new WorkbenchThemeTokens().GetTokens().Concat(new ExplorerThemeTokens().GetTokens()).Concat(new WorkspaceThemeTokens().GetTokens()).Select(token => token.Name).Order(StringComparer.Ordinal), themes.Tokens.Select(token => token.Name));
+        Assert.Equal(new WorkbenchThemeTokens().GetTokens().Concat(new ExplorerThemeTokens().GetTokens()).Concat(new WorkspaceThemeTokens().GetTokens()).Concat(new SyntaxThemeTokens().GetTokens()).Select(token => token.Name).Order(StringComparer.Ordinal), themes.Tokens.Select(token => token.Name));
     }
 
     /**
@@ -227,6 +228,7 @@ public sealed class TermdeHostTests : IDisposable
             ctrl+x            editor.cut                  Editor: Cut                                  editorTextFocus                                preset
             ctrl+y            editor.redo                 Editor: Redo                                 editorTextFocus                                preset
             ctrl+z            editor.undo                 Editor: Undo                                 editorTextFocus                                preset
+            ctrl+\            editor.goToBracket          Editor: Go to Bracket                        editorTextFocus                                preset
             ctrl+^            editor.toggleSelectionMode  Editor: Toggle Selection Mode                editorTextFocus                                preset
             delete            find.deleteRight            Find: Delete Right                           findFieldFocus                                 default
             delete            dialog.deleteRight          Dialog: Delete Right                         dialogHasInput                                 default
@@ -385,8 +387,8 @@ public sealed class TermdeHostTests : IDisposable
         Assert.Equal([true, true, true, true, false, false, false, true, false, false, false, false, false, false, false, false, false, true], file.Select(row => row.IsEnabled));
 
         MenuRowView[] edit = MenuRows(workbench, Menus.Edit);
-        Assert.Equal(["Undo", "Redo", "", "Cut", "Copy", "Paste", "", "Select All", "Toggle Selection Mode", "", "Find", "Replace", "Find Next", "Find Previous", "", "Go to Line", "", "Settings..."], edit.Select(row => row.Title));
-        Assert.Equal(["ctrl+z", "ctrl+y", "", "ctrl+x", "ctrl+c", "ctrl+v", "", "ctrl+a", "ctrl+6", "", "ctrl+shift+f", "ctrl+h", "f3", "shift+f3", "", "ctrl+g", "", ""], edit.Select(row => row.Keys));
+        Assert.Equal(["Undo", "Redo", "", "Cut", "Copy", "Paste", "", "Select All", "Toggle Selection Mode", "", "Find", "Replace", "Find Next", "Find Previous", "", "Go to Line", "Go to Bracket", "", "Settings..."], edit.Select(row => row.Title));
+        Assert.Equal(["ctrl+z", "ctrl+y", "", "ctrl+x", "ctrl+c", "ctrl+v", "", "ctrl+a", "ctrl+6", "", "ctrl+shift+f", "ctrl+h", "f3", "shift+f3", "", "ctrl+g", "ctrl+\\", "", ""], edit.Select(row => row.Keys));
         Assert.Equal(["Settings..."], edit.Where(row => row.IsEnabled).Select(row => row.Title));
 
         MenuRowView[] view = MenuRows(workbench, Menus.View);
@@ -504,7 +506,7 @@ public sealed class TermdeHostTests : IDisposable
         Assert.Same(services.GetRequiredService<ISettings>(), services.GetRequiredService<Settings>());
         await StartHostedServicesAsync(services);
 
-        Assert.Equal(["editor.auto-close-brackets", "editor.auto-close-quotes", "editor.auto-indent", "editor.cursor-blink", "editor.cursor-style", "editor.detect-indentation", "editor.insert-spaces", "editor.line-numbers", "editor.primary-selection", "editor.scroll-off", "editor.soft-wrap", "editor.tab-size", "editor.undo-limit", "explorer.auto-reveal", "explorer.hide-git-ignored", "extensions.file-finder.enabled", "files.editorconfig", "files.encoding", "files.fallback-encoding", "files.insert-final-newline", "files.large-file-size", "files.line-ending", "files.trim-trailing-whitespace", "input.escape-timeout", "input.kitty-keyboard", "input.mouse", "keys.preset", "keys.sequence-timeout", "workbench.icon-style"], services.GetRequiredService<ISettings>().Definitions.Select(setting => setting.Key));
+        Assert.Equal(["editor.auto-close-brackets", "editor.auto-close-quotes", "editor.auto-indent", "editor.cursor-blink", "editor.cursor-style", "editor.detect-indentation", "editor.insert-spaces", "editor.line-numbers", "editor.match-brackets", "editor.primary-selection", "editor.scroll-off", "editor.soft-wrap", "editor.tab-size", "editor.undo-limit", "explorer.auto-reveal", "explorer.hide-git-ignored", "extensions.file-finder.enabled", "files.editorconfig", "files.encoding", "files.fallback-encoding", "files.insert-final-newline", "files.large-file-size", "files.line-ending", "files.trim-trailing-whitespace", "input.escape-timeout", "input.kitty-keyboard", "input.mouse", "keys.preset", "keys.sequence-timeout", "workbench.icon-style"], services.GetRequiredService<ISettings>().Definitions.Select(setting => setting.Key));
         Assert.Equal(400L, services.GetRequiredService<ISettings>().GetValue(KeymapSettings.SequenceTimeout));
         int quitRequests = 0;
         using IDisposable subscription = services.GetRequiredService<IEventBus>().Subscribe<QuitRequested>(_ => quitRequests++);
@@ -708,6 +710,38 @@ public sealed class TermdeHostTests : IDisposable
         Assert.Equal(2, host.Services.GetRequiredService<BufferManager>().Buffers.Count);
         Notification error = Assert.Single(host.Services.GetRequiredService<INotificationService>().Recent, notification => notification.Severity == NotificationSeverity.Error);
         Assert.StartsWith($"Cannot open {folder}: ", error.Message, StringComparison.Ordinal);
+    }
+
+    /**
+    * <summary>
+    * A user's grammar package in the configuration folder adds a file type, and its files are
+    * highlighted with its grammar as the host opens them.
+    * </summary>
+    */
+    [Fact]
+    public async Task StartingTheHostHighlightsWithAUsersGrammar()
+    {
+        string package = Path.Combine(_folder, ".config", "termde", "grammars", "notes");
+        Directory.CreateDirectory(package);
+        File.WriteAllText(
+            Path.Combine(package, "package.json"),
+            """{ "contributes": { "languages": [{ "id": "notes", "extensions": [".notes"] }], "grammars": [{ "language": "notes", "scopeName": "text.notes", "path": "./notes.json" }] } }""");
+        File.WriteAllText(
+            Path.Combine(package, "notes.json"),
+            """{ "scopeName": "text.notes", "patterns": [{ "name": "keyword.notes", "match": "TODO" }] }""");
+        string file = Path.Combine(_folder, "a.notes");
+        File.WriteAllText(file, "a TODO\n");
+        using IHost host = BuildHost(new CommandLineOptions { Paths = [file] }, logProvider: null);
+
+        await StartHostedServicesAsync(host.Services);
+
+        Editor editor = Assert.Single(host.Services.GetRequiredService<Workbench>().Editors);
+        Assert.Equal("notes", editor.Buffer.FileType.Id);
+
+        // The grammar is loaded on another thread, and handed over on the loop
+        host.Services.GetRequiredService<EditorLoop>().Attach(new InlineContext());
+        Assert.True(SpinWait.SpinUntil(() => editor.Buffer.Highlighter is { IsComplete: true }, TimeSpan.FromSeconds(10)), "The grammar was not loaded.");
+        Assert.Contains(editor.Build().Rows[0].Text.Spans, span => span is { Text: "TODO", Style: "syntax.keyword" });
     }
 
     /**

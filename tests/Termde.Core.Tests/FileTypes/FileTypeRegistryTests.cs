@@ -158,6 +158,27 @@ public sealed class FileTypeRegistryTests
 
     /**
     * <summary>
+    * A later contributor's file type with an id an earlier contributor gave is left out, so
+    * the earlier one's rules decide; one contributor giving an id twice is a mistake.
+    * </summary>
+    */
+    [Fact]
+    public void TheFirstContributorsFileTypeStands()
+    {
+        FileTypeDefinition later = new() { Id = "csharp", Name = "C Sharp", Extensions = [".csharp"] };
+        FileTypeDefinition added = new() { Id = "zig", Name = "Zig", Extensions = [".zig"] };
+
+        FileTypeRegistry registry = new([new BuiltInFileTypes(), new ListContributor([later, added])]);
+
+        Assert.True(registry.TryGet("csharp", out FileTypeDefinition? csharp));
+        Assert.Equal("C#", csharp.Name);
+        Assert.Equal("plaintext", registry.Detect("/p/a.csharp", [], []).FileType.Id);
+        Assert.Equal("zig", registry.Detect("/p/a.zig", [], []).FileType.Id);
+        Assert.Throws<ArgumentException>(() => new FileTypeRegistry([new ListContributor([added, added])]));
+    }
+
+    /**
+    * <summary>
     * No two built-in file types claim the same file name, extension, interpreter, or modeline
     * name, so none is decided by the order they were registered in.
     * </summary>
@@ -247,5 +268,20 @@ public sealed class FileTypeRegistryTests
             .Where(group => group.Select(claim => claim.Id).Distinct().Count() > 1)
             .Select(group => $"{group.Key}: {string.Join(", ", group.Select(claim => claim.Id))}")];
         Assert.Empty(shared);
+    }
+
+    /**
+    * <summary>
+    * A contributor of the file types it is given.
+    * </summary>
+    * <param name="types">The file types.</param>
+    */
+    private sealed class ListContributor(IEnumerable<FileTypeDefinition> types) : IFileTypeContributor
+    {
+        /** <inheritdoc/> */
+        public IEnumerable<FileTypeDefinition> GetFileTypes()
+        {
+            return types;
+        }
     }
 }

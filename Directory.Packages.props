@@ -22,6 +22,17 @@ Purpose: Central package management. This is the only place NuGet package versio
   </ItemGroup>
 
   <!--
+  Syntax highlighting: TextMate grammars, interpreted by TextMateSharp (a port of VS Code's vscode-textmate,
+  with a managed Oniguruma engine, GregsEx, so no native library ships), and the grammars of VS Code's
+  built-in languages that TextMateSharp.Grammars bundles. Version 3 tokenizes 4 to 20 times as fast as 2.0.5,
+  with the same tokens (see docs/syntax-highlighting.md). Update the two together.
+  -->
+  <ItemGroup>
+    <PackageVersion Include="TextMateSharp" Version="3.0.2" />
+    <PackageVersion Include="TextMateSharp.Grammars" Version="3.0.2" />
+  </ItemGroup>
+
+  <!--
   Character widths in terminal cells: the same version Spectre.Tui 0.14.0 compiles in (as Wcwidth.Sources),
   so the core's columns and the renderer's cells agree. Update the two together.
   -->

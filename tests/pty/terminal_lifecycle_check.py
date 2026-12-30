@@ -43,7 +43,9 @@ and Ctrl+T, Escape, Ctrl+Shift+F for the find bar as the kitty keyboard protocol
 turning it off and on in the configuration file, and a narrow window), the settings editor
 (Edit > Settings, a setting found, switched in place, applied at once, and written into
 config.toml, the workspace's settings by Ctrl+W, and a configuration file that is not valid
-TOML offered to be opened), a workspace's session (quit and opened again with its tabs, the
+TOML offered to be opened), syntax highlighting (C# and CMake files in color,
+a comment opened by typing coloring the lines below to the end of a long file, and undone),
+a workspace's session (quit and opened again with its tabs, the
 cursor and scroll position, the side panel's width, the Explorer's expanded folders, and
 the palette's recent commands back, in .termde/state beside its .gitignore, and a plain
 folder that keeps nothing and opens fresh), and the clipboard (Ctrl+C, Ctrl+X, and Ctrl+V
@@ -368,7 +370,7 @@ SIDE_PANEL = 6
 SIDE_PANEL_BORDER = 35
 EDITOR = 36
 EDITOR_WIDTH = 80 - EDITOR
-BRIGHT_BLACK, CYAN, BLUE = 8, 6, 4
+BRIGHT_BLACK, CYAN, MAGENTA, BLUE, GREEN = 8, 6, 5, 4, 2
 MENU_TITLES = " File  Edit  View  Workspace  Build  Run  VCS  Tools  Help"
 # The File menu as it opens from column 0, 36 columns wide
 FILE_MENU = ["┌──────────────────────────────────┐", "│ New File                  ctrl+n │", "│ Open File...              ctrl+o │",
@@ -1007,7 +1009,7 @@ if started(t, "settings editor"):
            t.wait_for_screen(lambda s: s.part(3, 10, 90).startswith("┌─ User Settings (") and "/termde/config.toml) ─" in s.part(3, 10, 90)
                              and s.at(57, 5) == "┬" and s.at(57, 26) == "┴"
                              and s.part(6, 12, 56).startswith("editor.auto-close-brackets  ") and s.part(6, 12, 56).endswith("  true")
-                             and s.part(17, 12, 56).startswith("editor.tab-size  ") and s.part(17, 12, 56).endswith("  • 8 (user)")
+                             and s.part(18, 12, 56).startswith("editor.tab-size  ") and s.part(18, 12, 56).endswith("  • 8 (user)")
                              and s.part(6, 59, 89).rstrip() == "editor.auto-close-brackets" and "Default: true" in s.part(15, 59, 89)))
     t.send(b"soft-wrap\r")
     # Line 1 wraps onto row 3, past the box's right side
@@ -1143,6 +1145,51 @@ if started(t, "file types"):
     t.send(b"\x11")
     report("Ctrl+Q exits with 0", t.wait_exit() == 0)
 
+print("=== syntax highlighting ===")
+t = Termde(cols=100, rows=24,
+           files={"a.cs": "// note\nif (a) { b(\"c\"); }\n\n" + "int x = 1;\n" * 3000, "CMakeLists.txt": "set(A \"b\") # c\n"})
+if started(t, "syntax highlighting"):
+    TEXT = EDITOR + 6
+    report("a CMake file is in colors: the string, the comment, and the plain text around them",
+           t.wait_for_screen(lambda s: s.part(2, TEXT).rstrip() == 'set(A "b") # c' and s.color(TEXT + 6, 2) == GREEN
+                             and s.color(TEXT + 11, 2) == BRIGHT_BLACK and s.color(TEXT + 4, 2) is None))
+    t.send(b"\x17")  # ctrl+w
+    CODE = TEXT + 1  # line numbers of four digits
+    report("a C# file is in colors: a comment, a control keyword, and a string",
+           t.wait_for_screen(lambda s: s.part(2, CODE).rstrip() == "// note" and s.color(CODE, 2) == BRIGHT_BLACK
+                             and s.color(CODE, 3) == MAGENTA and s.color(CODE + 11, 3) == GREEN and s.color(CODE, 5) == BLUE))
+    t.send(b"\x1b[B\x1b[F\x1c")  # down, end, ctrl+\\
+    report("Ctrl+\\ goes to the bracket that goes with the one at the cursor", t.wait_for_screen(lambda s: " 2:9 " in s.line(23)))
+    t.send(b"\x1b[H/*")  # home
+    report("typing the start of a comment colors every line below it",
+           t.wait_for_screen(lambda s: s.part(3, CODE).startswith("/*if") and all(s.color(CODE, r) == BRIGHT_BLACK for r in (2, 3, 5, 20))))
+    t.send(b"\x1b[1;5F")  # ctrl+end
+    report("the end of the file is in the comment too, once the lines between are done",
+           t.wait_for_screen(lambda s: " 3004:1 " in s.line(23) and s.part(10, CODE).startswith("int x") and s.color(CODE, 10) == BRIGHT_BLACK))
+    t.send(b"\x1a")  # ctrl+z
+    t.send(b"\x1a")
+    report("undoing it brings the colors back",
+           t.wait_for_screen(lambda s: s.part(3, CODE).startswith("if (a)") and s.color(CODE, 3) == MAGENTA and s.color(CODE, 5) == BLUE))
+    t.send(b"\x11")
+    report("Ctrl+Q exits with 0", t.wait_exit() == 0)
+
+print("=== typing help by language ===")
+t = Termde(cols=100, rows=24, files={"a.py": "x = 1\n", "CMakeLists.txt": "\n"})
+if started(t, "typing by language"):
+    TEXT = EDITOR + 6
+    t.send(b"if(A)\rset(B)\rendif")
+    report("CMake's if indents the lines after it, and endif goes back as it is typed",
+           t.wait_for_screen(lambda s: [s.part(r, TEXT).rstrip() for r in (2, 3, 4)] == ["if(A)", "    set(B)", "endif"]))
+    t.send(b"\x1a" * 20)  # ctrl+z, so closing asks nothing
+    t.wait_for_screen(lambda s: s.part(1, EDITOR).rstrip().endswith("CMakeLists.txt ×"))
+    t.send(b"\x17")  # ctrl+w
+    t.wait_for_screen(lambda s: s.part(1, EDITOR).rstrip() == " a.py ×")
+    t.send(b"if x:\rf\"a\" # don\"")
+    report("Python indents after a colon, pairs f-strings, and leaves a quote in a comment alone",
+           t.wait_for_screen(lambda s: [s.part(r, TEXT).rstrip() for r in (2, 3)] == ["if x:", "    f\"a\" # don\"x = 1"]))
+    t.send(b"\x1a" * 20 + b"\x11")
+    report("Ctrl+Q exits with 0", t.wait_exit() == 0)
+
 print("=== the menu bar ===")
 t = Termde(cols=80, rows=24, files={"a.txt": "aaa\n"})
 if started(t, "menu bar"):
@@ -1156,7 +1203,7 @@ if started(t, "menu bar"):
     t.send(b"\x1b[C")  # right
     # Find has Ctrl+Shift+F while the File Finder has Ctrl+F
     report("Right opens the next menu, Edit, with the editing, clipboard, and find commands and the standard preset's keys, and Settings",
-           t.wait_for_screen(lambda s: [s.part(r, 6, 46) for r in range(1, 21)] == ["┌──────────────────────────────────────┐", "│ Undo                    ctrl+z       │",
+           t.wait_for_screen(lambda s: [s.part(r, 6, 46) for r in range(1, 22)] == ["┌──────────────────────────────────────┐", "│ Undo                    ctrl+z       │",
                                                                                       "│ Redo                    ctrl+y       │", "├──────────────────────────────────────┤",
                                                                                       "│ Cut                     ctrl+x       │", "│ Copy                    ctrl+c       │",
                                                                                       "│ Paste                   ctrl+v       │", "├──────────────────────────────────────┤",
@@ -1164,7 +1211,7 @@ if started(t, "menu bar"):
                                                                                       "├──────────────────────────────────────┤", "│ Find                    ctrl+shift+f │",
                                                                                       "│ Replace                 ctrl+h       │", "│ Find Next               f3           │",
                                                                                       "│ Find Previous           shift+f3     │", "├──────────────────────────────────────┤",
-                                                                                      "│ Go to Line              ctrl+g       │", "├──────────────────────────────────────┤",
+                                                                                      "│ Go to Line              ctrl+g       │", "│ Go to Bracket           ctrl+\\       │", "├──────────────────────────────────────┤",
                                                                                       "│ Settings...                          │", "└──────────────────────────────────────┘"]
                              and "Close Tab" not in s.text()))
     t.send(b"\x1b[C\x1b[C")  # right, right

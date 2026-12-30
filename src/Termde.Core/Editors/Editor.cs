@@ -13,6 +13,7 @@
 using Termde.Core.Buffers;
 using Termde.Core.Text;
 using Termde.Sdk.Configuration;
+using Termde.Sdk.Syntax;
 using Termde.Sdk.Text;
 
 namespace Termde.Core.Editors;
@@ -116,6 +117,7 @@ public sealed partial class Editor : IDisposable
         _tracker = new SelectionTracker(buffer.Text);
         _tracker.Changed += OnSelectionsChanged;
         buffer.Text.Changed += OnTextChanged;
+        buffer.HighlightingChanged += OnHighlightingChanged;
     }
 
     /** <summary>Raised when what the editor shows changes: its text, selections, or scroll position.</summary> */
@@ -398,6 +400,7 @@ public sealed partial class Editor : IDisposable
 
         _disposed = true;
         Buffer.Text.Changed -= OnTextChanged;
+        Buffer.HighlightingChanged -= OnHighlightingChanged;
         _tracker.Changed -= OnSelectionsChanged;
         _tracker.Dispose();
     }
@@ -641,6 +644,21 @@ public sealed partial class Editor : IDisposable
             ClampScroll();
             NotifyChanged();
         });
+    }
+
+    /**
+    * <summary>
+    * Passes on a change of the highlighting of lines in view.
+    * </summary>
+    * <param name="sender">The buffer.</param>
+    * <param name="lines">The lines.</param>
+    */
+    private void OnHighlightingChanged(object? sender, SyntaxLinesChanged lines)
+    {
+        if (lines.LastLine >= _topLine && lines.FirstLine <= _topLine + _height)
+        {
+            NotifyChanged();
+        }
     }
 
     /**

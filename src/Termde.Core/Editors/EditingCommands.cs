@@ -2,11 +2,12 @@
 * EditingCommands.cs
 * Author: Eric Hooks, 2026
 * Purpose: The commands that edit the text of the editor the editor area shows: typing, new
-* lines, deleting, indenting, undo and redo, selecting all, and going to a line. Enter,
+* lines, deleting, indenting, undo and redo, selecting all, and going to a line or a
+* bracket's match. Enter,
 * Backspace, and Delete are bound by default, as the arrows are, since every way of editing
 * has them; the standard preset adds Tab and Shift+Tab, Ctrl+Z and Ctrl+Y, Ctrl+A, and
-* Ctrl+G. Undo, Redo, Select All, Toggle Selection Mode (from EditorCommands), and Go to Line
-* are in the Edit menu.
+* Ctrl+G, and Ctrl+\ (VS Code's Ctrl+Shift+\, which most terminals send without Shift). Undo, Redo, Select All, Toggle
+* Selection Mode (from EditorCommands), Go to Line, and Go to Bracket are in the Edit menu.
 */
 
 using System.Globalization;
@@ -66,6 +67,9 @@ public sealed class EditingCommands(Workbench workbench) : ICommandContributor, 
     /** <summary>The parameter of <see cref="GoToLineId"/>: the column, from 1, in cells.</summary> */
     public const string ColumnParameter = "column";
 
+    /** <summary>The command that moves between matching brackets.</summary> */
+    public const string GoToBracketId = "editor.goToBracket";
+
     /** <summary>The title of Go to Line's prompt.</summary> */
     public const string GoToLineTitle = "Go to Line";
 
@@ -95,6 +99,7 @@ public sealed class EditingCommands(Workbench workbench) : ICommandContributor, 
         yield return Command(UndoId, "Undo", editor => editor.Undo());
         yield return Command(RedoId, "Redo", editor => editor.Redo());
         yield return Command(SelectAllId, "Select All", editor => editor.SelectAll());
+        yield return Command(GoToBracketId, "Go to Bracket", editor => editor.GoToBracket());
         yield return new CommandDefinition
         {
             Id = GoToLineId,
@@ -132,6 +137,7 @@ public sealed class EditingCommands(Workbench workbench) : ICommandContributor, 
         yield return new KeyBindingDefinition { Keys = "ctrl+y", Command = RedoId, When = EditorTextFocus };
         yield return new KeyBindingDefinition { Keys = "ctrl+a", Command = SelectAllId, When = EditorTextFocus };
         yield return new KeyBindingDefinition { Keys = "ctrl+g", Command = GoToLineId, When = EditorTextFocus };
+        yield return new KeyBindingDefinition { Keys = "ctrl+\\", Command = GoToBracketId, When = EditorTextFocus };
     }
 
     /** <inheritdoc/> */
@@ -142,6 +148,7 @@ public sealed class EditingCommands(Workbench workbench) : ICommandContributor, 
         yield return new MenuItemDefinition { Menu = Menus.Edit, Command = SelectAllId, Group = 40, Order = 100 };
         yield return new MenuItemDefinition { Menu = Menus.Edit, Command = EditorCommands.ToggleSelectionModeId, Group = 40, Order = 200 };
         yield return new MenuItemDefinition { Menu = Menus.Edit, Command = GoToLineId, Group = 60, Order = 100 };
+        yield return new MenuItemDefinition { Menu = Menus.Edit, Command = GoToBracketId, Group = 60, Order = 200 };
     }
 
     /**

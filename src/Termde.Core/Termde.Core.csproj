@@ -18,8 +18,19 @@ Purpose: The headless editor engine: buffers, editing, modes, commands, workspac
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <PackageReference Include="TextMateSharp" />
+    <PackageReference Include="TextMateSharp.Grammars" />
     <PackageReference Include="Tomlyn" />
     <PackageReference Include="Wcwidth" />
+  </ItemGroup>
+
+  <!--
+  termde's own language packages, for the languages TextMateSharp.Grammars has no grammar for, laid out as
+  VS Code packages (package.json, language-configuration.json, syntaxes/) and read as the bundled ones are.
+  Each file is a resource named after its path under Languages/Packages, with "/" between folders.
+  -->
+  <ItemGroup>
+    <EmbeddedResource Include="Languages\Packages\**\*.json" LogicalName="termde/languages/$([System.String]::Copy('%(RecursiveDir)').Replace('\', '/'))%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>

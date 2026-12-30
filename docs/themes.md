@@ -33,6 +33,7 @@ The workbench's tokens, with how the default theme draws them:
 | `editor.current-line` | The line the cursor is on, under its text, across the editor's width | the terminal's colors: the line number marks the line instead, since the terminal's palette has no color sure to be only a little lighter or darker than its background |
 | `editor.selection` | Selected text, over the current line | reverse |
 | `editor.control-character` | A control character, shown as `^A` or `<85>` | `cyan` |
+| `editor.bracket-match` | The bracket next to the cursor, and the one it goes with | bold, underlined |
 | `editor.find-match` | A match of the find bar's query, other than the one selected, which is drawn as selected text | `black` on `yellow` |
 | `editor.find` | The find bar at the foot of the editor area: its background, labels, and status, under its line (in `border`), fields, and buttons | nothing of its own: the editor's style |
 | `editor.find.field` | The cells of the find bar's query and replacement, under their text (selected text in `editor.selection`) | underlined |
@@ -76,6 +77,53 @@ The workbench's tokens, with how the default theme draws them:
 The tokens are named in `StyleTokens` (`Termde.Sdk/Views`) and defined in `WorkbenchThemeTokens` (`Termde.Core/Views`), and the Explorer's in `ExplorerThemeTokens` (`Termde.Core/Explorer`). Vim mode (Phase 7) adds its modes' tokens under `statusbar.mode` (`statusbar.mode.normal`, `statusbar.mode.insert`), and version control (Phase 10) the branch's (`statusbar.branch`).
 
 A token drawn over another, as a tab's marks are over the tab, also brings what its parents set: `tabs.modified` inherits `tabs`, so a color set on `tabs` would win over `tabs.active` under the marker. The default theme sets nothing on `tabs` for that reason. The same goes for `editor.line-number` over `editor.gutter`, which inherits `editor`. Phase 6 (`colorscheme-system`) settles it before colorschemes can set these tokens (`findings/0030`).
+
+## Syntax tokens
+Highlighted code has the tokens under `syntax` (`SyntaxThemeTokens`, in `Termde.Core/Syntax`). After `syntax.`, a token's name is the start of the TextMate scopes it colors, as a rule of a VS Code theme is: `syntax.keyword.control` colors `keyword.control.flow.cs`. A piece of code has several scopes, one inside another. The innermost one that the theme has a style for decides, by the longest start of its name that has one. So a string's quotes, whose own scope is `punctuation.definition.string`, are drawn as the string unless the theme styles `syntax.punctuation`. A token with no style of its own never decides; it is there for the tokens that inherit it. Selected text, find matches, and control characters are drawn in their own tokens instead of these.
+
+| Token | What it colors | Default theme |
+|---|---|---|
+| `syntax` | Highlighted code: the base of the syntax tokens, whose names after "syntax." are the starts of TextMate scopes | nothing of its own |
+| `syntax.comment` | Comments | `bright-black` |
+| `syntax.string` | Strings, with their quotes | `green` |
+| `syntax.string.regexp` | Regular expressions | `red` |
+| `syntax.constant` | Numbers, characters, and other constants | `magenta` |
+| `syntax.constant.language` | The language's own constants, such as true and null | `blue` |
+| `syntax.constant.character` | Characters: the base of the escapes' token | nothing of its own |
+| `syntax.constant.character.escape` | Escapes in strings, such as \n | `cyan` |
+| `syntax.keyword` | Keywords | `blue` |
+| `syntax.keyword.control` | Keywords that direct the flow, such as if and return, and preprocessor directives | `magenta` |
+| `syntax.keyword.operator` | Operators, such as + and = | the terminal's foreground |
+| `syntax.keyword.operator.new` | The new operator | `blue` |
+| `syntax.keyword.operator.expression` | Operators that are words, such as typeof | `blue` |
+| `syntax.keyword.operator.wordlike` | Other operators that are words, such as CMake's AND | `blue` |
+| `syntax.storage` | Words that declare: types such as int, class, and modifiers such as public | `blue` |
+| `syntax.variable` | Variables | nothing of its own |
+| `syntax.variable.language` | The language's own variables, such as this and self | `blue` |
+| `syntax.entity` | Names: the base of the name tokens | nothing of its own |
+| `syntax.entity.name` | The names of things declared or used | nothing of its own |
+| `syntax.entity.name.function` | Function and method names | `yellow` |
+| `syntax.entity.name.type` | Type names | `cyan` |
+| `syntax.entity.name.tag` | Tags in markup, keys in YAML, and table names in TOML | `blue` |
+| `syntax.entity.other` | Other names | nothing of its own |
+| `syntax.entity.other.attribute-name` | Attribute names in markup | `cyan` |
+| `syntax.entity.other.inherited-class` | The types a type extends | `cyan` |
+| `syntax.support` | Names the language's libraries define | nothing of its own |
+| `syntax.support.function` | Library functions | `yellow` |
+| `syntax.support.class` | Library classes | `cyan` |
+| `syntax.support.type` | Library types, and property names in JSON and CSS | `cyan` |
+| `syntax.markup` | Text in markup such as Markdown | nothing of its own |
+| `syntax.markup.heading` | Headings | `blue`, bold |
+| `syntax.markup.bold` | Bold text | bold |
+| `syntax.markup.italic` | Italic text | italic |
+| `syntax.markup.underline` | Underlined text and links | underline |
+| `syntax.markup.strikethrough` | Text struck through | strikethrough |
+| `syntax.markup.inline` | Text in a line: the base of the inline code token | nothing of its own |
+| `syntax.markup.inline.raw` | Inline code | `green` |
+| `syntax.markup.inserted` | Lines a diff adds | `green` |
+| `syntax.markup.deleted` | Lines a diff removes | `red` |
+| `syntax.markup.changed` | Lines a diff changes | `yellow` |
+| `syntax.invalid` | Text the grammar says is wrong | `red` |
 
 ## Styles
 A style (`ThemeStyle`) has a foreground and a background color and six attributes: bold, dim, italic, underline, strikethrough, and reverse (foreground and background swapped). Each is either set or left to what lies below, so `bold = false` turns off bold that a parent set, where leaving it out keeps it. Whether a terminal shows dim, italic, and strikethrough depends on the terminal.

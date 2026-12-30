@@ -183,7 +183,9 @@ public sealed class ExplorerFileCommandsTests : IDisposable
         Type("docs/");
         Press("enter");
         WaitFor("src", "  deep", "    new.txt", "  docs", "  a.txt", "  b.txt", "c.txt");
-        Assert.Equal(At("src/docs"), _explorer.SelectedPath);
+
+        // The watching of the disk can show the folder before the command selects it
+        Until(() => _explorer.SelectedPath == At("src/docs"));
         Assert.True(Directory.Exists(At("src/docs")));
 
         Select("c.txt");
