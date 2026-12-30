@@ -218,7 +218,7 @@ public sealed partial class Workbench
                 break;
             case MouseAction.Drag when _selecting is { } editor:
                 CellRectangle content = _layout.Editor.Content;
-                editor.DragTo(mouse.Column - content.X, mouse.Row - content.Y);
+                DragInEditor(editor, mouse.Column - content.X, mouse.Row - content.Y);
                 break;
             case MouseAction.Release:
                 _resizing = null;
@@ -226,7 +226,7 @@ public sealed partial class Workbench
                 _selecting = null;
 
                 // A drag or a double click that left text selected hands it to the primary selection
-                if (selected is not null && Editors.Contains(selected) && !selected.Selections.Primary.IsCaret)
+                if (selected is not null && Editors.Contains(selected) && selected.HasSelection)
                 {
                     MouseSelectionEnded?.Invoke(this, selected);
                 }

@@ -315,6 +315,30 @@ public sealed class WorkbenchThemeTokens : IThemeTokenContributor
         "The mode the editor is in, in the status bar, such as Selecting.",
         new ThemeStyle { Bold = true });
 
+    /** <summary>Vim's Normal mode.</summary> */
+    public static readonly ThemeToken StatusBarModeNormal = new(
+        StyleTokens.StatusBarModeNormal,
+        "Vim's Normal mode, in the status bar.",
+        ThemeStyle.Empty);
+
+    /** <summary>Vim's Insert mode.</summary> */
+    public static readonly ThemeToken StatusBarModeInsert = new(
+        StyleTokens.StatusBarModeInsert,
+        "Vim's Insert mode, in the status bar.",
+        new ThemeStyle { Foreground = ThemeColor.Green });
+
+    /** <summary>Vim's Visual modes.</summary> */
+    public static readonly ThemeToken StatusBarModeVisual = new(
+        StyleTokens.StatusBarModeVisual,
+        "Vim's Visual modes, in the status bar.",
+        new ThemeStyle { Foreground = ThemeColor.Magenta });
+
+    /** <summary>Vim's Replace mode.</summary> */
+    public static readonly ThemeToken StatusBarModeReplace = new(
+        StyleTokens.StatusBarModeReplace,
+        "Vim's Replace mode, in the status bar.",
+        new ThemeStyle { Foreground = ThemeColor.Red });
+
     /** <summary>The file the editor area shows.</summary> */
     public static readonly ThemeToken StatusBarFile = new(
         StyleTokens.StatusBarFile,
@@ -396,7 +420,7 @@ public sealed class WorkbenchThemeTokens : IThemeTokenContributor
             Editor, Tabs, TabsActive, TabsModified, TabsDiskChanged, EditorGutter, EditorLineNumber, EditorLineNumberCurrent, EditorCurrentLine, EditorSelection, EditorControlCharacter, EditorFindMatch, EditorBracketMatch,
             Find, FindField, FindToggle, FindSelected,
             Text, TextHeading, TextMuted, TextKeys, TextError, TextWarning,
-            StatusBar, StatusBarPendingKeys, StatusBarMessage, StatusBarMode, StatusBarFile, StatusBarPosition, StatusBarIndentation, StatusBarFileType, StatusBarEncoding,
+            StatusBar, StatusBarPendingKeys, StatusBarMessage, StatusBarMode, StatusBarModeNormal, StatusBarModeInsert, StatusBarModeVisual, StatusBarModeReplace, StatusBarFile, StatusBarPosition, StatusBarIndentation, StatusBarFileType, StatusBarEncoding,
             Notification, NotificationInfo, NotificationWarning, NotificationError,
             Dialog, DialogBorder, DialogSelected, DialogMatch,
             Tree, TreeSelected, TreeSelectedInactive,

@@ -16,6 +16,7 @@ using Termde.Core.Commands;
 using Termde.Core.Text;
 using Termde.Sdk.Input;
 using Termde.Sdk.Keymaps;
+using Termde.Sdk.Keys;
 using Termde.Sdk.Views;
 
 namespace Termde.Core.Views;
@@ -491,15 +492,26 @@ public sealed partial class Workbench : IDialogService
     /**
     * <summary>
     * Types the text of a key without a binding, at once, into the open dialog's text field,
-    * the find bar's field the keyboard is in, or else the editor that has the focus, so it
-    * stays in order with the keys that run commands (<see cref="KeysNotBound"/> is published
+    * the find bar's field the keyboard is in, or else the editor that has the focus, unless
+    * its way of editing takes the key (<see cref="EditorInput"/>), so it stays in order with the keys that run commands (<see cref="KeysNotBound"/> is published
     * on the loop as the key is pressed).
     * </summary>
     * <param name="notBound">The keys.</param>
     */
     private void TypeKeys(KeysNotBound notBound)
     {
-        if (notBound.Keys.Count != 1 || notBound.Keys.Chords[0].Text is not { } text)
+        if (notBound.Keys.Count != 1)
+        {
+            return;
+        }
+
+        KeyChord chord = notBound.Keys.Chords[0];
+        if (TypingEditor is { } editor && _editorInput?.Press(editor, chord) is true)
+        {
+            return;
+        }
+
+        if (chord.Text is not { } text)
         {
             return;
         }

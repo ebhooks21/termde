@@ -86,6 +86,9 @@ magenta = "#8a2ba8"
 "statusbar.pending-keys" = { fg = "yellow", bold = true }
 "statusbar.message" = { fg = "bright", bold = true }
 "statusbar.mode" = { fg = "shade", bg = "blue", bold = true }
+"statusbar.mode.insert" = { fg = "shade", bg = "green" }
+"statusbar.mode.visual" = { fg = "shade", bg = "magenta" }
+"statusbar.mode.replace" = { fg = "shade", bg = "red" }
 "commandline" = { fg = "fg", bg = "bg" }
 
 "notification" = { fg = "fg", bg = "shade" }

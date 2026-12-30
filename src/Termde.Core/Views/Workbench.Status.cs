@@ -32,8 +32,11 @@ public sealed partial class Workbench
     /** <summary>The status segment that shows <see cref="ShowStatusMessage"/>'s message.</summary> */
     public const string MessageSegmentId = "workbench.message";
 
-    /** <summary>The status segment that shows the editor's mode: Selecting, in selection mode.</summary> */
+    /** <summary>The status segment that shows the editor's mode: Selecting, in selection mode, or the mode of the way of editing in use, such as Vim's.</summary> */
     public const string ModeSegmentId = "workbench.mode";
+
+    /** <summary>The status segment that shows what is typed of a command of the way of editing in use, such as Vim's 2d.</summary> */
+    public const string PendingInputSegmentId = "workbench.pendingInput";
 
     /** <summary>The status segment that shows the path of the file the editor area shows, with its markers.</summary> */
     public const string FileSegmentId = "workbench.file";
@@ -229,7 +232,15 @@ public sealed partial class Workbench
             yield break;
         }
 
-        if (active.IsSelecting)
+        if (_editorInput?.View is { } input)
+        {
+            yield return new StatusSegment(ModeSegmentId, input.Text, input.Style, StatusAlignment.Left) { Order = ModeOrder, Priority = ModePriority };
+            if (input.Pending.Length > 0)
+            {
+                yield return new StatusSegment(PendingInputSegmentId, input.Pending, StyleTokens.StatusBarPendingKeys, StatusAlignment.Right) { Priority = MessagePriority };
+            }
+        }
+        else if (active.IsSelecting)
         {
             yield return new StatusSegment(ModeSegmentId, SelectingText, StyleTokens.StatusBarMode, StatusAlignment.Left) { Order = ModeOrder, Priority = ModePriority };
         }

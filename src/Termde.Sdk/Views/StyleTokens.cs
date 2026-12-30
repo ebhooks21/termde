@@ -165,6 +165,18 @@ public static class StyleTokens
     /** <summary>The mode the editor is in, in the status bar, such as Selecting.</summary> */
     public const string StatusBarMode = "statusbar.mode";
 
+    /** <summary>Vim's Normal mode, in the status bar.</summary> */
+    public const string StatusBarModeNormal = "statusbar.mode.normal";
+
+    /** <summary>Vim's Insert mode, in the status bar.</summary> */
+    public const string StatusBarModeInsert = "statusbar.mode.insert";
+
+    /** <summary>Vim's Visual modes, in the status bar.</summary> */
+    public const string StatusBarModeVisual = "statusbar.mode.visual";
+
+    /** <summary>Vim's Replace mode, in the status bar.</summary> */
+    public const string StatusBarModeReplace = "statusbar.mode.replace";
+
     /** <summary>The path of the file the editor area shows, in the status bar.</summary> */
     public const string StatusBarFile = "statusbar.file";
 

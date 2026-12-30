@@ -34,6 +34,9 @@ public sealed partial class Workbench
     /** <summary>Whether editor changes wait for the caller to publish, as while laying out.</summary> */
     private bool _quiet;
 
+    /** <summary>The way of editing in use; null for the editor's own.</summary> */
+    private IEditorInput? _editorInput;
+
     /** <summary>The editor the editor area showed at the last publish.</summary> */
     private Editor? _lastActiveEditor;
 
@@ -63,6 +66,20 @@ public sealed partial class Workbench
 
     /** <summary>The editor the editor area shows: its view on top, when that is an editor; null otherwise.</summary> */
     public Editor? ActiveEditor => _views[WorkbenchRegion.Editor] is [.., EditorOpenView top] ? top.Editor : null;
+
+    /** <summary>The way of editing that takes keys before the editor types them, such as Vim's modes; null for typing. Setting it shows its mode.</summary> */
+    public IEditorInput? EditorInput
+    {
+        get => _editorInput;
+        set
+        {
+            _editorInput = value;
+            Publish();
+        }
+    }
+
+    /** <summary>Whether the mouse is extending a selection in an editor right now: it reaches the character under the pointer.</summary> */
+    public bool IsDraggingSelection { get; private set; }
 
     /** <summary>The editors open in the editor area, in the order they were last shown, the one on top last.</summary> */
     public IReadOnlyList<Editor> Editors => [.. _views[WorkbenchRegion.Editor].OfType<EditorOpenView>().Select(view => view.Editor)];
@@ -181,7 +198,7 @@ public sealed partial class Workbench
     * open (<see cref="EditorTextFocusKey"/>).
     * </summary>
     */
-    private Editor? TypingEditor => !IsMenuOpen && !IsDialogOpen && _focus == WorkbenchRegion.Editor && !IsFindFocused ? ActiveEditor : null;
+    public Editor? TypingEditor => !IsMenuOpen && !IsDialogOpen && _focus == WorkbenchRegion.Editor && !IsFindFocused ? ActiveEditor : null;
 
     /**
     * <summary>
@@ -196,13 +213,17 @@ public sealed partial class Workbench
 
     /**
     * <summary>
-    * Inserts pasted text into the editor that takes it, exactly as pasted, as one undo step.
+    * Inserts pasted text into the editor that takes it, exactly as pasted, as one undo step,
+    * where its way of editing puts it.
     * </summary>
     * <param name="text">The text.</param>
     */
     private void PasteInEditor(string text)
     {
-        TypingEditor?.InsertText(text);
+        if (TypingEditor is { } editor && _editorInput?.Paste(editor, text) is not true)
+        {
+            editor.InsertText(text);
+        }
     }
 
     /**
@@ -231,6 +252,27 @@ public sealed partial class Workbench
 
     /**
     * <summary>
+    * Extends the selection in an editor to the cell the mouse was dragged to.
+    * </summary>
+    * <param name="editor">The editor.</param>
+    * <param name="column">The cell's column, from the editor's left edge.</param>
+    * <param name="row">The cell's row, from the editor's top.</param>
+    */
+    private void DragInEditor(Editor editor, int column, int row)
+    {
+        IsDraggingSelection = true;
+        try
+        {
+            editor.DragTo(column, row);
+        }
+        finally
+        {
+            IsDraggingSelection = false;
+        }
+    }
+
+    /**
+    * <summary>
     * Publishes a snapshot when the editor the editor area shows changes, unless the caller
     * publishes.
     * </summary>
@@ -243,6 +285,16 @@ public sealed partial class Workbench
         {
             Publish();
         }
+    }
+
+    /**
+    * <summary>
+    * Shows the way of editing's mode as it is now.
+    * </summary>
+    */
+    public void RefreshEditorInput()
+    {
+        Publish();
     }
 
     /**
@@ -283,6 +335,6 @@ public sealed partial class Workbench
 
         CellRectangle content = _layout.Editor.Content;
         EditorOptions options = editor.Options;
-        return new CursorView(content.X + cell.Column, content.Y + cell.Row, options.CursorShape, options.CursorBlinking);
+        return new CursorView(content.X + cell.Column, content.Y + cell.Row, _editorInput?.View.CursorShape ?? options.CursorShape, options.CursorBlinking);
     }
 }
