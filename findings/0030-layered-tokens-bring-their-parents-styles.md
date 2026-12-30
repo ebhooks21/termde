@@ -1,7 +1,7 @@
 # 0030: A token drawn over another brings its parents' styles, which win over the layer
 
 - **Date:** 2026-12-10
-- **Status:** Open
+- **Status:** Resolved
 - **Found in:** Phase 3, `buffer-tabs`
 
 ## Context
@@ -19,8 +19,8 @@ The default theme sets no background and nothing on `tabs`, so nothing shows yet
 Inheritance and layering answer different questions, but both go through `Resolve(token)`. Inheritance fills in what a theme leaves unset on a token. Layering lays text over what it is drawn on. Under a layer, the parents a token shares with the layer (`tabs`, or `editor` for the gutter's line numbers) should come from the layer, not from the token.
 
 ## Resolution
-Open. `buffer-tabs` gives `tabs` no default style, so the default theme is not affected. Phase 6 `colorscheme-system` settles it before schemes can set these tokens. One way: resolve a layered token only up to the parent it shares with its layer, and let the layer give the rest.
+Settled in Phase 6 `colorscheme-system`, before schemes can set these tokens. A token drawn over a layer and an area now brings its own style and its parents' only up to the first one that it shares with what is below it. The rest comes from there (`Theme.ResolveAbove`). The same goes for the layer over the area. So `tabs.modified` over `tabs.active` has the active tab's background, whatever `tabs` sets, and over an area it shares nothing with, a token still brings all its parents set. `ThemeModelTests.SharedParentsComeFromTheLayerBelow` covers the cases above.
 
 ## References
-- `Termde.Sdk/Themes/Theme.cs`: `Resolve(token)`, `Resolve(token, area)`, `Resolve(token, layer, area)`
+- `Termde.Sdk/Themes/Theme.cs`: `Resolve(token)`, `Resolve(token, area)`, `Resolve(token, layer, area)`, `ResolveAbove`
 - [docs/themes.md](../docs/themes.md), "Tokens"

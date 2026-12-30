@@ -3,7 +3,8 @@
 * Author: Eric Hooks, 2026
 * Purpose: A theme: how each token looks. A token's style is laid over the style of the token
 * it inherits from, down to the terminal's defaults, so the resolved style of every token is
-* complete; themes never change, so any thread may read one.
+* complete; one drawn over another takes the parents they share from the one below; themes
+* never change, so any thread may read one.
 */
 
 using System.Collections.Concurrent;
@@ -71,7 +72,8 @@ public sealed class Theme
     /**
     * <summary>
     * Resolves text drawn over an area: the text's token over the area's, so text keeps the
-    * area's background and whatever else its token leaves unset.
+    * area's background and whatever else its token leaves unset. What the token would inherit
+    * from the area's token, or from a parent both have, comes from the area.
     * </summary>
     * <param name="token">The text's token, such as "text.error".</param>
     * <param name="area">The area's token, such as "statusbar".</param>
@@ -79,14 +81,17 @@ public sealed class Theme
     */
     public ThemeStyle Resolve(string token, string area)
     {
-        return Resolve(token).Over(Resolve(area));
+        return Resolve(token, string.Empty, area);
     }
 
     /**
     * <summary>
     * Resolves text drawn over a layer that is itself over an area, such as selected text
     * (<c>editor.selection</c>) on the current line (<c>editor.current-line</c>) in an editor:
-    * the text's token over the layer's over the area's.
+    * the text's token over the layer's over the area's. Each brings only the parents it does
+    * not share with what is below it: a mark over the active tab (<c>tabs.modified</c> over
+    * <c>tabs.active</c>) takes what <c>tabs</c> sets from the active tab, where the tab's own
+    * style wins.
     * </summary>
     * <param name="token">The text's token.</param>
     * <param name="layer">The layer's token; empty for none.</param>
@@ -95,7 +100,44 @@ public sealed class Theme
     */
     public ThemeStyle Resolve(string token, string layer, string area)
     {
-        return Resolve(token).Over(Resolve(layer)).Over(Resolve(area));
+        ArgumentNullException.ThrowIfNull(token);
+        ArgumentNullException.ThrowIfNull(layer);
+        ArgumentNullException.ThrowIfNull(area);
+        return ResolveAbove(token, layer, area).Over(ResolveAbove(layer, area, string.Empty)).Over(Resolve(area));
+    }
+
+    /**
+    * <summary>
+    * Resolves a token up to the first token it shares with what it is drawn over: its style
+    * over each parent's, without those the tokens below bring.
+    * </summary>
+    * <param name="token">The token.</param>
+    * <param name="layer">A token below it; empty for none.</param>
+    * <param name="area">Another token below it; empty for none.</param>
+    * <returns>What it adds to the tokens below.</returns>
+    */
+    private ThemeStyle ResolveAbove(string token, string layer, string area)
+    {
+        ThemeStyle style = ThemeStyle.Empty;
+        for (string part = token; part.Length > 0 && !Inherits(layer, part) && !Inherits(area, part); part = ThemeToken.ParentOf(part))
+        {
+            style = style.Over(Styles.GetValueOrDefault(part) ?? ThemeStyle.Empty);
+        }
+
+        return style;
+    }
+
+    /**
+    * <summary>
+    * Whether a token is another or inherits from it.
+    * </summary>
+    * <param name="token">The token.</param>
+    * <param name="ancestor">The other token.</param>
+    * <returns>True when it does.</returns>
+    */
+    private static bool Inherits(string token, string ancestor)
+    {
+        return token.StartsWith(ancestor, StringComparison.Ordinal) && (token.Length == ancestor.Length || token[ancestor.Length] == '.');
     }
 
     /** <inheritdoc/> */
