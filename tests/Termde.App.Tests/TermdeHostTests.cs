@@ -821,16 +821,28 @@ public sealed class TermdeHostTests : IDisposable
 
     /**
     * <summary>
-    * Starts the hosted services only: TermdeHostLifetime would register signal handlers.
+    * Starts the hosted services only: TermdeHostLifetime would register signal handlers. As
+    * Program does, the editor loop's context is on the thread meanwhile, so what they await
+    * waits for the loop instead of changing the workbench beside them (findings/0045).
     * </summary>
     * <param name="services">The host's services.</param>
     * <returns>A task that completes when they started.</returns>
     */
     private static async Task StartHostedServicesAsync(IServiceProvider services)
     {
-        foreach (IHostedService hostedService in services.GetServices<IHostedService>())
+        SynchronizationContext? previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(new EditorLoopSynchronizationContext(services.GetRequiredService<EditorLoop>()));
+        try
         {
-            await hostedService.StartAsync(TestContext.Current.CancellationToken);
+            // Each starts at once, so nothing here resumes through the loop, which runs only when a test attaches it
+            foreach (IHostedService hostedService in services.GetServices<IHostedService>())
+            {
+                await hostedService.StartAsync(TestContext.Current.CancellationToken);
+            }
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
         }
     }
 

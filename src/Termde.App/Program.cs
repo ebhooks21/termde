@@ -18,6 +18,7 @@ using Termde.Core;
 using Termde.Core.Configuration;
 using Termde.Core.Keymaps;
 using Termde.Core.Platform;
+using Termde.Core.Threading;
 using Termde.Core.Workspaces;
 using Termde.Sdk.Commands;
 using Termde.Sdk.Keymaps;
@@ -299,6 +300,10 @@ internal static partial class Program
         TerminalSession terminal = host.Services.GetRequiredService<TerminalSession>();
         IHostApplicationLifetime applicationLifetime = host.Services.GetRequiredService<IHostApplicationLifetime>();
 
+        // Until the frontend's loop runs, what resumes after an await waits for it, as work posted does, instead of
+        // changing the workbench from the thread pool while the hosted services start (findings/0045)
+        SynchronizationContext? previousContext = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(new EditorLoopSynchronizationContext(host.Services.GetRequiredService<EditorLoop>()));
         int exitCode;
         try
         {
@@ -328,6 +333,7 @@ internal static partial class Program
             exitCode = ExitCodes.Failure;
         }
 
+        SynchronizationContext.SetSynchronizationContext(previousContext);
         host.StopAsync().GetAwaiter().GetResult();
         LogExiting(logger, exitCode);
         return exitCode;

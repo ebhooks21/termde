@@ -53,3 +53,4 @@ Errors and issues found during development, one file per finding, so they can be
 | [0042](0042-two-tests-depended-on-the-thread-pool.md) | Two tests failed when the thread pool was busy, or very quick | Resolved |
 | [0043](0043-fuzzy-filter-traced-every-match.md) | The pick list's filter was too slow for a workspace's files | Resolved |
 | [0044](0044-explorer-test-selected-a-file-a-listing-removed.md) | An Explorer test selected a file that an older listing then removed | Resolved |
+| [0045](0045-startup-awaits-resumed-off-the-loop.md) | What the startup awaited resumed on the thread pool, beside the startup | Resolved |
