@@ -33,6 +33,7 @@ The workbench's tokens, with how the default theme draws them:
 | `editor.current-line` | The line the cursor is on, under its text, across the editor's width | the terminal's colors: the line number marks the line instead, since the terminal's palette has no color sure to be only a little lighter or darker than its background |
 | `editor.selection` | Selected text, over the current line | reverse |
 | `editor.control-character` | A control character, shown as `^A` or `<85>` | `cyan` |
+| `editor.bracket-match` | The bracket next to the cursor, and the one it goes with | bold, underlined |
 | `editor.find-match` | A match of the find bar's query, other than the one selected, which is drawn as selected text | `black` on `yellow` |
 | `editor.find` | The find bar at the foot of the editor area: its background, labels, and status, under its line (in `border`), fields, and buttons | nothing of its own: the editor's style |
 | `editor.find.field` | The cells of the find bar's query and replacement, under their text (selected text in `editor.selection`) | underlined |

@@ -18,7 +18,9 @@ using Termde.Core.Syntax;
 using Termde.Core.Themes;
 using Termde.Sdk.Configuration;
 using Termde.Sdk.FileTypes;
+using Termde.Sdk.Text;
 using Termde.Sdk.Themes;
+using Termde.Sdk.Views;
 
 namespace Termde.Core.Tests.Syntax;
 
@@ -194,6 +196,60 @@ public sealed class SyntaxServiceTests : IDisposable
 
     /**
     * <summary>
+    * The bracket before the cursor, or else after it, is marked with its match, across lines
+    * and past brackets in strings and comments; the setting turns it off, and a selection
+    * marks none.
+    * </summary>
+    */
+    [Fact]
+    public void MatchingBracketsAreMarked()
+    {
+        using Editor editor = Create("csharp", "a(\")\", // )\n  b[0])");
+        editor.SetSelections(SelectionSet.Caret(2));
+        Assert.Equal(["(|editor.bracket-match"], Marked(editor, 0));
+        Assert.Equal([")|editor.bracket-match"], Marked(editor, 1));
+
+        editor.SetSelections(SelectionSet.Caret(1));
+        Assert.Equal([")|editor.bracket-match"], Marked(editor, 1));
+
+        editor.SetSelections(SelectionSet.Caret(4));
+        Assert.Empty(Marked(editor, 0));
+
+        editor.SetSelections(SelectionSet.Of(new Selection(0, 2)));
+        Assert.Empty(Marked(editor, 1));
+
+        editor.SetSelections(SelectionSet.Caret(2));
+        _settings.SetLayer(ConfigurationLayer.User, new Dictionary<string, object> { [EditorSettings.MatchBrackets.Key] = false });
+        Assert.Empty(Marked(editor, 1));
+    }
+
+    /**
+    * <summary>
+    * Go to Bracket moves between a bracket and its match, staying on the same side; from
+    * inside brackets it goes to the one that closes them, and outside any it stays.
+    * </summary>
+    */
+    [Fact]
+    public void GoToBracketMovesToTheMatch()
+    {
+        using Editor editor = Create(FileTypeDefinition.PlainTextId, "x f(a, [b], {\n}) y");
+        Assert.Equal(0, Go(0));
+        Assert.Equal(16, Go(4));
+        Assert.Equal(4, Go(16));
+        Assert.Equal(15, Go(3));
+        Assert.Equal(15, Go(5));
+        Assert.Equal(7, Go(9));
+
+        int Go(int from)
+        {
+            editor.SetSelections(SelectionSet.Caret(from));
+            editor.GoToBracket();
+            return editor.Selections.Primary.Active;
+        }
+    }
+
+    /**
+    * <summary>
     * A closed buffer is let go of, and work left for it does nothing.
     * </summary>
     */
@@ -243,6 +299,19 @@ public sealed class SyntaxServiceTests : IDisposable
     {
         Assert.True(_buffers.FileTypes.TryGet(id, out FileTypeDefinition? type));
         _buffers.SetFileType(buffer, type);
+    }
+
+    /**
+    * <summary>
+    * The spans of a row that mark matching brackets.
+    * </summary>
+    * <param name="editor">The editor.</param>
+    * <param name="row">The row.</param>
+    * <returns>Each span, as "text|token".</returns>
+    */
+    private static IEnumerable<string> Marked(Editor editor, int row)
+    {
+        return Spans(editor, row).Where(span => span.EndsWith(StyleTokens.EditorBracketMatch, StringComparison.Ordinal));
     }
 
     /**

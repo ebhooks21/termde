@@ -228,6 +228,7 @@ public sealed class TermdeHostTests : IDisposable
             ctrl+x            editor.cut                  Editor: Cut                                  editorTextFocus                                preset
             ctrl+y            editor.redo                 Editor: Redo                                 editorTextFocus                                preset
             ctrl+z            editor.undo                 Editor: Undo                                 editorTextFocus                                preset
+            ctrl+\            editor.goToBracket          Editor: Go to Bracket                        editorTextFocus                                preset
             ctrl+^            editor.toggleSelectionMode  Editor: Toggle Selection Mode                editorTextFocus                                preset
             delete            find.deleteRight            Find: Delete Right                           findFieldFocus                                 default
             delete            dialog.deleteRight          Dialog: Delete Right                         dialogHasInput                                 default
@@ -386,8 +387,8 @@ public sealed class TermdeHostTests : IDisposable
         Assert.Equal([true, true, true, true, false, false, false, true, false, false, false, false, false, false, false, false, false, true], file.Select(row => row.IsEnabled));
 
         MenuRowView[] edit = MenuRows(workbench, Menus.Edit);
-        Assert.Equal(["Undo", "Redo", "", "Cut", "Copy", "Paste", "", "Select All", "Toggle Selection Mode", "", "Find", "Replace", "Find Next", "Find Previous", "", "Go to Line", "", "Settings..."], edit.Select(row => row.Title));
-        Assert.Equal(["ctrl+z", "ctrl+y", "", "ctrl+x", "ctrl+c", "ctrl+v", "", "ctrl+a", "ctrl+6", "", "ctrl+shift+f", "ctrl+h", "f3", "shift+f3", "", "ctrl+g", "", ""], edit.Select(row => row.Keys));
+        Assert.Equal(["Undo", "Redo", "", "Cut", "Copy", "Paste", "", "Select All", "Toggle Selection Mode", "", "Find", "Replace", "Find Next", "Find Previous", "", "Go to Line", "Go to Bracket", "", "Settings..."], edit.Select(row => row.Title));
+        Assert.Equal(["ctrl+z", "ctrl+y", "", "ctrl+x", "ctrl+c", "ctrl+v", "", "ctrl+a", "ctrl+6", "", "ctrl+shift+f", "ctrl+h", "f3", "shift+f3", "", "ctrl+g", "ctrl+\\", "", ""], edit.Select(row => row.Keys));
         Assert.Equal(["Settings..."], edit.Where(row => row.IsEnabled).Select(row => row.Title));
 
         MenuRowView[] view = MenuRows(workbench, Menus.View);
@@ -505,7 +506,7 @@ public sealed class TermdeHostTests : IDisposable
         Assert.Same(services.GetRequiredService<ISettings>(), services.GetRequiredService<Settings>());
         await StartHostedServicesAsync(services);
 
-        Assert.Equal(["editor.auto-close-brackets", "editor.auto-close-quotes", "editor.auto-indent", "editor.cursor-blink", "editor.cursor-style", "editor.detect-indentation", "editor.insert-spaces", "editor.line-numbers", "editor.primary-selection", "editor.scroll-off", "editor.soft-wrap", "editor.tab-size", "editor.undo-limit", "explorer.auto-reveal", "explorer.hide-git-ignored", "extensions.file-finder.enabled", "files.editorconfig", "files.encoding", "files.fallback-encoding", "files.insert-final-newline", "files.large-file-size", "files.line-ending", "files.trim-trailing-whitespace", "input.escape-timeout", "input.kitty-keyboard", "input.mouse", "keys.preset", "keys.sequence-timeout", "workbench.icon-style"], services.GetRequiredService<ISettings>().Definitions.Select(setting => setting.Key));
+        Assert.Equal(["editor.auto-close-brackets", "editor.auto-close-quotes", "editor.auto-indent", "editor.cursor-blink", "editor.cursor-style", "editor.detect-indentation", "editor.insert-spaces", "editor.line-numbers", "editor.match-brackets", "editor.primary-selection", "editor.scroll-off", "editor.soft-wrap", "editor.tab-size", "editor.undo-limit", "explorer.auto-reveal", "explorer.hide-git-ignored", "extensions.file-finder.enabled", "files.editorconfig", "files.encoding", "files.fallback-encoding", "files.insert-final-newline", "files.large-file-size", "files.line-ending", "files.trim-trailing-whitespace", "input.escape-timeout", "input.kitty-keyboard", "input.mouse", "keys.preset", "keys.sequence-timeout", "workbench.icon-style"], services.GetRequiredService<ISettings>().Definitions.Select(setting => setting.Key));
         Assert.Equal(400L, services.GetRequiredService<ISettings>().GetValue(KeymapSettings.SequenceTimeout));
         int quitRequests = 0;
         using IDisposable subscription = services.GetRequiredService<IEventBus>().Subscribe<QuitRequested>(_ => quitRequests++);

@@ -38,6 +38,9 @@ public sealed partial class Editor
     /** <summary>The space between the line numbers and the text.</summary> */
     private static readonly StyledSpan NumberSeparator = new(" ");
 
+    /** <summary>The buffer's highlighter; null without one, and while it has not followed the last edit yet, when it would describe the wrong text.</summary> */
+    private ISyntaxHighlighter? CurrentHighlighter => Buffer.Highlighter is { } highlighter && ReferenceEquals(highlighter.Text, Text) ? highlighter : null;
+
     /**
     * <summary>
     * Builds the snapshot of the editor at its size: the rows from the top row that the
@@ -61,9 +64,9 @@ public sealed partial class Editor
         List<TextSpan> selected = SelectedSpans(text, text.GetLineStart(line), shownEnd, options.TabSize);
         List<TextSpan> matched = MatchedSpans(search, text.GetLineStart(line), shownEnd);
 
-        // One that has not followed the last edit yet would color the wrong text
-        ISyntaxHighlighter? highlighter = Buffer.Highlighter is { } current && ReferenceEquals(current.Text, text) ? current : null;
+        ISyntaxHighlighter? highlighter = CurrentHighlighter;
         List<EditorRow> rows = [];
+        List<TextSpan>? brackets = null;
         for (; rows.Count < _height && line < text.LineCount; line++, row = 0)
         {
             int start = text.GetLineStart(line);
@@ -74,6 +77,9 @@ public sealed partial class Editor
                 ReadOnlySpan<char> span = buffer.AsSpan(0, length);
                 List<RowStart> starts = RowStarts(span, options, textWidth);
                 IReadOnlyList<SyntaxSpan> syntax = highlighter?.GetLine(line) ?? [];
+
+                // After the first line in view is highlighted, so the kinds of text there are known
+                brackets ??= MarkedBrackets(text, options);
                 bool lineBreakSelected = line < text.LineCount - 1 && IsSelected(selected, start + length);
                 for (; row < starts.Count && rows.Count < _height; row++)
                 {
@@ -82,7 +88,7 @@ public sealed partial class Editor
                     bool lastRow = row == starts.Count - 1;
                     rows.Add(new EditorRow(
                         Gutter(line, row == 0, cursor.Line, options, digits),
-                        RowText(span, start, first, first + textWidth, limit, new RowMarks(selected, matched, syntax, lastRow && lineBreakSelected), options.TabSize),
+                        RowText(span, start, first, first + textWidth, limit, new RowMarks(selected, matched, brackets, syntax, lastRow && lineBreakSelected), options.TabSize),
                         line == cursor.Line ? StyleTokens.EditorCurrentLine : StyleTokens.Default));
                 }
             }
@@ -230,7 +236,7 @@ public sealed partial class Editor
     * <param name="first">The row's first cell.</param>
     * <param name="end">The cell after the row's last.</param>
     * <param name="limit">The next row's first cell; clusters from it on belong to that row.</param>
-    * <param name="marks">The selected text, the matches, the line's highlighting, and whether the line break is selected and this is the line's last row.</param>
+    * <param name="marks">The selected text, the matches, the matching brackets, the line's highlighting, and whether the line break is selected and this is the line's last row.</param>
     * <param name="tabSize">The cells between tab stops.</param>
     * <returns>The row's text.</returns>
     */
@@ -265,6 +271,7 @@ public sealed partial class Editor
             string clusterToken = IsSelected(marks.Selected, lineStart + cluster.Column) ? StyleTokens.EditorSelection
                 : IsSelected(marks.Matched, lineStart + cluster.Column) ? StyleTokens.EditorFindMatch
                 : cluster.Kind == CellClusterKind.Control ? StyleTokens.EditorControlCharacter
+                : IsSelected(marks.Brackets, lineStart + cluster.Column) ? StyleTokens.EditorBracketMatch
                 : syntax < marks.Syntax.Count ? marks.Syntax[syntax].Style
                 : StyleTokens.Default;
             Append(spans, text, ref token, clusterToken);
@@ -670,8 +677,9 @@ public sealed partial class Editor
     * </summary>
     * <param name="Selected">The selected text, sorted.</param>
     * <param name="Matched">A search's matches, sorted, drawn under the selections.</param>
+    * <param name="Brackets">The matching brackets to mark, in order.</param>
     * <param name="Syntax">The line's highlighting; empty for none.</param>
     * <param name="LineBreakSelected">Whether the line break is selected and the row is its line's last.</param>
     */
-    private readonly record struct RowMarks(List<TextSpan> Selected, List<TextSpan> Matched, IReadOnlyList<SyntaxSpan> Syntax, bool LineBreakSelected);
+    private readonly record struct RowMarks(List<TextSpan> Selected, List<TextSpan> Matched, List<TextSpan> Brackets, IReadOnlyList<SyntaxSpan> Syntax, bool LineBreakSelected);
 }

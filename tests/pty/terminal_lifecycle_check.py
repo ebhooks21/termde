@@ -1009,7 +1009,7 @@ if started(t, "settings editor"):
            t.wait_for_screen(lambda s: s.part(3, 10, 90).startswith("┌─ User Settings (") and "/termde/config.toml) ─" in s.part(3, 10, 90)
                              and s.at(57, 5) == "┬" and s.at(57, 26) == "┴"
                              and s.part(6, 12, 56).startswith("editor.auto-close-brackets  ") and s.part(6, 12, 56).endswith("  true")
-                             and s.part(17, 12, 56).startswith("editor.tab-size  ") and s.part(17, 12, 56).endswith("  • 8 (user)")
+                             and s.part(18, 12, 56).startswith("editor.tab-size  ") and s.part(18, 12, 56).endswith("  • 8 (user)")
                              and s.part(6, 59, 89).rstrip() == "editor.auto-close-brackets" and "Default: true" in s.part(15, 59, 89)))
     t.send(b"soft-wrap\r")
     # Line 1 wraps onto row 3, past the box's right side
@@ -1158,7 +1158,9 @@ if started(t, "syntax highlighting"):
     report("a C# file is in colors: a comment, a control keyword, and a string",
            t.wait_for_screen(lambda s: s.part(2, CODE).rstrip() == "// note" and s.color(CODE, 2) == BRIGHT_BLACK
                              and s.color(CODE, 3) == MAGENTA and s.color(CODE + 11, 3) == GREEN and s.color(CODE, 5) == BLUE))
-    t.send(b"\x1b[B/*")  # down
+    t.send(b"\x1b[B\x1b[F\x1c")  # down, end, ctrl+\\
+    report("Ctrl+\\ goes to the bracket that goes with the one at the cursor", t.wait_for_screen(lambda s: " 2:9 " in s.line(23)))
+    t.send(b"\x1b[H/*")  # home
     report("typing the start of a comment colors every line below it",
            t.wait_for_screen(lambda s: s.part(3, CODE).startswith("/*if") and all(s.color(CODE, r) == BRIGHT_BLACK for r in (2, 3, 5, 20))))
     t.send(b"\x1b[1;5F")  # ctrl+end
@@ -1184,7 +1186,7 @@ if started(t, "menu bar"):
     t.send(b"\x1b[C")  # right
     # Find has Ctrl+Shift+F while the File Finder has Ctrl+F
     report("Right opens the next menu, Edit, with the editing, clipboard, and find commands and the standard preset's keys, and Settings",
-           t.wait_for_screen(lambda s: [s.part(r, 6, 46) for r in range(1, 21)] == ["┌──────────────────────────────────────┐", "│ Undo                    ctrl+z       │",
+           t.wait_for_screen(lambda s: [s.part(r, 6, 46) for r in range(1, 22)] == ["┌──────────────────────────────────────┐", "│ Undo                    ctrl+z       │",
                                                                                       "│ Redo                    ctrl+y       │", "├──────────────────────────────────────┤",
                                                                                       "│ Cut                     ctrl+x       │", "│ Copy                    ctrl+c       │",
                                                                                       "│ Paste                   ctrl+v       │", "├──────────────────────────────────────┤",
@@ -1192,7 +1194,7 @@ if started(t, "menu bar"):
                                                                                       "├──────────────────────────────────────┤", "│ Find                    ctrl+shift+f │",
                                                                                       "│ Replace                 ctrl+h       │", "│ Find Next               f3           │",
                                                                                       "│ Find Previous           shift+f3     │", "├──────────────────────────────────────┤",
-                                                                                      "│ Go to Line              ctrl+g       │", "├──────────────────────────────────────┤",
+                                                                                      "│ Go to Line              ctrl+g       │", "│ Go to Bracket           ctrl+\\       │", "├──────────────────────────────────────┤",
                                                                                       "│ Settings...                          │", "└──────────────────────────────────────┘"]
                              and "Close Tab" not in s.text()))
     t.send(b"\x1b[C\x1b[C")  # right, right

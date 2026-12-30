@@ -3,8 +3,8 @@
 * Author: Eric Hooks, 2026
 * Purpose: The settings of editors (line numbers, soft wrap, the lines kept around the
 * cursor, the tab size, whether to indent with spaces and to follow a file's own indentation,
-* how Enter indents, which pairs close themselves, the cursor's shape, and whether the mouse
-* uses the primary selection), and the options an editor reads from them for a file's type,
+* how Enter indents, which pairs close themselves, whether matching brackets are marked, the
+* cursor's shape, and whether the mouse uses the primary selection), and the options an editor reads from them for a file's type,
 * with its .editorconfig and detected indentation.
 */
 
@@ -64,6 +64,7 @@ public enum AutoIndent
 * <param name="AutoIndent">How Enter indents the new line.</param>
 * <param name="AutoCloseBrackets">Whether typing an opening bracket adds its closing one.</param>
 * <param name="AutoCloseQuotes">Whether typing a quote adds the one that ends it.</param>
+* <param name="MatchBrackets">Whether the bracket next to the cursor and its match are marked.</param>
 */
 public sealed record EditorOptions(
     LineNumbers LineNumbers,
@@ -76,7 +77,8 @@ public sealed record EditorOptions(
     int IndentSize,
     AutoIndent AutoIndent,
     bool AutoCloseBrackets,
-    bool AutoCloseQuotes);
+    bool AutoCloseQuotes,
+    bool MatchBrackets);
 
 /**
 * <summary>
@@ -207,6 +209,15 @@ public sealed class EditorSettings : ISettingContributor
         PerFileType = true,
     };
 
+    /** <summary>Whether the bracket next to the cursor and its match are marked. VS Code's editor.matchBrackets.</summary> */
+    public static readonly Setting<bool> MatchBrackets = new(
+        "editor.match-brackets",
+        true,
+        "Whether the bracket next to the cursor and the one it goes with are marked; brackets in strings and comments are left out.")
+    {
+        PerFileType = true,
+    };
+
     /** <summary>Whether text selected with the mouse goes to the primary selection, which a middle click pastes.</summary> */
     public static readonly Setting<bool> PrimarySelection = new(
         "editor.primary-selection",
@@ -217,7 +228,7 @@ public sealed class EditorSettings : ISettingContributor
     public static readonly IReadOnlySet<string> Keys = new HashSet<string>(StringComparer.Ordinal)
     {
         LineNumbersSetting.Key, SoftWrap.Key, ScrollOff.Key, TabSize.Key, CursorStyle.Key, CursorBlink.Key, InsertSpaces.Key, DetectIndentation.Key,
-        AutoIndentSetting.Key, AutoCloseBrackets.Key, AutoCloseQuotes.Key, PrimarySelection.Key,
+        AutoIndentSetting.Key, AutoCloseBrackets.Key, AutoCloseQuotes.Key, MatchBrackets.Key, PrimarySelection.Key,
     };
 
     /**
@@ -276,12 +287,13 @@ public sealed class EditorSettings : ISettingContributor
             indentSize,
             autoIndent,
             settings.GetValue(AutoCloseBrackets, fileType),
-            settings.GetValue(AutoCloseQuotes, fileType));
+            settings.GetValue(AutoCloseQuotes, fileType),
+            settings.GetValue(MatchBrackets, fileType));
     }
 
     /** <inheritdoc/> */
     public IEnumerable<SettingDefinition> GetSettings()
     {
-        return [LineNumbersSetting, SoftWrap, ScrollOff, TabSize, CursorStyle, CursorBlink, InsertSpaces, DetectIndentation, AutoIndentSetting, AutoCloseBrackets, AutoCloseQuotes, PrimarySelection];
+        return [LineNumbersSetting, SoftWrap, ScrollOff, TabSize, CursorStyle, CursorBlink, InsertSpaces, DetectIndentation, AutoIndentSetting, AutoCloseBrackets, AutoCloseQuotes, MatchBrackets, PrimarySelection];
     }
 }
