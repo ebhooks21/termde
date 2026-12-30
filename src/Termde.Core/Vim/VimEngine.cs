@@ -272,6 +272,10 @@ public sealed partial class VimEngine : IEditorInput, IDisposable
             }
 
             Place(editor, target);
+            if (target.RunsOut)
+            {
+                Fail();
+            }
         });
     }
 
