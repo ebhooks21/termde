@@ -30,7 +30,7 @@ public sealed class KeymapSettings : ISettingContributor
         "keys.preset",
         KeymapPresets.Standard,
         "The set of key bindings under your own: standard, for conventional editing keys (Ctrl+Z to undo, Shift with the arrows to select).",
-        value => KeymapPresets.All.Contains(value) ? null : $"must be {string.Join(" or ", KeymapPresets.All)}");
+        KeymapPresets.All);
 
     /** <inheritdoc/> */
     public IEnumerable<SettingDefinition> GetSettings()

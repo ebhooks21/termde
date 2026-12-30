@@ -38,8 +38,11 @@ Alt+W and a click on a toggle, Enter, F3, and Shift+F3, Ctrl+H, replacing one ma
 of them in one undo step, and Escape, in the bar and in the editor), the File Finder (Ctrl+F's
 large list of the workspace's files without those git ignores, filtering, the preview, Enter
 and Ctrl+T, Escape, Ctrl+Shift+F for the find bar as the kitty keyboard protocol sends it,
-turning it off and on in the configuration file, and a narrow window), and the clipboard (Ctrl+C, Ctrl+X, and Ctrl+V through OSC 52, and the primary
-selection pasted by a middle click). A small screen
+turning it off and on in the configuration file, and a narrow window), the settings editor
+(Edit > Settings, a setting found, switched in place, applied at once, and written into
+config.toml, the workspace's settings by Ctrl+W, and a configuration file that is not valid
+TOML offered to be opened), and the clipboard (Ctrl+C, Ctrl+X, and Ctrl+V through OSC 52,
+and the primary selection pasted by a middle click). A small screen
 emulator reads what is on screen, the color each cell's text is drawn in, which cells are
 in reverse video, and the cursor, because frames rewrite only the cells that changed. These are the paths unit tests cannot reach,
 because they need a real terminal. Each run gets its own empty configuration folder
@@ -960,6 +963,76 @@ if started(t, "file finder"):
     t.send(b"\x11")
     report("Ctrl+Q exits with 0", t.wait_exit() == 0)
 
+print("=== the settings editor ===")
+t = Termde(config="# Mine\n[editor]\ntab-size = 8\n", files={"a.txt": "word " * 30 + "\n"},
+           setup={".termde/workspace.toml": 'name = "Shop"\n', ".termde/settings.toml": '[editor]\nline-numbers = "relative"\n'})
+if started(t, "settings editor"):
+    workspace_settings = os.path.join(t.workspace, ".termde", "settings.toml")
+
+
+    def file_becomes(path, text, timeout=5.0):
+        """Whether a file comes to hold the text, as termde writes it after the screen shows the change."""
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            with open(path, encoding="utf-8") as file:
+                if file.read() == text:
+                    return True
+            t.pump(0.05)
+        return False
+
+
+    def menu_item_selected(s, title):
+        """Whether an open menu's item is selected (reversed)."""
+        for r in range(30):
+            if f"│ {title}" in s.line(r):
+                return s.is_reversed(s.line(r).index(f"│ {title}") + 2, r)
+        return False
+
+
+    t.wait_for_screen(lambda s: "Trust Workspace?" in s.text())
+    t.send(b"\x1b[D\r")  # left, enter: trust it, so its settings apply
+    t.wait_for_screen(lambda s: "Trust Workspace?" not in s.text() and s.part(2, EDITOR).startswith("    1 word word"))
+    t.send(b"\x1be\x1b[A")  # alt+e, up to the last item
+    report("Settings... ends the Edit menu", t.wait_for_screen(lambda s: menu_item_selected(s, "Settings...")))
+    t.send(b"\r")
+    # In 100 by 30 the box is in columns 10 to 89 and rows 3 to 26; its rows take 60 percent of it, the line down in column 57
+    report("it opens the user's settings over most of the window, each with its value, marked where it is not the default, the first described beside them",
+           t.wait_for_screen(lambda s: s.part(3, 10, 90).startswith("┌─ User Settings (") and "/termde/config.toml) ─" in s.part(3, 10, 90)
+                             and s.at(57, 5) == "┬" and s.at(57, 26) == "┴"
+                             and s.part(6, 12, 56).startswith("editor.auto-close-brackets  ") and s.part(6, 12, 56).endswith("  true")
+                             and s.part(17, 12, 56).startswith("editor.tab-size  ") and s.part(17, 12, 56).endswith("  • 8 (user)")
+                             and s.part(6, 59, 89).rstrip() == "editor.auto-close-brackets" and "Default: true" in s.part(15, 59, 89)))
+    t.send(b"soft-wrap\r")
+    # Line 1 wraps onto row 3, past the box's right side
+    report("typing finds a setting, and Enter switches it in place, applied at once and written into config.toml's table",
+           t.wait_for_screen(lambda s: s.part(6, 12, 56).startswith("editor.soft-wrap  ") and s.part(6, 12, 56).endswith("  • true (user)")
+                             and s.part(3, 90, 100).strip() != "")
+           and file_becomes(t.config_file(), "# Mine\n[editor]\ntab-size = 8\nsoft-wrap = true\n"))
+    t.send(b"\x17")  # ctrl+w
+    report("Ctrl+W shows the workspace's settings, the setting kept, its value from the user's",
+           t.wait_for_screen(lambda s: s.part(3, 10, 90).startswith("┌─ Workspace Settings (") and "/.termde/settings.toml) ─" in s.part(3, 10, 90)
+                             and s.part(4, 12, 89).startswith("> soft-wrap") and s.part(6, 12, 56).endswith("  • true (user)")))
+    t.send(b"\r")
+    report("and Enter there writes the workspace's file, whose value wins",
+           t.wait_for_screen(lambda s: s.part(6, 12, 56).endswith("  false (workspace)") and s.part(3, 90, 100).strip() == "")
+           and file_becomes(workspace_settings, '[editor]\nline-numbers = "relative"\nsoft-wrap = false\n'))
+    t.send(b"\x1b")
+    t.wait_for_screen(lambda s: "Settings (" not in s.text())
+    t.write_config("[editor\n")
+    t.wait_for_screen(lambda s: "Error: Configuration" in s.text())
+    t.send(b"\x1be\x1b[A\r")
+    t.wait_for_screen(lambda s: "┌─ User Settings (" in s.text())
+    t.send(b"\r")
+    report("with config.toml not valid TOML, a change says so, and offers to open it",
+           t.wait_for_screen(lambda s: "┌─ Settings File Not Valid ─" in s.text() and "/termde/config.toml is not" in s.text()
+                             and "[ Open the File ]  [ Cancel ]" in s.text()))
+    t.send(b"\r")
+    report("Open the File opens it in a tab, left as it was",
+           t.wait_for_screen(lambda s: s.part(1, EDITOR).startswith(" a.txt ×  config.toml ×") and s.part(2, EDITOR) == "    1 [editor")
+           and file_becomes(t.config_file(), "[editor\n"))
+    t.send(b"\x11")
+    report("Ctrl+Q exits with 0", t.wait_exit() == 0)
+
 print("=== the clipboard ===")
 t = Termde(cols=80, rows=24, files={"c.txt": "one two\nthree\n"})
 if started(t, "clipboard"):
@@ -1047,8 +1120,8 @@ if started(t, "menu bar"):
                              and not s.is_reversed(2, 0) and s.is_reversed(8, 0) and s.is_reversed(2, 2) and not s.is_reversed(2, 3) and s.cursor() is None))
     t.send(b"\x1b[C")  # right
     # Find has Ctrl+Shift+F while the File Finder has Ctrl+F
-    report("Right opens the next menu, Edit, with the editing, clipboard, and find commands and the standard preset's keys",
-           t.wait_for_screen(lambda s: [s.part(r, 6, 46) for r in range(1, 19)] == ["┌──────────────────────────────────────┐", "│ Undo                    ctrl+z       │",
+    report("Right opens the next menu, Edit, with the editing, clipboard, and find commands and the standard preset's keys, and Settings",
+           t.wait_for_screen(lambda s: [s.part(r, 6, 46) for r in range(1, 21)] == ["┌──────────────────────────────────────┐", "│ Undo                    ctrl+z       │",
                                                                                       "│ Redo                    ctrl+y       │", "├──────────────────────────────────────┤",
                                                                                       "│ Cut                     ctrl+x       │", "│ Copy                    ctrl+c       │",
                                                                                       "│ Paste                   ctrl+v       │", "├──────────────────────────────────────┤",
@@ -1056,7 +1129,8 @@ if started(t, "menu bar"):
                                                                                       "├──────────────────────────────────────┤", "│ Find                    ctrl+shift+f │",
                                                                                       "│ Replace                 ctrl+h       │", "│ Find Next               f3           │",
                                                                                       "│ Find Previous           shift+f3     │", "├──────────────────────────────────────┤",
-                                                                                      "│ Go to Line              ctrl+g       │", "└──────────────────────────────────────┘"]
+                                                                                      "│ Go to Line              ctrl+g       │", "├──────────────────────────────────────┤",
+                                                                                      "│ Settings...                          │", "└──────────────────────────────────────┘"]
                              and "Close Tab" not in s.text()))
     t.send(b"\x1b[C\x1b[C")  # right, right
     # The folder opened is not a workspace: it can become one, and there is nothing to trust, so those items are disabled

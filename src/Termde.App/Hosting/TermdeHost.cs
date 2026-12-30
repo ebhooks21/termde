@@ -201,6 +201,8 @@ internal static class TermdeHost
         services.AddSingleton<ICommandContributor>(services => services.GetRequiredService<ExplorerFileCommands>());
         services.AddSingleton<WorkspaceCommands>();
         services.AddSingleton<ICommandContributor>(services => services.GetRequiredService<WorkspaceCommands>());
+        services.AddSingleton<SettingsEditor>();
+        services.AddSingleton<ICommandContributor>(services => services.GetRequiredService<SettingsEditor>());
 
         // Registers the contributed commands when the host starts, before the frontend runs
         services.AddHostedService<CommandRegistration>();
@@ -253,6 +255,9 @@ internal static class TermdeHost
         services.AddSingleton<IKeyBindingContributor>(services => services.GetRequiredService<MenuCommands>());
         services.AddSingleton<IKeyBindingContributor>(services => services.GetRequiredService<DialogCommands>());
 
+        // After the dialogs', so Enter and Space change the setting selected in the settings list rather than choose it
+        services.AddSingleton<IKeyBindingContributor>(services => services.GetRequiredService<SettingsEditor>());
+
         // After the menus' and the editor's, so the find bar's keys (Alt+W, Escape) come first where they apply
         services.AddSingleton<IKeyBindingContributor>(services => services.GetRequiredService<FindCommands>());
 
@@ -300,6 +305,7 @@ internal static class TermdeHost
             Environment.CurrentDirectory,
             services.GetRequiredService<XdgBaseDirectories>().Home));
         services.AddSingleton<ConfigurationService>();
+        services.AddSingleton<ConfigurationWriter>();
         services.AddSingleton(services => new WorkspaceTrustStore(
             Path.Combine(services.GetRequiredService<IAppDirectories>().StateDirectory, WorkspaceTrustStore.FileName),
             services.GetRequiredService<ILogger<WorkspaceTrustStore>>()));
@@ -367,6 +373,7 @@ internal static class TermdeHost
         services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<SidePanelViews>());
         services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<KeyBindingsView>());
         services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<WorkspaceCommands>());
+        services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<SettingsEditor>());
         services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<ExtensionHost>());
 
         // Adds the items when the host starts; they show while their commands are registered

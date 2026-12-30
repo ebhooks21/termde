@@ -37,7 +37,7 @@ public sealed class FileSettings : ISettingContributor
         "files.line-ending",
         "auto",
         "The line ending of new files and of files without line breaks: lf, crlf, cr, or auto for the system's (crlf on Windows, lf elsewhere). Files with line breaks keep theirs.",
-        value => value is "auto" or "lf" or "crlf" or "cr" ? null : "must be auto, lf, crlf, or cr");
+        ["auto", "lf", "crlf", "cr"]);
 
     /** <summary>The size from which a file opens in large-file mode, in megabytes.</summary> */
     public static readonly Setting<long> LargeFileSize = new(

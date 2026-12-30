@@ -2,9 +2,10 @@
 * Setting.cs
 * Author: Eric Hooks, 2026
 * Purpose: Defines a setting: its key in the configuration files, its type and default value,
-* a description, and the values it accepts.
+* a description, and the values it accepts, which may be a fixed set of them.
 */
 
+using System.Globalization;
 using System.Text.RegularExpressions;
 
 namespace Termde.Sdk.Configuration;
@@ -55,6 +56,15 @@ public abstract partial class SettingDefinition
 
     /**
     * <summary>
+    * The values a setting with a fixed set of them allows, in order, such as "absolute",
+    * "relative", and "off" for editor.line-numbers, as a settings editor offers them; empty
+    * when its check decides instead, as for a whole number, text, or true or false.
+    * </summary>
+    */
+    public abstract IReadOnlyList<object> AllowedValues { get; }
+
+    /**
+    * <summary>
     * Checks whether a key has the form of a setting key: two or more parts separated by
     * dots, each made of lowercase words of letters and digits joined by hyphens.
     * </summary>
@@ -101,6 +111,9 @@ public sealed class Setting<T> : SettingDefinition
     /** <summary>Checks a value of the right type; null when it is accepted, otherwise why not.</summary> */
     private readonly Func<T, string?>? _validate;
 
+    /** <summary>The fixed set of values allowed, boxed, for <see cref="AllowedValues"/>; empty when the check decides.</summary> */
+    private readonly object[] _allowed = [];
+
     /**
     * <summary>
     * Defines a setting.
@@ -129,8 +142,29 @@ public sealed class Setting<T> : SettingDefinition
         Default = defaultValue;
     }
 
+    /**
+    * <summary>
+    * Defines a setting with a fixed set of values, such as the ways to number lines: any
+    * other value is refused, saying which are allowed.
+    * </summary>
+    * <param name="key">The key, such as "editor.line-numbers".</param>
+    * <param name="defaultValue">The value when no configuration file sets it; one of the values.</param>
+    * <param name="description">What the setting does.</param>
+    * <param name="values">The values allowed, in the order to offer them; at least one, each once.</param>
+    * <exception cref="ArgumentException">The key is not valid, the description is blank, the type is not supported, the values are empty or repeat one, or the default value is not among them.</exception>
+    */
+    public Setting(string key, T defaultValue, string description, IReadOnlyList<T> values)
+        : this(key, defaultValue, description, Check(key, values))
+    {
+        Values = [.. values];
+        _allowed = [.. values.Select(value => (object)value)];
+    }
+
     /** <summary>The default value.</summary> */
     public T Default { get; }
+
+    /** <summary>The fixed set of values allowed, in order; empty when the setting's check decides.</summary> */
+    public IReadOnlyList<T> Values { get; } = [];
 
     /** <inheritdoc/> */
     public override object DefaultValue => Default;
@@ -142,6 +176,9 @@ public sealed class Setting<T> : SettingDefinition
         long => "a whole number",
         _ => "text in quotes",
     };
+
+    /** <inheritdoc/> */
+    public override IReadOnlyList<object> AllowedValues => _allowed;
 
     /** <inheritdoc/> */
     public override bool TryConvert(object value, out object converted, out string problem)
@@ -163,5 +200,62 @@ public sealed class Setting<T> : SettingDefinition
         converted = typed;
         problem = string.Empty;
         return true;
+    }
+
+    /**
+    * <summary>
+    * Makes the check of a setting with a fixed set of values, after checking the set.
+    * </summary>
+    * <param name="key">The setting's key, for messages.</param>
+    * <param name="values">The values allowed.</param>
+    * <returns>The check: null for one of the values, otherwise which are allowed, such as "must be absolute, relative, or off".</returns>
+    * <exception cref="ArgumentException">The values are empty or repeat one.</exception>
+    */
+    private static Func<T, string?> Check(string key, IReadOnlyList<T> values)
+    {
+        ArgumentNullException.ThrowIfNull(values);
+        if (values.Count == 0 || values.Distinct().Count() != values.Count || values.Any(value => value is null))
+        {
+            throw new ArgumentException($"The setting '{key}' must allow at least one value, each once.", nameof(values));
+        }
+
+        T[] allowed = [.. values];
+        string problem = "must be " + Join([.. allowed.Select(Format)]);
+        return value => allowed.Contains(value) ? null : problem;
+    }
+
+    /**
+    * <summary>
+    * Writes an allowed value for a message, as the configuration files write it but for text,
+    * which is left without quotes, as the settings' descriptions name such values.
+    * </summary>
+    * <param name="value">The value.</param>
+    * <returns>The text.</returns>
+    */
+    private static string Format(T value)
+    {
+        return value switch
+        {
+            bool flag => flag ? "true" : "false",
+            long number => number.ToString(CultureInfo.InvariantCulture),
+            _ => value.ToString() ?? string.Empty,
+        };
+    }
+
+    /**
+    * <summary>
+    * Joins words as a sentence lists them: "a", "a or b", "a, b, or c".
+    * </summary>
+    * <param name="words">The words.</param>
+    * <returns>The list.</returns>
+    */
+    private static string Join(string[] words)
+    {
+        return words.Length switch
+        {
+            1 => words[0],
+            2 => $"{words[0]} or {words[1]}",
+            _ => string.Join(", ", words[..^1]) + ", or " + words[^1],
+        };
     }
 }

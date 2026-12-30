@@ -4,9 +4,11 @@
 * Purpose: The workbench's dialogs: the dialogs asked for, shown one at a time in the order
 * asked, the open one's selection and text field, typing and pasting into it (or into the
 * find bar, or the editor, while no dialog is open), a pick list's items following its text
-* and completing it (as Open File's paths do), its rows with their keys at the right, the
-* preview of its selected item, the mouse on it, answering it, and laying it out in cells in
-* the middle of the window, or over most of it for a list with a preview.
+* and completing it (as Open File's paths do), found by their descriptions, opened on one,
+* and filled again in place, its rows with their keys at the right, the preview of its
+* selected item, cut or wrapped, the mouse on it, answering it, and laying it out in cells in
+* the middle of the window, or over most of it for a list with a preview, the rows taking
+* their share of its width.
 */
 
 using System.Text;
@@ -40,6 +42,9 @@ public sealed partial class Workbench : IDialogService
     /** <summary>Context key: true while the open dialog has buttons: a confirmation.</summary> */
     public const string DialogHasButtonsKey = "dialogHasButtons";
 
+    /** <summary>The context key that is true while the open dialog's text field has text in it.</summary> */
+    public const string DialogHasTextKey = "dialogHasText";
+
     /** <summary>The widest a dialog gets, border included, in cells.</summary> */
     public const int MaxDialogWidth = 60;
 
@@ -57,6 +62,9 @@ public sealed partial class Workbench : IDialogService
 
     /** <summary>The fewest cells a large pick list's rows keep beside a preview; a narrower list shows no preview.</summary> */
     public const int MinListWidthBesidePreview = 36;
+
+    /** <summary>The fewest cells a large pick list's preview takes, its line down included; with less room it is left out.</summary> */
+    public const int MinPreviewWidth = 24;
 
     /** <summary>The cells between two buttons.</summary> */
     private const int ButtonGap = 2;
@@ -124,6 +132,10 @@ public sealed partial class Workbench : IDialogService
             Items = list.Items,
             Id = list.Id ?? string.Empty,
             Preview = preview,
+            InitialIndex = list.SelectedIndex,
+            SearchesDescriptions = list.SearchesDescriptions,
+            WrapsPreview = list.WrapsPreview,
+            ListWidthPercent = Math.Clamp(list.ListWidthPercent, 20, 80),
         };
         return AskAsync<PickListItem<T>?>(dialog, cancellationToken);
     }
@@ -193,6 +205,28 @@ public sealed partial class Workbench : IDialogService
         }
 
         return changed;
+    }
+
+    /** <inheritdoc/> */
+    public bool RefreshPickList(string id)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+        if (_dialog is not PickDialog pick || pick.Id != id)
+        {
+            return false;
+        }
+
+        // The item at the same index stays selected, the list scrolled as it was
+        int? selected = pick.Selected >= 0 ? pick.Matches[pick.Selected].Index : null;
+        int top = pick.Top;
+        Filter(pick);
+        Select(pick, selected);
+        pick.Top = top;
+        pick.HasRequestedPreview = false;
+        RequestPreview(pick);
+        Publish();
+        ReportSelection(pick);
+        return true;
     }
 
     /** <inheritdoc/> */
@@ -312,12 +346,39 @@ public sealed partial class Workbench : IDialogService
                 break;
             case PickDialog pick:
                 Filter(pick);
+                if (pick.InitialIndex is { } index && Select(pick, index))
+                {
+                    pick.CentersSelection = true;
+                }
+
                 break;
         }
 
         RequestPreview(dialog);
         Publish();
         ReportSelection(dialog);
+    }
+
+    /**
+    * <summary>
+    * Selects a pick list's item by its index among its items, when the filter keeps it.
+    * </summary>
+    * <param name="pick">The pick list.</param>
+    * <param name="index">The item's index in its entries; null for none.</param>
+    * <returns>False when the filter leaves it out: the selection stays.</returns>
+    */
+    private static bool Select(PickDialog pick, int? index)
+    {
+        for (int match = 0; index is not null && match < pick.Matches.Count; match++)
+        {
+            if (pick.Matches[match].Index == index)
+            {
+                pick.Selected = match;
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -572,8 +633,47 @@ public sealed partial class Workbench : IDialogService
 
         pick.Filter = filter;
         pick.Matches = FuzzyMatcher.Filter(filter, pick.Titles);
+        if (pick.SearchesDescriptions)
+        {
+            pick.Matches = WithDescriptions(pick, filter, pick.Matches);
+        }
+
         pick.Selected = pick.Matches.Count > 0 ? 0 : -1;
         pick.Top = 0;
+    }
+
+    /**
+    * <summary>
+    * Adds the items found by their descriptions to those whose titles match: each word of
+    * the filter matches the title or is part of the description, case ignored. They come
+    * after the others, in their order.
+    * </summary>
+    * <param name="pick">The pick list.</param>
+    * <param name="filter">The filter.</param>
+    * <param name="matches">The items whose titles match.</param>
+    * <returns>Those items, then the others found.</returns>
+    */
+    private static IReadOnlyList<(int Index, int Score)> WithDescriptions(PickDialog pick, string filter, IReadOnlyList<(int Index, int Score)> matches)
+    {
+        string[] words = filter.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (words.Length == 0)
+        {
+            return matches;
+        }
+
+        HashSet<int> found = [.. matches.Select(match => match.Index)];
+        List<(int Index, int Score)> all = [.. matches];
+        for (int index = 0; index < pick.Entries.Length; index++)
+        {
+            if (!found.Contains(index)
+                && pick.Entries[index].Description is { } description
+                && words.All(word => description.Contains(word, StringComparison.OrdinalIgnoreCase) || FuzzyMatcher.Match(word, pick.Titles[index]) is not null))
+            {
+                all.Add((index, 0));
+            }
+        }
+
+        return all;
     }
 
     /**
@@ -876,7 +976,8 @@ public sealed partial class Workbench : IDialogService
         int shown = Math.Max(1, Math.Min(count, most));
         dialog.Shown = Math.Min(count, most);
 
-        // The selection stays in view, the list scrolling as little as it must
+        // The selection stays in view, the list scrolling as little as it must, or to its middle when the list opens on it
+        CenterSelection(dialog, shown);
         if (dialog.Selected >= 0)
         {
             dialog.Top = Math.Clamp(dialog.Top, dialog.Selected - shown + 1, dialog.Selected);
@@ -903,9 +1004,10 @@ public sealed partial class Workbench : IDialogService
     * <summary>
     * Lays a pick list with a preview out over most of the window, a tenth of it left free on
     * each side: its filter across the top, a line, then the matching items at the left, as
-    * many as fit, and, when the list keeps <see cref="MinListWidthBesidePreview"/> cells
-    * beside it and the box has rows for them, a line down and the preview of the selected
-    * item at the right.
+    * many as fit, in the list's share of the width, and, when the list keeps
+    * <see cref="MinListWidthBesidePreview"/> cells beside it, the preview keeps
+    * <see cref="MinPreviewWidth"/>, and the box has rows for them, a line down and the preview
+    * of the selected item at the right.
     * </summary>
     * <param name="dialog">The pick list.</param>
     * <returns>The dialog and the cursor.</returns>
@@ -920,10 +1022,12 @@ public sealed partial class Workbench : IDialogService
             Math.Max(0, _windowColumns - (2 * marginColumns)),
             Math.Max(0, _windowRows - (2 * marginRows)));
         int inner = Math.Max(0, bounds.Width - 2);
-        int listWidth = inner / 2 >= MinListWidthBesidePreview ? inner / 2 : inner;
+        int share = inner * dialog.ListWidthPercent / 100;
+        int listWidth = share >= MinListWidthBesidePreview && inner - share >= MinPreviewWidth ? share : inner;
         int rows = Math.Max(0, bounds.Height - 4);
         int count = dialog.Matches.Count;
         dialog.Shown = Math.Min(count, rows);
+        CenterSelection(dialog, rows);
         if (dialog.Selected >= 0)
         {
             dialog.Top = Math.Clamp(dialog.Top, dialog.Selected - Math.Max(1, rows) + 1, dialog.Selected);
@@ -949,11 +1053,31 @@ public sealed partial class Workbench : IDialogService
         {
             int divider = bounds.X + 1 + listWidth;
             CellRectangle text = new(divider + 2, row + 2, Math.Max(0, bounds.Right - 2 - (divider + 2)), rows);
-            preview = new DialogPreviewView(divider, text, [.. dialog.PreviewLines.Take(rows).Select(line => CutLine(line, text.Width))]);
+            IEnumerable<StyledLine> lines = dialog.WrapsPreview
+                ? dialog.PreviewLines.SelectMany(line => WrapLine(line, text.Width))
+                : dialog.PreviewLines.Select(line => CutLine(line, text.Width));
+            preview = new DialogPreviewView(divider, text, [.. lines.Take(rows)]);
         }
 
         DialogLineView[] mark = [new DialogLineView(row, StyledLine.Plain(FieldMark, StyleTokens.DialogBorder))];
         return (new DialogView(DialogKind.PickList, bounds, DialogTitle(dialog.Title, bounds.Width), mark, field, items, [], [row + 1], preview), cursor);
+    }
+
+    /**
+    * <summary>
+    * Scrolls a pick list that opened on an item so the item is in the middle of its rows,
+    * once, when it is first laid out.
+    * </summary>
+    * <param name="dialog">The pick list.</param>
+    * <param name="rows">The rows for its items.</param>
+    */
+    private static void CenterSelection(PickDialog dialog, int rows)
+    {
+        if (dialog.CentersSelection && dialog.Selected >= 0 && rows > 0)
+        {
+            dialog.CentersSelection = false;
+            dialog.Top = dialog.Selected - ((rows - 1) / 2);
+        }
     }
 
     /**
@@ -1013,6 +1137,107 @@ public sealed partial class Workbench : IDialogService
             {
                 break;
             }
+        }
+
+        return new StyledLine(spans);
+    }
+
+    /**
+    * <summary>
+    * Wraps a preview's line at a width: at spaces where it can, the spaces at a break left
+    * out, and within a word longer than the width; its control characters shown as their
+    * notation, and its styles kept. An empty line stays one empty line.
+    * </summary>
+    * <param name="line">The line.</param>
+    * <param name="width">The cells for it.</param>
+    * <returns>The lines it makes.</returns>
+    */
+    private static IEnumerable<StyledLine> WrapLine(StyledLine line, int width)
+    {
+        List<(string Text, string Style, int Width)> cells = [];
+        foreach (StyledSpan span in line.Spans)
+        {
+            string text = Printable(span.Text);
+            foreach (CellCluster cluster in TextCells.Enumerate(text, 1))
+            {
+                cells.Add((text.Substring(cluster.Column, cluster.Length), span.Style, cluster.Width));
+            }
+        }
+
+        if (cells.Count == 0 || width <= 0)
+        {
+            yield return new StyledLine([]);
+            yield break;
+        }
+
+        int start = 0;
+        while (start < cells.Count)
+        {
+            // As many cells as fit, at least one, then back to the last space when a word goes on past them
+            int end = start;
+            int used = 0;
+            while (end < cells.Count && used + cells[end].Width <= width)
+            {
+                used += cells[end].Width;
+                end++;
+            }
+
+            end = Math.Max(end, start + 1);
+            int next = end;
+            for (int index = end; end < cells.Count && index > start; index--)
+            {
+                if (cells[index].Text == " ")
+                {
+                    end = index;
+                    next = index + 1;
+                    break;
+                }
+            }
+
+            int last = end;
+            while (last > start && cells[last - 1].Text == " ")
+            {
+                last--;
+            }
+
+            yield return Spans(cells, start, last);
+            start = next;
+            while (start < cells.Count && cells[start].Text == " ")
+            {
+                start++;
+            }
+        }
+    }
+
+    /**
+    * <summary>
+    * Joins cells into a line, a span for each run of one style.
+    * </summary>
+    * <param name="cells">The cells.</param>
+    * <param name="start">The first.</param>
+    * <param name="end">The one after the last.</param>
+    * <returns>The line.</returns>
+    */
+    private static StyledLine Spans(List<(string Text, string Style, int Width)> cells, int start, int end)
+    {
+        List<StyledSpan> spans = [];
+        StringBuilder run = new();
+        string style = StyleTokens.Default;
+        for (int index = start; index < end; index++)
+        {
+            if (run.Length > 0 && cells[index].Style != style)
+            {
+                spans.Add(new StyledSpan(run.ToString(), style));
+                run.Clear();
+            }
+
+            style = cells[index].Style;
+            run.Append(cells[index].Text);
+        }
+
+        if (run.Length > 0)
+        {
+            spans.Add(new StyledSpan(run.ToString(), style));
         }
 
         return new StyledLine(spans);
@@ -1382,6 +1607,21 @@ public sealed partial class Workbench : IDialogService
 
         /** <summary>Names the list for key bindings (<see cref="PickListContextKeys.Id"/>); empty for none.</summary> */
         public string Id { get; init; } = string.Empty;
+
+        /** <summary>The index among the entries of the item to select when the list opens; null for the best match.</summary> */
+        public int? InitialIndex { get; init; }
+
+        /** <summary>Whether the filter also finds items by their descriptions.</summary> */
+        public bool SearchesDescriptions { get; init; }
+
+        /** <summary>Whether the preview's lines wrap rather than being cut.</summary> */
+        public bool WrapsPreview { get; init; }
+
+        /** <summary>The share of the box's width, in percent, that the rows take beside the preview.</summary> */
+        public int ListWidthPercent { get; init; } = 50;
+
+        /** <summary>Whether the next layout scrolls the selected item to the middle of the rows, as when the list opens on it.</summary> */
+        public bool CentersSelection { get; set; }
 
         /** <summary>Gives the preview of an item; null for a list without one.</summary> */
         public Func<object, CancellationToken, Task<IReadOnlyList<StyledLine>>>? Preview { get; init; }

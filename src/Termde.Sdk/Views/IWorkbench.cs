@@ -6,8 +6,8 @@
 * menus, the status bar, the notifications on screen, the open dialog, which region has the
 * focus, and where the text cursor is). A frontend reports its window's size and its mouse
 * events, and draws the snapshots; Phase 18 carries both across a transport. The dialog
-* commands work the open dialog through it, completing a pick list's text included, and the
-* tree commands the tree view with the focus.
+* commands work the open dialog through it, completing a pick list's text and filling it
+* again included, and the tree commands the tree view with the focus.
 */
 
 using Termde.Sdk.Input;
@@ -532,6 +532,19 @@ public interface IWorkbench
     * <returns>False when no pick list is open, or its selected item has no completion.</returns>
     */
     bool CompleteDialogText();
+
+    /**
+    * <summary>
+    * Fills the open pick list again, as after a change to what its items show, such as a
+    * setting's value changed while the list of settings is open: a list whose items follow
+    * the text asks for them again (<see cref="PickList{T}.ItemsFor"/>), its items are
+    * filtered again, the same item stays selected where it is, and its preview is asked for
+    * again.
+    * </summary>
+    * <param name="id">The list's <see cref="PickList{T}.Id"/>, so only that list is filled again.</param>
+    * <returns>False when no pick list with that id is open.</returns>
+    */
+    bool RefreshPickList(string id);
 
     /**
     * <summary>

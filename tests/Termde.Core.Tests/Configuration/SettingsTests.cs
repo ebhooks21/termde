@@ -99,6 +99,41 @@ public sealed class SettingsTests
 
     /**
     * <summary>
+    * A setting with a fixed set of values allows only those, names them when it refuses
+    * another, and lists them in order; one without has none to list. The set must be given,
+    * without a value twice, and hold the default.
+    * </summary>
+    */
+    [Fact]
+    public void ASettingWithAFixedSetOfValuesAllowsOnlyThose()
+    {
+        Setting<string> mode = new("test.mode", "b", "A mode.", ["a", "b", "c"]);
+        Assert.Equal(["a", "b", "c"], mode.AllowedValues);
+        Assert.Equal(["a", "b", "c"], mode.Values);
+        Assert.True(mode.TryConvert("c", out object converted, out _));
+        Assert.Equal("c", converted);
+        Assert.False(mode.TryConvert("d", out _, out string problem));
+        Assert.Equal("must be a, b, or c", problem);
+        Assert.False(mode.TryConvert(1L, out _, out string type));
+        Assert.Equal("must be text in quotes", type);
+
+        Assert.False(new Setting<string>("test.pair", "a", "A pair.", ["a", "b"]).TryConvert("c", out _, out string pair));
+        Assert.Equal("must be a or b", pair);
+        Assert.False(new Setting<string>("test.one", "a", "One.", ["a"]).TryConvert("b", out _, out string one));
+        Assert.Equal("must be a", one);
+        Assert.False(new Setting<long>("test.width", 4, "A width.", [2, 4, 8]).TryConvert(3L, out _, out string width));
+        Assert.Equal("must be 2, 4, or 8", width);
+        Assert.Empty(Size.AllowedValues);
+        Assert.Empty(Flag.AllowedValues);
+
+        ArgumentException outside = Assert.Throws<ArgumentException>(() => new Setting<string>("test.mode", "z", "A mode.", ["a", "b"]));
+        Assert.StartsWith("The default value of the setting 'test.mode' is not accepted: it must be a or b.", outside.Message, StringComparison.Ordinal);
+        Assert.Throws<ArgumentException>(() => new Setting<string>("test.mode", "a", "A mode.", Array.Empty<string>()));
+        Assert.Throws<ArgumentException>(() => new Setting<string>("test.mode", "a", "A mode.", ["a", "a"]));
+    }
+
+    /**
+    * <summary>
     * Registered settings are listed by key, found by key, refused twice, and removed when
     * their registration is disposed.
     * </summary>
