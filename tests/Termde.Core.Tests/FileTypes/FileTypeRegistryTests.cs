@@ -6,6 +6,8 @@
 * workspace, registering and removing file types, and the built-in file types.
 */
 
+using Termde.Core.Editors;
+using Termde.Core.Files;
 using Termde.Core.FileTypes;
 using Termde.Sdk.Configuration;
 using Termde.Sdk.FileTypes;
@@ -168,6 +170,29 @@ public sealed class FileTypeRegistryTests
         AssertUnique(types.SelectMany(type => type.Extensions.Select(extension => (extension, type.Id))), StringComparer.OrdinalIgnoreCase);
         AssertUnique(types.SelectMany(type => type.Interpreters.Select(interpreter => (interpreter, type.Id))), StringComparer.Ordinal);
         AssertUnique(types.SelectMany(type => type.Aliases.Prepend(type.Id).Select(alias => (alias, type.Id))), StringComparer.OrdinalIgnoreCase);
+    }
+
+    /**
+    * <summary>
+    * The settings built-in file types give their files are settings that can differ by file
+    * type, with values those settings accept.
+    * </summary>
+    */
+    [Fact]
+    public void TheBuiltInFileTypesSettingsAreValid()
+    {
+        Dictionary<string, SettingDefinition> settings = new ISettingContributor[] { new EditorSettings(), new FileSettings() }
+            .SelectMany(contributor => contributor.GetSettings())
+            .ToDictionary(setting => setting.Key);
+        foreach (FileTypeDefinition type in new BuiltInFileTypes().GetFileTypes())
+        {
+            foreach ((string key, object value) in type.Settings)
+            {
+                Assert.True(settings.TryGetValue(key, out SettingDefinition? setting), $"{type.Id} sets {key}, which is not a setting.");
+                Assert.True(setting.PerFileType, $"{type.Id} sets {key}, which cannot differ by file type.");
+                Assert.True(setting.TryConvert(value, out _, out string problem), $"{type.Id} sets {key}, which {problem}.");
+            }
+        }
     }
 
     /**

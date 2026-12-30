@@ -1,13 +1,14 @@
 /**
 * SettingsTests.cs
 * Author: Eric Hooks, 2026
-* Purpose: Tests for setting definitions, the settings store and its layers, the editor loop,
-* and locating the configuration files.
+* Purpose: Tests for setting definitions, the settings store and its layers, values for file
+* types, the editor loop, and locating the configuration files.
 */
 
 using Termde.Core.Configuration;
 using Termde.Core.Threading;
 using Termde.Sdk.Configuration;
+using Termde.Sdk.FileTypes;
 
 namespace Termde.Core.Tests.Configuration;
 
@@ -27,6 +28,12 @@ public sealed class SettingsTests
 
     /** <summary>A text setting.</summary> */
     private static readonly Setting<string> Name = new("test.other-section.name", "none", "A name.");
+
+    /** <summary>A test setting that can differ by file type, at most 16.</summary> */
+    private static readonly Setting<long> Indent = new("test.indent", 2, "An indentation.", value => value is >= 1 and <= 16 ? null : "must be between 1 and 16")
+    {
+        PerFileType = true,
+    };
 
     /** <summary>The store under test.</summary> */
     private readonly Settings _settings = new();
@@ -194,6 +201,67 @@ public sealed class SettingsTests
         Assert.Equal(["test.size"], _settings.SetLayer(ConfigurationLayer.Workspace, new Dictionary<string, object>()));
         Assert.Equal(12L, _settings.GetValue(Size));
         Assert.Throws<ArgumentException>(() => _settings.SetLayer(ConfigurationLayer.Default, new Dictionary<string, object>()));
+    }
+
+    /**
+    * <summary>
+    * For a setting that can differ by file type, the workspace's value for the type wins,
+    * then the user's, then the type's own (when it is valid), then the values for every file;
+    * other file types, other settings, and the value for every file are not affected.
+    * </summary>
+    */
+    [Fact]
+    public void ValuesForAFileTypeWinForItsFiles()
+    {
+        FileTypeDefinition makefile = new() { Id = "makefile", Name = "Makefile", Settings = new Dictionary<string, object> { ["test.indent"] = 8L, ["test.size"] = 3L } };
+        FileTypeDefinition python = new() { Id = "python", Name = "Python", Settings = new Dictionary<string, object> { ["test.indent"] = 99L } };
+        Assert.Equal(8L, _settings.GetValue(Indent, makefile));
+        Assert.Equal(2L, _settings.GetValue(Indent, python));
+        Assert.Equal(4L, _settings.GetValue(Size, makefile));
+
+        _settings.SetLayer(ConfigurationLayer.User, new Dictionary<string, object> { ["test.indent"] = 6L }, ForType("makefile", 5L));
+        Assert.Equal(5L, _settings.GetValue(Indent, makefile));
+        Assert.Equal(6L, _settings.GetValue(Indent, python));
+        Assert.Equal(6L, _settings.GetValue(Indent));
+        Assert.Equal(6L, _settings.GetValue(Indent, null));
+
+        _settings.SetLayer(ConfigurationLayer.Workspace, new Dictionary<string, object> { ["test.indent"] = 7L }, ForType("python", 3L));
+        Assert.Equal(5L, _settings.GetValue(Indent, makefile));
+        Assert.Equal(3L, _settings.GetValue(Indent, python));
+        Assert.Equal(7L, _settings.GetValue(Indent));
+
+        _settings.SetLayer(ConfigurationLayer.Workspace, new Dictionary<string, object>(), ForType("makefile", 1L));
+        Assert.Equal(1L, _settings.GetValue(Indent, makefile));
+        Assert.Equal(ConfigurationLayer.User, _settings.GetLayer(Indent));
+    }
+
+    /**
+    * <summary>
+    * Setting a layer's values for file types tells which settings changed for some file
+    * type's files, by the setting's key.
+    * </summary>
+    */
+    [Fact]
+    public void SettingValuesForFileTypesTellsWhatChanged()
+    {
+        Assert.Equal(["test.indent"], _settings.SetLayer(ConfigurationLayer.User, new Dictionary<string, object>(), ForType("makefile", 5L)));
+        Assert.Empty(_settings.SetLayer(ConfigurationLayer.User, new Dictionary<string, object>(), ForType("makefile", 5L)));
+        Assert.Equal(["test.indent"], _settings.SetLayer(ConfigurationLayer.Workspace, new Dictionary<string, object>(), ForType("makefile", 6L)));
+        Assert.Empty(_settings.SetLayer(ConfigurationLayer.User, new Dictionary<string, object>(), ForType("makefile", 2L)));
+        Assert.Equal(["test.indent"], _settings.SetLayer(ConfigurationLayer.Workspace, new Dictionary<string, object>(), new Dictionary<string, IReadOnlyDictionary<string, object>>()));
+    }
+
+    /**
+    * <summary>
+    * Values for one file type, as a layer's values for file types.
+    * </summary>
+    * <param name="fileType">The file type's id.</param>
+    * <param name="indent">Its value of test.indent.</param>
+    * <returns>The values.</returns>
+    */
+    private static Dictionary<string, IReadOnlyDictionary<string, object>> ForType(string fileType, long indent)
+    {
+        return new Dictionary<string, IReadOnlyDictionary<string, object>> { [fileType] = new Dictionary<string, object> { ["test.indent"] = indent } };
     }
 
     /**

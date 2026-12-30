@@ -1,8 +1,9 @@
 /**
 * ConfigurationReader.cs
 * Author: Eric Hooks, 2026
-* Purpose: Reads a TOML configuration file into setting values and key bindings, checking
-* every value against the registered settings and describing each problem with its line.
+* Purpose: Reads a TOML configuration file into setting values, for every file and for file
+* types, file associations, and key bindings, checking every value against the registered
+* settings and file types and describing each problem with its line.
 */
 
 using System.Globalization;
@@ -11,8 +12,10 @@ using Tomlyn.Model;
 using Tomlyn.Parsing;
 using Tomlyn.Serialization;
 using Tomlyn.Syntax;
+using Termde.Core.FileTypes;
 using Termde.Sdk.Commands;
 using Termde.Sdk.Configuration;
+using Termde.Sdk.FileTypes;
 using Termde.Sdk.Keymaps;
 using Termde.Sdk.Notifications;
 
@@ -63,18 +66,31 @@ public sealed record ConfigurationFileContents(
 {
     /** <summary>The contents of a file that does not exist: nothing set, nothing wrong.</summary> */
     public static ConfigurationFileContents Empty { get; } = new(true, new Dictionary<string, object>(), [], []);
+
+    /** <summary>The accepted values for file types, by the type's id, then by setting key, from <c>[file-types.&lt;id&gt;]</c>.</summary> */
+    public IReadOnlyDictionary<string, IReadOnlyDictionary<string, object>> FileTypeValues { get; init; } = new Dictionary<string, IReadOnlyDictionary<string, object>>();
+
+    /** <summary>The file associations of <c>[files.associations]</c>, in the order of the file.</summary> */
+    public IReadOnlyList<FileAssociation> Associations { get; init; } = [];
 }
 
 /**
 * <summary>
 * Reads configuration files. The file is checked as TOML first (syntax, keys defined twice),
-* then each key: a registered setting, the key bindings (keys.bindings), or a table of them.
+* then each key: a registered setting, the key bindings (keys.bindings), the file associations
+* (files.associations), the settings for file types (file-types), or a table of them.
 * </summary>
 */
 public static class ConfigurationReader
 {
     /** <summary>The key of the key binding list.</summary> */
     public const string BindingsKey = "keys.bindings";
+
+    /** <summary>The key of the file associations' table, of patterns and the file types of the files they match.</summary> */
+    public const string AssociationsKey = "files.associations";
+
+    /** <summary>The key of the table of settings for file types, one table for each type's id.</summary> */
+    public const string FileTypesKey = "file-types";
 
     /** <summary>The fields of a key binding.</summary> */
     private static readonly string[] BindingFields = ["keys", "command", "when", "args"];
@@ -86,9 +102,10 @@ public static class ConfigurationReader
     * <param name="text">The text.</param>
     * <param name="location">The file as messages name it, such as "~/.config/termde/config.toml".</param>
     * <param name="settings">The registered settings.</param>
+    * <param name="fileTypes">The file types known, which file associations and the settings for file types are checked against; null not to check them.</param>
     * <returns>The values, key bindings, and problems.</returns>
     */
-    public static ConfigurationFileContents Read(string text, string location, ISettings settings)
+    public static ConfigurationFileContents Read(string text, string location, ISettings settings, IFileTypes? fileTypes = null)
     {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(location);
@@ -100,9 +117,13 @@ public static class ConfigurationReader
             return new ConfigurationFileContents(false, new Dictionary<string, object>(), [], problems);
         }
 
-        FileReader reader = new(location, settings, positions, problems);
-        reader.ReadTable(model, string.Empty);
-        return new ConfigurationFileContents(true, reader.Values, reader.Bindings, problems);
+        FileReader reader = new(location, settings, fileTypes, positions, problems);
+        reader.ReadTable(model, string.Empty, null);
+        return new ConfigurationFileContents(true, reader.Values, reader.Bindings, problems)
+        {
+            FileTypeValues = reader.FileTypeValues.ToDictionary(type => type.Key, type => (IReadOnlyDictionary<string, object>)type.Value, StringComparer.Ordinal),
+            Associations = reader.Associations,
+        };
     }
 
     /**
@@ -257,55 +278,195 @@ public static class ConfigurationReader
     * </summary>
     * <param name="location">The file as messages name it.</param>
     * <param name="settings">The registered settings.</param>
+    * <param name="fileTypes">The file types known; null not to check names of file types.</param>
     * <param name="positions">The source positions of the file's keys.</param>
     * <param name="problems">Where problems go.</param>
     */
-    private sealed class FileReader(string location, ISettings settings, TomlMetadataStore positions, List<ConfigurationProblem> problems)
+    private sealed class FileReader(string location, ISettings settings, IFileTypes? fileTypes, TomlMetadataStore positions, List<ConfigurationProblem> problems)
     {
         /** <summary>The accepted setting values.</summary> */
         public Dictionary<string, object> Values { get; } = new(StringComparer.Ordinal);
+
+        /** <summary>The accepted values for file types, by the type's id.</summary> */
+        public Dictionary<string, Dictionary<string, object>> FileTypeValues { get; } = new(StringComparer.Ordinal);
+
+        /** <summary>The file associations read.</summary> */
+        public List<FileAssociation> Associations { get; } = [];
 
         /** <summary>The key bindings read.</summary> */
         public List<KeyBindingDefinition> Bindings { get; } = [];
 
         /**
         * <summary>
-        * Reads a table's keys: settings, the key bindings, and tables of them.
+        * Reads a table's keys: settings, the key bindings, the file associations, the settings
+        * for file types, and tables of them. In a file type's table only settings that can
+        * differ by file type are read.
         * </summary>
         * <param name="table">The table.</param>
-        * <param name="prefix">The keys of the tables around it, joined with dots; empty for the file.</param>
+        * <param name="prefix">The keys of the tables around it, joined with dots, within the file type's table for one; empty for the file.</param>
+        * <param name="fileType">The id of the file type whose table this is in; null for the values for every file.</param>
         */
-        public void ReadTable(TomlTable table, string prefix)
+        public void ReadTable(TomlTable table, string prefix, string? fileType)
         {
             foreach (KeyValuePair<string, object> entry in table)
             {
                 string key = prefix.Length == 0 ? entry.Key : $"{prefix}.{entry.Key}";
+                string shown = fileType is null ? key : $"{FileTypesKey}.{fileType}.{key}";
                 string where = At(LineOf(table, entry.Key));
-                if (key == BindingsKey)
+                if (fileType is not null && key is BindingsKey or AssociationsKey or FileTypesKey)
+                {
+                    Add(NotificationSeverity.Warning, where, $"{key} cannot be set for a file type, so {shown} is ignored; set it outside [{FileTypesKey}.{fileType}].");
+                }
+                else if (key == BindingsKey)
                 {
                     ReadBindings(entry.Value, where);
                 }
+                else if (key == AssociationsKey)
+                {
+                    ReadAssociations(entry.Value, where);
+                }
+                else if (key == FileTypesKey)
+                {
+                    ReadFileTypes(entry.Value, where);
+                }
                 else if (settings.TryGetDefinition(key, out SettingDefinition? setting))
                 {
-                    if (setting.TryConvert(entry.Value, out object converted, out string problem))
+                    if (fileType is not null && !setting.PerFileType)
                     {
-                        Values[key] = converted;
+                        Add(NotificationSeverity.Warning, where, $"{key} cannot differ by file type, so {shown} is ignored; set {key} for every file instead.");
+                    }
+                    else if (setting.TryConvert(entry.Value, out object converted, out string problem))
+                    {
+                        Dictionary<string, object> values = fileType is null ? Values : ValuesFor(fileType);
+                        values[key] = converted;
                     }
                     else
                     {
-                        Add(NotificationSeverity.Error, where, $"{key} {problem}, not {Describe(entry.Value)}; it keeps the value it would have without this line.");
+                        Add(NotificationSeverity.Error, where, $"{shown} {problem}, not {Describe(entry.Value)}; it keeps the value it would have without this line.");
                     }
                 }
                 else if (entry.Value is TomlTable inner)
                 {
-                    ReadTable(inner, key);
+                    ReadTable(inner, key, fileType);
                 }
                 else
                 {
-                    string? closest = FindClosest(key, settings.Definitions.Select(definition => definition.Key).Append(BindingsKey));
+                    IEnumerable<string> known = fileType is null
+                        ? settings.Definitions.Select(definition => definition.Key).Append(BindingsKey).Append(AssociationsKey)
+                        : settings.Definitions.Where(definition => definition.PerFileType).Select(definition => definition.Key);
+                    string? closest = FindClosest(key, known);
                     Add(NotificationSeverity.Warning, where, closest is null ? $"There is no setting {key}." : $"There is no setting {key}; did you mean {closest}?");
                 }
             }
+        }
+
+        /**
+        * <summary>
+        * Reads the file associations: a table of globs, each with the id of the file type of
+        * the files it matches.
+        * </summary>
+        * <param name="value">The table.</param>
+        * <param name="where">Where the table is.</param>
+        */
+        private void ReadAssociations(object value, string where)
+        {
+            if (value is not TomlTable table)
+            {
+                Add(NotificationSeverity.Error, where, $"{AssociationsKey} must be a table of patterns and file types, such as {{ \"*.h\" = \"c\" }}, not {Describe(value)}.");
+                return;
+            }
+
+            foreach (KeyValuePair<string, object> entry in table)
+            {
+                string at = At(LineOf(table, entry.Key));
+                if (string.IsNullOrWhiteSpace(entry.Key))
+                {
+                    Add(NotificationSeverity.Error, at, $"A pattern of {AssociationsKey} is empty, so it was ignored.");
+                }
+                else if (entry.Value is not string id || !FileTypeDefinition.IsValidId(id))
+                {
+                    Add(NotificationSeverity.Error, at, $"The file type of \"{entry.Key}\" in {AssociationsKey} must be a file type's id in quotes, such as \"python\", not {Describe(entry.Value)}; the pattern was ignored.");
+                }
+                else
+                {
+                    WarnIfUnknown(id, at, $"files matching \"{entry.Key}\" keep the type they would have without this line");
+                    Associations.Add(new FileAssociation(entry.Key, id));
+                }
+            }
+        }
+
+        /**
+        * <summary>
+        * Reads the settings for file types: a table for each file type's id.
+        * </summary>
+        * <param name="value">The table of tables.</param>
+        * <param name="where">Where the table is.</param>
+        */
+        private void ReadFileTypes(object value, string where)
+        {
+            if (value is not TomlTable table)
+            {
+                Add(NotificationSeverity.Error, where, $"{FileTypesKey} must hold a table for each file type, such as [{FileTypesKey}.makefile], not {Describe(value)}.");
+                return;
+            }
+
+            foreach (KeyValuePair<string, object> entry in table)
+            {
+                string at = At(LineOf(table, entry.Key));
+                if (!FileTypeDefinition.IsValidId(entry.Key))
+                {
+                    Add(NotificationSeverity.Error, at, $"'{entry.Key}' is not a file type's id, such as python or git-commit, so [{FileTypesKey}.{entry.Key}] was ignored.");
+                }
+                else if (entry.Value is not TomlTable settingsTable)
+                {
+                    Add(NotificationSeverity.Error, at, $"{FileTypesKey}.{entry.Key} must be a table of settings, such as [{FileTypesKey}.{entry.Key}] with editor.tab-size = 2 below it, not {Describe(entry.Value)}.");
+                }
+                else
+                {
+                    WarnIfUnknown(entry.Key, at, "its settings wait for a file type with that id");
+                    ReadTable(settingsTable, string.Empty, entry.Key);
+                }
+            }
+        }
+
+        /**
+        * <summary>
+        * Warns about a file type's id that names no known file type, naming the one meant when
+        * one is close.
+        * </summary>
+        * <param name="id">The id.</param>
+        * <param name="where">Where it is.</param>
+        * <param name="consequence">What happens meanwhile, for the end of the message.</param>
+        */
+        private void WarnIfUnknown(string id, string where, string consequence)
+        {
+            if (fileTypes is null || fileTypes.TryGet(id, out _))
+            {
+                return;
+            }
+
+            string? closest = FindClosest(id, fileTypes.All.Select(type => type.Id));
+            Add(NotificationSeverity.Warning, where, closest is null
+                ? $"There is no file type {id}; {consequence}."
+                : $"There is no file type {id}; did you mean {closest}? Meanwhile {consequence}.");
+        }
+
+        /**
+        * <summary>
+        * The values read for a file type, made when its first is read.
+        * </summary>
+        * <param name="fileType">The file type's id.</param>
+        * <returns>Its values.</returns>
+        */
+        private Dictionary<string, object> ValuesFor(string fileType)
+        {
+            if (!FileTypeValues.TryGetValue(fileType, out Dictionary<string, object>? values))
+            {
+                values = new Dictionary<string, object>(StringComparer.Ordinal);
+                FileTypeValues[fileType] = values;
+            }
+
+            return values;
         }
 
         /**

@@ -2,7 +2,8 @@
 * Setting.cs
 * Author: Eric Hooks, 2026
 * Purpose: Defines a setting: its key in the configuration files, its type and default value,
-* a description, and the values it accepts, which may be a fixed set of them.
+* a description, the values it accepts, which may be a fixed set of them, and whether it can
+* differ by file type.
 */
 
 using System.Globalization;
@@ -47,6 +48,16 @@ public abstract partial class SettingDefinition
 
     /** <summary>What the setting does, for the configuration reference.</summary> */
     public string Description { get; }
+
+    /**
+    * <summary>
+    * Whether the setting can differ by file type: set for a file type in
+    * <c>[file-types.&lt;id&gt;]</c> of a configuration file, or in the file type's own
+    * settings, it applies to that type's files over the value for every file. Settings of
+    * how a file is edited and saved can; settings of the window cannot.
+    * </summary>
+    */
+    public bool PerFileType { get; init; }
 
     /** <summary>The default value.</summary> */
     public abstract object DefaultValue { get; }
@@ -101,7 +112,7 @@ public abstract partial class SettingDefinition
 * <summary>
 * A setting of type <typeparamref name="T"/>: bool (true or false), long (a whole number), or
 * string (text). Features define their settings as static fields and read them with
-* <see cref="ISettings.GetValue{T}"/>.
+* <see cref="ISettings.GetValue{T}(Setting{T})"/>.
 * </summary>
 * <typeparam name="T">bool, long, or string.</typeparam>
 */

@@ -2,12 +2,15 @@
 * ConfigurationReaderTests.cs
 * Author: Eric Hooks, 2026
 * Purpose: Tests for reading configuration files: settings with their checks and lines,
-* unknown settings with suggestions, TOML errors, and key bindings in both TOML forms.
+* unknown settings with suggestions, TOML errors, key bindings in both TOML forms, settings
+* for file types, and file associations.
 */
 
 using Termde.Core.Configuration;
+using Termde.Core.FileTypes;
 using Termde.Core.Keymaps;
 using Termde.Sdk.Configuration;
+using Termde.Sdk.FileTypes;
 using Termde.Sdk.Keymaps;
 using Termde.Sdk.Notifications;
 
@@ -38,8 +41,9 @@ public sealed class ConfigurationReaderTests
             _settings.Register(setting);
         }
 
-        _settings.Register(new Setting<bool>("editor.line-numbers", true, "Show line numbers."));
+        _settings.Register(new Setting<bool>("editor.line-numbers", true, "Show line numbers.") { PerFileType = true });
         _settings.Register(new Setting<string>("editor.theme-name", "dark", "The theme."));
+        _settings.Register(new Setting<long>("editor.indent-size", 4, "The indentation.") { PerFileType = true });
     }
 
     /**
@@ -301,13 +305,118 @@ public sealed class ConfigurationReaderTests
 
     /**
     * <summary>
+    * A file type's table holds settings for its files, in tables or dotted keys; only
+    * settings that can differ by file type are read there, a misspelled one is named with the
+    * one meant, and a value of the wrong type is an error naming the whole key.
+    * </summary>
+    */
+    [Fact]
+    public void ReadsSettingsForFileTypes()
+    {
+        ConfigurationFileContents contents = Read("""
+            [editor]
+            line-numbers = false
+
+            [file-types.makefile]
+            editor.indent-size = 8
+            editor.line-numbers = true
+
+            [file-types.python.editor]
+            indent-size = 4
+            indent-sise = 2
+            theme-name = "light"
+            line-numbers = "yes"
+            """, FileTypeRegistry.BuiltIn);
+
+        Assert.Equal(false, contents.Values["editor.line-numbers"]);
+        Assert.Equal(["makefile", "python"], contents.FileTypeValues.Keys.Order());
+        Assert.Equal(8L, contents.FileTypeValues["makefile"]["editor.indent-size"]);
+        Assert.Equal(true, contents.FileTypeValues["makefile"]["editor.line-numbers"]);
+        Assert.Equal(["editor.indent-size"], contents.FileTypeValues["python"].Keys);
+        Assert.Equal(
+            [
+                $"warning: {Location} line 10: There is no setting editor.indent-sise; did you mean editor.indent-size?",
+                $"warning: {Location} line 11: editor.theme-name cannot differ by file type, so file-types.python.editor.theme-name is ignored; set editor.theme-name for every file instead.",
+                $"error: {Location} line 12: file-types.python.editor.line-numbers must be true or false, not \"yes\"; it keeps the value it would have without this line.",
+            ],
+            contents.Problems.Select(problem => problem.ToString()));
+    }
+
+    /**
+    * <summary>
+    * A file type's table must be a table under a file type's id; an id no file type has is a
+    * warning naming the one meant, whose settings are still read; the key bindings and the
+    * associations cannot be set for a file type.
+    * </summary>
+    */
+    [Fact]
+    public void FileTypesTablesAreChecked()
+    {
+        ConfigurationFileContents contents = Read("""
+            file-types.shell = 2
+            file-types.Shell.editor.indent-size = 2
+
+            [file-types.pyhton]
+            editor.indent-size = 4
+
+            [[file-types.python.keys.bindings]]
+            keys = "ctrl+t"
+            command = "app.quit"
+            """, FileTypeRegistry.BuiltIn);
+
+        Assert.Equal(["pyhton"], contents.FileTypeValues.Keys);
+        Assert.Equal(
+            [
+                $"error: {Location} line 1: file-types.shell must be a table of settings, such as [file-types.shell] with editor.tab-size = 2 below it, not 2.",
+                $"error: {Location} line 2: 'Shell' is not a file type's id, such as python or git-commit, so [file-types.Shell] was ignored.",
+                $"warning: {Location} line 4: There is no file type pyhton; did you mean python? Meanwhile its settings wait for a file type with that id.",
+                $"warning: {Location} line 7: keys.bindings cannot be set for a file type, so file-types.python.keys.bindings is ignored; set it outside [file-types.python].",
+            ],
+            contents.Problems.Select(problem => problem.ToString()));
+    }
+
+    /**
+    * <summary>
+    * The file associations are read in the file's order; a value that is not a file type's
+    * id is an error, and an id no file type has a warning naming the one meant.
+    * </summary>
+    */
+    [Fact]
+    public void ReadsFileAssociations()
+    {
+        ConfigurationFileContents contents = Read("""
+            [files.associations]
+            "*.h" = "c"
+            "docs/*.txt" = "markdown"
+            "Jenkinsfile" = 3
+            "*.inc" = "C++"
+            "*.tpl" = "pyhton"
+            """, FileTypeRegistry.BuiltIn);
+
+        Assert.Equal([new FileAssociation("*.h", "c"), new FileAssociation("docs/*.txt", "markdown"), new FileAssociation("*.tpl", "pyhton")], contents.Associations);
+        Assert.Equal(
+            [
+                $"error: {Location} line 4: The file type of \"Jenkinsfile\" in files.associations must be a file type's id in quotes, such as \"python\", not 3; the pattern was ignored.",
+                $"error: {Location} line 5: The file type of \"*.inc\" in files.associations must be a file type's id in quotes, such as \"python\", not \"C++\"; the pattern was ignored.",
+                $"warning: {Location} line 6: There is no file type pyhton; did you mean python? Meanwhile files matching \"*.tpl\" keep the type they would have without this line.",
+            ],
+            contents.Problems.Select(problem => problem.ToString()));
+
+        Assert.Equal(
+            [$"error: {Location} line 1: files.associations must be a table of patterns and file types, such as {{ \"*.h\" = \"c\" }}, not \"c\"."],
+            Read("files.associations = \"c\"").Problems.Select(problem => problem.ToString()));
+    }
+
+    /**
+    * <summary>
     * Reads text with the test settings.
     * </summary>
     * <param name="text">The text.</param>
+    * <param name="fileTypes">The file types known; null not to check names of file types.</param>
     * <returns>What it contains.</returns>
     */
-    private ConfigurationFileContents Read(string text)
+    private ConfigurationFileContents Read(string text, IFileTypes? fileTypes = null)
     {
-        return ConfigurationReader.Read(text, Location, _settings);
+        return ConfigurationReader.Read(text, Location, _settings, fileTypes);
     }
 }

@@ -1,14 +1,16 @@
 /**
 * ConfigurationService.cs
 * Author: Eric Hooks, 2026
-* Purpose: Loads the user's and the workspace's configuration files into the settings and the
-* keymap, reports their problems as notifications, and reloads them when they change. The
+* Purpose: Loads the user's and the workspace's configuration files into the settings, the
+* file associations, and the keymap, reports their problems as notifications, and reloads
+* them when they change. The
 * workspace's file applies only once the workspace service says so: in a workspace the user
 * trusts. It also names each layer's file, and says whether it was valid TOML, for a settings
 * editor.
 */
 
 using Microsoft.Extensions.Logging;
+using Termde.Core.FileTypes;
 using Termde.Sdk.Configuration;
 using Termde.Sdk.Events;
 using Termde.Sdk.Keymaps;
@@ -20,7 +22,8 @@ namespace Termde.Core.Configuration;
 /**
 * <summary>
 * Loads and reloads the configuration files. Each file sets its configuration layer's
-* settings and its keymap layer's bindings. A file that is not valid TOML, or cannot be read,
+* settings, for every file and for file types, its file associations, and its keymap layer's
+* bindings. A file that is not valid TOML, or cannot be read,
 * is not applied: what it applied last stays in effect. A file that does not exist sets
 * nothing. Files are read on a background thread and applied on the editor's loop. The
 * workspace's file is left out until <see cref="SetWorkspaceFileApplies"/> lets it in.
@@ -76,6 +79,9 @@ public sealed partial class ConfigurationService : IDisposable
     /** <summary>True once <see cref="Load"/> has run.</summary> */
     private bool _isLoaded;
 
+    /** <summary>The file types, which take the files' associations and which they are checked against; null for none.</summary> */
+    private readonly FileTypeRegistry? _fileTypes;
+
     /**
     * <summary>
     * Creates the service; nothing is read until <see cref="Load"/>.
@@ -88,6 +94,7 @@ public sealed partial class ConfigurationService : IDisposable
     * <param name="loop">Where reloaded files are applied.</param>
     * <param name="time">Times the watcher's quiet period.</param>
     * <param name="logger">The log.</param>
+    * <param name="fileTypes">The file types, which take the files' associations; null to leave associations out.</param>
     */
     public ConfigurationService(
         ConfigurationFiles files,
@@ -97,8 +104,10 @@ public sealed partial class ConfigurationService : IDisposable
         IEventBus events,
         IEditorLoop loop,
         TimeProvider time,
-        ILogger<ConfigurationService> logger)
+        ILogger<ConfigurationService> logger,
+        FileTypeRegistry? fileTypes = null)
     {
+        _fileTypes = fileTypes;
         _files = files;
         _settings = settings;
         _keymap = keymap;
@@ -207,10 +216,15 @@ public sealed partial class ConfigurationService : IDisposable
             return;
         }
 
-        IReadOnlyList<string> changed = _settings.SetLayer(ConfigurationLayer.Workspace, new Dictionary<string, object>());
+        List<string> changed = [.. _settings.SetLayer(ConfigurationLayer.Workspace, new Dictionary<string, object>())];
+        if (_fileTypes?.SetAssociations(ConfigurationLayer.Workspace, []) == true)
+        {
+            changed.Add(ConfigurationReader.AssociationsKey);
+        }
+
         _keymap.SetLayer(KeymapLayer.Workspace, []);
         LogLeftOut(_states[WorkspaceIndex].Location);
-        Announce([.. changed]);
+        Announce(changed);
     }
 
     /**
@@ -366,12 +380,17 @@ public sealed partial class ConfigurationService : IDisposable
         }
         else
         {
-            ConfigurationFileContents contents = read.Text is null ? ConfigurationFileContents.Empty : ConfigurationReader.Read(read.Text, state.Location, _settings);
+            ConfigurationFileContents contents = read.Text is null ? ConfigurationFileContents.Empty : ConfigurationReader.Read(read.Text, state.Location, _settings, _fileTypes);
             problems.AddRange(contents.Problems);
             state.IsValidToml = contents.IsValid;
             if (contents.IsValid)
             {
-                changed = _settings.SetLayer(state.Layer, contents.Values);
+                changed = _settings.SetLayer(state.Layer, contents.Values, contents.FileTypeValues);
+                if (_fileTypes?.SetAssociations(state.Layer, contents.Associations) == true)
+                {
+                    changed = [.. changed, ConfigurationReader.AssociationsKey];
+                }
+
                 _keymap.SetLayer(state.KeymapLayer, contents.Bindings);
                 state.HasApplied = true;
                 LogApplied(isReload ? "Reloaded" : "Read", state.Location, read.Text is not null, contents.Values.Count, contents.Bindings.Count, contents.Problems.Count);

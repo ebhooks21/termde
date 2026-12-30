@@ -2,15 +2,19 @@
 * ConfigurationServiceTests.cs
 * Author: Eric Hooks, 2026
 * Purpose: Tests for loading and reloading the configuration files: layers set, bindings
-* added, problems notified, the last good version kept, and changes announced.
+* added, problems notified, the last good version kept, changes announced, and file
+* associations and settings for file types applied.
 */
 
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 using Termde.Core.Configuration;
+using Termde.Core.Editors;
+using Termde.Core.FileTypes;
 using Termde.Core.Keymaps;
 using Termde.Core.Tests.Keymaps;
 using Termde.Sdk.Configuration;
+using Termde.Sdk.FileTypes;
 using Termde.Sdk.Keymaps;
 using Termde.Sdk.Notifications;
 using Termde.Sdk.Threading;
@@ -188,6 +192,44 @@ public sealed class ConfigurationServiceTests : IDisposable
         _service.SetWorkspaceFileApplies(true);
         Assert.Equal(250L, _kit.Settings.GetValue(KeymapSettings.SequenceTimeout));
         Assert.Equal(2, _kit.Commands.Notifications.Recent.Count);
+    }
+
+    /**
+    * <summary>
+    * Each file's associations go to the file types, the workspace's over the user's, and its
+    * settings for file types to the settings; a change to the associations is announced as
+    * files.associations, and taking the workspace's file away takes its associations too.
+    * </summary>
+    */
+    [Fact]
+    public void AssociationsAndSettingsForFileTypesApply()
+    {
+        _kit.Settings.Register(EditorSettings.TabSize);
+        FileTypeRegistry fileTypes = FileTypeRegistry.BuiltIn;
+        using ConfigurationService service = new(_files, _kit.Settings, _kit.Keymap, _kit.Commands.Notifications, _kit.Commands.Events, _loop, TimeProvider.System, NullLogger<ConfigurationService>.Instance, fileTypes);
+        service.SetWorkspaceFileApplies(true);
+        WriteUser("""
+            [files.associations]
+            "*.h" = "c"
+
+            [file-types.makefile]
+            editor.tab-size = 8
+            """);
+        WriteWorkspace("""
+            files.associations = { "*.h" = "cpp" }
+            """);
+        service.Load();
+
+        Assert.Equal("cpp", fileTypes.Detect("/p/a.h", [], []).FileType.Id);
+        Assert.True(fileTypes.TryGet("makefile", out FileTypeDefinition? makefile));
+        Assert.Equal(8L, _kit.Settings.GetValue(EditorSettings.TabSize, makefile));
+        Assert.Equal(4L, _kit.Settings.GetValue(EditorSettings.TabSize));
+        Assert.Equal(["editor.tab-size,files.associations"], _changes);
+
+        service.SetWorkspaceFileApplies(false);
+        Assert.Equal("c", fileTypes.Detect("/p/a.h", [], []).FileType.Id);
+        Assert.Equal("files.associations", _changes[^1]);
+        Assert.Empty(service.GetProblems());
     }
 
     /**
