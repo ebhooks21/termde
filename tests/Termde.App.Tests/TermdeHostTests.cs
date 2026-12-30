@@ -197,6 +197,7 @@ public sealed class TermdeHostTests : IDisposable
             ctrl+home         view.scrollToTop            View: Scroll to Top                          textViewFocus                                  default
             ctrl+j            layout.toggleBottomPanel    View: Toggle Bottom Panel                                                                   default
             ctrl+k ctrl+s     keys.showBindings           Help: Show Key Bindings                                                                     default
+            ctrl+k ctrl+t     colorscheme.choose          Preferences: Choose Colorscheme                                                             default
             ctrl+k down       layout.shrinkBottomPanel    View: Make Bottom Panel Shorter              bottomPanelVisible                             default
             ctrl+k left       layout.shrinkSidePanel      View: Make Side Panel Narrower               sidePanelVisible                               default
             ctrl+k p          file.copyPath               File: Copy Path                                                                             preset
@@ -387,9 +388,9 @@ public sealed class TermdeHostTests : IDisposable
         Assert.Equal([true, true, true, true, false, false, false, true, false, false, false, false, false, false, false, false, false, true], file.Select(row => row.IsEnabled));
 
         MenuRowView[] edit = MenuRows(workbench, Menus.Edit);
-        Assert.Equal(["Undo", "Redo", "", "Cut", "Copy", "Paste", "", "Select All", "Toggle Selection Mode", "", "Find", "Replace", "Find Next", "Find Previous", "", "Go to Line", "Go to Bracket", "", "Settings..."], edit.Select(row => row.Title));
-        Assert.Equal(["ctrl+z", "ctrl+y", "", "ctrl+x", "ctrl+c", "ctrl+v", "", "ctrl+a", "ctrl+6", "", "ctrl+shift+f", "ctrl+h", "f3", "shift+f3", "", "ctrl+g", "ctrl+\\", "", ""], edit.Select(row => row.Keys));
-        Assert.Equal(["Settings..."], edit.Where(row => row.IsEnabled).Select(row => row.Title));
+        Assert.Equal(["Undo", "Redo", "", "Cut", "Copy", "Paste", "", "Select All", "Toggle Selection Mode", "", "Find", "Replace", "Find Next", "Find Previous", "", "Go to Line", "Go to Bracket", "", "Settings...", "Colorscheme..."], edit.Select(row => row.Title));
+        Assert.Equal(["ctrl+z", "ctrl+y", "", "ctrl+x", "ctrl+c", "ctrl+v", "", "ctrl+a", "ctrl+6", "", "ctrl+shift+f", "ctrl+h", "f3", "shift+f3", "", "ctrl+g", "ctrl+\\", "", "", "ctrl+k ctrl+t"], edit.Select(row => row.Keys));
+        Assert.Equal(["Settings...", "Colorscheme..."], edit.Where(row => row.IsEnabled).Select(row => row.Title));
 
         MenuRowView[] view = MenuRows(workbench, Menus.View);
         Assert.Equal(
@@ -566,6 +567,41 @@ public sealed class TermdeHostTests : IDisposable
             warning: ~/.termde/settings.toml line 6: ctrl+t runs test.missing, which is not a command, so it does nothing.
 
             1 error, 3 warnings.
+
+            """.ReplaceLineEndings(),
+            output.ToString());
+    }
+
+    /**
+    * <summary>
+    * --check-config names the colorscheme's file and reports its problems, and starting puts
+    * the scheme in use.
+    * </summary>
+    * <returns>A task that completes when the test is done.</returns>
+    */
+    [Fact]
+    public async Task CheckingTheConfigurationChecksTheColorscheme()
+    {
+        string schemes = Directory.CreateDirectory(Path.Combine(_folder, ".config", "termde", "colorschemes")).FullName;
+        await File.WriteAllTextAsync(Path.Combine(_folder, ".config", "termde", "config.toml"), "workbench.colorscheme = \"mine\"\n", TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(Path.Combine(schemes, "mine.toml"), "[ui]\neditro = { fg = \"red\" }\n", TestContext.Current.CancellationToken);
+        using IHost host = BuildHost(new CommandLineOptions { CheckConfig = true }, logProvider: null, new ColorSupport(true));
+        await StartHostedServicesAsync(host.Services);
+        Assert.Equal("mine", host.Services.GetRequiredService<IThemeService>().Current.Name);
+
+        using StringWriter output = new();
+        Assert.Equal(ExitCodes.Success, Program.CheckConfig(host.Services, output));
+        Assert.Equal(
+            """
+            Configuration files:
+              ~/.config/termde/config.toml
+              ~/.termde/settings.toml (not read: the folder is not a workspace)
+
+            Colorscheme mine: ~/.config/termde/colorschemes/mine.toml
+
+            warning: ~/.config/termde/colorschemes/mine.toml line 2: There is no theme token editro; did you mean editor?
+
+            1 warning.
 
             """.ReplaceLineEndings(),
             output.ToString());
@@ -986,14 +1022,22 @@ public sealed class TermdeHostTests : IDisposable
     * </summary>
     * <param name="options">The command line.</param>
     * <param name="logProvider">The log file provider, or null.</param>
+    * <param name="colors">Whether the terminal shows colors; found from the environment when null.</param>
     * <returns>The host.</returns>
     */
-    private IHost BuildHost(CommandLineOptions options, ILoggerProvider? logProvider)
+    private IHost BuildHost(CommandLineOptions options, ILoggerProvider? logProvider, ColorSupport? colors = null)
     {
         // The workspace is the temporary folder unless the test opens another, never the folder the tests run in
         options = options.Path is null ? options with { Paths = [_folder] } : options;
         XdgBaseDirectories baseDirectories = new(_ => null, _folder);
-        return TermdeHost.Build(options, baseDirectories, new XdgAppDirectories(baseDirectories), logProvider, services => services.AddSingleton<ITerminalDevice>(new RecordingTerminalDevice()));
+        return TermdeHost.Build(options, baseDirectories, new XdgAppDirectories(baseDirectories), logProvider, services =>
+        {
+            services.AddSingleton<ITerminalDevice>(new RecordingTerminalDevice());
+            if (colors is not null)
+            {
+                services.AddSingleton(colors);
+            }
+        });
     }
 
     /**

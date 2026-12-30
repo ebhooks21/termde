@@ -10,6 +10,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Termde.App.CommandLine;
 using Termde.Core.Configuration;
+using Termde.Core.Themes;
 using Termde.Sdk.Configuration;
 
 namespace Termde.App.Hosting;
@@ -33,6 +34,9 @@ internal sealed partial class ConfigurationLoading : IHostedService
     /** <summary>Loads and watches the files.</summary> */
     private readonly ConfigurationService _configuration;
 
+    /** <summary>Puts the colorscheme the files name in use, and watches its files.</summary> */
+    private readonly ColorschemeService _colorschemes;
+
     /** <summary>Tells whether termde only prints something and exits.</summary> */
     private readonly CommandLineOptions _options;
 
@@ -46,21 +50,23 @@ internal sealed partial class ConfigurationLoading : IHostedService
     * <param name="contributors">The features' settings.</param>
     * <param name="settings">Where the settings are registered.</param>
     * <param name="configuration">Loads and watches the files.</param>
+    * <param name="colorschemes">Puts the colorscheme the files name in use, and watches its files.</param>
     * <param name="options">The command line.</param>
     * <param name="logger">The log.</param>
     */
-    public ConfigurationLoading(IEnumerable<ISettingContributor> contributors, Settings settings, ConfigurationService configuration, CommandLineOptions options, ILogger<ConfigurationLoading> logger)
+    public ConfigurationLoading(IEnumerable<ISettingContributor> contributors, Settings settings, ConfigurationService configuration, ColorschemeService colorschemes, CommandLineOptions options, ILogger<ConfigurationLoading> logger)
     {
         _contributors = contributors;
         _settings = settings;
         _configuration = configuration;
+        _colorschemes = colorschemes;
         _options = options;
         _logger = logger;
     }
 
     /**
     * <summary>
-    * Registers the settings, loads the files, and starts watching them. A problem in a file
+    * Registers the settings, loads the files and the colorscheme they name, and starts watching them. A problem in a file
     * never stops termde: it is posted as a notification and the rest of the file applies.
     * </summary>
     * <param name="cancellationToken">Not used: reading two small files is quick.</param>
@@ -80,9 +86,11 @@ internal sealed partial class ConfigurationLoading : IHostedService
         }
 
         _configuration.Load();
+        _colorschemes.Load();
         if (!_options.ListKeys && !_options.CheckConfig)
         {
             _configuration.StartWatching();
+            _colorschemes.StartWatching();
         }
 
         return Task.CompletedTask;
@@ -98,6 +106,7 @@ internal sealed partial class ConfigurationLoading : IHostedService
     public Task StopAsync(CancellationToken cancellationToken)
     {
         _configuration.Dispose();
+        _colorschemes.Dispose();
         return Task.CompletedTask;
     }
 

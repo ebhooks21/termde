@@ -45,6 +45,10 @@ turning it off and on in the configuration file, and a narrow window), the setti
 config.toml, the workspace's settings by Ctrl+W, and a configuration file that is not valid
 TOML offered to be opened), syntax highlighting (C# and CMake files in color,
 a comment opened by typing coloring the lines below to the end of a long file, and undone),
+colorschemes (a user's scheme coloring every cell, changed while termde runs, and kept while its
+file is not valid TOML, the picker showing each scheme as its selection moves, Escape, a scheme
+chosen and written into config.toml, and exact colors brought down to 256 and 16 colors, or left
+out for a terminal that shows none),
 a workspace's session (quit and opened again with its tabs, the
 cursor and scroll position, the side panel's width, the Explorer's expanded folders, and
 the palette's recent commands back, in .termde/state beside its .gitignore, and a plain
@@ -96,7 +100,7 @@ state_dirs = []
 
 
 class Screen:
-    """The characters on screen after some output, their foreground colors and reverse video, and the cursor: text,
+    """The characters on screen after some output, their colors and reverse video, and the cursor: text,
     cursor positions, clears, colors and reverse video set by SGR, the cursor shown and hidden, and its shape (DECSCUSR).
     Control strings, such as OSC 52, are passed over, as terminals that do not use them pass over them."""
 
@@ -106,7 +110,7 @@ class Screen:
     def __init__(self, cols, rows, output=b""):
         self.cols, self.rows = cols, rows
         self.row = self.col = 0
-        self.foreground = None
+        self.foreground = self.background = None
         self.reverse = False
         self.cursor_visible = True
         self.cursor_style = 0
@@ -116,19 +120,26 @@ class Screen:
     def clear(self):
         self.cells = [[" "] * self.cols for _ in range(self.rows)]
         self.colors = [[None] * self.cols for _ in range(self.rows)]
+        self.backgrounds = [[None] * self.cols for _ in range(self.rows)]
         self.reversed = [[False] * self.cols for _ in range(self.rows)]
 
     def select_graphic_rendition(self, params):
-        """Follows the foreground color: a palette number, an (r, g, b) tuple, or None for the default."""
+        """Follows the colors: a palette number, an (r, g, b) tuple, or None for the default."""
         codes = [int(p) if p else 0 for p in params.split(";")]
         i = 0
         while i < len(codes):
             code = codes[i]
             if code == 0:
-                self.foreground = None
+                self.foreground = self.background = None
                 self.reverse = False
             elif code == 39:
                 self.foreground = None
+            elif code == 49:
+                self.background = None
+            elif 40 <= code <= 47:
+                self.background = code - 40
+            elif 100 <= code <= 107:
+                self.background = code - 100 + 8
             elif code == 7:
                 self.reverse = True
             elif code == 27:
@@ -140,10 +151,14 @@ class Screen:
             elif code in (38, 48) and i + 2 < len(codes) and codes[i + 1] == 5:
                 if code == 38:
                     self.foreground = codes[i + 2]
+                else:
+                    self.background = codes[i + 2]
                 i += 2
             elif code in (38, 48) and i + 4 < len(codes) and codes[i + 1] == 2:
                 if code == 38:
                     self.foreground = tuple(codes[i + 2:i + 5])
+                else:
+                    self.background = tuple(codes[i + 2:i + 5])
                 i += 4
             i += 1
 
@@ -182,6 +197,7 @@ class Screen:
                 if 0 <= self.row < self.rows and 0 <= self.col < self.cols:
                     self.cells[self.row][self.col] = ch
                     self.colors[self.row][self.col] = self.foreground
+                    self.backgrounds[self.row][self.col] = self.background
                     self.reversed[self.row][self.col] = self.reverse
                 self.col += 1
             i += 1
@@ -200,6 +216,14 @@ class Screen:
     def color(self, column, row):
         """The foreground color of a cell's text: a palette number, an (r, g, b) tuple, or None for the default."""
         return self.colors[row][column]
+
+    def background_at(self, column, row):
+        """The background color of a cell: a palette number, an (r, g, b) tuple, or None for the default."""
+        return self.backgrounds[row][column]
+
+    def all_backgrounds(self):
+        """Every background color on screen; None among them for cells in the terminal's own."""
+        return {color for row in self.backgrounds for color in row}
 
     def is_reversed(self, column, row):
         """Whether a cell is drawn in reverse video."""
@@ -221,7 +245,7 @@ def report(name, ok, detail=""):
 class Termde:
     """termde running in a new pseudo-terminal, as the session leader (like a terminal's shell)."""
 
-    def __init__(self, cols=100, rows=30, args=(), config=None, files=None, data_in=None, setup=None, workspace=None):
+    def __init__(self, cols=100, rows=30, args=(), config=None, files=None, data_in=None, setup=None, workspace=None, colorschemes=None, env=None):
         self.cols, self.rows = cols, rows
         self.master, slave = os.openpty()
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
@@ -237,6 +261,9 @@ class Termde:
         state_dirs.extend((self.state, self.config_home, self.workspace, self.data_home))
         if config is not None:
             self.write_config(config)
+        for name, text in (colorschemes or {}).items():
+            self.write_colorscheme(name, text)
+        overrides = env or {}
         env = dict(os.environ, TERM="xterm-256color", XDG_STATE_HOME=self.state, XDG_CONFIG_HOME=self.config_home,
                    XDG_DATA_HOME=self.data_home)
 
@@ -244,6 +271,12 @@ class Termde:
         # clipboard, and copies come out as OSC 52, which the checks can see
         env.pop("DISPLAY", None)
         env.pop("WAYLAND_DISPLAY", None)
+
+        # What a check says about the terminal, such as its colors; None takes a variable out
+        for name, value in overrides.items():
+            env.pop(name, None)
+            if value is not None:
+                env[name] = value
 
         # Files of the workspace that are not opened, such as its .termde folder's
         for name, text in (setup or {}).items():
@@ -342,11 +375,18 @@ class Termde:
         return os.path.join(self.config_home, "termde", "config.toml")
 
     def write_config(self, text):
+        self.replace_file(self.config_file(), text)
+
+    def write_colorscheme(self, name, text):
+        self.replace_file(os.path.join(self.config_home, "termde", "colorschemes", name + ".toml"), text)
+
+    @staticmethod
+    def replace_file(path, text):
         # Written next to the file and renamed over it, as many editors save
-        os.makedirs(os.path.dirname(self.config_file()), exist_ok=True)
-        with open(self.config_file() + ".tmp", "w") as file:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path + ".tmp", "w") as file:
             file.write(text)
-        os.replace(self.config_file() + ".tmp", self.config_file())
+        os.replace(path + ".tmp", path)
 
     def wait_for_log(self, needle, timeout=5.0):
         deadline = time.monotonic() + timeout
@@ -1001,8 +1041,8 @@ if started(t, "settings editor"):
     t.wait_for_screen(lambda s: "Trust Workspace?" in s.text())
     t.send(b"\x1b[D\r")  # left, enter: trust it, so its settings apply
     t.wait_for_screen(lambda s: "Trust Workspace?" not in s.text() and s.part(2, EDITOR).startswith("    1 word word"))
-    t.send(b"\x1be\x1b[A")  # alt+e, up to the last item
-    report("Settings... ends the Edit menu", t.wait_for_screen(lambda s: menu_item_selected(s, "Settings...")))
+    t.send(b"\x1be\x1b[A\x1b[A")  # alt+e, up to the last item but one
+    report("Settings... is above Colorscheme... at the end of the Edit menu", t.wait_for_screen(lambda s: menu_item_selected(s, "Settings...")))
     t.send(b"\r")
     # In 100 by 30 the box is in columns 10 to 89 and rows 3 to 26; its rows take 60 percent of it, the line down in column 57
     report("it opens the user's settings over most of the window, each with its value, marked where it is not the default, the first described beside them",
@@ -1029,7 +1069,7 @@ if started(t, "settings editor"):
     t.wait_for_screen(lambda s: "Settings (" not in s.text())
     t.write_config("[editor\n")
     t.wait_for_screen(lambda s: "Error: Configuration" in s.text())
-    t.send(b"\x1be\x1b[A\r")
+    t.send(b"\x1be\x1b[A\x1b[A\r")
     t.wait_for_screen(lambda s: "┌─ User Settings (" in s.text())
     t.send(b"\r")
     report("with config.toml not valid TOML, a change says so, and offers to open it",
@@ -1202,17 +1242,18 @@ if started(t, "menu bar"):
                              and not s.is_reversed(2, 0) and s.is_reversed(8, 0) and s.is_reversed(2, 2) and not s.is_reversed(2, 3) and s.cursor() is None))
     t.send(b"\x1b[C")  # right
     # Find has Ctrl+Shift+F while the File Finder has Ctrl+F
-    report("Right opens the next menu, Edit, with the editing, clipboard, and find commands and the standard preset's keys, and Settings",
-           t.wait_for_screen(lambda s: [s.part(r, 6, 46) for r in range(1, 22)] == ["┌──────────────────────────────────────┐", "│ Undo                    ctrl+z       │",
-                                                                                      "│ Redo                    ctrl+y       │", "├──────────────────────────────────────┤",
-                                                                                      "│ Cut                     ctrl+x       │", "│ Copy                    ctrl+c       │",
-                                                                                      "│ Paste                   ctrl+v       │", "├──────────────────────────────────────┤",
-                                                                                      "│ Select All              ctrl+a       │", "│ Toggle Selection Mode   ctrl+6       │",
-                                                                                      "├──────────────────────────────────────┤", "│ Find                    ctrl+shift+f │",
-                                                                                      "│ Replace                 ctrl+h       │", "│ Find Next               f3           │",
-                                                                                      "│ Find Previous           shift+f3     │", "├──────────────────────────────────────┤",
-                                                                                      "│ Go to Line              ctrl+g       │", "│ Go to Bracket           ctrl+\\       │", "├──────────────────────────────────────┤",
-                                                                                      "│ Settings...                          │", "└──────────────────────────────────────┘"]
+    report("Right opens the next menu, Edit, with the editing, clipboard, and find commands and the standard preset's keys, Settings, and Colorscheme",
+           t.wait_for_screen(lambda s: [s.part(r, 6, 47) for r in range(1, 23)] == ["┌───────────────────────────────────────┐", "│ Undo                    ctrl+z        │",
+                                                                                      "│ Redo                    ctrl+y        │", "├───────────────────────────────────────┤",
+                                                                                      "│ Cut                     ctrl+x        │", "│ Copy                    ctrl+c        │",
+                                                                                      "│ Paste                   ctrl+v        │", "├───────────────────────────────────────┤",
+                                                                                      "│ Select All              ctrl+a        │", "│ Toggle Selection Mode   ctrl+6        │",
+                                                                                      "├───────────────────────────────────────┤", "│ Find                    ctrl+shift+f  │",
+                                                                                      "│ Replace                 ctrl+h        │", "│ Find Next               f3            │",
+                                                                                      "│ Find Previous           shift+f3      │", "├───────────────────────────────────────┤",
+                                                                                      "│ Go to Line              ctrl+g        │", "│ Go to Bracket           ctrl+\\        │", "├───────────────────────────────────────┤",
+                                                                                      "│ Settings...                           │", "│ Colorscheme...          ctrl+k ctrl+t │",
+                                                                                      "└───────────────────────────────────────┘"]
                              and "Close Tab" not in s.text()))
     t.send(b"\x1b[C\x1b[C")  # right, right
     # The folder opened is not a workspace: it can become one, and there is nothing to trust, so those items are disabled
@@ -1548,6 +1589,83 @@ if started(t, "input"):
     report("escape, up, ctrl+f5, alt+x arrive as the bound sequence and quit", code == 0, f"exit {code}")
     report("mouse and input reports off before the screen is given back", (MOUSE_OFF + INPUT_REPORTS_OFF + LEAVE) in t.output[-128:])
     report("no keyboard protocol without a reply", KEYBOARD_PUSH not in t.output and KEYBOARD_POP not in t.output)
+
+print("=== colorschemes ===")
+MINE = """
+[meta]
+name = "Mine"
+extends = "default-dark"
+
+[palette]
+bg = "#102030"
+paper = "#405060"
+
+[ui]
+"statusbar" = { fg = "bright", bg = "paper" }
+
+[syntax]
+"storage" = { fg = "#abcdef" }
+"""
+USE_MINE = '[workbench]\ncolorscheme = "mine"\n'
+SAMPLE = {"a.cs": "public class A\n{\n}\n"}
+TRUE_COLOR = {"COLORTERM": "truecolor", "NO_COLOR": None}
+PAPER = (0x40, 0x50, 0x60)
+t = Termde(cols=80, rows=24, config=USE_MINE, colorschemes={"mine": MINE}, files=SAMPLE, env=TRUE_COLOR)
+if started(t, "colorschemes"):
+    # The gutter takes 6 columns, then the text; row 4 is not the cursor's line
+    TEXT = EDITOR + 6
+    report("a user's colorscheme is drawn from the start, in exact colors, every cell in one of its own",
+           t.wait_for_screen(lambda s: s.background_at(70, 10) == (0x10, 0x20, 0x30) and s.background_at(1, 23) == PAPER
+                             and s.color(TEXT, 2) == (0xab, 0xcd, 0xef) and None not in s.all_backgrounds()))
+    t.write_colorscheme("mine", MINE.replace("#102030", "#203040").replace("#abcdef", "#fedcba"))
+    report("a change to its file shows at once, in the interface and in the code",
+           t.wait_for_screen(lambda s: s.background_at(70, 10) == (0x20, 0x30, 0x40) and s.color(TEXT, 2) == (0xfe, 0xdc, 0xba)
+                             and None not in s.all_backgrounds()))
+    t.write_colorscheme("mine", MINE + "[ui\n")
+    report("one that is not valid TOML is reported, and the colors stay",
+           t.wait_for_screen(lambda s: "mine.toml line" in s.text() and "stays as it was" in s.text() and s.background_at(70, 3) == (0x20, 0x30, 0x40)))
+    t.write_colorscheme("mine", MINE)
+    report("and once it is mended it shows", t.wait_for_screen(lambda s: s.background_at(70, 3) == (0x10, 0x20, 0x30)))
+
+    def selected(s, title):
+        """Whether the picker is open with a scheme selected, whose row is the only one in the selection's color."""
+        rows = [row for row in range(24) if f" {title}" in s.line(row) and "┌─" not in s.line(row)]
+        return "┌─ Colorscheme " in s.text() and any(s.background_at(line.index(title), row) != s.background_at(line.index(title), row + 1)
+                                                     for row in rows for line in [s.line(row)])
+
+    t.send(b"\x0b\x14")  # ctrl+k ctrl+t
+    report("Ctrl+K Ctrl+T lists the colorschemes, the one in use selected",
+           t.wait_for_screen(lambda s: selected(s, "Mine") and "Default Dark" in s.text() and "High Contrast" in s.text() and s.background_at(1, 23) == PAPER))
+    t.send(b"\x1b[A\x1b[A")  # up, up: High Contrast, then Default Light
+    report("each shows as the selection moves to it", t.wait_for_screen(lambda s: selected(s, "Default Light") and s.background_at(70, 3) == (0xfb, 0xfb, 0xfc)))
+    t.send(b"\x1b")
+    report("Escape goes back to the one in use",
+           t.wait_for_screen(lambda s: "┌─ Colorscheme " not in s.text() and s.background_at(70, 3) == (0x10, 0x20, 0x30)) and open(t.config_file()).read() == USE_MINE)
+    t.send(b"\x0b\x14")
+    t.wait_for_screen(lambda s: selected(s, "Mine"))
+    t.send(b"light\r")
+    report("Enter uses the one chosen, and writes it in config.toml",
+           t.wait_for_screen(lambda s: "┌─ Colorscheme " not in s.text() and s.background_at(70, 3) == (0xfb, 0xfb, 0xfc) and None not in s.all_backgrounds())
+           and open(t.config_file()).read() == USE_MINE.replace("mine", "default-light"))
+    t.send(b"\x11")
+    report("Ctrl+Q exits with 0", t.wait_exit() == 0)
+
+for label, variables, fits in (("256 colors", {"COLORTERM": None, "NO_COLOR": None}, lambda color: isinstance(color, int)),
+                               ("16 colors", {"TERM": "linux", "COLORTERM": None, "NO_COLOR": None}, lambda color: isinstance(color, int) and color < 16)):
+    t = Termde(cols=80, rows=24, config='[workbench]\ncolorscheme = "default-dark"\n', files=SAMPLE, env=variables)
+    if started(t, label):
+        report(f"exact colors are brought down to {label}, the text and the status bar still told apart",
+               t.wait_for_screen(lambda s: all(fits(color) for color in s.all_backgrounds()) and fits(s.color(TEXT, 2)) and "public class A" in s.text()
+                                 and s.color(TEXT, 2) != s.background_at(TEXT, 2)))
+        t.send(b"\x11")
+        report("Ctrl+Q exits with 0", t.wait_exit() == 0)
+
+t = Termde(cols=80, rows=24, config='[workbench]\ncolorscheme = "default-dark"\n', env={"NO_COLOR": "1"})
+if started(t, "no color"):
+    report("with NO_COLOR the default theme stays, whose status bar is in reverse video",
+           t.wait_for_screen(lambda s: s.is_reversed(1, 23) and s.all_backgrounds() == {None}))
+    t.send(b"\x11")
+    report("Ctrl+Q exits with 0", t.wait_exit() == 0)
 
 print("=== input: the kitty keyboard protocol ===")
 t = Termde(args=("--log-level", "debug"), config="""
