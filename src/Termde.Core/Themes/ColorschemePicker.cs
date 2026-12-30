@@ -43,10 +43,7 @@ public sealed class ColorschemePicker : ICommandContributor, IKeyBindingContribu
     private readonly ISettings _settings;
 
     /** <summary>Writes the scheme chosen.</summary> */
-    private readonly ConfigurationWriter _writer;
-
-    /** <summary>Names the files written.</summary> */
-    private readonly ConfigurationService _configuration;
+    private readonly SettingChanger _changer;
 
     /** <summary>Says what went wrong.</summary> */
     private readonly INotificationService _notifications;
@@ -59,8 +56,7 @@ public sealed class ColorschemePicker : ICommandContributor, IKeyBindingContribu
     * <param name="colorschemes">Shows them.</param>
     * <param name="dialogs">Shows the list.</param>
     * <param name="settings">Names the scheme in use, and the layer that sets it.</param>
-    * <param name="writer">Writes the scheme chosen.</param>
-    * <param name="configuration">Names the files written.</param>
+    * <param name="changer">Writes the scheme chosen.</param>
     * <param name="notifications">Says what went wrong.</param>
     */
     public ColorschemePicker(
@@ -68,16 +64,14 @@ public sealed class ColorschemePicker : ICommandContributor, IKeyBindingContribu
         ColorschemeService colorschemes,
         IDialogService dialogs,
         ISettings settings,
-        ConfigurationWriter writer,
-        ConfigurationService configuration,
+        SettingChanger changer,
         INotificationService notifications)
     {
         _catalog = catalog;
         _colorschemes = colorschemes;
         _dialogs = dialogs;
         _settings = settings;
-        _writer = writer;
-        _configuration = configuration;
+        _changer = changer;
         _notifications = notifications;
     }
 
@@ -141,7 +135,7 @@ public sealed class ColorschemePicker : ICommandContributor, IKeyBindingContribu
                 cancellationToken);
             if (chosen is not null)
             {
-                await WriteAsync(chosen.Value.Name, cancellationToken);
+                await _changer.ChangeAsync(WorkbenchSettings.ColorschemeSetting, chosen.Value.Name, NotificationSource, cancellationToken);
             }
         }
         finally
@@ -166,30 +160,6 @@ public sealed class ColorschemePicker : ICommandContributor, IKeyBindingContribu
         else
         {
             _colorschemes.Preview(item.Value);
-        }
-    }
-
-    /**
-    * <summary>
-    * Writes the scheme in the file that sets it: the workspace's when that does, since the
-    * user's would not show, or else the user's. The default is no scheme, so it takes the
-    * setting out of the user's file, as the settings editor does with a default.
-    * </summary>
-    * <param name="name">The scheme's name.</param>
-    * <param name="cancellationToken">Cancels the wait for changes written before.</param>
-    * <returns>A task that completes when it is written and in use, or the reason it could not be is posted.</returns>
-    */
-    private async Task WriteAsync(string name, CancellationToken cancellationToken)
-    {
-        ConfigurationLayer layer = _settings.GetLayer(WorkbenchSettings.ColorschemeSetting) == ConfigurationLayer.Workspace ? ConfigurationLayer.Workspace : ConfigurationLayer.User;
-        string? value = layer == ConfigurationLayer.User && name == ThemeService.DefaultThemeName ? null : name;
-        ConfigurationEdit edit = await _writer.SetAsync(layer, WorkbenchSettings.ColorschemeSetting, value, cancellationToken);
-        if (edit.Outcome is ConfigurationEditOutcome.InvalidFile or ConfigurationEditOutcome.Failed)
-        {
-            _notifications.Post(
-                NotificationSeverity.Error,
-                $"Cannot change {WorkbenchSettings.ColorschemeSetting.Key} in {_configuration.GetLocation(layer)}: {edit.Problem}",
-                NotificationSource);
         }
     }
 

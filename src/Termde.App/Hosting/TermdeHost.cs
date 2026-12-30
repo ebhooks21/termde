@@ -314,6 +314,7 @@ internal static class TermdeHost
             services.GetRequiredService<XdgBaseDirectories>().Home));
         services.AddSingleton<ConfigurationService>();
         services.AddSingleton<ConfigurationWriter>();
+        services.AddSingleton<SettingChanger>();
 
         // The file types, which the configuration's associations and settings for file types name; each feature adds its own
         services.AddSingleton<IFileTypeContributor, BuiltInFileTypes>();

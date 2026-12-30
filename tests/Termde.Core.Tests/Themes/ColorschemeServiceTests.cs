@@ -390,7 +390,7 @@ public sealed class ColorschemeServiceTests : IDisposable
     private void Start(bool watch = false, bool showsColors = true)
     {
         _service = new ColorschemeService(_catalog, _themes, _settings, new ColorSupport(showsColors), _notifications, _events, _loop, TimeProvider.System, NullLogger<ColorschemeService>.Instance);
-        foreach (CommandDefinition command in new ColorschemePicker(_catalog, _service, _workbench, _settings, _writer, _configuration, _notifications).GetCommands())
+        foreach (CommandDefinition command in new ColorschemePicker(_catalog, _service, _workbench, _settings, new SettingChanger(_settings, _writer, _configuration, _notifications), _notifications).GetCommands())
         {
             _registry.Register(command);
         }
