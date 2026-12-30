@@ -16,6 +16,7 @@ using Termde.Core.Context;
 using Termde.Core.Events;
 using Termde.Core.Keymaps;
 using Termde.Core.Notifications;
+using Termde.Core.Sessions;
 using Termde.Core.Themes;
 using Termde.Core.Views;
 using Termde.Sdk.Commands;
@@ -23,6 +24,7 @@ using Termde.Sdk.Input;
 using Termde.Sdk.Keymaps;
 using Termde.Sdk.Keys;
 using Termde.Sdk.Views;
+using Tomlyn.Model;
 
 namespace Termde.Core.Tests.Commands;
 
@@ -169,6 +171,35 @@ public sealed class CommandPaletteTests : IDisposable
 
         Run("beta");
         Assert.Equal(["test.beta", "test.typed"], _palette.Recent);
+    }
+
+    /**
+    * <summary>
+    * The commands run lately are kept in the session, and come first again once restored:
+    * each once, without empty ids, at most the palette's limit; none run keeps nothing.
+    * </summary>
+    */
+    [Fact]
+    public void TheRecentCommandsAreKeptInTheSession()
+    {
+        ISessionPart part = _palette;
+        Assert.Equal(CommandPalette.SessionPartName, part.Name);
+        SessionTable nothing = new(new TomlTable(), "/workspace");
+        part.Save(nothing);
+        Assert.True(nothing.IsEmpty);
+
+        SessionTable table = new(new TomlTable(), "/workspace");
+        table.Set("recent", ["test.typed", string.Empty, "test.beta", "test.typed", .. Enumerable.Range(0, 60).Select(index => $"gone.{index}")]);
+        part.Restore(table);
+        Assert.Equal(CommandPalette.RecentLimit, _palette.Recent.Count);
+        Assert.Equal(["test.typed", "test.beta", "gone.0"], _palette.Recent.Take(3));
+        Press("ctrl+p");
+        Assert.Equal(["Test: Typed", "Test: Beta", "File: Quit"], Rows().Take(3).Select(row => row.TrimEnd().Split("  ")[0]));
+        Press("escape");
+
+        SessionTable saved = new(new TomlTable(), "/workspace");
+        part.Save(saved);
+        Assert.Equal(_palette.Recent, saved.GetStrings("recent"));
     }
 
     /**

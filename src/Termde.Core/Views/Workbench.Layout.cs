@@ -133,6 +133,24 @@ public sealed partial class Workbench
         };
     }
 
+    /**
+    * <summary>
+    * The view on top of a panel: the one it shows, or would show if it is hidden.
+    * </summary>
+    * <param name="region">The panel.</param>
+    * <returns>The view's id; null when the panel has no view open.</returns>
+    * <exception cref="ArgumentException">The region is not a panel.</exception>
+    */
+    public string? GetPanelViewId(WorkbenchRegion region)
+    {
+        if (region is not (WorkbenchRegion.SidePanel or WorkbenchRegion.BottomPanel))
+        {
+            throw new ArgumentException($"The {region} is not a panel.", nameof(region));
+        }
+
+        return _views[region] is [.., OpenView top] ? top.Id : null;
+    }
+
     /** <inheritdoc/> */
     public void SetPanelSize(WorkbenchRegion region, int size)
     {

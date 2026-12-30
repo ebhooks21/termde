@@ -5,13 +5,14 @@
 * entries at its top, or each folder as a top item when the workspace has several. Each folder
 * is listed when it is expanded, folders first and then files by name, with what git ignores
 * dimmed or left out and .git never shown; the folders in sight are watched, so the tree
-* follows files created, deleted, and renamed; and the active editor's file is selected as
-* editors change.
+* follows files created, deleted, and renamed; the active editor's file is selected as
+* editors change; and the folders expanded are kept in the session.
 */
 
 using Microsoft.Extensions.Logging;
 using Termde.Core.Editors;
 using Termde.Core.Files;
+using Termde.Core.Sessions;
 using Termde.Core.Views;
 using Termde.Sdk.Configuration;
 using Termde.Sdk.Events;
@@ -28,7 +29,7 @@ namespace Termde.Core.Explorer;
 * runs on the editor's loop.
 * </summary>
 */
-public sealed partial class FileExplorer : ITreeDataProvider, IDisposable
+public sealed partial class FileExplorer : ITreeDataProvider, ISessionPart, IDisposable
 {
     /** <summary>The view's id, which is also its icon bar entry's.</summary> */
     public const string ViewId = "explorer";
@@ -38,6 +39,12 @@ public sealed partial class FileExplorer : ITreeDataProvider, IDisposable
 
     /** <summary>What the view says when the folder has nothing to show.</summary> */
     public const string EmptyText = "The folder is empty.";
+
+    /** <summary>The Explorer's table in the session file.</summary> */
+    public const string SessionPartName = "explorer";
+
+    /** <summary>The key of the expanded folders in the Explorer's table.</summary> */
+    private const string ExpandedKey = "expanded";
 
     /** <summary>Git's own folder, never shown: a folder in a repository, a file in a worktree or submodule.</summary> */
     private const string GitFolder = ".git";
@@ -387,6 +394,37 @@ public sealed partial class FileExplorer : ITreeDataProvider, IDisposable
     {
         _listed.RemoveWhere(folder => FilePaths.IsAtOrBelow(folder, id));
         _watcher.Unwatch(id);
+    }
+
+    /** <inheritdoc/> */
+    string ISessionPart.Name => SessionPartName;
+
+    /** <inheritdoc/> */
+    void ISessionPart.Save(SessionTable table)
+    {
+        ArgumentNullException.ThrowIfNull(table);
+        IReadOnlyList<string> expanded = ExpandedFolders;
+        if (expanded.Count > 0)
+        {
+            table.SetPaths(ExpandedKey, expanded);
+        }
+    }
+
+    /**
+    * <summary>
+    * Expands the folders that were expanded, those that still exist, so a folder deleted
+    * since is forgotten with the next save.
+    * </summary>
+    * <param name="table">The Explorer's table.</param>
+    */
+    void ISessionPart.Restore(SessionTable table)
+    {
+        ArgumentNullException.ThrowIfNull(table);
+        string[] folders = [.. table.GetPaths(ExpandedKey).Where(Directory.Exists)];
+        if (folders.Length > 0)
+        {
+            ExpandFolders(folders);
+        }
     }
 
     /** <summary>Stops watching and following the active editor.</summary> */
