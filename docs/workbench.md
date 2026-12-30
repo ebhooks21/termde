@@ -410,6 +410,7 @@ For the view the editor area shows, the workbench makes these segments each time
 | Segment | Shows | End and order | Priority |
 |---|---|---|---|
 | `workbench.mode` | Vim's mode in Vim mode ([vim-mode.md](vim-mode.md)), in `statusbar.mode.*`; `Selecting` while the editor is in selection mode ([editor.md](editor.md#selecting)), in `statusbar.mode` | left, -200 | 150 |
+| `workbench.inputNote` | What else the way of editing says, such as `recording @a` in Vim mode, in `statusbar.pending-keys` | left, -199 | 150 |
 | `workbench.pendingInput` | What is typed so far of a Vim command, such as `2d`, in `statusbar.pending-keys` | right, 0 | as a message |
 | `workbench.file` | The file's path from the workspace folder; a file elsewhere by its whole path, with `~` for the home folder; an untitled buffer by its name (`Untitled-1`). Then `[RO]` (a lock with Nerd Font icons) while the file is read-only, and `●` while it has unsaved changes | left, -100 | 100, shortened from its start |
 | `workbench.lines` | The cursor's line out of the lines and how far through them it is (`Ln 42/311 13%`); for a text view, the lines it shows (`3-24 of 140`, or `empty`) | right, 100 | 50 |
@@ -448,7 +449,7 @@ Control characters in a segment's text are shown as `^X`. The separator is `│`
 The branch (version control, Phase 10) will be a segment at the left before the file, and the file type (`filetype-detection`, Phase 6) one at the right between the cursor and the encoding, each set by its feature.
 
 ## A way of editing with modes
-`Workbench.EditorInput` takes an `IEditorInput`, a way of editing that has the first say in the editor with the focus: keys nothing is bound to go to its `Press`, which types them (false) or not, and pastes to its `Paste`. Its `View` says what the status bar shows as the mode and as pending, and the cursor's shape. `RefreshEditorInput` redraws them. Vim mode is one ([vim-mode.md](vim-mode.md#how-it-works)); without one, keys are typed.
+`Workbench.EditorInput` takes an `IEditorInput`, a way of editing that has the first say in the editor with the focus: keys nothing is bound to go to its `Press`, which types them (false) or not, and pastes to its `Paste`. Its `View` says what the status bar shows as the mode, beside it, and as pending, and the cursor's shape. `RefreshEditorInput` redraws them. Vim mode is one ([vim-mode.md](vim-mode.md#how-it-works)); without one, keys are typed.
 
 ## Notifications
 Every notification (`NotificationPosted`, and those posted before the frontend started) is shown, at most three at a time, for 5 seconds (information), 10 seconds (warnings), or 15 seconds (errors). All of them stay in the log and in `INotificationService.Recent`.

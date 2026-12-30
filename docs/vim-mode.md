@@ -10,7 +10,7 @@ Any of these does it, at once and while termde runs:
 Turned off, termde goes back to the standard preset's keys. What you were typing stays, as one step to undo, and selected text stays selected.
 
 ## The modes
-The status bar shows the mode first at the left, and at the right what is typed so far of a command, such as `2"ad`.
+The status bar shows the mode first at the left, `recording @a` beside it while a macro is recorded, and at the right what is typed so far of a command, such as `2"ad`.
 
 | Mode | Shown as | Cursor | Condition (`vimState`) |
 |---|---|---|---|
@@ -45,7 +45,7 @@ Commands follow Vim's grammar, `[count]["register]operator[count]motion`. Counts
 | `d`, `c`, `y` with a motion or a text object; `dd`, `cc`, `yy` | Delete, change (delete and start typing), or copy; doubled, whole lines |
 | `>`, `<`, `=` with one; `>>`, `<<`, `==` | Indent the lines a level more or less, or as their language has them |
 | `g u`, `g U`, `g ~` with one; `g u u`, `g U U`, `g ~ ~` | Make lowercase or uppercase, or swap the case |
-| `p`, `P` | Put what was last deleted, changed, or copied after or before the cursor; lines go below or above |
+| `p`, `P` | Put what was last deleted, changed, or copied, or the [register](#registers) named, after or before the cursor; lines go below or above |
 | `x`, `delete`, `X` | Delete the characters at the cursor, or before it |
 | `D`, `C`, `Y` | Delete or change to the line's end; copy the line |
 | `s`, `S` | Change the characters at the cursor, or the line |
@@ -55,11 +55,15 @@ Commands follow Vim's grammar, `[count]["register]operator[count]motion`. Counts
 | `i`, `a`, `I`, `A`, `o`, `O` | Insert before or after the cursor, at the line's start or end, or on a new line below or above |
 | `R` | Replace mode: type over the text; Backspace puts back what was there |
 | `v`, `V`, `ctrl+v` | Select by characters, lines, or a block; again to stop |
+| `g v` | Select what was last selected again |
 | `o`, `O` while selecting | To the selection's other end, or a block's other side |
 | `i` or `a` and a text object while selecting | Select it; again takes in more |
 | `d`, `c`, `y`, `x`, `s`, `I`, `A` while selecting | Delete, change, copy, or insert at the start or end; on a block, on every line of it |
 | `>`, `<`, `=`, `u`, `U`, `~`, `r`, `J`, `g J`, `p`, `P` while selecting | The same to what is selected. A count before `>` or `<` is how many levels; `p` keeps the text it replaces, and `P` does not |
 | `D`, `X`, `Y`, `C`, `S`, `R` while selecting | Delete, copy, or change whole lines; `D` and `C` take a block to the ends of its lines |
+| `m` and a letter; `` ` `` or `'` and a letter | Set a [mark](#marks-and-jumps), and go to it, or to its line |
+| `ctrl+o`, `tab` | Back to where the last jump started, and forward again; a count goes further |
+| `q` and a letter, `q`; `@` and a letter, `@ @` | Record a [macro](#macros) until the second `q`, and play it, or the last one again |
 | `u`, `ctrl+r` | Undo and redo |
 | `.` | Make the last change again, with a new count if one is typed |
 | `escape`, `ctrl+c` | Back to Normal mode |
@@ -81,8 +85,44 @@ After an operator or while selecting, `i` (inner) and `a` (around) with one of t
 
 A count takes more words, sentences, or paragraphs, or brackets and tags further out: `d2i(`.
 
+### Registers
+`"` and a character before a command say where the text it deletes or copies goes, or where the text it puts comes from: `"ayy` copies the line to `a`, and `"ap` puts it.
+
+| Register | What it holds |
+|---|---|
+| none, or `"` | What was last deleted or copied, wherever that went |
+| `a` to `z` | What you put there; `A` to `Z` add to it |
+| `0` | What was last copied without naming a register |
+| `1` to `9` | The last text deleted that was more than part of a line, and those before it. `"1p` and then `.` puts one after another |
+| `-` | The last text deleted within a line |
+| `_` | Nothing: text deleted to it is gone, and the other registers stay |
+| `+`, `*` | The desktop's clipboard, and the primary selection |
+| `.`, `%`, `#` | The text last typed, the file's path from the workspace folder, and that of the file shown before it; these cannot be written |
+
+The clipboard is used only when named, as in Vim. Text from another program that ends with a line break is put as lines. Keys typed while the clipboard is being read wait for it; one that cannot be read or written says so in a notification.
+
+### Marks and jumps
+`ma` marks the cursor's place as `a`. `` `a `` goes there, and `'a` to the first character of its line; after an operator, `` d`a `` takes the text up to the mark, and `d'a` whole lines. Marks `a` to `z` belong to their file. `A` to `Z` are one place each in any file, which opens again if it was closed. A mark follows its line, and goes when the line is deleted; undo brings both back.
+
+| Mark | Where it is |
+|---|---|
+| `'`, `` ` `` | Where the last jump started: `` `` `` goes back and forth |
+| `[`, `]` | The start and end of the text last changed, copied, or put |
+| `<`, `>` | The start and end of the last selection |
+| `.`, `^` | The last change, and where Insert mode last ended |
+| `"` | The cursor when the file was last left for another |
+
+Going far is a jump: `G`, `g g`, `%`, `{`, `}`, `H`, `M`, `L`, a mark, and showing another file. The last 100 are kept for Ctrl+O and Tab (Ctrl+I, which most terminals send as Tab), across files.
+
+### Macros
+`qa` records the keys typed until the next `q` in register `a`, and `3@a` plays them three times. A command that fails, such as `j` on the last line, ends all that is being played, so a large count works through a list to its end. **Ctrl+C** stops a macro that does not end. Everything a macro did in a file is one step to undo.
+
+A macro is text: `"ap` puts it in a file, Escape and the like as control characters and other keys by name, and after changing it, `"ayy` or `"ay$` keeps it again. What is recorded is the keys you type, also those of the menus and dialogs, but not the mouse.
+
+Registers, marks, and jumps last until termde quits.
+
 ### Other keys
-Ctrl+B shows and hides the side panel only in Insert and Replace mode, or with the focus elsewhere, since it scrolls here; View > Toggle Side Panel does it in any mode. Of the other presets' keys, these work in Vim mode too: Ctrl+S saves, F3 and Shift+F3 find, and Ctrl+K P copies the file's path; so do the keys every preset has, such as Ctrl+P for the command palette, Ctrl+Q, F6, and F10. Ctrl+C no longer copies, nor Ctrl+V pastes: use Edit > Copy and Edit > Paste. `y` and `p` do not use the clipboard until registers arrive. Escape in Normal mode closes the find bar. In the Explorer and other trees, `h`, `j`, `k`, `l`, `g g`, and `G` move.
+Ctrl+B shows and hides the side panel only in Insert and Replace mode, or with the focus elsewhere, since it scrolls here; View > Toggle Side Panel does it in any mode. Of the other presets' keys, these work in Vim mode too: Ctrl+S saves, F3 and Shift+F3 find, and Ctrl+K P copies the file's path; so do the keys every preset has, such as Ctrl+P for the command palette, Ctrl+Q, F6, and F10. Ctrl+C no longer copies, nor Ctrl+V pastes: use `"+y` and `"+p`, or Edit > Copy and Edit > Paste. Ctrl+O goes back a jump; File > Open File opens a file. Escape in Normal mode closes the find bar. In the Explorer and other trees, `h`, `j`, `k`, `l`, `g g`, and `G` move.
 
 The mouse and the menus work in every mode. Text selected with the mouse or by Select All is a Visual selection. A paste of the terminal's goes after the cursor in Normal mode.
 
@@ -96,10 +136,13 @@ command = "vim.escape"
 when = "vimState == insert"
 ```
 
-The conditions are `vimMode` (it is on), `vimState` (from the table above, or `character` while a register's name, the character `f`, `t`, or `r` takes, or a text object's is awaited), `vimCommands` (motions and operators apply), `vimVisual`, and `vimCount` (a count is being typed). `termde --list-keys` lists the bindings.
+The conditions are `vimMode` (it is on), `vimState` (from the table above, or `character` while a register's name, the character `f`, `t`, or `r` takes, a mark's or a macro's name, or a text object's is awaited), `vimCommands` (motions and operators apply), `vimVisual`, and `vimCount` (a count is being typed). `termde --list-keys` lists the bindings.
 
 ## Where it differs from Vim
-- There is one place for text to put, whichever register is named, and it is not the clipboard. Registers come with `vim-registers-marks-macros`.
+- The expression register (`"=`) is not there, as it needs Vim's script language. `":` and `"/` are empty until the command line and search arrive.
+- `` d`A `` and `v'A` do nothing when the mark is in another file.
+- Keys with no character in Vim, such as an arrow, are written in a macro's register by termde's names, such as `left`, not in Vim's codes.
+- A macro cannot play itself more than 1,000 deep except as its last command, which can go on for as long as you like.
 - `=` indents by the language's own rules ([editor.md](editor.md#indenting-lines-again)), not by Vim's for C or an external program. It leaves Python, YAML, and other languages in which indentation has a meaning alone, and files of a language it has no rules for.
 - `>` and `<` move lines by the editor's indentation settings (`editor.tab-size`, `editor.insert-spaces`, and what the file is found to use), in place of `shiftwidth`.
 - `.` after `p` or `P` over a selection puts the text again. Vim's only deletes as much again.
@@ -115,12 +158,15 @@ The conditions are `vimMode` (it is on), `vimState` (from the table above, or `c
 - After a click or an arrow key in Insert mode, undo still takes back everything typed since the mode was entered. Vim starts a new step there.
 
 ## How it works
-`VimEngine` (`Termde.Core/Vim`) holds the mode; `VimCommands` contributes its commands and their keys for the preset (`IPresetKeyBindingContributor`), and the menu item. The engine subscribes to the `keys.preset` setting and attaches to the workbench as its `IEditorInput`: keys nothing is bound to go to its `Press` before they are typed, and its `View` gives the workbench the mode, the pending command, and the cursor's shape. Counts and registers are such keys (`VimInput`).
+`VimEngine` (`Termde.Core/Vim`) holds the mode; `VimCommands` contributes its commands and their keys for the preset (`IPresetKeyBindingContributor`), and the menu item. The engine subscribes to the `keys.preset` setting and attaches to the workbench as its `IEditorInput`: keys nothing is bound to go to its `Press` before they are typed, and its `View` gives the workbench the mode, the pending command, and the cursor's shape. Counts and the names of registers are such keys (`VimInput`).
 
 - **Motions** (`VimMotions`) are functions from a cursor and a count to a target, with a kind (exclusive, inclusive, linewise) that says what an operator takes. **Operators** (`VimOperators`) work on a `VimRange`. A new one of either is a line in its table, and gets its command and keys from there. **Text objects** (`VimObjects`) are a third table: functions from a cursor, or a selection, to a range; `VimSentences` finds the sentences, and the editor the brackets (`Editor.FindEnclosingBrackets`). What an operator deletes or copies is a `VimText`, which knows whether it is characters, lines, or a block, and how to be put. `VimWords` walks over words, and `VimFind` makes the motion of `f` and the others once their character is typed; until then the bindings of commands do not apply, so any character can be found.
 - **Scrolling** (`VimEngine.Scrolling.cs`) is the editor's: `Editor.ScrollByRows`, `ScrollByPages`, and `ScrollCursorTo` move the view and say which line the cursor goes to.
 - **Changes** (`VimChange`) are kept to be made again by `.`: how the change starts, and the `EditorAction`s typed in it, which `Editor.Acting` reports and `Editor.Perform` repeats.
 - **Visual selections** are the editor's own, with `Editor.IsVisual` set: they cover the character under the cursor. Any other command that edits first turns them into ordinary ones of the same text (`CoverSelections`), so it needs to know nothing of Vim.
-- **Undo groups** (`UndoHistory.BeginGroup`) make one step of an Insert session ([text.md](text.md#undo-and-redo)).
+- **Registers** (`VimRegisters`) are for all editors. The clipboard is read into its register before a command that puts it runs, and written after the command, one write after another.
+- **Marks** (`VimMarks`) are places of a line and a column, moved by the buffer's changes. Marks of deleted lines are kept aside for undo.
+- **Macros** are played by `KeyPlayer` (`Termde.Core/Keymaps`), which every key goes through on its way to the bindings: played keys come before typed ones, and both wait while the clipboard is read. It plays for 20 ms at a time, so the screen is drawn and Ctrl+C arrives. `VimKeys` writes keys as text and reads them. Every command that cannot do what it says must call the engine's `Fail`, which ends the macro.
+- **Undo groups** (`UndoHistory.BeginGroup`) make one step of an Insert session, or of a macro ([text.md](text.md#undo-and-redo)).
 
 `tests/Termde.Core.Tests/Vim/VimCompatibilityTests.cs` is the compatibility suite: a text with its cursor, the keys, and what they leave. `python3 tests/vim/compare_with_vim.py` runs every case in the `vim` installed and prints those where Vim does something else. Run it after adding cases. Scrolling depends on the window, so `VimScrollingTests` has it, with places taken from Vim in a window of 10 rows.
