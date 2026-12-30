@@ -29,19 +29,27 @@ CASE = re.compile(r'\[InlineData\("((?:[^"\\]|\\.)*)", "((?:[^"\\]|\\.)*)", "((?
 # Runs each case in a buffer of its own, whose text undo cannot take away, and writes what is left
 SCRIPT = r"""
 set nocompatible encoding=utf-8 autoindent backspace=indent,eol,start whichwrap=b,s tabstop=4 shiftwidth=4 expandtab nojoinspaces noswapfile
+" An error ends a loop in a script, but not one in a function
+function Run()
 let results = []
 for case in json_decode(join(readfile('cases.json'), ''))
   enew!
   set undolevels=-1
   call setline(1, case.lines)
   set undolevels=1000
+  normal! ggm'
   call setcursorcharpos(case.line, case.column)
   call setcharsearch(#{char: ''})
-  call setreg('"', [])
+  clearjumps
+  for name in split('abcdefghijklmnopqrstuvwxyz0123456789-"', '\zs')
+    call setreg(name, [])
+  endfor
   call feedkeys(eval(case.keys), 'xt')
   call add(results, #{lines: getline(1, '$'), line: line('.'), column: charcol('.')})
 endfor
 call writefile([json_encode(results)], 'results.json')
+endfunction
+call Run()
 qall!
 """
 

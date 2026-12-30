@@ -1122,6 +1122,128 @@ public sealed class VimCompatibilityTests
 
     /**
     * <summary>
+    * Registers by name, added to by capitals, those numbered and for small deletions, and what
+    * p and . read of them.
+    * </summary>
+    * <param name="text">The text, a bar before the character the cursor is on.</param>
+    * <param name="keys">The keys, as Vim writes them.</param>
+    * <param name="expected">The text and cursor after.</param>
+    */
+    [Theory]
+    [InlineData("o|ne\ntwo\nsix", "\"ayyj\"Ayy\"ap", "one\ntwo\n|one\ntwo\nsix")]
+    [InlineData("o|ne two", "\"ayiww\"Ayiw\"ap", "one tonetw|owo")]
+    [InlineData("o|ne\ntwo\nsix\nten", "dddddd\"1pu.u.", "ten\n|one")]
+    [InlineData("o|ne two six", "dwyiwP\"1p", "otw|ootwo six")]
+    [InlineData("o|ne two six", "dwdw\"-p", "ostwo| ix")]
+    [InlineData("o|ne two (six)", "d0f(d%\"1p\"-p", "ne two (six)(six|)")]
+    [InlineData("o|ne two", "\"_dwp", "o|two")]
+    [InlineData("o|ne two", "yiwdw\"0P", "on|etwo")]
+    [InlineData("o|ne two", "yiwviw\"_dp", " on|etwo")]
+    [InlineData("o|ne two", "ihey<Esc>\".p", "oheyhe|yne two")]
+    [InlineData("o|ne two six", "ihey<Esc>w\"adw\".p.", "oheyne sheyhe|yix")]
+    [InlineData("o|ne", "\"ayw\"ap\"bpx", "onn|e")]
+    [InlineData("o|ne two", "\"\"yw\"0P", "one| ne two")]
+    [InlineData("o|ne\ntwo", "\"ayl\"Ayy\"ap", "one\n|n\none\ntwo")]
+    [InlineData("o|ne\ntwo", "\"ayy\"Ayl\"ap", "one\n|one\nn\ntwo")]
+    [InlineData("o|ne\ntwo\nsix", "\"add\"1p", "two\n|one\nsix")]
+    [InlineData("o|ne\ntwo\nsix", "\"adw\"1p\"-p", "|o\ntwo\nsix")]
+    [InlineData("o|ne\ntwo\nsix", "\"2yy\"2p\"0p", "one\n|one\ntwo\nsix")]
+    [InlineData("o|ne two\nsix", "yiw~\"Ayiwp", "OOn|ene two\nsix")]
+    [InlineData("one tw|o", "mawb\"ay`a\"ap", "one tt|wwo")]
+    [InlineData("|w", "xxp", "|w")]
+    [InlineData("|w", "xXp", "|w")]
+    [InlineData("o|ne two", "yw\"byd2x", "o| two")]
+    public void Registers(string text, string keys, string expected)
+    {
+        Check(text, keys, expected);
+    }
+
+    /**
+    * <summary>
+    * Marks, those Vim sets itself, the jumps of Ctrl-O and Tab, and gv.
+    * </summary>
+    * <param name="text">The text, a bar before the character the cursor is on.</param>
+    * <param name="keys">The keys, as Vim writes them.</param>
+    * <param name="expected">The text and cursor after.</param>
+    */
+    [Theory]
+    [InlineData("one two\nthr|ee\nsix", "mbjx`bx", "one two\nthr|e\nsi")]
+    [InlineData("  one two\nthr|ee\nsix", "majd'a", "  |one two")]
+    [InlineData("one t|wo\nthree\nsix", "majd`a", "one t|e\nsix")]
+    [InlineData("one t|wo\nthree\nsix", "mak``x", "|ne two\nthree\nsix")]
+    [InlineData("one t|wo\nthree\nsix", "G``x", "one t|o\nthree\nsix")]
+    [InlineData("one t|wo\nthree\nsix", "G''x", "|ne two\nthree\nsix")]
+    [InlineData("one t|wo\nthree\nsix", "majddk`ax", "one t|o\nsix")]
+    [InlineData("one t|wo\nthree\nsix", "maddu`ax", "one t|o\nthree\nsix")]
+    [InlineData("one t|wo\nthree\nsix", "maIabc<Esc>`ax", "abcon| two\nthree\nsix")]
+    [InlineData("one t|wo\nthree\nsix\nseven", "Ggg<C-o>x", "one two\nthree\nsix\n|even")]
+    [InlineData("one t|wo\nthree\nsix\nseven", "Gggj<C-o><C-o>x", "one t|o\nthree\nsix\nseven")]
+    [InlineData("one t|wo\nthree\nsix\nseven", "Ggg<C-o><C-o><C-i>x", "|ne two\nthree\nsix\nseven")]
+    [InlineData("one t|wo\nthree\nsix", "yiw`[x`]x", "one |o\nthree\nsix")]
+    [InlineData("one t|wo\nthree\nsix", "yyjp`[x`]x", "one two\nthree\n|e two\nsix")]
+    [InlineData("one t|wo\nthree\nsix", "gUiw0`]x", "one T|W\nthree\nsix")]
+    [InlineData("one t|wo\nthree\nsix", "vj<Esc>gg`<lt>x`>x", "one to\nthr|e\nsix")]
+    [InlineData("one t|wo\nthree\nsix", "vj<Esc>gggvd", "one t|six")]
+    [InlineData("one t|wo\nthree\nsix", "Vj<Esc>gg`>x", "one two\nthr|e\nsix")]
+    [InlineData("one t|wo\nthree\nsix", "xG`.x", "one |t\nthree\nsix")]
+    [InlineData("one t|wo\nthree\nsix\nseven", "Gggj<C-o><C-o><C-o>x", "one t|o\nthree\nsix\nseven")]
+    [InlineData("one t|wo\nthree\nsix\nseven", "Gggj2<C-o><Tab>x", "one two\nthree\nsix\n|even")]
+    [InlineData("one t|wo\nthree\nsix\nseven", "G''''x", "one two\nthree\nsix\n|even")]
+    [InlineData("o|ne two", "vly`>x", "on| two")]
+    [InlineData("o|ne two\nsix", "Vyj`<lt>x", "|ne two\nsix")]
+    [InlineData("o|ne two\nsix", "vjdgvd", "|o")]
+    [InlineData("o|ne two\nsix\nten", "jmakdd`ax", "s|x\nten")]
+    [InlineData("o|ne two\nsix\nten", "jmakJ`ax", "one two s|x\nten")]
+    [InlineData("o|ne two\nsix\nten", "jmakOab<Esc>`ax", "ab\none two\ns|x\nten")]
+    [InlineData("o|ne two\nsix\nten", "jlmakvjd`ax", "|o\nten")]
+    [InlineData("o|ne\ntwo\nsix", "jjm'gg''x", "one\ntwo\n|ix")]
+    [InlineData("o|ne two six", "wdiwgg`.x", "one |six")]
+    [InlineData("o|ne two\nsix", "yy`]x", "one t|w\nsix")]
+    [InlineData("o|ne\ntwo\nsix", "ddd'`", "|two\nsix")]
+    [InlineData("one\nt|wo\nsix", "m'dd``rx", "one\n|xix")]
+    [InlineData("o|ne two", "$``x''x", "|e two")]
+    [InlineData("o|ne two\nsix", "wP`[x", "one |wo\nsix")]
+    [InlineData("o|ne two\nsix", "yww\"0p`]rx", "one tne|xwo\nsix")]
+    [InlineData("f(a|b, x) d", "guib<C-o>x", "f(a|, x) d")]
+    [InlineData("one |two\nsix", "']<C-o>x", "one |wo\nsix")]
+    [InlineData("o|ne two six", "gUee`]rx", "oN|x two six")]
+    [InlineData("o|ne\ntwo", ">j`]rx", "    one\n    tw|x")]
+    public void MarksAndJumps(string text, string keys, string expected)
+    {
+        Check(text, keys, expected);
+    }
+
+    /**
+    * <summary>
+    * q records keys and @ plays them, until one fails; undo takes a macro back whole.
+    * </summary>
+    * <param name="text">The text, a bar before the character the cursor is on.</param>
+    * <param name="keys">The keys, as Vim writes them.</param>
+    * <param name="expected">The text and cursor after.</param>
+    */
+    [Theory]
+    [InlineData("o|ne\ntwo\nsix", "qaxjq@a", "oe\nto\ns|ix")]
+    [InlineData("o|ne\ntwo\nsix", "qaxjq5@a", "oe\nto\ns|x")]
+    [InlineData("o|ne two six", "qadwqu@au", "o|ne two six")]
+    [InlineData("o|ne two six", "qaxq3@au", "o|e two six")]
+    [InlineData("o|ne two six", "qaxqqAxq0@ax", "|wo six")]
+    [InlineData("o|ne two six", "qaciwhi<Esc>wq@a@@", "hi hi h|i")]
+    [InlineData("o|ne\ntwo\nsix", "qa0i-<Esc>jq2@a", "-one\n-two\n|-six")]
+    [InlineData("o|ne two six", "qaxq\"ap", "oe|x two six")]
+    [InlineData("o|ne\ntwo\nsix\nten", "qa0xjq20@a", "ne\nwo\nix\n|en")]
+    [InlineData("o|ne\ntwo\nsix\nten", "ddqqjq\"qp", "two\ns|jix\nten")]
+    [InlineData("o|ne two six", "qaxq2@a.", "o|wo six")]
+    [InlineData("o|ne two", "qaylwiX<Esc>qu@a", "one tw|Xo")]
+    [InlineData("one| two\nsix", "qayd2xqu@a", "one| two\nsix")]
+    [InlineData("o|ne two\nsix", "qa`zxqx@a", "o| two\nsix")]
+    [InlineData("o|ne", "qaxxxXqu3@a", "|")]
+    public void Macros(string text, string keys, string expected)
+    {
+        Check(text, keys, expected);
+    }
+
+    /**
+    * <summary>
     * Types keys in a text and compares what they leave.
     * </summary>
     * <param name="text">The text, a bar before the character the cursor is on.</param>

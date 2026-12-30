@@ -38,6 +38,9 @@ public sealed partial class Workbench
     /** <summary>The status segment that shows what is typed of a command of the way of editing in use, such as Vim's 2d.</summary> */
     public const string PendingInputSegmentId = "workbench.pendingInput";
 
+    /** <summary>The status segment that shows what else the way of editing says, such as that Vim mode records a macro.</summary> */
+    public const string InputNoteSegmentId = "workbench.inputNote";
+
     /** <summary>The status segment that shows the path of the file the editor area shows, with its markers.</summary> */
     public const string FileSegmentId = "workbench.file";
 
@@ -235,6 +238,11 @@ public sealed partial class Workbench
         if (_editorInput?.View is { } input)
         {
             yield return new StatusSegment(ModeSegmentId, input.Text, input.Style, StatusAlignment.Left) { Order = ModeOrder, Priority = ModePriority };
+            if (input.Note.Length > 0)
+            {
+                yield return new StatusSegment(InputNoteSegmentId, input.Note, StyleTokens.StatusBarPendingKeys, StatusAlignment.Left) { Order = ModeOrder + 1, Priority = ModePriority };
+            }
+
             if (input.Pending.Length > 0)
             {
                 yield return new StatusSegment(PendingInputSegmentId, input.Pending, StyleTokens.StatusBarPendingKeys, StatusAlignment.Right) { Priority = MessagePriority };

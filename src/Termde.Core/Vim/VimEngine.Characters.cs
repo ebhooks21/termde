@@ -19,22 +19,24 @@ namespace Termde.Core.Vim;
 */
 public sealed partial class VimEngine
 {
-    /** <summary>The text y, d, c, and x last kept, for p; null before the first.</summary> */
-    private VimText? _kept;
-
     /**
     * <summary>
-    * Puts the text kept beside the cursor, as often as the count, or in place of the Visual
+    * Puts a register's text beside the cursor, as often as the count, or in place of the Visual
     * selection.
     * </summary>
     * <param name="after">True to put it after the cursor (p). In place of a selection, that keeps the text selected in its stead.</param>
     */
     public void Put(bool after)
     {
-        Command((editor, count) =>
+        WithRegister(_input.Register, () => Command((editor, count) =>
         {
-            if (_input.Operator is not null || _kept is null)
+            if (_input.Operator is not null || ReadRegister(_register) is null)
             {
+                if (_register != VimRegisters.BlackHole)
+                {
+                    Fail();
+                }
+
                 return;
             }
 
@@ -44,7 +46,7 @@ public sealed partial class VimEngine
                     editor,
                     new VimChange((at, times) =>
                     {
-                        _kept.Put(at, after, Math.Min(times ?? 1, MostRepetitions));
+                        ReadRegister(_register)?.Put(at, after, Math.Min(times ?? 1, MostRepetitions));
                         return true;
                     }),
                     count);
@@ -55,13 +57,15 @@ public sealed partial class VimEngine
                 editor,
                 OnSelection(editor, (at, range, times) =>
                 {
-                    VimText put = _kept;
                     VimText replaced = VimText.Of(at.Text, range);
-                    put.PutOver(at, range, Math.Min(times ?? 1, MostRepetitions));
-                    _kept = after ? replaced : put;
+                    ReadRegister(_register)?.PutOver(at, range, Math.Min(times ?? 1, MostRepetitions));
+                    if (after)
+                    {
+                        _registers.Delete(null, replaced, numbered: false);
+                    }
                 }),
                 count);
-        });
+        }));
     }
 
     /**

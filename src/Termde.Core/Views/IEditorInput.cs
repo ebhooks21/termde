@@ -21,7 +21,11 @@ namespace Termde.Core.Views;
 * <param name="Pending">What is typed of a command that is not complete, such as 2d; empty for none.</param>
 * <param name="CursorShape">The cursor's shape; null for the one the settings choose.</param>
 */
-public sealed record EditorInputView(string Text, string Style, string Pending, CursorShape? CursorShape);
+public sealed record EditorInputView(string Text, string Style, string Pending, CursorShape? CursorShape)
+{
+    /** <summary>What else it says beside the mode, such as that keys are recorded; empty for nothing.</summary> */
+    public string Note { get; init; } = string.Empty;
+}
 
 /**
 * <summary>

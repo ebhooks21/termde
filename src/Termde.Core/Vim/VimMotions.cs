@@ -77,6 +77,15 @@ public sealed record VimMotion(string Id, string Title, VimMotionKind Kind, stri
 {
     /** <summary>Whether an operator takes a line break the motion ends after, as Backspace's does, where other exclusive motions leave it.</summary> */
     public bool TakesLineBreak { get; init; }
+
+    /** <summary>Whether Ctrl-O comes back to where it started.</summary> */
+    public bool IsJump { get; init; }
+
+    /** <summary>Whether what an operator deletes with it goes to the numbered registers even within a line.</summary> */
+    public bool KeepsNumbered { get; init; }
+
+    /** <summary>Whether it fails when it goes nowhere, which ends a macro.</summary> */
+    public bool MustMove { get; init; }
 }
 
 /**
@@ -87,13 +96,13 @@ public sealed record VimMotion(string Id, string Title, VimMotionKind Kind, stri
 public static class VimMotions
 {
     /** <summary>To the right in the line: h's opposite, and what x deletes.</summary> */
-    public static readonly VimMotion Right = new("vim.right", "Right", VimMotionKind.Exclusive, ["l", "right"], query => InLine(query, MoveRight(query)));
+    public static readonly VimMotion Right = new("vim.right", "Right", VimMotionKind.Exclusive, ["l", "right"], query => InLine(query, MoveRight(query))) { MustMove = true };
 
     /** <summary>To the line's first column; its key belongs to a count while one is typed.</summary> */
     public static readonly VimMotion LineStart = new("vim.lineStart", "To Line Start", VimMotionKind.Exclusive, ["0"], query => new VimTarget(TextMotions.LineStart(query.Text, query.Cursor)));
 
     /** <summary>To the left (h), which X deletes too.</summary> */
-    public static readonly VimMotion Left = new("vim.left", "Left", VimMotionKind.Exclusive, ["h", "left"], query => InLine(query, MoveLeft(query)));
+    public static readonly VimMotion Left = new("vim.left", "Left", VimMotionKind.Exclusive, ["h", "left"], query => InLine(query, MoveLeft(query))) { MustMove = true };
 
     /** <summary>To the line's end ($), which D and C take the text to.</summary> */
     public static readonly VimMotion LineEnd = new("vim.lineEnd", "To Line End", VimMotionKind.Inclusive, ["$", "end"], MoveToLineEnd);
@@ -109,25 +118,25 @@ public static class VimMotions
         new VimMotion("vim.firstNonBlank", "To First Character of Line", VimMotionKind.Exclusive, ["^"], query => new VimTarget(FirstNonBlank(query.Text, query.Cursor))),
         LineEnd,
         new VimMotion("vim.home", "Home", VimMotionKind.Exclusive, ["home"], query => new VimTarget(TextMotions.LineStart(query.Text, query.Cursor))),
-        new VimMotion("vim.nextCharacter", "Next Character", VimMotionKind.Exclusive, ["space"], MoveOn),
-        new VimMotion("vim.previousCharacter", "Previous Character", VimMotionKind.Exclusive, ["backspace"], MoveBack) { TakesLineBreak = true },
+        new VimMotion("vim.nextCharacter", "Next Character", VimMotionKind.Exclusive, ["space"], MoveOn) { MustMove = true },
+        new VimMotion("vim.previousCharacter", "Previous Character", VimMotionKind.Exclusive, ["backspace"], MoveBack) { TakesLineBreak = true, MustMove = true },
         new VimMotion("vim.nextLine", "To First Character of Next Line", VimMotionKind.Linewise, ["enter"], MoveToNextLine),
-        new VimMotion("vim.nextWord", "Next Word", VimMotionKind.Exclusive, ["w"], query => ToNextWord(query, isBig: false)),
-        new VimMotion("vim.nextBigWord", "Next WORD", VimMotionKind.Exclusive, ["W"], query => ToNextWord(query, isBig: true)),
-        new VimMotion("vim.wordEnd", "End of Word", VimMotionKind.Inclusive, ["e"], query => ToWordEnd(query, isBig: false, staysInWord: false)),
-        new VimMotion("vim.bigWordEnd", "End of WORD", VimMotionKind.Inclusive, ["E"], query => ToWordEnd(query, isBig: true, staysInWord: false)),
-        new VimMotion("vim.previousWord", "Previous Word", VimMotionKind.Exclusive, ["b"], query => ToPreviousWord(query, isBig: false)),
-        new VimMotion("vim.previousBigWord", "Previous WORD", VimMotionKind.Exclusive, ["B"], query => ToPreviousWord(query, isBig: true)),
-        new VimMotion("vim.previousWordEnd", "End of Previous Word", VimMotionKind.Inclusive, ["g e"], query => ToPreviousWordEnd(query, isBig: false)),
-        new VimMotion("vim.previousBigWordEnd", "End of Previous WORD", VimMotionKind.Inclusive, ["g E"], query => ToPreviousWordEnd(query, isBig: true)),
-        new VimMotion("vim.firstLine", "To First Line, or Line of Count", VimMotionKind.Linewise, ["g g"], query => ToLine(query, (query.Count ?? 1) - 1)),
-        new VimMotion("vim.lastLine", "To Last Line, or Line of Count", VimMotionKind.Linewise, ["G"], query => ToLine(query, (query.Count ?? int.MaxValue) - 1)),
-        new VimMotion("vim.viewTop", "To Top of View", VimMotionKind.Linewise, ["H"], query => ToViewLine(query, query.Editor.VisibleLines.First + query.Times - 1)),
-        new VimMotion("vim.viewMiddle", "To Middle of View", VimMotionKind.Linewise, ["M"], query => ToViewLine(query, (query.Editor.VisibleLines.First + query.Editor.VisibleLines.Last) / 2)),
-        new VimMotion("vim.viewBottom", "To Bottom of View", VimMotionKind.Linewise, ["L"], query => ToViewLine(query, query.Editor.VisibleLines.Last - query.Times + 1)),
-        new VimMotion("vim.previousParagraph", "Previous Paragraph", VimMotionKind.Exclusive, ["{"], query => ToParagraph(query, -1)),
-        new VimMotion("vim.nextParagraph", "Next Paragraph", VimMotionKind.Exclusive, ["}"], query => ToParagraph(query, 1)),
-        new VimMotion("vim.matchingBracket", "To Matching Bracket", VimMotionKind.Inclusive, ["%"], ToMatchingBracket),
+        new VimMotion("vim.nextWord", "Next Word", VimMotionKind.Exclusive, ["w"], query => ToNextWord(query, isBig: false)) { MustMove = true },
+        new VimMotion("vim.nextBigWord", "Next WORD", VimMotionKind.Exclusive, ["W"], query => ToNextWord(query, isBig: true)) { MustMove = true },
+        new VimMotion("vim.wordEnd", "End of Word", VimMotionKind.Inclusive, ["e"], query => ToWordEnd(query, isBig: false, staysInWord: false)) { MustMove = true },
+        new VimMotion("vim.bigWordEnd", "End of WORD", VimMotionKind.Inclusive, ["E"], query => ToWordEnd(query, isBig: true, staysInWord: false)) { MustMove = true },
+        new VimMotion("vim.previousWord", "Previous Word", VimMotionKind.Exclusive, ["b"], query => ToPreviousWord(query, isBig: false)) { MustMove = true },
+        new VimMotion("vim.previousBigWord", "Previous WORD", VimMotionKind.Exclusive, ["B"], query => ToPreviousWord(query, isBig: true)) { MustMove = true },
+        new VimMotion("vim.previousWordEnd", "End of Previous Word", VimMotionKind.Inclusive, ["g e"], query => ToPreviousWordEnd(query, isBig: false)) { MustMove = true },
+        new VimMotion("vim.previousBigWordEnd", "End of Previous WORD", VimMotionKind.Inclusive, ["g E"], query => ToPreviousWordEnd(query, isBig: true)) { MustMove = true },
+        new VimMotion("vim.firstLine", "To First Line, or Line of Count", VimMotionKind.Linewise, ["g g"], query => ToLine(query, (query.Count ?? 1) - 1)) { IsJump = true },
+        new VimMotion("vim.lastLine", "To Last Line, or Line of Count", VimMotionKind.Linewise, ["G"], query => ToLine(query, (query.Count ?? int.MaxValue) - 1)) { IsJump = true },
+        new VimMotion("vim.viewTop", "To Top of View", VimMotionKind.Linewise, ["H"], query => ToViewLine(query, query.Editor.VisibleLines.First + query.Times - 1)) { IsJump = true },
+        new VimMotion("vim.viewMiddle", "To Middle of View", VimMotionKind.Linewise, ["M"], query => ToViewLine(query, (query.Editor.VisibleLines.First + query.Editor.VisibleLines.Last) / 2)) { IsJump = true },
+        new VimMotion("vim.viewBottom", "To Bottom of View", VimMotionKind.Linewise, ["L"], query => ToViewLine(query, query.Editor.VisibleLines.Last - query.Times + 1)) { IsJump = true },
+        new VimMotion("vim.previousParagraph", "Previous Paragraph", VimMotionKind.Exclusive, ["{"], query => ToParagraph(query, -1)) { IsJump = true, KeepsNumbered = true },
+        new VimMotion("vim.nextParagraph", "Next Paragraph", VimMotionKind.Exclusive, ["}"], query => ToParagraph(query, 1)) { IsJump = true, KeepsNumbered = true },
+        new VimMotion("vim.matchingBracket", "To Matching Bracket", VimMotionKind.Inclusive, ["%"], ToMatchingBracket) { IsJump = true, KeepsNumbered = true },
     ];
 
     /**

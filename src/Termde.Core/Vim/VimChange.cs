@@ -38,6 +38,12 @@ internal sealed record VimChange(Func<Editor, int?, bool> Start)
     /** <summary>The count it was made with; null for none.</summary> */
     public int? Count { get; init; }
 
+    /** <summary>Whether it may find nothing to change without failing, as x does on an empty line.</summary> */
+    public bool MayBeEmpty { get; init; }
+
+    /** <summary>The register it uses; null for none named.</summary> */
+    public char? Register { get; init; }
+
     /** <summary>What was typed, in order.</summary> */
     public IReadOnlyList<EditorAction> Typed { get; init; } = [];
 }

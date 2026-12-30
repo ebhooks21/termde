@@ -569,7 +569,8 @@ public sealed class VimEngineTests : IDisposable
 
     /**
     * <summary>
-    * Every key the preset binds can be sent by every terminal, and runs a command there is.
+    * Every command the preset binds has a key every terminal can send, though it may have
+    * others too, as Ctrl+I, which most send as Tab; and every key runs a command there is.
     * </summary>
     */
     [Fact]
@@ -578,7 +579,9 @@ public sealed class VimEngineTests : IDisposable
         IReadOnlyList<KeyBinding> bindings = [.. _kit.Keymap.Bindings.Where(binding => binding.Layer == KeymapLayer.Preset)];
 
         Assert.NotEmpty(bindings);
-        Assert.All(bindings, binding => Assert.All(binding.Keys.Chords, chord => Assert.Null(KeyChordLimits.DescribeTerminalLimit(chord, out bool _))));
+        Assert.All(
+            bindings.GroupBy(binding => binding.CommandId),
+            command => Assert.Contains(command, binding => binding.Keys.Chords.All(chord => KeyChordLimits.DescribeTerminalLimit(chord, out bool _) is null)));
         Assert.Empty(_kit.Keymap.GetDiagnostics());
     }
 

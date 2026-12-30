@@ -56,6 +56,12 @@ public sealed record VimObject(string Keys, Func<VimObjectQuery, VimObjectMatch?
 {
     /** <summary>Whether a block selected stays one; the others select characters or lines then.</summary> */
     public bool KeepsBlock { get; init; }
+
+    /** <summary>Whether an operator with it is a jump, which Ctrl-O comes back from, as brackets and sentences are in Vim.</summary> */
+    public bool IsJump { get; init; }
+
+    /** <summary>Whether it fails in Visual mode, which ends a macro, when there is no more of it to select.</summary> */
+    public bool MustExtend { get; init; }
 }
 
 /**
@@ -70,16 +76,16 @@ public static partial class VimObjects
     [
         new VimObject("w", query => FindWords(query, isBig: false)) { KeepsBlock = true },
         new VimObject("W", query => FindWords(query, isBig: true)) { KeepsBlock = true },
-        new VimObject("s", query => new VimSentences(query.Text).Find(query)),
-        new VimObject("p", FindParagraphs),
+        new VimObject("s", query => new VimSentences(query.Text).Find(query)) { IsJump = true },
+        new VimObject("p", FindParagraphs) { MustExtend = true },
         new VimObject("\"", query => FindQuoted(query, '"')) { KeepsBlock = true },
         new VimObject("'", query => FindQuoted(query, '\'')) { KeepsBlock = true },
         new VimObject("`", query => FindQuoted(query, '`')) { KeepsBlock = true },
-        new VimObject("()b", query => FindBrackets(query, '(', ')')),
-        new VimObject("{}B", query => FindBrackets(query, '{', '}')),
-        new VimObject("[]", query => FindBrackets(query, '[', ']')),
-        new VimObject("<>", query => FindBrackets(query, '<', '>')),
-        new VimObject("t", FindTags),
+        new VimObject("()b", query => FindBrackets(query, '(', ')')) { IsJump = true, MustExtend = true },
+        new VimObject("{}B", query => FindBrackets(query, '{', '}')) { IsJump = true, MustExtend = true },
+        new VimObject("[]", query => FindBrackets(query, '[', ']')) { IsJump = true, MustExtend = true },
+        new VimObject("<>", query => FindBrackets(query, '<', '>')) { IsJump = true, MustExtend = true },
+        new VimObject("t", FindTags) { MustExtend = true },
     ];
 
     /**

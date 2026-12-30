@@ -17,6 +17,7 @@ using Termde.Core.Events;
 using Termde.Core.Files;
 using Termde.Core.Keymaps;
 using Termde.Core.Notifications;
+using Termde.Core.Platform.Clipboard;
 using Termde.Core.Themes;
 using Termde.Core.Views;
 using Termde.Core.Vim;
@@ -73,9 +74,11 @@ internal sealed class VimTestKit : IDisposable
     * Creates the workbench, with Vim mode on.
     * </summary>
     * <param name="isOn">Whether Vim mode is on.</param>
+    * <param name="clipboard">The clipboard; null for one that keeps the text in memory.</param>
     */
-    public VimTestKit(bool isOn = true)
+    public VimTestKit(bool isOn = true, IClipboard? clipboard = null)
     {
+        Clipboards = new Clipboards(clipboard ?? new InMemoryClipboard(), new InMemoryClipboard());
         Context = new ContextKeys(Events);
         foreach (SettingDefinition setting in new FileSettings().GetSettings()
             .Concat(new BufferSettings().GetSettings())
@@ -87,16 +90,17 @@ internal sealed class VimTestKit : IDisposable
 
         FakeTimeProvider time = new();
         CommandRegistry registry = new();
+        KeyPlayer player = new(Loop);
         Notifications = new NotificationService(Events, time, NullLogger<NotificationService>.Instance);
         Keymap = new Keymap(registry, Events, NullLogger<Keymap>.Instance);
         Dispatcher = new CommandDispatcher(registry, Context, Notifications, Events, NullLogger<CommandDispatcher>.Instance);
-        Keys = new KeyInput(Keymap, Dispatcher, Context, Events, Settings, NullLogger<KeyInput>.Instance);
+        Keys = new KeyInput(Keymap, Dispatcher, Context, Events, Settings, NullLogger<KeyInput>.Instance, player);
         ConfigurationFiles files = ConfigurationFiles.Locate(null, Path.Combine(_home, "config"), _home, _home, _home);
         Workbench = new Workbench(Loop, Events, Context, Notifications, Keymap, registry, Dispatcher, new ThemeService([new WorkbenchThemeTokens()], Events), Settings, files, time);
         Buffers = new BufferManager(Settings, Notifications, Events, Loop, time, NullLogger<BufferManager>.Instance);
         _configuration = new ConfigurationService(files, Settings, Keymap, Notifications, Events, Loop, TimeProvider.System, NullLogger<ConfigurationService>.Instance);
         _writer = new ConfigurationWriter(_configuration, NullLogger<ConfigurationWriter>.Instance);
-        Engine = new VimEngine(Workbench, Settings, Context, Events);
+        Engine = new VimEngine(Workbench, Settings, Context, Events, player, Clipboards, Notifications, new FileActions(Buffers, Workbench, Workbench, Notifications, files, Loop), files);
 
         object[] contributors =
         [
@@ -133,6 +137,9 @@ internal sealed class VimTestKit : IDisposable
     /** <summary>The notifications.</summary> */
     public NotificationService Notifications { get; }
 
+    /** <summary>The clipboard and the primary selection.</summary> */
+    public Clipboards Clipboards { get; }
+
     /** <summary>The key bindings.</summary> */
     public Keymap Keymap { get; }
 
@@ -156,6 +163,9 @@ internal sealed class VimTestKit : IDisposable
 
     /** <summary>The mode the status bar shows; empty for none.</summary> */
     public string ShownMode => Segment(Workbench.ModeSegmentId);
+
+    /** <summary>What the status bar shows beside the mode, such as the register recorded in; empty for nothing.</summary> */
+    public string Note => Segment(Workbench.InputNoteSegmentId);
 
     /** <summary>What the status bar shows of a command not complete; empty for none.</summary> */
     public string Pending => Segment(Workbench.PendingInputSegmentId);
@@ -221,6 +231,9 @@ internal sealed class VimTestKit : IDisposable
 
             KeyChord chord = KeyChord.Parse(name);
             Loop.Run(() => Keys.Press(chord));
+
+            // A command that throws is only reported, and would pass for one that does nothing
+            Assert.DoesNotContain(Notifications.Recent, notification => notification.Message.Contains("(details are in the log)", StringComparison.Ordinal));
         }
     }
 
