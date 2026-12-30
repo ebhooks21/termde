@@ -4,13 +4,14 @@
 * Purpose: The status bar part of the workbench: the segments features set, the key sequence
 * in progress, short messages, and the segments for the view the editor area shows (an
 * editor's mode, Selecting in selection mode; its file, marked when it has unsaved changes or
-* is read-only; its cursor's line out
-* of the lines and as a percentage; its cursor's line and column; and its encoding and line
-* ending; or the lines a text view shows), laid out in the status bar's row.
+* is read-only; its cursor's line out of the lines and as a percentage; its cursor's line and
+* column; the indentation in effect; its file type; and its encoding and line ending; or the
+* lines a text view shows), laid out in the status bar's row.
 */
 
 using System.Globalization;
 using Termde.Core.Buffers;
+using Termde.Core.Editors;
 using Termde.Sdk.Keymaps;
 using Termde.Sdk.Keys;
 using Termde.Sdk.Text;
@@ -46,6 +47,12 @@ public sealed partial class Workbench
     /** <summary>The status segment that shows the cursor's line and column.</summary> */
     public const string CursorSegmentId = "workbench.cursor";
 
+    /** <summary>The status segment that shows the indentation in effect: Spaces and a level's size, or Tabs and their width.</summary> */
+    public const string IndentationSegmentId = "workbench.indentation";
+
+    /** <summary>The status segment that shows the file's type.</summary> */
+    public const string FileTypeSegmentId = "workbench.file-type";
+
     /** <summary>The status segment that shows the file's encoding and line ending.</summary> */
     public const string EncodingSegmentId = "workbench.encoding";
 
@@ -61,7 +68,7 @@ public sealed partial class Workbench
     /** <summary>Marks a read-only file in the status bar.</summary> */
     public static readonly Icon ReadOnlyIcon = new("\uF023", "[RO]", "[RO]");
 
-    /** <summary>The priority of messages, the keys in progress, and the icon bar's selection: kept, shortened if need be, over the rest.</summary> */
+    /** <summary>The priority of messages, the keys in progress, and the icon bar's selection: kept, whole while anything else can make room, over the rest.</summary> */
     private const int MessagePriority = 300;
 
     /** <summary>The order and priority of the editor's mode: before the file's path, and kept over it.</summary> */
@@ -75,6 +82,12 @@ public sealed partial class Workbench
 
     /** <summary>The order and priority of the cursor's line and column: kept the longest of the workbench's at the right.</summary> */
     private const int CursorOrder = 200, CursorPriority = 200;
+
+    /** <summary>The order and priority of the indentation: after the cursor's line and column, and left out before the file type.</summary> */
+    private const int IndentationOrder = 240, IndentationPriority = 30;
+
+    /** <summary>The order and priority of the file type: before the encoding, and kept over it and the indentation.</summary> */
+    private const int FileTypeOrder = 260, FileTypePriority = 40;
 
     /** <summary>The order and priority of the encoding and line ending: at the right edge, and left out first.</summary> */
     private const int EncodingOrder = 300, EncodingPriority = 25;
@@ -128,6 +141,7 @@ public sealed partial class Workbench
         {
             Priority = MessagePriority,
             Truncation = StatusTruncation.End,
+            KeepWhole = true,
         });
         ScheduleExpiry();
     }
@@ -192,8 +206,8 @@ public sealed partial class Workbench
     * <summary>
     * Makes the segments for the view the editor area shows: for an editor, its file's path
     * and markers, the cursor's line out of the lines and as a percentage, its line and
-    * column (in cells, as editors count them), and the encoding and line ending; for a text
-    * view, the lines it shows.
+    * column (in cells, as editors count them), the indentation in effect, the file type, and
+    * the encoding and line ending; for a text view, the lines it shows.
     * </summary>
     * <param name="view">The view; null for none.</param>
     * <param name="style">The icon style, for the markers.</param>
@@ -251,6 +265,20 @@ public sealed partial class Workbench
         {
             Order = CursorOrder,
             Priority = CursorPriority,
+        };
+        EditorOptions options = active.Options;
+        string indentation = options.InsertSpaces
+            ? string.Create(CultureInfo.InvariantCulture, $"Spaces: {options.IndentSize}")
+            : string.Create(CultureInfo.InvariantCulture, $"Tabs: {options.TabSize}");
+        yield return new StatusSegment(IndentationSegmentId, indentation, StyleTokens.StatusBarIndentation, StatusAlignment.Right)
+        {
+            Order = IndentationOrder,
+            Priority = IndentationPriority,
+        };
+        yield return new StatusSegment(FileTypeSegmentId, buffer.FileType.Name, StyleTokens.StatusBarFileType, StatusAlignment.Right)
+        {
+            Order = FileTypeOrder,
+            Priority = FileTypePriority,
         };
         yield return new StatusSegment(EncodingSegmentId, $"{buffer.File.Encoding.DisplayName} {buffer.Text.LineEnding.ToDisplayName()}", StyleTokens.StatusBarEncoding, StatusAlignment.Right)
         {

@@ -52,6 +52,8 @@ The workbench's tokens, with how the default theme draws them:
 | `statusbar.mode` | The mode the editor is in: `Selecting` in selection mode | bold (and reverse) |
 | `statusbar.file` | The path of the file the editor area shows, with its markers | reverse, from `statusbar` |
 | `statusbar.position` | Where the editor area's view is: the cursor's line and column, or the lines shown | reverse |
+| `statusbar.indentation` | The indentation in effect in the editor: `Spaces: 4`, or `Tabs: 8` with the tab's width | reverse |
+| `statusbar.file-type` | The file's type, such as `Python` | reverse |
 | `statusbar.encoding` | The file's encoding and line ending | reverse |
 | `commandline` | The command line, under the status bar in Vim mode | the terminal's colors |
 | `border` | The lines between regions (the icon bar's and side panel's right column, the bottom panel's top row), drawn over the region they belong to, so they keep its background | `bright-black` |

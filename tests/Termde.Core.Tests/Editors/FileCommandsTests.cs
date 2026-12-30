@@ -4,9 +4,10 @@
 * Purpose: Tests for the file commands with the standard preset's keys: Ctrl+N and Ctrl+S with
 * Save As's prompt and its checks, replacing a file, Ctrl+O's pick list that completes paths,
 * the question before opening a binary file, closing a tab and quitting with unsaved changes
-* (each asked once however often its key is pressed), saving over a file changed on disk, saving a read-only file, saving in an encoding that
-* cannot hold the text, reverting, reopening in an encoding, changing the line ending, and
-* the commands that need an editor shown.
+* (each asked once however often its key is pressed), saving over a file changed on disk,
+* saving a read-only file, saving in an encoding that cannot hold the text, reverting,
+* reopening in an encoding, changing the line ending, changing the file type, and the
+* commands that need an editor shown.
 */
 
 using System.Text;
@@ -19,6 +20,7 @@ using Termde.Core.Context;
 using Termde.Core.Editors;
 using Termde.Core.Events;
 using Termde.Core.Files;
+using Termde.Core.FileTypes;
 using Termde.Core.Keymaps;
 using Termde.Core.Notifications;
 using Termde.Core.Tests.Files;
@@ -597,6 +599,45 @@ public sealed class FileCommandsTests : IDisposable
         Press("ctrl+n");
         Run(FileCommands.RevertId);
         Assert.Equal("Untitled-1 has no file to read again: it was never saved.", _notifications.Recent[^1].Message);
+    }
+
+    /**
+    * <summary>
+    * Change File Type lists Auto Detect, saying what decided the type in effect, then every
+    * file type by name with its id, found by either; the type chosen stays through Save As,
+    * shows in the status bar and the context key, and Auto Detect takes it back.
+    * </summary>
+    */
+    [Fact]
+    public void ChangeTheFileType()
+    {
+        string path = Write("notes.txt", "a\n");
+        Editor editor = Open(path)!;
+        Assert.Equal("plaintext", _context.GetValue(Workbench.EditorFileTypeKey));
+
+        Run(FileCommands.ChangeFileTypeId);
+        Assert.Equal(["Auto Detect  current: nothing tells, so plain text", "Batch  bat", "C  c"], Items()[..3]);
+        Paste("cpp");
+        Assert.Equal("C++  cpp", Items()[0]);
+        Clear();
+        Paste("shellscript");
+        Assert.Equal("Shell Script  shellscript", Items()[0]);
+        Press("enter");
+        Assert.Equal(("shellscript", FileTypeSource.Chosen), (editor.Buffer.FileType.Id, editor.Buffer.FileTypeSource));
+        Assert.Equal("shellscript", _context.GetValue(Workbench.EditorFileTypeKey));
+        Assert.Contains("Shell Script", _workbench.Current.StatusBar.Items.Select(item => item.Text));
+
+        Run(FileCommands.ChangeFileTypeId);
+        Assert.Equal("Auto Detect  detect from the file's name and text", Items()[0]);
+        Paste("shell");
+        Assert.Contains("Shell Script  shellscript, current", Items());
+        Clear();
+        Press("enter");
+        Assert.Equal(("plaintext", FileTypeSource.None), (editor.Buffer.FileType.Id, editor.Buffer.FileTypeSource));
+
+        Run(FileCommands.ChangeFileTypeId);
+        Press("escape");
+        Assert.Equal("plaintext", editor.Buffer.FileType.Id);
     }
 
     /**

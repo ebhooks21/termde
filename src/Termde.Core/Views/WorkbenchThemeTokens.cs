@@ -321,6 +321,18 @@ public sealed class WorkbenchThemeTokens : IThemeTokenContributor
         "Where the editor area's view is, in the status bar: the cursor's line and column, or the lines shown.",
         ThemeStyle.Empty);
 
+    /** <summary>The indentation in effect.</summary> */
+    public static readonly ThemeToken StatusBarIndentation = new(
+        StyleTokens.StatusBarIndentation,
+        "The indentation in effect in the editor the editor area shows, in the status bar, such as Spaces: 4 or Tabs: 8.",
+        ThemeStyle.Empty);
+
+    /** <summary>The file's type.</summary> */
+    public static readonly ThemeToken StatusBarFileType = new(
+        StyleTokens.StatusBarFileType,
+        "The file type of the file the editor area shows, in the status bar.",
+        ThemeStyle.Empty);
+
     /** <summary>The file's encoding and line ending.</summary> */
     public static readonly ThemeToken StatusBarEncoding = new(
         StyleTokens.StatusBarEncoding,
@@ -378,7 +390,7 @@ public sealed class WorkbenchThemeTokens : IThemeTokenContributor
             Editor, Tabs, TabsActive, TabsModified, TabsDiskChanged, EditorGutter, EditorLineNumber, EditorLineNumberCurrent, EditorCurrentLine, EditorSelection, EditorControlCharacter, EditorFindMatch,
             Find, FindField, FindToggle, FindSelected,
             Text, TextHeading, TextMuted, TextKeys, TextError, TextWarning,
-            StatusBar, StatusBarPendingKeys, StatusBarMessage, StatusBarMode, StatusBarFile, StatusBarPosition, StatusBarEncoding,
+            StatusBar, StatusBarPendingKeys, StatusBarMessage, StatusBarMode, StatusBarFile, StatusBarPosition, StatusBarIndentation, StatusBarFileType, StatusBarEncoding,
             Notification, NotificationInfo, NotificationWarning, NotificationError,
             Dialog, DialogBorder, DialogSelected, DialogMatch,
             Tree, TreeSelected, TreeSelectedInactive,

@@ -56,13 +56,19 @@ public sealed class FileSettings : ISettingContributor
     public static readonly Setting<bool> TrimTrailingWhitespace = new(
         "files.trim-trailing-whitespace",
         false,
-        "Whether saving removes spaces and tabs at the ends of lines; a file's .editorconfig trim_trailing_whitespace wins.");
+        "Whether saving removes spaces and tabs at the ends of lines; a file's .editorconfig trim_trailing_whitespace wins.")
+    {
+        PerFileType = true,
+    };
 
     /** <summary>Whether saving ends the text with a line break. VS Code's files.insertFinalNewline.</summary> */
     public static readonly Setting<bool> InsertFinalNewline = new(
         "files.insert-final-newline",
         false,
-        "Whether saving ends text that does not end with a line break with one; a file's .editorconfig insert_final_newline wins.");
+        "Whether saving ends text that does not end with a line break with one; a file's .editorconfig insert_final_newline wins.")
+    {
+        PerFileType = true,
+    };
 
     /** <inheritdoc/> */
     public IEnumerable<SettingDefinition> GetSettings()

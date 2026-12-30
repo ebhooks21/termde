@@ -4,12 +4,13 @@
 * Purpose: The settings of editors (line numbers, soft wrap, the lines kept around the
 * cursor, the tab size, whether to indent with spaces and to follow a file's own indentation,
 * how Enter indents, which pairs close themselves, the cursor's shape, and whether the mouse
-* uses the primary selection), and the options an editor reads from them, with a file's
-* .editorconfig and detected indentation.
+* uses the primary selection), and the options an editor reads from them for a file's type,
+* with its .editorconfig and detected indentation.
 */
 
 using Termde.Core.Files;
 using Termde.Sdk.Configuration;
+using Termde.Sdk.FileTypes;
 using Termde.Sdk.Views;
 
 namespace Termde.Core.Editors;
@@ -116,13 +117,19 @@ public sealed class EditorSettings : ISettingContributor
         "editor.line-numbers",
         AbsoluteNumbers,
         "How the gutter numbers lines: absolute for each line's number, relative for each line's distance from the cursor's line (which shows its own number), or off.",
-        [AbsoluteNumbers, RelativeNumbers, NoNumbers]);
+        [AbsoluteNumbers, RelativeNumbers, NoNumbers])
+    {
+        PerFileType = true,
+    };
 
     /** <summary>Whether long lines wrap.</summary> */
     public static readonly Setting<bool> SoftWrap = new(
         "editor.soft-wrap",
         false,
-        "Whether lines too long for the editor wrap onto more rows, instead of the editor scrolling sideways.");
+        "Whether lines too long for the editor wrap onto more rows, instead of the editor scrolling sideways.")
+    {
+        PerFileType = true,
+    };
 
     /** <summary>The rows kept around the cursor. Vim's 'scrolloff'.</summary> */
     public static readonly Setting<long> ScrollOff = new(
@@ -136,7 +143,10 @@ public sealed class EditorSettings : ISettingContributor
         "editor.tab-size",
         4,
         "How many cells apart tab stops are, and the cells of an indentation level; a file's .editorconfig tab_width, or indent_size, wins.",
-        value => value is >= 1 and <= 32 ? null : "must be between 1 and 32 cells");
+        value => value is >= 1 and <= 32 ? null : "must be between 1 and 32 cells")
+    {
+        PerFileType = true,
+    };
 
     /** <summary>The cursor's shape.</summary> */
     public static readonly Setting<string> CursorStyle = new(
@@ -155,32 +165,47 @@ public sealed class EditorSettings : ISettingContributor
     public static readonly Setting<bool> InsertSpaces = new(
         "editor.insert-spaces",
         true,
-        "Whether Tab and Enter indent with spaces, as many as the tab size, rather than with tab characters; a file's .editorconfig indent_style, or its own indentation, wins.");
+        "Whether Tab and Enter indent with spaces, as many as the tab size, rather than with tab characters; a file's .editorconfig indent_style, or its own indentation, wins.")
+    {
+        PerFileType = true,
+    };
 
     /** <summary>Whether a file's own indentation wins over the settings. VS Code's editor.detectIndentation.</summary> */
     public static readonly Setting<bool> DetectIndentation = new(
         "editor.detect-indentation",
         true,
-        "Whether a file indented with tabs, or with spaces in levels of some size, keeps to it, over editor.insert-spaces and editor.tab-size; .editorconfig wins over both.");
+        "Whether a file indented with tabs, or with spaces in levels of some size, keeps to it, over editor.insert-spaces and editor.tab-size; .editorconfig wins over both.")
+    {
+        PerFileType = true,
+    };
 
     /** <summary>How Enter indents the new line. VS Code's editor.autoIndent; Vim's 'autoindent'.</summary> */
     public static readonly Setting<string> AutoIndentSetting = new(
         "editor.auto-indent",
         BracketsIndent,
         "How Enter indents the new line: none; keep, as the line it breaks; or brackets, one level more after an opening bracket, with a closing bracket typed at the start of a line going back a level.",
-        [NoAutoIndent, KeepIndent, BracketsIndent]);
+        [NoAutoIndent, KeepIndent, BracketsIndent])
+    {
+        PerFileType = true,
+    };
 
     /** <summary>Whether typing an opening bracket adds the closing one. VS Code's editor.autoClosingBrackets.</summary> */
     public static readonly Setting<bool> AutoCloseBrackets = new(
         "editor.auto-close-brackets",
         true,
-        "Whether typing (, [, or { adds the closing bracket after the cursor, before a space, the end of the line, or punctuation; with text selected, it goes around the text.");
+        "Whether typing (, [, or { adds the closing bracket after the cursor, before a space, the end of the line, or punctuation; with text selected, it goes around the text.")
+    {
+        PerFileType = true,
+    };
 
     /** <summary>Whether typing a quote adds the one that ends it. VS Code's editor.autoClosingQuotes.</summary> */
     public static readonly Setting<bool> AutoCloseQuotes = new(
         "editor.auto-close-quotes",
         true,
-        "Whether typing a quote (\", ', or `) adds the one that ends it after the cursor, as for brackets, but not right after a letter or digit; with text selected, it goes around the text.");
+        "Whether typing a quote (\", ', or `) adds the one that ends it after the cursor, as for brackets, but not right after a letter or digit; with text selected, it goes around the text.")
+    {
+        PerFileType = true,
+    };
 
     /** <summary>Whether text selected with the mouse goes to the primary selection, which a middle click pastes.</summary> */
     public static readonly Setting<bool> PrimarySelection = new(
@@ -199,17 +224,19 @@ public sealed class EditorSettings : ISettingContributor
     * <summary>
     * Reads the options in effect now for a file. Its .editorconfig wins for what it says;
     * then, with <see cref="DetectIndentation"/> on, the file's own indentation decides
-    * between tabs and spaces and the size of a level of spaces; then the settings.
+    * between tabs and spaces and the size of a level of spaces; then the settings for the
+    * file's type; then the settings for every file.
     * </summary>
     * <param name="settings">The settings.</param>
+    * <param name="fileType">The file's type; null for the settings for every file.</param>
     * <param name="editorConfig">The file's .editorconfig properties; null for none.</param>
     * <param name="detected">How the file's text is indented; null when nothing tells.</param>
     * <returns>The options.</returns>
     */
-    public static EditorOptions Read(ISettings settings, EditorConfigProperties? editorConfig = null, DetectedIndentation? detected = null)
+    public static EditorOptions Read(ISettings settings, FileTypeDefinition? fileType = null, EditorConfigProperties? editorConfig = null, DetectedIndentation? detected = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        LineNumbers numbers = settings.GetValue(LineNumbersSetting) switch
+        LineNumbers numbers = settings.GetValue(LineNumbersSetting, fileType) switch
         {
             RelativeNumbers => LineNumbers.Relative,
             NoNumbers => LineNumbers.Off,
@@ -221,26 +248,26 @@ public sealed class EditorSettings : ISettingContributor
             UnderlineCursor => CursorShape.Underline,
             _ => CursorShape.Bar,
         };
-        AutoIndent autoIndent = settings.GetValue(AutoIndentSetting) switch
+        AutoIndent autoIndent = settings.GetValue(AutoIndentSetting, fileType) switch
         {
             NoAutoIndent => AutoIndent.None,
             KeepIndent => AutoIndent.Keep,
             _ => AutoIndent.Brackets,
         };
-        int tabSize = editorConfig?.TabWidth ?? (int)settings.GetValue(TabSize);
-        DetectedIndentation? guess = settings.GetValue(DetectIndentation) ? detected : null;
+        int tabSize = editorConfig?.TabWidth ?? (int)settings.GetValue(TabSize, fileType);
+        DetectedIndentation? guess = settings.GetValue(DetectIndentation, fileType) ? detected : null;
         bool insertSpaces = (editorConfig?.IndentStyle ?? guess?.Style) switch
         {
             IndentStyle.Tab => false,
             IndentStyle.Space => true,
-            _ => settings.GetValue(InsertSpaces),
+            _ => settings.GetValue(InsertSpaces, fileType),
         };
 
         // A level of tabs is a tab, whatever size the file's spaces suggest
         int indentSize = editorConfig?.IndentSize ?? (insertSpaces ? guess?.Size : null) ?? tabSize;
         return new EditorOptions(
             numbers,
-            settings.GetValue(SoftWrap),
+            settings.GetValue(SoftWrap, fileType),
             (int)settings.GetValue(ScrollOff),
             tabSize,
             shape,
@@ -248,8 +275,8 @@ public sealed class EditorSettings : ISettingContributor
             insertSpaces,
             indentSize,
             autoIndent,
-            settings.GetValue(AutoCloseBrackets),
-            settings.GetValue(AutoCloseQuotes));
+            settings.GetValue(AutoCloseBrackets, fileType),
+            settings.GetValue(AutoCloseQuotes, fileType));
     }
 
     /** <inheritdoc/> */

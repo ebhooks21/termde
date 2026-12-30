@@ -111,6 +111,34 @@ public sealed class StatusBarLayoutTests
 
     /**
     * <summary>
+    * A segment to be kept whole leaves less important segments out before it is shortened,
+    * while the file's path, not kept whole, is shortened first; once nothing less important
+    * is left, it is shortened too.
+    * </summary>
+    */
+    [Fact]
+    public void ASegmentKeptWholeLeavesTheLessImportantOutFirst()
+    {
+        StatusSegment[] segments =
+        [
+            Segment("Trusted Shop: its settings apply", StatusAlignment.Left) with { Priority = 300, Truncation = StatusTruncation.End, KeepWhole = true },
+            Segment("src/notes/a.txt", StatusAlignment.Left) with { Priority = 100, Truncation = StatusTruncation.Start },
+            Segment("1:1", StatusAlignment.Right) with { Priority = 200 },
+            Segment("Plain Text", StatusAlignment.Right) with { Priority = 40 },
+            Segment("UTF-8 LF", StatusAlignment.Right) with { Priority = 25 },
+        ];
+
+        Assert.Equal(["Trusted Shop: its settings apply", "src/notes/a.txt", "1:1", "Plain Text", "UTF-8 LF"], Texts(StatusBarLayout.LayOut(segments, 0, 90, "|", "…")));
+
+        // The encoding and the file type go, and the path is shortened, then left out, before the message is shortened
+        Assert.Equal(["Trusted Shop: its settings apply", "…notes/a.txt", "1:1"], Texts(StatusBarLayout.LayOut(segments, 0, 54, "|", "…")));
+        Assert.Equal(["Trusted Shop: its settings apply", "1:1"], Texts(StatusBarLayout.LayOut(segments, 0, 45, "|", "…")));
+        Assert.Equal(["Trusted Shop: its settings apply"], Texts(StatusBarLayout.LayOut(segments, 0, 34, "|", "…")));
+        Assert.Equal(["Trusted Shop: i…"], Texts(StatusBarLayout.LayOut(segments, 0, 18, "|", "…")));
+    }
+
+    /**
+    * <summary>
     * Shortening keeps whole wide characters, so a cut never splits one, and control
     * characters are written as ^X.
     * </summary>

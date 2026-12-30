@@ -2,8 +2,8 @@
 * FileCommands.cs
 * Author: Eric Hooks, 2026
 * Purpose: The file commands (New File, Open File with a pick list that completes paths, Save,
-* Save As, Save All, Revert File, Reopen with Encoding, Save with Encoding, and Change Line
-* Ending), the standard preset's Ctrl+N, Ctrl+O, and Ctrl+S, and their items in the File
+* Save As, Save All, Revert File, Reopen with Encoding, Save with Encoding, Change Line
+* Ending, and Change File Type), the standard preset's Ctrl+N, Ctrl+O, and Ctrl+S, and their items in the File
 * menu, before Close Tab and Quit.
 */
 
@@ -54,6 +54,9 @@ public sealed class FileCommands(Workbench workbench, FileActions files, IDialog
     /** <summary>The id of the command that chooses the line ending the file shown is saved with.</summary> */
     public const string ChangeLineEndingId = "file.changeLineEnding";
 
+    /** <summary>The id of the command that chooses the file type of the file shown, or has it detected again.</summary> */
+    public const string ChangeFileTypeId = "file.changeFileType";
+
     /** <summary>The commands' category.</summary> */
     private const string Category = "File";
 
@@ -90,6 +93,7 @@ public sealed class FileCommands(Workbench workbench, FileActions files, IDialog
         yield return OnFile(ReopenWithEncodingId, "Reopen with Encoding...", (buffer, cancellationToken) => files.ReopenWithEncodingAsync(buffer, cancellationToken));
         yield return OnFile(SaveWithEncodingId, "Save with Encoding...", (buffer, cancellationToken) => files.SaveWithEncodingAsync(buffer, cancellationToken));
         yield return OnFile(ChangeLineEndingId, "Change Line Ending...", (buffer, cancellationToken) => files.ChangeLineEndingAsync(buffer, cancellationToken));
+        yield return OnFile(ChangeFileTypeId, "Change File Type...", (buffer, cancellationToken) => files.ChangeFileTypeAsync(buffer, cancellationToken));
     }
 
     /** <inheritdoc/> */
@@ -115,6 +119,7 @@ public sealed class FileCommands(Workbench workbench, FileActions files, IDialog
         yield return new MenuItemDefinition { Menu = Menus.File, Command = ReopenWithEncodingId, Group = 30, Order = 200 };
         yield return new MenuItemDefinition { Menu = Menus.File, Command = SaveWithEncodingId, Group = 30, Order = 300 };
         yield return new MenuItemDefinition { Menu = Menus.File, Command = ChangeLineEndingId, Group = 30, Order = 400 };
+        yield return new MenuItemDefinition { Menu = Menus.File, Command = ChangeFileTypeId, Group = 30, Order = 500 };
     }
 
     /**

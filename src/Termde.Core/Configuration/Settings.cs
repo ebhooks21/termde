@@ -1,14 +1,16 @@
 /**
 * Settings.cs
 * Author: Eric Hooks, 2026
-* Purpose: Holds the registered settings and the values each configuration layer sets, and
-* gives every setting's value in effect: the workspace's, else the user's, else the default;
-* and each layer's own value, for a settings editor.
+* Purpose: Holds the registered settings and the values each configuration layer sets, for
+* every file and for file types, and gives every setting's value in effect: the workspace's,
+* else the user's, else the default, with the values for a file type over those; and each
+* layer's own value, for a settings editor.
 */
 
 using System.Collections.Frozen;
 using System.Diagnostics.CodeAnalysis;
 using Termde.Sdk.Configuration;
+using Termde.Sdk.FileTypes;
 
 namespace Termde.Core.Configuration;
 
@@ -30,7 +32,10 @@ public sealed class Settings : ISettings
     private volatile SettingDefinition[] _sorted = [];
 
     /** <summary>The values of the user and workspace layers.</summary> */
-    private volatile Layers _layers = new(FrozenDictionary<string, object>.Empty, FrozenDictionary<string, object>.Empty);
+    private volatile Layers _layers = new(FrozenDictionary<string, object>.Empty, FrozenDictionary<string, object>.Empty, NoFileTypes, NoFileTypes);
+
+    /** <summary>A layer without values for file types.</summary> */
+    private static FrozenDictionary<string, FrozenDictionary<string, object>> NoFileTypes => FrozenDictionary<string, FrozenDictionary<string, object>>.Empty;
 
     /** <inheritdoc/> */
     public IReadOnlyList<SettingDefinition> Definitions => _sorted;
@@ -131,24 +136,87 @@ public sealed class Settings : ISettings
     */
     public IReadOnlyList<string> SetLayer(ConfigurationLayer layer, IReadOnlyDictionary<string, object> values)
     {
+        return SetLayer(layer, values, new Dictionary<string, IReadOnlyDictionary<string, object>>());
+    }
+
+    /**
+    * <summary>
+    * Replaces the values a configuration layer sets, for every file and for file types. The
+    * values must already be converted to their settings' types
+    * (<see cref="SettingDefinition.TryConvert"/>).
+    * </summary>
+    * <param name="layer">The user or workspace layer.</param>
+    * <param name="values">The values for every file, by setting key.</param>
+    * <param name="fileTypeValues">The values for each file type, by its id, then by setting key.</param>
+    * <returns>
+    * The keys whose value in effect changed, sorted: for every file, or for a file type,
+    * since files of the type follow both.
+    * </returns>
+    * <exception cref="ArgumentException">The layer is the default layer, which the definitions set.</exception>
+    */
+    public IReadOnlyList<string> SetLayer(ConfigurationLayer layer, IReadOnlyDictionary<string, object> values, IReadOnlyDictionary<string, IReadOnlyDictionary<string, object>> fileTypeValues)
+    {
         ArgumentNullException.ThrowIfNull(values);
+        ArgumentNullException.ThrowIfNull(fileTypeValues);
         if (layer is not (ConfigurationLayer.User or ConfigurationLayer.Workspace))
         {
             throw new ArgumentException("Only the user and workspace layers can be set.", nameof(layer));
         }
 
         FrozenDictionary<string, object> frozen = values.ToFrozenDictionary(StringComparer.Ordinal);
+        FrozenDictionary<string, FrozenDictionary<string, object>> frozenTypes = fileTypeValues
+            .Where(type => type.Value.Count > 0)
+            .ToFrozenDictionary(type => type.Key, type => type.Value.ToFrozenDictionary(StringComparer.Ordinal), StringComparer.Ordinal);
         lock (_gate)
         {
             Layers before = _layers;
-            Layers after = layer == ConfigurationLayer.User ? before with { User = frozen } : before with { Workspace = frozen };
+            Layers after = layer == ConfigurationLayer.User
+                ? before with { User = frozen, UserTypes = frozenTypes }
+                : before with { Workspace = frozen, WorkspaceTypes = frozenTypes };
             _layers = after;
 
             FrozenDictionary<string, object> replaced = layer == ConfigurationLayer.User ? before.User : before.Workspace;
-            return [.. replaced.Keys.Union(frozen.Keys)
-                .Where(key => !Equals(before.Find(key), after.Find(key)))
-                .Order(StringComparer.Ordinal)];
+            FrozenDictionary<string, FrozenDictionary<string, object>> replacedTypes = layer == ConfigurationLayer.User ? before.UserTypes : before.WorkspaceTypes;
+            IEnumerable<string> changed = replaced.Keys.Union(frozen.Keys).Where(key => !Equals(before.Find(key), after.Find(key)));
+            IEnumerable<string> changedForTypes = Pairs(replacedTypes).Union(Pairs(frozenTypes))
+                .Where(pair => !Equals(before.Find(pair.FileType, pair.Key), after.Find(pair.FileType, pair.Key)))
+                .Select(pair => pair.Key);
+            return [.. changed.Union(changedForTypes).Order(StringComparer.Ordinal)];
         }
+    }
+
+    /** <inheritdoc/> */
+    public T GetValue<T>(Setting<T> setting, FileTypeDefinition? fileType)
+        where T : notnull
+    {
+        ArgumentNullException.ThrowIfNull(setting);
+        if (fileType is not null && setting.PerFileType)
+        {
+            if (_layers.Find(fileType.Id, setting.Key) is T configured)
+            {
+                return configured;
+            }
+
+            // The type's own values are a feature's, checked as a file's would be
+            if (fileType.Settings.TryGetValue(setting.Key, out object? own) && own is T fromType && setting.TryConvert(fromType, out _, out _))
+            {
+                return fromType;
+            }
+        }
+
+        return GetValue(setting);
+    }
+
+    /**
+    * <summary>
+    * Lists the file types and keys a layer sets values for.
+    * </summary>
+    * <param name="fileTypes">The layer's values for file types.</param>
+    * <returns>Each file type's id with each key it sets.</returns>
+    */
+    private static IEnumerable<(string FileType, string Key)> Pairs(FrozenDictionary<string, FrozenDictionary<string, object>> fileTypes)
+    {
+        return fileTypes.SelectMany(type => type.Value.Keys.Select(key => (type.Key, key)));
     }
 
     /**
@@ -175,9 +243,28 @@ public sealed class Settings : ISettings
     * </summary>
     * <param name="User">The user layer's values.</param>
     * <param name="Workspace">The workspace layer's values.</param>
+    * <param name="UserTypes">The user layer's values for file types, by the type's id.</param>
+    * <param name="WorkspaceTypes">The workspace layer's values for file types, by the type's id.</param>
     */
-    private sealed record Layers(FrozenDictionary<string, object> User, FrozenDictionary<string, object> Workspace)
+    private sealed record Layers(
+        FrozenDictionary<string, object> User,
+        FrozenDictionary<string, object> Workspace,
+        FrozenDictionary<string, FrozenDictionary<string, object>> UserTypes,
+        FrozenDictionary<string, FrozenDictionary<string, object>> WorkspaceTypes)
     {
+        /**
+        * <summary>
+        * The value a key has for a file type in the highest layer that sets it for the type.
+        * </summary>
+        * <param name="fileType">The file type's id.</param>
+        * <param name="key">The key.</param>
+        * <returns>The value, or null when neither layer sets it for the type.</returns>
+        */
+        public object? Find(string fileType, string key)
+        {
+            return WorkspaceTypes.GetValueOrDefault(fileType)?.GetValueOrDefault(key) ?? UserTypes.GetValueOrDefault(fileType)?.GetValueOrDefault(key);
+        }
+
         /**
         * <summary>
         * The value a key has in the highest layer that sets it.

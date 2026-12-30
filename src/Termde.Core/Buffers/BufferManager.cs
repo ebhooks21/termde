@@ -7,15 +7,18 @@
 * found or one the user chose, and changing the encoding or line ending the next save writes;
 * files moved or deleted by termde, which their buffers follow or close with; and the files
 * watched, so a change made on disk reloads an unmodified buffer and asks the
-* user about a modified one. Each change to a buffer, down to its file becoming read-only or
-* its encoding or line ending changing, is reported.
+* user about a modified one; and each buffer's file type, detected from its path and text as
+* they change, or chosen. Each change to a buffer, down to its file becoming read-only, its
+* encoding or line ending, or its file type changing, is reported.
 */
 
 using System.Diagnostics.CodeAnalysis;
 using Microsoft.Extensions.Logging;
 using Termde.Core.Files;
+using Termde.Core.FileTypes;
 using Termde.Core.Text;
 using Termde.Sdk.Configuration;
+using Termde.Sdk.FileTypes;
 using Termde.Sdk.Events;
 using Termde.Sdk.Input;
 using Termde.Sdk.Notifications;
@@ -51,6 +54,9 @@ public enum BufferChangeKind
 
     /** <summary>Its file became read-only or writable, or its encoding or line ending changed.</summary> */
     PropertiesChanged,
+
+    /** <summary>Its file type changed: detected again after its path or text changed, or chosen.</summary> */
+    FileTypeChanged,
 }
 
 /**
@@ -76,6 +82,9 @@ public sealed partial class BufferManager : IDisposable
 
     /** <summary>Where the settings come from.</summary> */
     private readonly ISettings _settings;
+
+    /** <summary>The file types buffers are detected as.</summary> */
+    private readonly FileTypeRegistry _fileTypes;
 
     /** <summary>Tells the user about files changed, deleted, or read with warnings.</summary> */
     private readonly INotificationService _notifications;
@@ -120,10 +129,13 @@ public sealed partial class BufferManager : IDisposable
     * <param name="loop">Where changes found on disk are handled.</param>
     * <param name="time">Times the quiet period of the file watcher.</param>
     * <param name="logger">The log.</param>
+    * <param name="fileTypes">The file types buffers are detected as; null for termde's built-in ones.</param>
     */
-    public BufferManager(ISettings settings, INotificationService notifications, IEventBus events, IEditorLoop loop, TimeProvider time, ILogger<BufferManager> logger)
+    public BufferManager(ISettings settings, INotificationService notifications, IEventBus events, IEditorLoop loop, TimeProvider time, ILogger<BufferManager> logger, FileTypeRegistry? fileTypes = null)
     {
         ArgumentNullException.ThrowIfNull(events);
+        _fileTypes = fileTypes ?? FileTypeRegistry.BuiltIn;
+        _fileTypes.Changed += OnFileTypesChanged;
         _settings = settings;
         _notifications = notifications;
         _loop = loop;
@@ -148,8 +160,11 @@ public sealed partial class BufferManager : IDisposable
         ];
     }
 
-    /** <summary>Raised when a buffer opens, closes, becomes the most recent, is renamed, or its modified flag or disk state changes.</summary> */
+    /** <summary>Raised when a buffer opens, closes, becomes the most recent, is renamed, or its modified flag, disk state, properties, or file type change.</summary> */
     public event EventHandler<BufferChange>? Changed;
+
+    /** <summary>The file types buffers are detected as, and can be given.</summary> */
+    public FileTypeRegistry FileTypes => _fileTypes;
 
     /** <summary>The open buffers, by number (Vim's <c>:ls</c>).</summary> */
     public IReadOnlyList<EditorBuffer> Buffers => _buffers;
@@ -289,6 +304,9 @@ public sealed partial class BufferManager : IDisposable
         LogSaved(buffer.Id, buffer.Path!);
         SetDiskState(buffer, DiskState.InSync);
         RaiseIfChanged(buffer, before);
+
+        // A file named without an extension may have gained a #! line or a modeline
+        DetectFileType(buffer);
     }
 
     /**
@@ -351,6 +369,7 @@ public sealed partial class BufferManager : IDisposable
         }
 
         RaiseIfChanged(buffer, before);
+        DetectFileType(buffer);
     }
 
     /**
@@ -373,6 +392,29 @@ public sealed partial class BufferManager : IDisposable
         PostWarnings(buffer);
         SetDiskState(buffer, DiskState.InSync);
         RaiseIfChanged(buffer, before);
+        DetectFileType(buffer);
+    }
+
+    /**
+    * <summary>
+    * Chooses a buffer's file type, which it keeps whatever happens to its path or text, or
+    * goes back to detecting it.
+    * </summary>
+    * <param name="buffer">The buffer.</param>
+    * <param name="fileType">The file type; null to detect it from the file again.</param>
+    */
+    public void SetFileType(EditorBuffer buffer, FileTypeDefinition? fileType)
+    {
+        CheckOpen(buffer);
+        if (fileType is null)
+        {
+            buffer.FileTypeSource = FileTypeSource.None;
+            DetectFileType(buffer);
+        }
+        else
+        {
+            SetFileType(buffer, fileType, FileTypeSource.Chosen, raise: true);
+        }
     }
 
     /**
@@ -472,6 +514,7 @@ public sealed partial class BufferManager : IDisposable
                 Watch(buffer);
                 LogMoved(buffer.Id, path);
                 Raise(buffer, BufferChangeKind.PathChanged);
+                DetectFileType(buffer);
             }
         });
 
@@ -567,6 +610,7 @@ public sealed partial class BufferManager : IDisposable
         }
 
         _disposed = true;
+        _fileTypes.Changed -= OnFileTypesChanged;
         foreach (IDisposable subscription in _subscriptions)
         {
             subscription.Dispose();
@@ -637,8 +681,99 @@ public sealed partial class BufferManager : IDisposable
             Watch(buffer);
         }
 
+        DetectFileType(buffer, raise: false);
         Raise(buffer, BufferChangeKind.Opened);
         return buffer;
+    }
+
+    /**
+    * <summary>
+    * Detects a buffer's file type again from its path and text, unless the user chose it.
+    * </summary>
+    * <param name="buffer">The buffer.</param>
+    * <param name="raise">Whether to report a change; a buffer being opened reports its opening instead.</param>
+    */
+    private void DetectFileType(EditorBuffer buffer, bool raise = true)
+    {
+        if (buffer.IsClosed || buffer.FileTypeSource == FileTypeSource.Chosen)
+        {
+            return;
+        }
+
+        (IReadOnlyList<string> head, IReadOnlyList<string> tail) = Sample(buffer.Text.Current);
+        FileTypeDetection detection = _fileTypes.Detect(buffer.Path, head, tail);
+        SetFileType(buffer, detection.FileType, detection.Source, raise);
+    }
+
+    /**
+    * <summary>
+    * Gives a buffer a file type, reporting the change when the type is another.
+    * </summary>
+    * <param name="buffer">The buffer.</param>
+    * <param name="fileType">The file type.</param>
+    * <param name="source">What decided it.</param>
+    * <param name="raise">Whether to report a change.</param>
+    */
+    private void SetFileType(EditorBuffer buffer, FileTypeDefinition fileType, FileTypeSource source, bool raise)
+    {
+        bool changed = buffer.FileType.Id != fileType.Id;
+        buffer.FileType = fileType;
+        buffer.FileTypeSource = source;
+        if (changed && raise)
+        {
+            LogFileType(buffer.Id, fileType.Id, source);
+            Raise(buffer, BufferChangeKind.FileTypeChanged);
+        }
+    }
+
+    /**
+    * <summary>
+    * Reads the lines detection looks at: the first and the last few, each cut short.
+    * </summary>
+    * <param name="text">The text.</param>
+    * <returns>The first lines and the last lines; a short text's may be the same.</returns>
+    */
+    private static (IReadOnlyList<string> Head, IReadOnlyList<string> Tail) Sample(TextSnapshot text)
+    {
+        int count = Math.Min(text.LineCount, FileTypeDetector.ModelineLines);
+        string[] head = [.. Enumerable.Range(0, count).Select(line => LineStart(text, line))];
+        string[] tail = [.. Enumerable.Range(text.LineCount - count, count).Select(line => LineStart(text, line))];
+        return (head, tail);
+    }
+
+    /**
+    * <summary>
+    * Reads the start of a line, at most <see cref="FileTypeDetector.MaxLineLength"/> characters.
+    * </summary>
+    * <param name="text">The text.</param>
+    * <param name="line">The line.</param>
+    * <returns>The line's start.</returns>
+    */
+    private static string LineStart(TextSnapshot text, int line)
+    {
+        return text.GetText(text.GetLineStart(line), Math.Min(text.GetLineLength(line), FileTypeDetector.MaxLineLength));
+    }
+
+    /**
+    * <summary>
+    * Detects the file types of the buffers again once the file types or the associations
+    * changed, on the loop.
+    * </summary>
+    * <param name="sender">The file types.</param>
+    * <param name="args">Nothing.</param>
+    */
+    private void OnFileTypesChanged(object? sender, EventArgs args)
+    {
+        _loop.Post(() =>
+        {
+            if (!_disposed)
+            {
+                foreach (EditorBuffer buffer in _buffers.ToList())
+                {
+                    DetectFileType(buffer);
+                }
+            }
+        });
     }
 
     /**
@@ -827,8 +962,8 @@ public sealed partial class BufferManager : IDisposable
 
     /**
     * <summary>
-    * Gives a buffer's file the save settings in effect now, whenever its file was opened:
-    * whether saving trims trailing whitespace and adds a final line break.
+    * Gives a buffer's file the save settings in effect now for its file type, whenever its
+    * file was opened: whether saving trims trailing whitespace and adds a final line break.
     * </summary>
     * <param name="buffer">The buffer about to be saved.</param>
     */
@@ -836,8 +971,8 @@ public sealed partial class BufferManager : IDisposable
     {
         buffer.File.Options = buffer.File.Options with
         {
-            TrimTrailingWhitespace = _settings.GetValue(FileSettings.TrimTrailingWhitespace),
-            InsertFinalNewline = _settings.GetValue(FileSettings.InsertFinalNewline),
+            TrimTrailingWhitespace = _settings.GetValue(FileSettings.TrimTrailingWhitespace, buffer.FileType),
+            InsertFinalNewline = _settings.GetValue(FileSettings.InsertFinalNewline, buffer.FileType),
         };
     }
 
@@ -966,6 +1101,17 @@ public sealed partial class BufferManager : IDisposable
             throw new ArgumentException($"Buffer {buffer.Id} is not open.", nameof(buffer));
         }
     }
+
+    /**
+    * <summary>
+    * Logs a buffer's new file type.
+    * </summary>
+    * <param name="id">The buffer's number.</param>
+    * <param name="fileType">The file type's id.</param>
+    * <param name="source">What decided it.</param>
+    */
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Buffer {Id} is now {FileType} ({Source})")]
+    private partial void LogFileType(int id, string fileType, FileTypeSource source);
 
     /**
     * <summary>Logs a file opened.</summary>

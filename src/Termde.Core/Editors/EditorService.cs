@@ -113,8 +113,9 @@ public sealed class EditorService : IDisposable
     /**
     * <summary>
     * Closes a closed buffer's editor, and refreshes the tab (and so the status bar) of a
-    * buffer whose name, unsaved changes, file on disk, or file's properties changed (and a
-    * renamed buffer's editor, whose settings can follow its new path).
+    * buffer whose name, unsaved changes, file on disk, or file's properties changed (and the
+    * editor of a buffer renamed or given another file type, whose settings can follow its new
+    * path and type).
     * </summary>
     * <param name="sender">The buffer manager.</param>
     * <param name="change">The change.</param>
@@ -126,7 +127,7 @@ public sealed class EditorService : IDisposable
             case BufferChangeKind.Closed:
                 _workbench.CloseEditor(change.Buffer);
                 break;
-            case BufferChangeKind.PathChanged:
+            case BufferChangeKind.PathChanged or BufferChangeKind.FileTypeChanged:
                 _workbench.Editors.FirstOrDefault(editor => editor.Buffer == change.Buffer)?.Refresh();
                 _workbench.RefreshTab(change.Buffer);
                 break;

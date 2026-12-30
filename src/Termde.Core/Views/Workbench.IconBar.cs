@@ -302,6 +302,7 @@ public sealed partial class Workbench
         {
             Priority = MessagePriority,
             Truncation = StatusTruncation.End,
+            KeepWhole = true,
         };
     }
 

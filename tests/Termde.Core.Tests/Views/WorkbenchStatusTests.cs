@@ -4,9 +4,9 @@
 * Purpose: Tests for the status bar's segments for the view the editor area shows: an
 * editor's file (named from the workspace folder, untitled, or outside the workspace, and
 * marked when modified or read-only), the cursor's line out of the lines and as a
-* percentage, its line and column, the encoding and line ending as the file was read, a
-* text view's lines, selection mode, and how a narrow bar shortens the path and leaves
-* segments out.
+* percentage, its line and column, the indentation in effect and the file type, the encoding
+* and line ending as the file was read, a text view's lines, selection mode, and how a narrow
+* bar shortens the path and leaves segments out.
 */
 
 using System.Text;
@@ -19,6 +19,7 @@ using Termde.Core.Context;
 using Termde.Core.Editors;
 using Termde.Core.Events;
 using Termde.Core.Files;
+using Termde.Core.FileTypes;
 using Termde.Core.Keymaps;
 using Termde.Core.Notifications;
 using Termde.Core.Tests.Files;
@@ -26,6 +27,7 @@ using Termde.Core.Themes;
 using Termde.Core.Views;
 using Termde.Sdk.Commands;
 using Termde.Sdk.Configuration;
+using Termde.Sdk.FileTypes;
 using Termde.Sdk.Keymaps;
 using Termde.Sdk.Keys;
 using Termde.Sdk.Threading;
@@ -108,8 +110,8 @@ public sealed class WorkbenchStatusTests : IDisposable
     /**
     * <summary>
     * An editor's file shows at the left, named from the workspace folder; at the right, the
-    * cursor's line out of the lines and as a percentage, its line and column, and the
-    * encoding and line ending, with separators between them.
+    * cursor's line out of the lines and as a percentage, its line and column, the indentation
+    * in effect, the file type, and the encoding and line ending, with separators between them.
     * </summary>
     */
     [Fact]
@@ -122,12 +124,14 @@ public sealed class WorkbenchStatusTests : IDisposable
         Assert.Equal(
         [
             new StatusItemView(Workbench.FileSegmentId, file, StyleTokens.StatusBarFile, 0, 11),
-            new StatusItemView(Workbench.LinesSegmentId, "Ln 1/3 33%", StyleTokens.StatusBarPosition, 51, 12),
-            new StatusItemView(Workbench.CursorSegmentId, "1:1", StyleTokens.StatusBarPosition, 64, 5),
+            new StatusItemView(Workbench.LinesSegmentId, "Ln 1/3 33%", StyleTokens.StatusBarPosition, 26, 12),
+            new StatusItemView(Workbench.CursorSegmentId, "1:1", StyleTokens.StatusBarPosition, 39, 5),
+            new StatusItemView(Workbench.IndentationSegmentId, "Spaces: 4", StyleTokens.StatusBarIndentation, 45, 11),
+            new StatusItemView(Workbench.FileTypeSegmentId, "Plain Text", StyleTokens.StatusBarFileType, 57, 12),
             new StatusItemView(Workbench.EncodingSegmentId, "UTF-8 LF", StyleTokens.StatusBarEncoding, 70, 10),
         ],
             Bar.Items);
-        Assert.Equal([63, 69], Bar.SeparatorColumns);
+        Assert.Equal([38, 44, 56, 69], Bar.SeparatorColumns);
         Assert.Equal("│", Bar.Separator);
 
         Press("down", "right", "right");
@@ -147,7 +151,7 @@ public sealed class WorkbenchStatusTests : IDisposable
     public void TheFileShowsItsMarkersEncodingAndLineEnding()
     {
         Editor editor = Open("crlf.txt", "one\r\ntwo\r\n");
-        Assert.Equal(["crlf.txt", "Ln 1/3 33%", "1:1", "UTF-8 CRLF"], Texts());
+        Assert.Equal(["crlf.txt", "Ln 1/3 33%", "1:1", "Spaces: 4", "Plain Text", "UTF-8 CRLF"], Texts());
         editor.Buffer.Text.Insert(0, "x");
         Assert.Equal("crlf.txt ●", Texts()[0]);
 
@@ -155,10 +159,12 @@ public sealed class WorkbenchStatusTests : IDisposable
         Assert.Equal("UTF-8 with BOM LF", Texts(Open("bom.txt", "hi\n", new UTF8Encoding(encoderShouldEmitUTF8Identifier: true)))[^1]);
 
         _workbench.ShowBuffer(_buffers.CreateUntitled());
-        Assert.Equal(["Untitled-1", "Ln 1/1 100%", "1:1", "UTF-8 LF"], Texts());
+        Assert.Equal(["Untitled-1", "Ln 1/1 100%", "1:1", "Spaces: 4", "Plain Text", "UTF-8 LF"], Texts());
 
+        // Wide enough for the whole of a temporary folder's path
         string outside = Path.Combine(_outside, "b.txt");
         File.WriteAllText(outside, "b");
+        _workbench.SetWindowSize(140, 24);
         _service.Open(outside);
         Assert.Equal(outside, Texts()[0]);
     }
@@ -196,7 +202,8 @@ public sealed class WorkbenchStatusTests : IDisposable
     /**
     * <summary>
     * In a narrow window the path is cut from its start, keeping the file's name, and the
-    * least important segments are left out: the encoding first, then the lines.
+    * least important segments are left out: the encoding first, then the indentation, the
+    * file type, and the lines.
     * </summary>
     */
     [Fact]
@@ -210,6 +217,29 @@ public sealed class WorkbenchStatusTests : IDisposable
 
         _workbench.SetWindowSize(30, 24);
         Assert.Equal(["…nested/folder/file.txt", "1:1"], Texts());
+    }
+
+    /**
+    * <summary>
+    * The indentation shows the size of a level of spaces, or the width of a tab, as the
+    * file's type, its own indentation, and the settings decide; the file type shows by name,
+    * and changes when another is chosen.
+    * </summary>
+    */
+    [Fact]
+    public void TheIndentationAndFileTypeFollowTheFile()
+    {
+        Assert.Equal(["Tabs: 4", "Makefile"], Texts(Open("Makefile", "all:\n"))[3..5]);
+        Editor python = Open("tool.py", "def f():\n  return 1\n");
+        Assert.Equal(["Spaces: 2", "Python"], Texts(python)[3..5]);
+
+        Assert.True(FileTypeRegistry.BuiltIn.TryGet("makefile", out FileTypeDefinition? makefile));
+        _buffers.SetFileType(python.Buffer, makefile);
+        Assert.Equal(["Spaces: 2", "Makefile"], Texts()[3..5]);
+
+        _settings.SetLayer(ConfigurationLayer.User, new Dictionary<string, object> { [EditorSettings.DetectIndentation.Key] = false, [EditorSettings.TabSize.Key] = 8L });
+        _events.Publish(new ConfigurationChanged([EditorSettings.DetectIndentation.Key, EditorSettings.TabSize.Key]));
+        Assert.Equal(["Tabs: 8", "Makefile"], Texts()[3..5]);
     }
 
     /**

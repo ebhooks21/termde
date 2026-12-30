@@ -1,12 +1,13 @@
 /**
 * ISettings.cs
 * Author: Eric Hooks, 2026
-* Purpose: Declares the settings: their values in effect after the configuration layers,
-* where each value comes from, the features' setting definitions, and the event announcing
-* changed values.
+* Purpose: Declares the settings: their values in effect after the configuration layers, for
+* every file or for files of a type, where each value comes from, the features' setting
+* definitions, and the event announcing changed values.
 */
 
 using System.Diagnostics.CodeAnalysis;
+using Termde.Sdk.FileTypes;
 
 namespace Termde.Sdk.Configuration;
 
@@ -70,6 +71,20 @@ public interface ISettings
     * <returns>The value.</returns>
     */
     T GetValue<T>(Setting<T> setting)
+        where T : notnull;
+
+    /**
+    * <summary>
+    * Gets a setting's value in effect for files of a type. For a setting that can differ by
+    * file type, the workspace's value for the type wins, then the user's, then the type's
+    * own; then, as for every file, the workspace's value, the user's, and the default.
+    * </summary>
+    * <typeparam name="T">The setting's type.</typeparam>
+    * <param name="setting">The setting.</param>
+    * <param name="fileType">The file type; null for the value for every file.</param>
+    * <returns>The value.</returns>
+    */
+    T GetValue<T>(Setting<T> setting, FileTypeDefinition? fileType)
         where T : notnull;
 
     /**

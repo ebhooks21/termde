@@ -16,6 +16,7 @@ using Termde.Core.Editors;
 using Termde.Core.Events;
 using Termde.Core.Explorer;
 using Termde.Core.Files;
+using Termde.Core.FileTypes;
 using Termde.Core.Keymaps;
 using Termde.Core.Notifications;
 using Termde.Core.Sessions;
@@ -23,6 +24,7 @@ using Termde.Core.Tests.Workspaces;
 using Termde.Core.Themes;
 using Termde.Core.Views;
 using Termde.Sdk.Configuration;
+using Termde.Sdk.FileTypes;
 using Termde.Sdk.Text;
 using Termde.Sdk.Views;
 
@@ -62,7 +64,8 @@ public sealed class SessionRoundTripTests : IDisposable
     /**
     * <summary>
     * Closing and reopening the workspace restores the files in their tabs' order, each with
-    * its selections and scroll position, the one on top on top and the others in the order
+    * its selections, scroll position, and the file type chosen for it (a file type detected is
+    * detected again), the one on top on top and the others in the order
     * they were last shown; the side panel's width and view, the bottom panel shown, the focus
     * in the side panel; and the folders the Explorer had expanded. A file deleted meanwhile
     * and an untitled buffer are left out.
@@ -80,7 +83,9 @@ public sealed class SessionRoundTripTests : IDisposable
                 first.Explorer.ExpandFolders([At("src"), At("src/lib")]);
                 first.Files.Open(At("README.md"));
                 Editor a = first.Files.Open(At("src/a.cs"))!;
-                first.Files.Open(At("src/lib/b.cs"));
+                Editor b = first.Files.Open(At("src/lib/b.cs"))!;
+                Assert.True(first.Buffers.FileTypes.TryGet("plaintext", out FileTypeDefinition? plainText));
+                first.Buffers.SetFileType(b.Buffer, plainText);
                 first.Files.Open(At("docs/c.md"));
                 first.Workbench.ShowBuffer(first.Buffers.CreateUntitled());
                 a.SetSelections(new SelectionSet([new Selection(Offset(a, 50, 2), Offset(a, 50, 6)), new Selection(Offset(a, 60, 1), Offset(a, 60, 1))], primary: 1));
@@ -112,6 +117,7 @@ public sealed class SessionRoundTripTests : IDisposable
         Assert.Equal([(50, 2, 50, 6), (60, 1, 60, 1)], restored.Selections.Selections.Select(selection => Positions(restored, selection)));
         Assert.Equal(1, restored.Selections.PrimaryIndex);
         Assert.Equal(40, restored.TopLine);
+        Assert.Equal([("csharp", FileTypeSource.Extension), ("plaintext", FileTypeSource.Chosen), ("markdown", FileTypeSource.Extension)], second.Workbench.TabIds.Select(id => editors.Single(editor => editor.Id == id).Buffer).Select(buffer => (buffer.FileType.Id, buffer.FileTypeSource)));
 
         Assert.Equal(40, second.Workbench.GetPanelSize(WorkbenchRegion.SidePanel));
         Assert.Equal(FileExplorer.ViewId, second.Workbench.GetPanelViewId(WorkbenchRegion.SidePanel));

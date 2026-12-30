@@ -45,7 +45,9 @@ public enum StatusTruncation
 * A piece of the status bar. Within its end, segments sit by <see cref="Order"/>, lowest
 * first reading left to right, and in the order they were set when their orders are the same.
 * When the bar is too narrow, segments that may be shortened are, down to a few cells, and
-* then segments are left out, lowest <see cref="Priority"/> first.
+* then segments are left out, lowest <see cref="Priority"/> first; a segment that is to be
+* kept whole (<see cref="KeepWhole"/>) is shortened only once every segment of lower priority
+* is left out.
 * </summary>
 * <param name="Id">Identifies the segment, so it can be replaced or removed, such as "keys.pending".</param>
 * <param name="Text">The text.</param>
@@ -62,6 +64,15 @@ public sealed record StatusSegment(string Id, string Text, string Style, StatusA
 
     /** <summary>Whether, and from which side, it may be shortened when the bar is too narrow.</summary> */
     public StatusTruncation Truncation { get; init; }
+
+    /**
+    * <summary>
+    * Whether segments of lower priority are left out before this one is shortened, for text
+    * that should be read whole, such as a message; otherwise it is shortened first, as the
+    * file's path is, so the segments after it stay.
+    * </summary>
+    */
+    public bool KeepWhole { get; init; }
 }
 
 /**
