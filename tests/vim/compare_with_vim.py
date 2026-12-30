@@ -40,6 +40,9 @@ for case in json_decode(join(readfile('cases.json'), ''))
   normal! ggm'
   call setcursorcharpos(case.line, case.column)
   call setcharsearch(#{char: ''})
+  " A search without a match, only to forget the last one's offset
+  silent! execute "normal! /\\%^\\%$x/\<CR>"
+  let @/ = ''
   clearjumps
   for name in split('abcdefghijklmnopqrstuvwxyz0123456789-"', '\zs')
     call setreg(name, [])
@@ -56,7 +59,7 @@ qall!
 
 def unescape(text: str) -> str:
     """Reads the escapes of a C# string that the suite uses."""
-    return text.replace("\\n", "\n").replace("\\t", "\t").replace('\\"', '"').replace("\\\\", "\\")
+    return re.sub(r"\\(.)", lambda match: {"n": "\n", "t": "\t"}.get(match[1], match[1]), text)
 
 
 def place(marked: str) -> tuple[list[str], int, int]:

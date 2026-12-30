@@ -83,7 +83,8 @@ internal sealed class VimTestKit : IDisposable
         foreach (SettingDefinition setting in new FileSettings().GetSettings()
             .Concat(new BufferSettings().GetSettings())
             .Concat(new EditorSettings().GetSettings())
-            .Concat(new KeymapSettings().GetSettings()))
+            .Concat(new KeymapSettings().GetSettings())
+            .Concat(new VimSettings().GetSettings()))
         {
             Settings.Register(setting);
         }
@@ -169,6 +170,15 @@ internal sealed class VimTestKit : IDisposable
 
     /** <summary>What the status bar shows of a command not complete; empty for none.</summary> */
     public string Pending => Segment(Workbench.PendingInputSegmentId);
+
+    /** <summary>What the command line shows; empty for nothing.</summary> */
+    public string CommandLine => string.Concat(Workbench.Current.CommandLine?.Spans.Select(span => span.Text) ?? []);
+
+    /** <summary>The text marked as a search's matches in the rows shown, each run of it, from the top.</summary> */
+    public IEnumerable<string> Marked => Styled(StyleTokens.EditorFindMatch);
+
+    /** <summary>The text drawn as selected in the rows shown.</summary> */
+    public IEnumerable<string> Selected => Styled(StyleTokens.EditorSelection);
 
     /**
     * <summary>
@@ -302,6 +312,18 @@ internal sealed class VimTestKit : IDisposable
         _configuration.Dispose();
         Buffers.Dispose();
         Directory.Delete(_home, recursive: true);
+    }
+
+    /**
+    * <summary>
+    * The text in the rows shown that has a style.
+    * </summary>
+    * <param name="style">The style's token.</param>
+    * <returns>Each run of it, from the top.</returns>
+    */
+    private IEnumerable<string> Styled(string style)
+    {
+        return ((EditorView)Workbench.Current.Editor.ActiveView!).Rows.SelectMany(row => row.Text.Spans).Where(span => span.Style == style).Select(span => span.Text);
     }
 
     /**

@@ -58,6 +58,9 @@ public sealed class VimCommands(VimEngine engine, IWorkbench workbench, SettingC
     /** <summary>When a command waits for a character.</summary> */
     private const string AwaitsCharacter = $"{Workbench.EditorTextFocusKey} && {VimContextKeys.State} == {VimModes.WaitingForCharacter}";
 
+    /** <summary>When a search is typed.</summary> */
+    private const string InSearch = $"{Workbench.EditorTextFocusKey} && {VimContextKeys.State} == {VimModes.TypingSearch}";
+
     /** <summary>When an operator waits for the text it acts on.</summary> */
     private const string OperatorWaits = $"{Workbench.EditorTextFocusKey} && {VimContextKeys.State} == operatorPending";
 
@@ -99,6 +102,27 @@ public sealed class VimCommands(VimEngine engine, IWorkbench workbench, SettingC
         ("vim.tillCharacterBack", "Till Character Back in Line", TakesCommands, ["T"], () => engine.Find(new VimFind(Backward: true, Till: true))),
         ("vim.findAgain", "Find Character Again", TakesCommands, [";"], () => engine.FindAgain(opposite: false)),
         ("vim.findAgainBack", "Find Character Again, Other Way", TakesCommands, [","], () => engine.FindAgain(opposite: true)),
+        ("vim.searchForward", "Search", TakesCommands, ["/"], () => engine.Search(backward: false)),
+        ("vim.searchBackward", "Search Back", TakesCommands, ["?"], () => engine.Search(backward: true)),
+        ("vim.searchAgain", "Search Again", TakesCommands, ["n"], () => engine.SearchAgain(opposite: false)),
+        ("vim.searchAgainBack", "Search Again, Other Way", TakesCommands, ["N"], () => engine.SearchAgain(opposite: true)),
+        ("vim.searchWord", "Search for Word at Cursor", TakesCommands, ["*"], () => engine.SearchWord(backward: false, whole: true)),
+        ("vim.searchWordBack", "Search Back for Word at Cursor", TakesCommands, ["#"], () => engine.SearchWord(backward: true, whole: true)),
+        ("vim.searchPart", "Search for Word at Cursor, Also in Words", TakesCommands, ["g *"], () => engine.SearchWord(backward: false, whole: false)),
+        ("vim.searchPartBack", "Search Back for Word at Cursor, Also in Words", TakesCommands, ["g #"], () => engine.SearchWord(backward: true, whole: false)),
+        ("vim.acceptSearch", "Go to What Is Typed", InSearch, ["enter"], engine.AcceptSearch),
+        ("vim.searchNextFound", "Show Next Match", InSearch, ["tab", "ctrl+g"], () => engine.StepFound(back: false)),
+        ("vim.searchPreviousFound", "Show Previous Match", InSearch, ["shift+tab", "ctrl+t"], () => engine.StepFound(back: true)),
+        ("vim.searchOlder", "Older Search", InSearch, ["up", "pageup", "ctrl+p"], () => engine.StepSearches(older: true)),
+        ("vim.searchNewer", "Newer Search", InSearch, ["down", "pagedown", "ctrl+n"], () => engine.StepSearches(older: false)),
+        ("vim.searchCursorLeft", "Search: Cursor Left", InSearch, ["left"], () => engine.EditSearch(VimLineEdit.Left)),
+        ("vim.searchCursorRight", "Search: Cursor Right", InSearch, ["right"], () => engine.EditSearch(VimLineEdit.Right)),
+        ("vim.searchCursorStart", "Search: Cursor to Start", InSearch, ["home", "ctrl+home", "ctrl+b"], () => engine.EditSearch(VimLineEdit.Start)),
+        ("vim.searchCursorEnd", "Search: Cursor to End", InSearch, ["end", "ctrl+end", "ctrl+e"], () => engine.EditSearch(VimLineEdit.End)),
+        ("vim.searchDeleteLeft", "Search: Delete Left", InSearch, ["backspace"], engine.BackInSearch),
+        ("vim.searchDeleteRight", "Search: Delete Right", InSearch, ["delete"], () => engine.EditSearch(VimLineEdit.DeleteRight)),
+        ("vim.searchDeleteWord", "Search: Delete Word Left", InSearch, ["ctrl+w"], () => engine.EditSearch(VimLineEdit.DeleteWord)),
+        ("vim.searchDeleteToStart", "Search: Delete to Start", InSearch, ["ctrl+u"], () => engine.EditSearch(VimLineEdit.DeleteToStart)),
         ("vim.takeTab", "Take Tab as Character", AwaitsCharacter, ["tab"], () => engine.TakeCharacter("\t")),
         ("vim.takeEnter", "Take Enter as Character", AwaitsCharacter, ["enter"], () => engine.TakeCharacter("\n")),
         ("vim.innerObject", "Inside Text Object", TakesObjects, ["i"], () => engine.SelectObject(around: false)),

@@ -356,6 +356,13 @@ public sealed partial class VimEngine
     public bool Paste(Editor editor, string text)
     {
         ArgumentNullException.ThrowIfNull(editor);
+        if (_line is not null)
+        {
+            // Without the line break a copied line ends with
+            EditLine(field => field.Insert(text.TrimEnd('\r', '\n')));
+            return true;
+        }
+
         if (VimModes.IsTyping(_mode) || editor.IsVisual)
         {
             return false;
