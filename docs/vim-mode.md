@@ -30,6 +30,18 @@ Commands follow Vim's grammar, `[count]["register]operator[count]motion`. Counts
 | `h` `j` `k` `l`, the arrows | Move by characters and lines |
 | `0`, `^`, `$`, `home`, `end` | To the line's start, its first character that is not blank, and its end |
 | `space`, `backspace`, `enter` | To the next and previous character across lines, and to the next line's first character |
+| `w`, `b`, `e`, `g e` | To the next word's start, back to a word's start, to a word's end, and back to the end of the word before |
+| `W`, `B`, `E`, `g E` | The same by WORDs, which only blanks separate |
+| `g g`, `G` | To the first and last line, or to the line of the count: `12G` |
+| `f`, `F` and a character | To that character further on in the line, or back |
+| `t`, `T` and a character | The same, stopping next to it |
+| `;`, `,` | Find that character again, or the other way |
+| `%` | To the bracket that goes with the next one in the line; with a count, that many percent through the file |
+| `{`, `}` | To the empty line before or after the paragraph |
+| `H`, `M`, `L` | To the top, middle, and bottom line in view; with a count, that many lines from the top or bottom |
+| `ctrl+d`, `ctrl+u` | Scroll half the height down or up with the cursor; a count sets the rows, then and from then on |
+| `ctrl+f`, `ctrl+b`, `pagedown`, `pageup` | Scroll a page down or up; pages share two rows |
+| `z t`, `z z`, `z b` | Scroll the cursor's line to the top, middle, or bottom, first going to the line of the count |
 | `d`, `c` with a motion; `dd`, `cc` | Delete, or change (delete and start typing); doubled, whole lines |
 | `x`, `delete` | Delete the characters at the cursor |
 | `i`, `a`, `I`, `A`, `o`, `O` | Insert before or after the cursor, at the line's start or end, or on a new line below or above |
@@ -43,7 +55,9 @@ Commands follow Vim's grammar, `[count]["register]operator[count]motion`. Counts
 
 Everything typed from entering Insert or Replace mode until Escape is one step to undo, whatever was typed.
 
-Of the other presets' keys, these work in Vim mode too: Ctrl+S saves, F3 and Shift+F3 find, and Ctrl+K P copies the file's path; so do the keys every preset has, such as Ctrl+P for the command palette, Ctrl+Q, F6, and F10. Ctrl+C no longer copies, nor Ctrl+V pastes: use Edit > Copy and Edit > Paste until registers arrive. Escape in Normal mode closes the find bar. In the Explorer and other trees, `h`, `j`, `k`, `l`, `g g`, and `G` move.
+As in Vim, `cw` on a word changes it without the blanks after it, and `dw` on a line's last word leaves the line break.
+
+Ctrl+B shows and hides the side panel only in Insert and Replace mode, or with the focus elsewhere, since it scrolls here; View > Toggle Side Panel does it in any mode. Of the other presets' keys, these work in Vim mode too: Ctrl+S saves, F3 and Shift+F3 find, and Ctrl+K P copies the file's path; so do the keys every preset has, such as Ctrl+P for the command palette, Ctrl+Q, F6, and F10. Ctrl+C no longer copies, nor Ctrl+V pastes: use Edit > Copy and Edit > Paste until registers arrive. Escape in Normal mode closes the find bar. In the Explorer and other trees, `h`, `j`, `k`, `l`, `g g`, and `G` move.
 
 The mouse and the menus work in every mode. Text selected with the mouse or by Select All is a Visual selection. A paste of the terminal's goes after the cursor in Normal mode.
 
@@ -57,11 +71,14 @@ command = "vim.escape"
 when = "vimState == insert"
 ```
 
-The conditions are `vimMode` (it is on), `vimState` (from the table above, or `character` while a register's name is awaited), `vimCommands` (motions and operators apply), `vimVisual`, and `vimCount` (a count is being typed). `termde --list-keys` lists the bindings.
+The conditions are `vimMode` (it is on), `vimState` (from the table above, or `character` while a register's name, or the character `f` or `t` looks for, is awaited), `vimCommands` (motions and operators apply), `vimVisual`, and `vimCount` (a count is being typed). `termde --list-keys` lists the bindings.
 
 ## Where it differs from Vim
 - `d`, `c`, and `x` do not keep what they delete, so it cannot be put back with `p`; a register's name is read but not used. Registers come with `vim-registers-marks-macros`.
-- Word, search, and scrolling motions, text objects, the other operators, and the EX command line come with the rest of Phases 7 and 8 of the [plan](../plan.md).
+- Search, text objects, the other operators, and the EX command line come with the rest of Phases 7 and 8 of the [plan](../plan.md).
+- `%` finds the brackets of the file's language, and passes over those in strings and comments when it starts in code. It does not go between comment marks or `#if` and `#endif`.
+- `editor.scroll-off` is 5 rows, where Vim's `scrolloff` is 0, so `H`, `L`, `z t`, and `z b` stop that far from the edge; `0` gives Vim's places. How far a jump to a line out of view scrolls is termde's own.
+- A motion back over more words than there are does nothing after an operator, where Vim also moves the cursor to the start.
 - `I` and `A` on a selection of characters or lines insert at its start, and after its cursor or, for lines, at the end of the last one. Vim documents them only for blocks, and otherwise puts the text in less predictable places.
 - `o` on a line of only blanks takes the blanks away, as Enter does in termde.
 - After a click or an arrow key in Insert mode, undo still takes back everything typed since the mode was entered. Vim starts a new step there.
@@ -69,9 +86,10 @@ The conditions are `vimMode` (it is on), `vimState` (from the table above, or `c
 ## How it works
 `VimEngine` (`Termde.Core/Vim`) holds the mode; `VimCommands` contributes its commands and their keys for the preset (`IPresetKeyBindingContributor`), and the menu item. The engine subscribes to the `keys.preset` setting and attaches to the workbench as its `IEditorInput`: keys nothing is bound to go to its `Press` before they are typed, and its `View` gives the workbench the mode, the pending command, and the cursor's shape. Counts and registers are such keys (`VimInput`).
 
-- **Motions** (`VimMotions`) are functions from a cursor and a count to a target, with a kind (exclusive, inclusive, linewise) that says what an operator takes. **Operators** (`VimOperators`) work on a `VimRange`. A new one of either is a line in its table, and gets its command and keys from there.
+- **Motions** (`VimMotions`) are functions from a cursor and a count to a target, with a kind (exclusive, inclusive, linewise) that says what an operator takes. **Operators** (`VimOperators`) work on a `VimRange`. A new one of either is a line in its table, and gets its command and keys from there. `VimWords` walks over words, and `VimFind` makes the motion of `f` and the others once their character is typed; until then the bindings of commands do not apply, so any character can be found.
+- **Scrolling** (`VimEngine.Scrolling.cs`) is the editor's: `Editor.ScrollByRows`, `ScrollByPages`, and `ScrollCursorTo` move the view and say which line the cursor goes to.
 - **Changes** (`VimChange`) are kept to be made again by `.`: how the change starts, and the `EditorAction`s typed in it, which `Editor.Acting` reports and `Editor.Perform` repeats.
 - **Visual selections** are the editor's own, with `Editor.IsVisual` set: they cover the character under the cursor. Any other command that edits first turns them into ordinary ones of the same text (`CoverSelections`), so it needs to know nothing of Vim.
 - **Undo groups** (`UndoHistory.BeginGroup`) make one step of an Insert session ([text.md](text.md#undo-and-redo)).
 
-`tests/Termde.Core.Tests/Vim/VimCompatibilityTests.cs` is the compatibility suite: a text with its cursor, the keys, and what they leave. `python3 tests/vim/compare_with_vim.py` runs every case in the `vim` installed and prints those where Vim does something else. Run it after adding cases.
+`tests/Termde.Core.Tests/Vim/VimCompatibilityTests.cs` is the compatibility suite: a text with its cursor, the keys, and what they leave. `python3 tests/vim/compare_with_vim.py` runs every case in the `vim` installed and prints those where Vim does something else. Run it after adding cases. Scrolling depends on the window, so `VimScrollingTests` has it, with places taken from Vim in a window of 10 rows.

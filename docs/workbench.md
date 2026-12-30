@@ -58,7 +58,7 @@ One of the icon bar, the side panel, the editor area, and the bottom panel has t
 ## Panels
 | Command | Default keys | What it does |
 |---|---|---|
-| `layout.toggleSidePanel` | `ctrl+b` | Shows or hides the side panel |
+| `layout.toggleSidePanel` | `ctrl+b` | Shows or hides the side panel; in Vim's Normal and Visual modes the key scrolls the editor instead ([vim-mode.md](vim-mode.md#the-keys)) |
 | `layout.toggleBottomPanel` | `ctrl+j` | Shows or hides the bottom panel |
 | `layout.toggleMenuBar`, `layout.toggleIconBar` | | Shows or hides the menu bar or the icon bar |
 | `layout.focusNextRegion`, `layout.focusPreviousRegion` | `f6`, `shift+f6` | Moves the focus to the next or previous region shown |
