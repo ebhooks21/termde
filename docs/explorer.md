@@ -56,6 +56,8 @@ These commands are for the file or folder selected, in the context menu and the 
 
 **Nothing is ever replaced.** A name taken by another program between typing it and pressing Enter is an error too, since the disk checks and renames in one step (on Linux), and everything stays as it was.
 
+**Expanded folders stay expanded.** A folder renamed or moved is expanded at its new place if it was, with the folders expanded below it.
+
 **Open tabs follow.** When a file or folder is renamed or moved, the tabs of its files go with it, with their unsaved changes, undo history, and cursors, and save to the new place; its `.editorconfig` applies from then on. When one is deleted, the tabs of its files close, except those with unsaved changes: the question names them, and they stay open, marked `(deleted)`, and saving one writes its file again, making its folder if that went too. Duplicate copies what is on disk, not unsaved changes.
 
 **Deleting** goes to the desktop's trash, where the file manager can restore it. What cannot go there, as on a temporary file system such as `/tmp` or on a disk without a trash helper (`gio` or `trash-put`), can be deleted permanently instead, if you say so; Cancel is selected:
@@ -83,7 +85,10 @@ The folders shown are watched, and a file or folder created, deleted, or renamed
 Some changes cannot be heard of: those another computer makes on a network drive, and changes to git's rules outside a `.gitignore`, such as `.git/info/exclude` or a file added with `git add -f`. `explorer.refresh` reads them.
 
 ## Following the active editor
-When another editor comes to the top of the editor area, its file is selected in the tree, with the folders down to it expanded and the row scrolled to the middle, unless `explorer.auto-reveal` is off. The focus stays where it is, and the row is drawn in bold rather than in reverse video while the tree does not have the focus. A file outside the workspace's folders, or left out because git ignores it, leaves the tree as it is.
+When another editor comes to the top of the editor area, its file is selected in the tree, with the folders down to it expanded and the row scrolled to the middle, unless `explorer.auto-reveal` is off. The focus stays where it is, and the row is drawn in bold rather than in reverse video while the tree does not have the focus. A file outside the workspace's folders, or left out because git ignores it, leaves the tree as it is. Editors that come to the top one after another in one go, as when a session is restored or several files open from the command line, select only the file of the one left on top, so the folders down to the others' files stay as they were.
+
+## Between sessions
+In a workspace, the folders expanded when termde exits are expanded again the next time it opens the workspace, as part of its session ([workspaces.md](workspaces.md#the-session)). A folder deleted meanwhile is forgotten. A plain folder's tree starts collapsed every time.
 
 ## Settings
 | Setting | Values | Default | What it does |
@@ -96,11 +101,11 @@ Both apply at once when the configuration file is saved. Its theme tokens (`expl
 ## How it is built
 The code is in `Termde.Core/Explorer`:
 
-- `FileExplorer` is the provider of a tree view ([workbench.md](workbench.md#tree-views)) whose ids are full paths. It lists folders on the thread pool, and does everything else on the loop thread.
+- `FileExplorer` is the provider of a tree view ([workbench.md](workbench.md#tree-views)) whose ids are full paths. It lists folders on the thread pool, and does everything else on the loop thread. `ExpandedFolders` and `ExpandFolders` give and expand the folders expanded, through the tree's `GetExpandedTreeItems` and `ExpandTreeItems`, keeping them for the tree when it is not open yet; it keeps them in the session as the `explorer` part.
 - `FolderWatcher` (`Termde.Core/Files`) watches the folders. On Linux one inotify instance watches them all, with a watch per folder (`InotifyWatchBackend`), because .NET's `FileSystemWatcher` takes an instance each and a user often has only 128 (`findings/0027`); elsewhere, or when inotify cannot start, each folder gets a `FileSystemWatcher`. Changes are reported in batches, 100 ms after the first, so a build writing into a folder that is shown does not redraw it for each file. A folder that cannot be watched, such as one past the system's watch limit (`fs.inotify.max_user_watches`), is logged as a warning and still shown.
 - `GitIgnoreChecker` asks git, once for each folder read. It turns off the repository's `core.fsmonitor` hook, which git would otherwise run, so showing a folder never runs code from it (`findings/0039`).
 - `FileIcons` holds the icons, and `ExplorerCommands` the commands, the icon bar entry, and the View menu's item.
 - `ExplorerFileCommands` holds the commands on files and folders, their keys, and the context menu, and `ExplorerFileActions` does what they do: it asks on the loop thread, works on the disk off it, moves and deletes through `BufferManager` so the open buffers follow ([buffers.md](buffers.md#files-moved-and-deleted-by-termde)), and reports failures as notifications. A question is asked once, however often its key is pressed before it opens.
 - `FileOperations` (`Termde.Core/Files`) does the work on the disk ([files.md](files.md#moving-copying-and-deleting)), and `ITrash` (`Termde.Core/Platform/Trash`) moves items to the trash.
 
-Several folders in a workspace come next (`workspaces`), and keeping the expanded folders between sessions, and through a rename of one, with `session-persistence`. Version control (Phase 10) adds the marks of modified and new files.
+Version control (Phase 10) adds the marks of modified and new files.
