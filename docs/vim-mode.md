@@ -20,7 +20,7 @@ The status bar shows the mode first at the left, `recording @a` beside it while 
 | Replace | `REPLACE` | underline | `replace` |
 | Visual, by characters, lines, or a block | `VISUAL`, `V-LINE`, `V-BLOCK` | block | `visual`, `visualLine`, `visualBlock` |
 
-The row under the status bar is the command line, where a search is typed, and which says what came of it.
+The row under the status bar is the command line, where a [search](#searching) or a [command](#the-command-line) is typed, and which says what came of it.
 
 The mode belongs to the editor shown: going to another tab starts in Normal mode there. Colorschemes style the segment with `statusbar.mode.normal`, `.insert`, `.visual`, and `.replace` ([themes.md](themes.md)).
 
@@ -150,6 +150,7 @@ While you type, the editor shows the match and marks all others. Enter goes ther
 | `up`, `down`; `ctrl+p`, `ctrl+n` | Earlier and later searches that start as what is typed |
 | `ctrl+w`, `ctrl+u` | Delete the word before the cursor, or everything before it |
 | `ctrl+b`, `ctrl+e` | To the line's start and end |
+| `ctrl+r` and a register | Insert what the register holds |
 
 The matches stay marked until Escape in Normal mode, and `n` marks them again. The last search is the same in every file, until termde quits.
 
@@ -164,6 +165,25 @@ The matches stay marked until Escape in Normal mode, and `n` marks them again. T
 | `vim.highlight-search` | `true` | The matches of the last search stay marked |
 
 A pattern that takes more than two seconds is stopped, and the command line says so.
+
+### The command line
+`:` in Normal mode or a Visual one opens the line for a command, and Enter runs it. It works with no file open too, so `:e notes.txt` opens the first. Escape, Ctrl+C, or Backspace in an empty line closes it. A Visual selection is over then, with the cursor at its start.
+
+| Command | Shortest | What it does |
+|---|---|---|
+| `:edit path` | `:e` | Opens a file, or a new one, in the tab on top; the file it showed stays open |
+| `:buffer name` | `:b` | Shows an open file by its number (`:b2`), its name, or a part of its name that no other has |
+| `:set key` | `:se` | Turns a setting on; `:set nokey` turns it off, and `:set key!` over |
+| `:set key=value` | | Changes a setting. `key?` shows it, as `key` alone does for one that is not on or off, and `key&` puts the default back. Several can follow each other; a blank in a value needs a backslash before it |
+| `:colorscheme name` | `:colo` | Puts a [colorscheme](themes.md) in use; without a name, says which one is |
+
+The settings are termde's ([configuration.md](configuration.md)), such as `editor.tab-size`. `:set` and `:colorscheme` write them where Edit > Settings does: in the workspace's file when that sets the key, and otherwise in yours.
+
+What cannot be done is said in the line, in red: `Not an editor command: x`. It stays until the next command.
+
+The line has the keys of a search's line, except that **Tab** completes what is before the cursor: a command, a path, an open file by any part of its name, a setting or its value, or a colorscheme. With several to choose from, the first is put in, and the status bar's row shows them all; Tab and Shift+Tab go on and back, and past the last to what was typed. One alone is put in and done, so Tab again goes on, such as into a folder.
+
+Up and Down go through the commands typed before, up to 200, that start as what is typed. The last is in the register `:`, and `@:` runs it again, with a count as often.
 
 ### Macros
 `qa` records the keys typed until the next `q` in register `a`, and `3@a` plays them three times. A command that fails, such as `j` on the last line, ends all that is being played, so a large count works through a list to its end. **Ctrl+C** stops a macro that does not end. Everything a macro did in a file is one step to undo.
@@ -187,10 +207,10 @@ command = "vim.escape"
 when = "vimState == insert"
 ```
 
-The conditions are `vimMode` (it is on), `vimState` (from the table above, or `character` while a register's name, the character `f`, `t`, or `r` takes, a mark's or a macro's name, or a text object's is awaited, or `search` while a search is typed), `vimCommands` (motions and operators apply), `vimVisual`, and `vimCount` (a count is being typed). `termde --list-keys` lists the bindings.
+The conditions are `vimMode` (it is on), `vimState` (from the table above, or `character` while a register's name, the character `f`, `t`, or `r` takes, a mark's or a macro's name, or a text object's is awaited, `search` while a search is typed, or `commandLine` while a command is), `vimCommands` (motions and operators apply), `vimVisual`, and `vimCount` (a count is being typed). `termde --list-keys` lists the bindings.
 
 ## Where it differs from Vim
-- The expression register (`"=`) is not there, as it needs Vim's script language. `":` is empty until the command line arrives.
+- The expression register (`"=`) is not there, as it needs Vim's script language.
 - `` d`A `` and `v'A` do nothing when the mark is in another file.
 - Keys with no character in Vim, such as an arrow, are written in a macro's register by termde's names, such as `left`, not in Vim's codes.
 - A macro cannot play itself more than 1,000 deep except as its last command, which can go on for as long as you like.
@@ -203,7 +223,11 @@ The conditions are `vimMode` (it is on), `vimState` (from the table above, or `c
 - `r` and Enter over a selection breaks the line at each character, where Vim writes a control character.
 - An unknown sequence after an operator, such as `dgx`, drops the operator, but its last key still does what it does alone. A character that names no text object, as in `dix`, drops the command whole, as in Vim.
 - `gU0` and `g~0` at a line's start change nothing. Vim changes the first character.
-- The EX command line comes with Phase 8 of the [plan](../plan.md).
+- The command line has the four commands [above](#the-command-line); the others, ranges (`:5`, `:%`), `!`, and `|` between commands come with the rest of Phase 8 of the [plan](../plan.md). Until then `:` drops a count and does not write `'<,'>` for a Visual selection. After an operator (`d:`) it does nothing.
+- `:set` takes termde's names of settings, and writes them to the settings file, where Vim's last until it quits.
+- A path after `:edit` goes to the end of the line, so its blanks need no backslash, though one is taken. `%`, `#`, and wildcards are not replaced.
+- Tab goes through the completions at once (`wildmenu`, `wildmode=full`). Ctrl+D lists none, and the arrows do not go through them.
+- Lines a register inserts in the command line are put on one, with blanks between them.
 - Patterns have no `~`, `\%V`, `\%#`, `\%'m`, `\%23l` and the like, or `\z(`: they say that they are not supported. `\n` does not match after the last line.
 - Tab shows the next match while a search is typed, where Vim writes a tab: write `\t`. The search always goes around the text's end (`wrapscan`), and is always shown while typed (`incsearch`).
 - The matches stay marked by default, where Vim's `hlsearch` is off, and Escape takes the marks away.
@@ -220,6 +244,7 @@ The conditions are `vimMode` (it is on), `vimState` (from the table above, or `c
 - **Motions** (`VimMotions`) are functions from a cursor and a count to a target, with a kind (exclusive, inclusive, linewise) that says what an operator takes. **Operators** (`VimOperators`) work on a `VimRange`. A new one of either is a line in its table, and gets its command and keys from there. **Text objects** (`VimObjects`) are a third table: functions from a cursor, or a selection, to a range; `VimSentences` finds the sentences, and the editor the brackets (`Editor.FindEnclosingBrackets`). What an operator deletes or copies is a `VimText`, which knows whether it is characters, lines, or a block, and how to be put. `VimWords` walks over words, and `VimFind` makes the motion of `f` and the others once their character is typed; until then the bindings of commands do not apply, so any character can be found.
 - **Scrolling** (`VimEngine.Scrolling.cs`) is the editor's: `Editor.ScrollByRows`, `ScrollByPages`, and `ScrollCursorTo` move the view and say which line the cursor goes to.
 - **Searching** (`VimEngine.Search.cs`): `VimPatternReader` writes a Vim pattern as a .NET regular expression, and `VimPattern` finds with it as Vim does, going on from each line's start without overlapping, so `n` and `N` stop at the same matches. `VimSearch` reads the offset and what follows `;`, and says where to go; the result is a motion like any other. The line typed is `EditorInputView.Line`, which the workbench shows in the command line with the message, and `EditorInputView.Highlight` is what the editor marks. Marks are found only around the rows shown, each time they are drawn, so they cost little in a long file while it is edited.
+- **The command line** (`VimEngine.CommandLine.cs`): a search and a command are both a `VimLine`, with the same editing, and a history of their own. `ExCommandTable` reads a line, runs the `ExCommand` it names, and completes it; a class that implements `IExCommandContributor` and is registered with the host adds commands, as `ExCommands` does. A command returns an `ExMessage` to say something; an error also ends a macro. It runs on the editor's loop, and keys typed meanwhile wait for it, so it must not wait for a dialog. The workbench offers keys to the engine also when the editor area has the focus and shows no editor (`EditorAreaTakesKeys`), where only this line takes them. What `View` returns must be equal until something changes: the engine publishes when it is not.
 - **Changes** (`VimChange`) are kept to be made again by `.`: how the change starts, and the `EditorAction`s typed in it, which `Editor.Acting` reports and `Editor.Perform` repeats.
 - **Typing** (`VimEngine.Typing.cs`): what these keys do is noted as `EditorAction`s too, so `.`, counts, and the register `.` have it. `VimTyping.From` is where typing started. After Ctrl+O the engine is in Normal mode with `_returnsTo` set, and each command that is complete goes back. `VimCompletion` finds the words, in up to 5 million characters.
 - **Visual selections** are the editor's own, with `Editor.IsVisual` set: they cover the character under the cursor. Any other command that edits first turns them into ordinary ones of the same text (`CoverSelections`), so it needs to know nothing of Vim.
