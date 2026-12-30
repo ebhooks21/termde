@@ -9,8 +9,10 @@
 * VimEngine.Scrolling.cs what scrolls.
 */
 
+using Termde.Core.Configuration;
 using Termde.Core.Editors;
 using Termde.Core.Keymaps;
+using Termde.Core.Platform.Clipboard;
 using Termde.Core.Text;
 using Termde.Core.Views;
 using Termde.Sdk.Configuration;
@@ -18,6 +20,7 @@ using Termde.Sdk.Context;
 using Termde.Sdk.Events;
 using Termde.Sdk.Keymaps;
 using Termde.Sdk.Keys;
+using Termde.Sdk.Notifications;
 using Termde.Sdk.Text;
 using Termde.Sdk.Views;
 
@@ -42,6 +45,21 @@ public sealed partial class VimEngine : IEditorInput, IDisposable
 
     /** <summary>Tells key bindings the mode.</summary> */
     private readonly IContextKeys _context;
+
+    /** <summary>Records and plays keys.</summary> */
+    private readonly KeyPlayer _player;
+
+    /** <summary>The clipboard and the primary selection.</summary> */
+    private readonly Clipboards _clipboards;
+
+    /** <summary>Says what went wrong.</summary> */
+    private readonly INotificationService _notifications;
+
+    /** <summary>Opens the files of marks and jumps.</summary> */
+    private readonly IFileOpener _opener;
+
+    /** <summary>Says how a file's path is shown.</summary> */
+    private readonly ConfigurationFiles _files;
 
     /** <summary>The subscriptions to changes of the settings and the workbench.</summary> */
     private readonly IDisposable[] _subscriptions;
@@ -72,13 +90,34 @@ public sealed partial class VimEngine : IEditorInput, IDisposable
     * <param name="settings">Holds the preset.</param>
     * <param name="context">Tells key bindings the mode.</param>
     * <param name="events">Where changes of the settings and the workbench are published.</param>
+    * <param name="player">Records and plays keys.</param>
+    * <param name="clipboards">The clipboard and the primary selection.</param>
+    * <param name="notifications">Says what went wrong.</param>
+    * <param name="opener">Opens the files of marks and jumps.</param>
+    * <param name="files">Says how a file's path is shown.</param>
     */
-    public VimEngine(Workbench workbench, ISettings settings, IContextKeys context, IEventBus events)
+    public VimEngine(
+        Workbench workbench,
+        ISettings settings,
+        IContextKeys context,
+        IEventBus events,
+        KeyPlayer player,
+        Clipboards clipboards,
+        INotificationService notifications,
+        IFileOpener opener,
+        ConfigurationFiles files)
     {
+        ArgumentNullException.ThrowIfNull(player);
         ArgumentNullException.ThrowIfNull(events);
         _workbench = workbench;
         _settings = settings;
         _context = context;
+        _player = player;
+        _clipboards = clipboards;
+        _notifications = notifications;
+        _opener = opener;
+        _files = files;
+        _player.Ended += OnPlayed;
         _subscriptions =
         [
             events.Subscribe<ConfigurationChanged>(changed =>
@@ -101,7 +140,7 @@ public sealed partial class VimEngine : IEditorInput, IDisposable
     public VimMode Mode => _mode;
 
     /** <inheritdoc/> */
-    public EditorInputView View => VimModes.Show(_mode, _input.Text);
+    public EditorInputView View => VimModes.Show(_mode, _input.Text) with { Note = _recording is { } name ? $"recording @{name}" : string.Empty };
 
     /**
     * <summary>
@@ -125,6 +164,8 @@ public sealed partial class VimEngine : IEditorInput, IDisposable
             return;
         }
 
+        EndRecording(byKey: false);
+        _player.Stop();
         Leave();
         UpdateContext();
         _workbench.EditorInput = null;
@@ -153,9 +194,10 @@ public sealed partial class VimEngine : IEditorInput, IDisposable
 
         Act(_ =>
         {
-            if (!_input.Take(chord) && _mode == VimMode.OperatorPending)
+            if (!_input.Take(chord))
             {
-                _mode = VimMode.Normal;
+                Fail();
+                _mode = _mode == VimMode.OperatorPending ? VimMode.Normal : _mode;
             }
         });
         return true;
@@ -176,13 +218,34 @@ public sealed partial class VimEngine : IEditorInput, IDisposable
             if (_input.Operator is { } waiting)
             {
                 _mode = VimMode.Normal;
-                Operate(editor, waiting, (at, times) => Between(at, motion, times, waiting), count);
+                VimPlace from = PlaceOf(editor);
+                Operate(
+                    editor,
+                    waiting,
+                    (at, times) =>
+                    {
+                        _keepsNumbered = motion.KeepsNumbered;
+                        return Between(at, motion, times, waiting);
+                    },
+                    count);
+                if (motion.IsJump)
+                {
+                    _marks.AddJump(from);
+                }
+
                 return;
             }
 
-            if (motion.Find(QueryAt(editor, count, pastEnd: editor.IsVisual)) is not { } target)
+            int cursor = editor.Selections.Primary.Active;
+            if (motion.Find(QueryAt(editor, count, pastEnd: editor.IsVisual)) is not { } target || (motion.MustMove && target.Offset == cursor))
             {
+                Fail();
                 return;
+            }
+
+            if (motion.IsJump)
+            {
+                _marks.AddJump(PlaceOf(editor));
             }
 
             Place(editor, target);
@@ -218,13 +281,20 @@ public sealed partial class VimEngine : IEditorInput, IDisposable
         {
             if (VimObjects.Named(character) is not { } named)
             {
+                Fail();
                 return;
             }
 
             if (_input.Operator is { } waiting)
             {
                 _mode = VimMode.Normal;
+                VimPlace from = PlaceOf(editor);
                 Operate(editor, waiting, (at, times) => ObjectAt(at, named, times, around, waiting), count);
+                if (named.IsJump)
+                {
+                    _marks.AddJump(from);
+                }
+
                 return;
             }
 
@@ -237,8 +307,29 @@ public sealed partial class VimEngine : IEditorInput, IDisposable
                     : match.Kind == VimMotionKind.Linewise ? SelectionKind.Line
                     : SelectionKind.Character;
                 editor.SelectVisually(new Selection(match.Start, end, kind));
+
+                Selection now = editor.Selections.Primary;
+                if (!named.MustExtend || kind != selection.Kind || (kind == SelectionKind.Line ? LinesOf(editor.Text, now) != LinesOf(editor.Text, selection) : (now.Start, now.End) != (selection.Start, selection.End)))
+                {
+                    return;
+                }
             }
+
+            Fail();
         }));
+    }
+
+    /**
+    * <summary>
+    * The first and the last line a selection is on.
+    * </summary>
+    * <param name="text">The text.</param>
+    * <param name="selection">The selection.</param>
+    * <returns>The lines.</returns>
+    */
+    private static (int First, int Last) LinesOf(ITextSnapshot text, Selection selection)
+    {
+        return (text.GetPosition(selection.Start).Line, text.GetPosition(selection.End).Line);
     }
 
     /**
@@ -256,7 +347,7 @@ public sealed partial class VimEngine : IEditorInput, IDisposable
         }
 
         // Without one the command does nothing, and is done with
-        Command((_, _) => { });
+        Command((_, _) => Fail());
     }
 
     /**
@@ -397,6 +488,7 @@ public sealed partial class VimEngine : IEditorInput, IDisposable
     /** <inheritdoc/> */
     public void Dispose()
     {
+        _player.Ended -= OnPlayed;
         foreach (IDisposable subscription in _subscriptions)
         {
             subscription.Dispose();
@@ -461,6 +553,8 @@ public sealed partial class VimEngine : IEditorInput, IDisposable
 
         Settle();
         EditorInputView before = View;
+        _register = _input.Register;
+        _keepsNumbered = false;
         _busy = true;
         try
         {
@@ -468,6 +562,8 @@ public sealed partial class VimEngine : IEditorInput, IDisposable
             {
                 action(editor);
                 SettleIn(editor);
+                RememberSelection(editor);
+                _marks.EndJump(PlaceOf(editor));
                 editor.IsCursorOnCharacter = !VimModes.IsTyping(_mode);
             });
         }
@@ -502,6 +598,7 @@ public sealed partial class VimEngine : IEditorInput, IDisposable
         EditorInputView before = View;
         if (_workbench.ActiveEditor != _editor)
         {
+            RememberLeaving();
             Leave();
             Attach(_workbench.ActiveEditor);
         }
@@ -524,6 +621,7 @@ public sealed partial class VimEngine : IEditorInput, IDisposable
                     }
 
                     SettleIn(editor);
+                    RememberSelection(editor);
                     editor.IsCursorOnCharacter = !VimModes.IsTyping(_mode);
                 });
             }
@@ -598,7 +696,24 @@ public sealed partial class VimEngine : IEditorInput, IDisposable
         if (editor is not null)
         {
             editor.Acting += OnActing;
+            _marks.Show(editor.Buffer);
+            if (_player.IsPlaying)
+            {
+                BeginPlaying(editor);
+            }
         }
+    }
+
+    /**
+    * <summary>
+    * Ends what a macro that was played left open.
+    * </summary>
+    * <param name="sender">What played it.</param>
+    * <param name="args">Nothing.</param>
+    */
+    private void OnPlayed(object? sender, EventArgs args)
+    {
+        EndPlaying();
     }
 
     /**
@@ -635,6 +750,8 @@ public sealed partial class VimEngine : IEditorInput, IDisposable
             Remember(typing);
             _editor?.Buffer.History.EndGroup();
         }
+
+        EndPlaying();
 
         if (_editor is { IsVisual: true } editor && _workbench.Editors.Contains(editor))
         {

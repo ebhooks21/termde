@@ -37,6 +37,9 @@ public sealed partial class KeyInput : IKeyInput
     /** <summary>Resolves presses against the keymap.</summary> */
     private readonly KeySequenceResolver _resolver;
 
+    /** <summary>Hands over the keys in their turn, those of macros too.</summary> */
+    private readonly KeyPlayer? _player;
+
     /** <summary>Holds the sequence timeout.</summary> */
     private readonly ISettings _settings;
 
@@ -50,14 +53,17 @@ public sealed partial class KeyInput : IKeyInput
     * <param name="events">The event bus.</param>
     * <param name="settings">Holds the sequence timeout (<see cref="KeymapSettings.SequenceTimeout"/>).</param>
     * <param name="logger">The log.</param>
+    * <param name="player">Hands over the keys in their turn, those of macros too; null to handle each as it is pressed.</param>
     */
-    public KeyInput(Keymap keymap, ICommandDispatcher commands, IContextKeys context, IEventBus events, ISettings settings, ILogger<KeyInput> logger)
+    public KeyInput(Keymap keymap, ICommandDispatcher commands, IContextKeys context, IEventBus events, ISettings settings, ILogger<KeyInput> logger, KeyPlayer? player = null)
     {
         _commands = commands;
         _events = events;
         _settings = settings;
         _logger = logger;
         _resolver = new KeySequenceResolver(keymap, binding => binding.When.Evaluate(context) && commands.IsEnabled(binding.Binding.CommandId));
+        _player = player;
+        _player?.Connect(Handle, () => _resolver.Pending.Count > 0);
     }
 
     /** <inheritdoc/> */
@@ -81,6 +87,23 @@ public sealed partial class KeyInput : IKeyInput
 
     /** <inheritdoc/> */
     public void Press(KeyChord chord)
+    {
+        if (_player is null)
+        {
+            Handle(chord);
+            return;
+        }
+
+        _player.Type(chord);
+    }
+
+    /**
+    * <summary>
+    * Handles a key whose turn it is, typed or played.
+    * </summary>
+    * <param name="chord">The key.</param>
+    */
+    private void Handle(KeyChord chord)
     {
         KeySequence before = _resolver.Pending;
         Perform(_resolver.Press(chord), before);

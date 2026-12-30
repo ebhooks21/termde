@@ -50,7 +50,8 @@ file is not valid TOML, the picker showing each scheme as its selection moves, E
 chosen and written into config.toml, and exact colors brought down to 256 and 16 colors, or left
 out for a terminal that shows none), Vim mode (turned on from the View menu, which writes it
 into config.toml, the mode at the left of the status bar, the cursor's shape in each mode, an
-operator waiting, typing undone in one step, a Visual selection, and off again),
+operator waiting, typing undone in one step, a Visual selection, a macro recorded, played, and one without an
+end stopped by Ctrl+C, a mark, the clipboard's register, and off again),
 a workspace's session (quit and opened again with its tabs, the
 cursor and scroll position, the side panel's width, the Explorer's expanded folders, and
 the palette's recent commands back, in .termde/state beside its .gitignore, and a plain
@@ -1708,6 +1709,28 @@ if started(t, "Vim mode"):
     report("gUU makes the line uppercase, and >> indents it", t.wait_for_screen(lambda s: "    FOUR" in s.text()))
     t.send(b"uuuu")
     t.wait_for_screen(lambda s: "FOUR" not in s.text() and s.text().count("three") == 1)
+    t.send(b"ggqa")
+    report("q records, which the status bar shows", t.wait_for_screen(lambda s: "recording @a" in s.line(23)))
+    t.send(b"A.")
+    t.wait_for_screen(lambda s: "INSERT" in s.line(23))
+    t.send(b"\x1b")
+    t.wait_for_screen(lambda s: "NORMAL" in s.line(23))
+    t.send(b"q3@a")
+    report("and @ plays what was typed, as often as the count", t.wait_for_screen(lambda s: "...." in s.text() and "recording" not in s.line(23)))
+    t.send(b"maG`ax")
+    report("a backtick goes to the mark set with m", t.wait_for_screen(lambda s: "..." in s.text() and "...." not in s.text()))
+    mark = len(t.output)
+    t.send(b'"+yy')
+    report('"+yy puts the line on the clipboard', t.wait_for(b"\x1b]52;c;", start=mark))
+    t.send(b"qbqqb~@bq@b")
+    time.sleep(0.5)
+    t.send(b"\x03")
+    t.send(b"A#")
+    report("Ctrl+C stops a macro that plays itself", t.wait_for_screen(lambda s: "INSERT" in s.line(23) and "#" in s.text()))
+    t.send(b"\x1b")
+    t.wait_for_screen(lambda s: "NORMAL" in s.line(23))
+    t.send(b"uuuuuu")
+    t.wait_for_screen(lambda s: "." not in s.line(2))
     t.send(b"gg")
     t.send(b"\x1bv")
     t.wait_for_screen(lambda s: "Vim Mode" in s.text())

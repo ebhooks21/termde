@@ -248,6 +248,7 @@ internal static class TermdeHost
     {
         services.AddSingleton<Keymap>();
         services.AddSingleton<IKeymap>(services => services.GetRequiredService<Keymap>());
+        services.AddSingleton<KeyPlayer>();
         services.AddSingleton<IKeyInput, KeyInput>();
 
         // Each feature adds its default key bindings here

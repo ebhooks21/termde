@@ -64,3 +64,4 @@ Errors and issues found during development, one file per finding, so they can be
 | [0053](0053-vim-without-a-screen-has-no-view.md) | Vim without a screen has no view to compare with | Resolved |
 | [0054](0054-indenting-again-flattened-makefiles.md) | Indenting lines again flattened files it knew nothing about | Resolved |
 | [0055](0055-text-objects-counted-brackets-in-strings.md) | Text objects counted brackets in strings just typed | Resolved |
+| [0056](0056-tests-passed-commands-that-threw.md) | Vim's tests passed commands that threw | Resolved |

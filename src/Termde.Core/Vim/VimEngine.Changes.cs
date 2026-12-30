@@ -6,6 +6,7 @@
 * change is one undo step, with everything typed until Escape.
 */
 
+using System.Text;
 using Termde.Core.Editors;
 using Termde.Core.Text;
 using Termde.Sdk.Text;
@@ -99,6 +100,10 @@ public sealed partial class VimEngine
             {
                 Operate(editor, chosen, (at, times) => Lines(at, times, chosen), count);
             }
+            else
+            {
+                Fail();
+            }
         });
     }
 
@@ -117,7 +122,7 @@ public sealed partial class VimEngine
             return;
         }
 
-        Command((_, _) => { });
+        Command((_, _) => Fail());
     }
 
     /**
@@ -132,9 +137,13 @@ public sealed partial class VimEngine
     {
         Command((editor, count) =>
         {
-            if (_input.Operator is null && !editor.IsVisual)
+            if (_input.Operator is not null || editor.IsVisual)
             {
-                Operate(editor, chosen, (at, times) => motion is null ? Lines(at, times, chosen) : Between(at, motion, times, chosen) is { } range && (chosen != VimOperators.Delete || !range.Spans[0].IsEmpty) ? range : null, count);
+                Fail();
+            }
+            else
+            {
+                Operate(editor, chosen, (at, times) => motion is null ? Lines(at, times, chosen) : Between(at, motion, times, chosen) is { } range && (chosen != VimOperators.Delete || !range.Spans[0].IsEmpty) ? range : null, count, mayBeEmpty: chosen == VimOperators.Delete);
             }
         });
     }
@@ -176,13 +185,7 @@ public sealed partial class VimEngine
             return;
         }
 
-        Command((editor, count) =>
-        {
-            if (_input.Operator is null)
-            {
-                Operate(editor, VimOperators.Delete, (at, times) => Between(at, VimMotions.Right, times, VimOperators.Delete) is { Spans: [{ IsEmpty: false }] } range ? range : null, count);
-            }
-        });
+        Operate(VimOperators.Delete, VimMotions.Right);
     }
 
     /**
@@ -280,12 +283,27 @@ public sealed partial class VimEngine
     {
         Command((editor, count) =>
         {
+            // In a macro, what it did so far is a step of its own
+            bool isPlayed = _playedIn == editor.Buffer;
+            VimFileMarks marks = _marks.Of(editor.Buffer);
+            marks.IsRestoring = true;
+            if (isPlayed)
+            {
+                editor.Buffer.History.EndGroup();
+            }
+
             for (int done = 0; done < (count ?? 1); done++)
             {
                 if (!(redo ? editor.Redo(result => Changed(result, redo)) : editor.Undo(result => Changed(result, redo))))
                 {
                     break;
                 }
+            }
+
+            marks.IsRestoring = false;
+            if (isPlayed)
+            {
+                editor.Buffer.History.BeginGroup();
             }
         });
     }
@@ -298,14 +316,18 @@ public sealed partial class VimEngine
     */
     public void Repeat()
     {
-        Command((editor, count) =>
+        // Each time, a numbered register's text gives way to the one deleted before it
+        char? register = _last?.Register is >= '1' and < '9' and char number ? (char)(number + 1) : _last?.Register;
+        WithRegister(register, () => Command((editor, count) =>
         {
             if (_input.Operator is not null || _last is not { } last)
             {
+                Fail();
                 return;
             }
 
-            VimChange change = last with { Count = count ?? last.Count };
+            _register = register;
+            VimChange change = last with { Count = count ?? last.Count, Register = register };
             if (Begin(editor, change))
             {
                 if (change.Types is not null)
@@ -314,11 +336,20 @@ public sealed partial class VimEngine
                     AfterTyping(editor, change, change.Typed);
                 }
 
+                else
+                {
+                    _marks.Of(editor.Buffer).EndChange();
+                }
+
                 _last = change;
             }
+            else if (!change.MayBeEmpty)
+            {
+                Fail();
+            }
 
-            editor.Buffer.History.EndGroup();
-        });
+            EndStep(editor);
+        }));
     }
 
     /** <inheritdoc/> */
@@ -350,14 +381,25 @@ public sealed partial class VimEngine
     * <param name="chosen">The operator.</param>
     * <param name="find">Finds the text from the cursor, with a count; null when there is none.</param>
     * <param name="count">The count typed.</param>
+    * <param name="mayBeEmpty">Whether finding none is no failure.</param>
     */
-    private void Operate(Editor editor, VimOperator chosen, Func<Editor, int?, VimRange?> find, int? count)
+    private void Operate(Editor editor, VimOperator chosen, Func<Editor, int?, VimRange?> find, int? count, bool mayBeEmpty = false)
     {
+        if (chosen.Keeps && !VimRegisters.CanWrite(_register))
+        {
+            Fail();
+            return;
+        }
+
         if (!chosen.Changes)
         {
             if (find(editor, count) is { } copied)
             {
                 Run(editor, chosen, copied, 1);
+            }
+            else
+            {
+                Fail();
             }
 
             return;
@@ -377,6 +419,7 @@ public sealed partial class VimEngine
             })
             {
                 Types = chosen.StartsInsert ? VimMode.Insert : null,
+                MayBeEmpty = mayBeEmpty,
             },
             count);
     }
@@ -391,6 +434,12 @@ public sealed partial class VimEngine
     */
     private void OperateOnSelection(Editor editor, VimOperator chosen, int? count)
     {
+        if (chosen.Keeps && !VimRegisters.CanWrite(_register))
+        {
+            Fail();
+            return;
+        }
+
         if (!chosen.Changes)
         {
             Run(editor, chosen, VimRange.Selected(editor), 1);
@@ -415,14 +464,26 @@ public sealed partial class VimEngine
     {
         if (chosen.Keeps && (!chosen.Changes || range.Kind != SelectionKind.Character || !range.Spans[0].IsEmpty))
         {
-            _kept = VimText.Of(editor.Text, range);
+            Keep(VimText.Of(editor.Text, range), chosen.Changes);
         }
 
+        (VimPlace first, VimPlace last) = EndsOf(editor, range);
         _leftIndentation = chosen.StartsInsert && range.Kind == SelectionKind.Line;
         bool keepsFirst = chosen.StartsInsert && range.Kind == SelectionKind.Line && range.LastLine > range.FirstLine;
         int origin = keepsFirst ? TextMotions.MoveVertically(editor.Text, range.Origin, 1, null, editor.Options.TabSize).Offset : range.Origin;
         editor.SetSelections(SelectionSet.Caret(origin));
         chosen.Run(editor, range, times);
+        if (!chosen.Changes || !chosen.Keeps)
+        {
+            // All the text, not only what differs now
+            VimFileMarks marks = _marks.Of(editor.Buffer);
+            marks.SetChanged(first, last);
+            marks.StartChange();
+            if (chosen.Changes)
+            {
+                marks.Set('.', new VimPlace(editor.Buffer, first.Line, first.Column));
+            }
+        }
     }
 
     /**
@@ -643,11 +704,16 @@ public sealed partial class VimEngine
     */
     private void Make(Editor editor, VimChange change, int? count)
     {
-        change = change with { Count = count };
+        change = change with { Count = count, Register = _register };
         _leftIndentation = false;
         if (!Begin(editor, change))
         {
-            editor.Buffer.History.EndGroup();
+            EndStep(editor);
+            if (!change.MayBeEmpty)
+            {
+                Fail();
+            }
+
             return;
         }
 
@@ -659,7 +725,8 @@ public sealed partial class VimEngine
         }
         else
         {
-            editor.Buffer.History.EndGroup();
+            EndStep(editor);
+            _marks.Of(editor.Buffer).EndChange();
             _last = change;
         }
     }
@@ -672,9 +739,10 @@ public sealed partial class VimEngine
     * <param name="change">The change.</param>
     * <returns>False when it does not apply at the cursor.</returns>
     */
-    private static bool Begin(Editor editor, VimChange change)
+    private bool Begin(Editor editor, VimChange change)
     {
-        editor.Buffer.History.BeginGroup(change.ReturnsToCursor ? editor.Selections : null);
+        _marks.Of(editor.Buffer).StartChange();
+        BeginStep(editor, change.ReturnsToCursor ? editor.Selections : null);
         return change.Start(editor, change.Count);
     }
 
@@ -694,8 +762,9 @@ public sealed partial class VimEngine
             TypeAgain(editor, typing.Change, typing.Typed, first: 1);
         }
 
+        _marks.Of(editor.Buffer).Set('^', VimPlace.At(editor.Buffer, editor.Text, editor.Selections.Selections[0].Active));
         AfterTyping(editor, typing.Moved ? TypeAtCursor : typing.Change, typing.Typed);
-        editor.Buffer.History.EndGroup();
+        EndStep(editor);
         Remember(typing);
     }
 
@@ -712,6 +781,61 @@ public sealed partial class VimEngine
         _last = typing.Moved
             ? TypeAtCursor with { Typed = [.. typing.Typed.Select(action => action.Kind == EditorActionKind.Overtype ? action with { Kind = EditorActionKind.InsertText } : action)] }
             : typing.Change with { Typed = [.. typing.Typed] };
+        if (TextOf(typing.Typed) is { Length: > 0 } text)
+        {
+            _registers.Set('.', new VimText(SelectionKind.Character, text.Split('\n')));
+        }
+    }
+
+    /**
+    * <summary>
+    * The text that typing left, for the register that holds it.
+    * </summary>
+    * <param name="typed">What was typed.</param>
+    * <returns>The text.</returns>
+    */
+    private static string TextOf(IEnumerable<EditorAction> typed)
+    {
+        StringBuilder text = new();
+        foreach (EditorAction action in typed)
+        {
+            switch (action.Kind)
+            {
+                case EditorActionKind.NewLine:
+                    text.Append('\n');
+                    break;
+                case EditorActionKind.DeleteLeft:
+                    text.Length = Math.Max(0, text.Length - 1);
+                    break;
+                case EditorActionKind.Indent:
+                    text.Append('\t');
+                    break;
+                default:
+                    text.Append(action.Text);
+                    break;
+            }
+        }
+
+        return text.ToString();
+    }
+
+    /**
+    * <summary>
+    * The first and the last character of the text an operator works on.
+    * </summary>
+    * <param name="editor">The editor.</param>
+    * <param name="range">The text.</param>
+    * <returns>Their places.</returns>
+    */
+    private static (VimPlace First, VimPlace Last) EndsOf(Editor editor, VimRange range)
+    {
+        ITextSnapshot text = editor.Text;
+        TextSpan last = range.Spans[^1];
+        return (
+            VimPlace.At(editor.Buffer, text, range.Spans[0].Offset),
+            range.Kind == SelectionKind.Line
+                ? new VimPlace(editor.Buffer, range.LastLine, int.MaxValue)
+                : VimPlace.At(editor.Buffer, text, last.IsEmpty ? last.Offset : TextMotions.PreviousClusterBoundary(text, last.End)));
     }
 
     /**

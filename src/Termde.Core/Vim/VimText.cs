@@ -50,6 +50,36 @@ public sealed record VimText(SelectionKind Kind, IReadOnlyList<string> Lines)
 
     /**
     * <summary>
+    * Reads text from the clipboard: whole lines when it ends with a line break, unless it is
+    * text that was written there, which stays what it was.
+    * </summary>
+    * <param name="shared">The clipboard's text.</param>
+    * <param name="written">What was last written there; null for nothing.</param>
+    * <returns>The text; null when the clipboard is empty.</returns>
+    */
+    public static VimText? OfShared(string shared, VimText? written)
+    {
+        ArgumentNullException.ThrowIfNull(shared);
+        string text = shared.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
+        return text.Length == 0 ? null
+            : written?.ToShared() == text ? written
+            : text.EndsWith('\n') ? new VimText(SelectionKind.Line, text[..^1].Split('\n'))
+            : new VimText(SelectionKind.Character, text.Split('\n'));
+    }
+
+    /**
+    * <summary>
+    * The text as the clipboard gets it: whole lines end with a line break.
+    * </summary>
+    * <returns>The text.</returns>
+    */
+    public string ToShared()
+    {
+        return string.Join('\n', Lines) + (Kind == SelectionKind.Line ? "\n" : string.Empty);
+    }
+
+    /**
+    * <summary>
     * Puts the text beside the cursor: characters and blocks before or after its character,
     * and lines above or below its line.
     * </summary>

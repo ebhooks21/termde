@@ -80,7 +80,7 @@ internal sealed class VimInput
         if (WaitsForRegister)
         {
             WaitsForRegister = false;
-            if (IsRegister(key))
+            if (VimRegisters.IsName(key))
             {
                 Register = key;
                 _text.Append(key);
@@ -155,17 +155,5 @@ internal sealed class VimInput
     {
         _before = Count;
         _typed = null;
-    }
-
-    /**
-    * <summary>
-    * Whether a character names a register: letters and digits, and Vim's others.
-    * </summary>
-    * <param name="name">The character.</param>
-    * <returns>True when it does.</returns>
-    */
-    private static bool IsRegister(char name)
-    {
-        return char.IsAsciiLetterOrDigit(name) || "\"-_+*:.%#/=".Contains(name, StringComparison.Ordinal);
     }
 }
