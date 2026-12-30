@@ -58,6 +58,7 @@ Anything else that stops a save, such as a full disk or a folder that cannot be 
 - **The status bar:** `Selecting` in selection mode ([Selecting](#selecting)), then the file's path from the workspace folder, marked while it is read-only or has unsaved changes; at the right, the cursor's line out of the lines and how far through them it is, its line and column, and the file's encoding and line ending ([workbench.md](workbench.md#status-bar)). The column counts cells, as VS Code's does: a tab counts to the next tab stop, and a wide character, such as `漢`, two.
 - **The gutter:** a sign column two cells wide, empty until diagnostics (Phase 9) and git changes (Phase 10) put icons in it, then the line numbers, right-aligned in at least three digits, then a space. `editor.line-numbers` chooses `absolute` numbers, `relative` ones (each line's distance from the cursor's line, which shows its own number, as Vim's `number` with `relativenumber`), or `off` (the sign column stays).
 - **The text:** tabs are spaces to the next tab stop, every `editor.tab-size` cells (a file's `.editorconfig` `tab_width`, or `indent_size`, wins; [files.md](files.md)). Control characters are shown in caret notation (`^A`, `^?`) in the `editor.control-character` token. A wide character cut by the left or right edge is shown as spaces. Combining marks join the character before them.
+- **Colors:** code is in its language's colors, and the bracket next to the cursor and its match are marked ([syntax-highlighting.md](syntax-highlighting.md)).
 - **The current line:** the cursor's line is highlighted across the editor in `editor.current-line`, and its number is in `editor.line-number.current`. The default theme leaves the line's background alone, because a terminal's palette has no color that is surely a shade of its background, and shows the current line by its number instead ([themes.md](themes.md)).
 - **Selections:** selected text is in `editor.selection` (reverse video in the default theme). A selected line break shows as one selected cell after the line's end. The selection is drawn over the current line, which is drawn over the editor (`ThemeStyle.Over`), so a colorscheme can color each.
 
@@ -103,13 +104,14 @@ Keys that type a character, Space included, type it at every cursor, replacing a
 | `editor.undo`, `editor.redo` | `ctrl+z`, `ctrl+y` (standard preset) | Undoes or redoes a step of the buffer's history ([buffers.md](buffers.md)), putting back the selections from before or after it |
 | `editor.selectAll` | `ctrl+a` (standard preset) | Selects the whole text |
 | `editor.goToLine` | `ctrl+g` (standard preset) | Asks for a line, and a column after a colon (`42` or `42:8`), and puts the cursor there; with the arguments `line` and `column` it goes at once |
+| `editor.goToBracket` | `ctrl+\` (standard preset) | Moves the cursor to the bracket that goes with the one next to it, or out to the one that closes the brackets it is in ([syntax-highlighting.md](syntax-highlighting.md#matching-brackets)) |
 | `editor.toggleSelectionMode`, `editor.cancelSelection` | `ctrl+6` and `ctrl+^`, `escape` (standard preset) | Start or end selection mode, and cancel the selection ([Selecting](#selecting)) |
 
 Indenting with a selection over several lines leaves out empty lines and a last line the selection only reaches the start of; a selection that starts at a line's start grows to take in the indentation added there. A level is spaces or a tab, as the file's indentation says ([Typing help](#typing-help)).
 
 Each edit is one undo step, which records the selections before and after it. As in VS Code, a run of typing is one step: it ends when the cursor moves (even back to where it was), before a space typed after a word, so undo takes back a word at a time, and at any other kind of edit; a run of Backspace or of Delete is one step too.
 
-Go to Line's question shows how many lines there are and where the cursor is; a line past the last is refused with what the last is, and an empty answer, like Escape, goes nowhere. A line out of view comes to the middle of the editor, as near as the last line allows. Undo, Redo, Select All, Toggle Selection Mode, and Go to Line are in the Edit menu ([workbench.md](workbench.md#menu-bar)).
+Go to Line's question shows how many lines there are and where the cursor is; a line past the last is refused with what the last is, and an empty answer, like Escape, goes nowhere. A line out of view comes to the middle of the editor, as near as the last line allows. Undo, Redo, Select All, Toggle Selection Mode, Go to Line, and Go to Bracket are in the Edit menu ([workbench.md](workbench.md#menu-bar)).
 
 ## Typing help
 As in VS Code, typing gets help with indentation and with pairs of brackets and quotes. Pasted text never does: it goes in as it was copied.
@@ -122,14 +124,15 @@ As in VS Code, typing gets help with indentation and with pairs of brackets and 
 
 Tab, Shift+Tab, Enter, and a closing bracket all indent this way, so a Makefile indented with tabs keeps getting tabs.
 
-**Enter**, with `editor.auto-indent` set to `brackets` (the default):
+**Enter**, with `editor.auto-indent` set to `full` (the default):
 
 - The new line gets the indentation of the line it breaks, and the blanks right after the cursor go, so the text moved down starts there.
 - With only blanks before the cursor, they move down with it, so the line left is empty rather than holding trailing blanks.
 - After an opening bracket (`(`, `[`, or `{`, maybe followed by blanks), the new line is one level deeper. When the matching closing bracket follows the cursor, it goes on the line after, back at the first line's indentation: Enter in `{}` makes three lines, with the cursor on the middle one.
 - A closing bracket typed with only blanks before it goes back a level from the nearest line above with text, or to that line's indentation when it ends with an opening bracket. It never indents more.
+- The file type's language adds its own rules, from its `language-configuration.json` ([syntax-highlighting.md](syntax-highlighting.md#adding-a-grammar)). They come first: a level more after a line that ends in `:` in Python, ` * ` on the next line of a `/** */` comment in JavaScript, and a level more after CMake's `if(...)`. A line that comes to match the language's pattern of lines that go back does so as it is typed, as `endif` does. Its brackets take the place of the three above, and those in strings and comments do not count.
 
-`keep` keeps the indentation, adding no level after an opening bracket and taking none off for a closing one; `none` only breaks the line.
+`brackets` leaves the language's rules and patterns out. `keep` keeps the indentation, adding no level after an opening bracket and taking none off for a closing one; `none` only breaks the line.
 
 **Pairs**, with `editor.auto-close-brackets` and `editor.auto-close-quotes` (both on):
 
@@ -139,9 +142,9 @@ Tab, Shift+Tab, Enter, and a closing bracket all indent this way, so a Makefile 
 - With text selected, a bracket or quote goes around the text, which stays selected, so the next goes inside: `(` and then `"` make `("text")`.
 - All of it is part of the typing's undo step.
 
-**Backspace** in indentation that ends in spaces deletes back to the tab stop before, so spaces come out a level at a time (VS Code's `editor.useTabStops`).
+A language's own pairs take the place of these, as its `language-configuration.json` lists them. Most leave a quote alone in a string, which it ends, and in a comment. Some have more: Python pairs `f"`, JavaScript ends `/**` with `*/`, and `<` goes around selected text in C#. A C# file does not pair the backtick.
 
-What each language adds (its own pairs, such as `<>`; strings and comments, where pairs should not close; and its indentation rules, such as after Python's `:`) comes with Phase 6, from the languages' `language-configuration.json`.
+**Backspace** in indentation that ends in spaces deletes back to the tab stop before, so spaces come out a level at a time (VS Code's `editor.useTabStops`).
 
 ## The clipboard
 | Command | Keys | Does |
@@ -212,9 +215,10 @@ A click in the text places a single cursor before the character clicked (on a ta
 | `editor.tab-size` | whole number, 1 to 32 | `4` | How many cells apart tab stops are, and how many spaces a level of indentation is; a file's `.editorconfig` `tab_width`, or `indent_size`, wins, and for the level, the file's own indentation |
 | `editor.insert-spaces` | `true` or `false` | `true` | Whether Tab and Enter indent with spaces rather than tab characters; a file's `.editorconfig` `indent_style`, or its own indentation, wins |
 | `editor.detect-indentation` | `true` or `false` | `true` | Whether a file's own indentation wins over the two settings above ([Typing help](#typing-help)) |
-| `editor.auto-indent` | text: `none`, `keep`, or `brackets` | `"brackets"` | How Enter indents the new line, and whether a closing bracket goes back a level |
+| `editor.auto-indent` | text: `none`, `keep`, `brackets`, or `full` | `"full"` | How Enter indents the new line, and whether a closing bracket, or with `full` a line the language says, goes back a level |
 | `editor.auto-close-brackets` | `true` or `false` | `true` | Whether an opening bracket adds its closing one, and goes around selected text |
 | `editor.auto-close-quotes` | `true` or `false` | `true` | Whether a quote adds the one that ends it, and goes around selected text |
+| `editor.match-brackets` | `true` or `false` | `true` | Whether the bracket next to the cursor and its match are marked |
 | `editor.primary-selection` | `true` or `false` | `true` | Whether text selected with the mouse goes to the primary selection, and a middle click pastes it |
 | `editor.cursor-style` | text: `bar`, `block`, or `underline` | `"bar"` | The text cursor's shape |
 | `editor.cursor-blink` | `true` or `false` | `true` | Whether the text cursor blinks |
@@ -229,4 +233,4 @@ A change in the configuration file applies at once to every editor. Every one of
 An `Editor` keeps its selections in a `SelectionTracker`, so they follow every edit of its buffer, and its own scroll position: `MoveCursor(move, select)`, `SetSelections`, `Click`, `DragTo`, and `SelectWordAt` (in cells from the editor's top left, gutter included), `ScrollRows`, `ScrollTo(topLine, topRow, leftCell)` (as a session restores it: a wrapped row waits for the editor's width), `SelectAll`, `GoTo(line, cell)`, `IsSelecting` with `ToggleSelecting` and `CancelSelection`, and `Changed`. Its edits (`Type`, `InsertText`, `NewLine`, `DeleteLeft`, `DeleteRight`, `Indent`, `Outdent`, in `Editor.Editing.cs`) make one edit of the buffer for all the cursors (`TextBuffer.Edit`), in an undo transaction with the selections before and after it (merge keys `Editor.TypeMergeKey`, `DeleteLeftMergeKey`, `DeleteRightMergeKey`); `Undo` and `Redo` set the selections the history returns. Typing help is in `Editor.Pairs.cs` (the closing characters it added, kept through every edit of the buffer and forgotten when the cursors move) and `Editor.AutoIndent.cs`; `Options` reads `EditorSettings.Read(settings, fileType, editorConfig, detected)` with the buffer's file type, the file's `.editorconfig`, and `TextFile.Indentation`, and `EditorService` refreshes the editor when its buffer's file type changes. A closing character typed over only moves the cursors, and `UndoHistory.MoveSelectionsAfter` keeps the typing one step. `Copy`, `Cut`, and `Paste` (in `Editor.Clipboard.cs`) make and take the clipboard's text, which `ClipboardCommands` reads and writes through `Clipboards` (`Termde.Core/Platform/Clipboard`: the session's `IClipboard` and its primary selection, chosen by `CommandClipboard.Detect`); `PrimarySelection` follows the workbench's `MouseSelectionEnded` and `EditorMiddleClicked`. Without a tool, `Osc52Clipboard` publishes `TerminalCopyRequested`, which the terminal frontend writes as OSC 52. Every move the user makes calls `UndoHistory.Break`, so a run of typing ends there. `WordMotions` (in `Termde.Core/Text`) finds standard editing's words; Vim's are Phase 7's. `Build` makes its snapshot: an `EditorView` (in `Termde.Sdk/Views`, a `ContentView` like `TextView`) with the gutter's width, the cursor's position and cell, and the rows that fit, each an `EditorRow` of the gutter's cells, the text's cells, and the token laid under the row (`Highlight`). The workbench sizes each editor to the editor area and puts the cursor in its snapshot as a `CursorView`. `EditorSession` keeps the editors in a workspace's session: the files in the tabs' order, the order they were last shown in, and each one's selections, as lines and columns, scroll position, and file type when it was chosen.
 
 ## What comes later
-Vim's `/`, `?`, `n`, `N`, `*`, and `#` come with Phase 7 (`vim-search`), sharing the find bar's search and marks. Each language's own pairs and indentation rules come with its grammar. Syntax colors arrive in Phase 6, signs in the gutter in Phases 9 and 10, and Vim's cursor shapes in Phase 7. Each visible line is laid out whole, so a line of megabytes, as in a minified file, is slow to draw.
+Vim's `/`, `?`, `n`, `N`, `*`, and `#` come with Phase 7 (`vim-search`), sharing the find bar's search and marks. Signs in the gutter come in Phases 9 and 10, and Vim's cursor shapes in Phase 7. Each visible line is laid out whole, so a line of megabytes, as in a minified file, is slow to draw.
