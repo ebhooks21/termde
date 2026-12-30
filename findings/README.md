@@ -66,3 +66,4 @@ Errors and issues found during development, one file per finding, so they can be
 | [0055](0055-text-objects-counted-brackets-in-strings.md) | Text objects counted brackets in strings just typed | Resolved |
 | [0056](0056-tests-passed-commands-that-threw.md) | Vim's tests passed commands that threw | Resolved |
 | [0057](0057-comparing-with-vim-carried-state.md) | Comparing with Vim carried state from case to case | Resolved |
+| [0058](0058-word-motions-did-not-end-macros.md) | Word motions at the text's end did not end a macro | Resolved |

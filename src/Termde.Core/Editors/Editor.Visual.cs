@@ -49,6 +49,15 @@ public enum EditorActionKind
     /** <summary>Outdents (<see cref="Editor.Outdent"/>).</summary> */
     Outdent,
 
+    /** <summary>Deletes back to a word's start, as Vim's Ctrl-W does; Vim mode does it, not the editor.</summary> */
+    DeleteWordLeft,
+
+    /** <summary>Deletes back to the line's start, as Vim's Ctrl-U does; Vim mode does it, not the editor.</summary> */
+    DeleteToLineStart,
+
+    /** <summary>Puts whole lines above the cursor's, as Vim's Ctrl-R Ctrl-O does; Vim mode does it, not the editor.</summary> */
+    PutLines,
+
     /** <summary>Moves the cursors or sets the selections without an edit; not one to do again.</summary> */
     Move,
 }
@@ -240,7 +249,7 @@ public sealed partial class Editor
     * <summary>
     * Does something again that <see cref="Acting"/> reported, where the cursors are now.
     * </summary>
-    * <param name="action">What to do; a move does nothing, since where it went is not known.</param>
+    * <param name="action">What to do; a move, since where it went is not known, and what only Vim mode does do nothing.</param>
     */
     public void Perform(EditorAction action)
     {

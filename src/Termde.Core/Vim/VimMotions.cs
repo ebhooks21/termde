@@ -61,7 +61,11 @@ public readonly record struct VimMotionQuery(Editor Editor, VimOperator? Operato
 * <param name="DesiredCell">The cell moves up and down aim for from there; null for its own.</param>
 * <param name="Kind">What an operator takes, when it is not what the motion says: cw takes no blanks after the word.</param>
 */
-public readonly record struct VimTarget(int Offset, int? DesiredCell = null, VimMotionKind? Kind = null);
+public readonly record struct VimTarget(int Offset, int? DesiredCell = null, VimMotionKind? Kind = null)
+{
+    /** <summary>Whether the text ended before the count did: the cursor goes there, and a macro ends.</summary> */
+    public bool RunsOut { get; init; }
+}
 
 /**
 * <summary>
@@ -332,8 +336,8 @@ public static class VimMotions
         }
 
         VimWords words = new(query.Text, query.Cursor, isBig);
-        words.ToNextStart(query.Times, stopsAtLineEnd: query.Operator is not null);
-        return new VimTarget(words.Position);
+        bool found = words.ToNextStart(query.Times, stopsAtLineEnd: query.Operator is not null);
+        return new VimTarget(words.Position) { RunsOut = !found };
     }
 
     /**
@@ -348,11 +352,11 @@ public static class VimMotions
     private static VimTarget ToWordEnd(VimMotionQuery query, bool isBig, bool staysInWord)
     {
         VimWords words = new(query.Text, query.Cursor, isBig);
-        words.ToEnd(query.Times, staysInWord);
+        bool found = words.ToEnd(query.Times, staysInWord);
 
         // At the text's end the walk is after the last character
         bool isSelecting = query.PastEnd && query.Operator is null;
-        return new VimTarget(isSelecting ? words.Position : Math.Min(words.Position, LastCharacter(query.Text, words.Position)));
+        return new VimTarget(isSelecting ? words.Position : Math.Min(words.Position, LastCharacter(query.Text, words.Position))) { RunsOut = !found };
     }
 
     /**

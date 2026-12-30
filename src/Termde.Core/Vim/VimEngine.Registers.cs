@@ -55,7 +55,7 @@ public sealed partial class VimEngine
     {
         if (_recording is null)
         {
-            Await('q', character => Command((_, _) =>
+            Await("q", character => Command((_, _) =>
             {
                 // Vim records nothing while it plays
                 if (_player.IsPlaying)
@@ -92,7 +92,7 @@ public sealed partial class VimEngine
     */
     public void PlayRegister()
     {
-        Await('@', character =>
+        Await("@", character =>
         {
             char? name = character == "@" ? _played : character is [var typed] && VimRegisters.IsName(typed) ? typed : null;
             WithRegister(name, () => Command((editor, count) =>
@@ -305,7 +305,11 @@ public sealed partial class VimEngine
         catch (Exception exception) when (exception is IOException or TimeoutException)
         {
             _notifications.Post(NotificationSeverity.Error, $"Cannot read the clipboard: {exception.Message}", MessageSource);
-            Command((_, _) => Fail());
+            Act(_ =>
+            {
+                Fail();
+                DropCommand();
+            });
             return;
         }
 

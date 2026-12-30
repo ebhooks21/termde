@@ -55,6 +55,9 @@ public sealed class VimCommands(VimEngine engine, IWorkbench workbench, SettingC
     /** <summary>When Backspace goes back in Replace mode.</summary> */
     private const string InReplace = $"{Workbench.EditorTextFocusKey} && {VimContextKeys.State} == replace";
 
+    /** <summary>When keys type text.</summary> */
+    private const string InTyping = $"{Workbench.EditorTextFocusKey} && ({VimContextKeys.State} == insert || {VimContextKeys.State} == replace)";
+
     /** <summary>When a command waits for a character.</summary> */
     private const string AwaitsCharacter = $"{Workbench.EditorTextFocusKey} && {VimContextKeys.State} == {VimModes.WaitingForCharacter}";
 
@@ -90,6 +93,14 @@ public sealed class VimCommands(VimEngine engine, IWorkbench workbench, SettingC
         ("vim.insertAfterSelection", "Insert After Selection", InVisual, ["A"], () => engine.InsertAtSelection(after: true)),
         ("vim.replaceMode", "Replace Mode", InNormal, ["R"], engine.Replace),
         ("vim.backInReplace", "Put Back Replaced Character", InReplace, ["backspace"], engine.BackInReplace),
+        ("vim.deleteWordBefore", "Delete Word Before Cursor While Typing", InTyping, ["ctrl+w"], () => engine.EraseBack(toLineStart: false)),
+        ("vim.deleteTyped", "Delete What Was Typed in Line", InTyping, ["ctrl+u"], () => engine.EraseBack(toLineStart: true)),
+        ("vim.insertRegister", "Insert Register While Typing", InTyping, ["ctrl+r"], engine.InsertRegister),
+        ("vim.runOneCommand", "Run One Command While Typing", InTyping, ["ctrl+o"], engine.RunOneCommand),
+        ("vim.completeNext", "Complete Word From Those After", InTyping, ["ctrl+n"], () => engine.Complete(backward: false)),
+        ("vim.completePrevious", "Complete Word From Those Before", InTyping, ["ctrl+p"], () => engine.Complete(backward: true)),
+        ("vim.insertFromBelow", "Insert Character From Line Below, or Undo Completion", InTyping, ["ctrl+e"], () => engine.InsertFromLine(above: false)),
+        ("vim.insertFromAbove", "Insert Character From Line Above, or Accept Completion", InTyping, ["ctrl+y"], () => engine.InsertFromLine(above: true)),
         ("vim.visual", "Visual Mode", InNormalOrVisual, ["v"], () => engine.Select(SelectionKind.Character)),
         ("vim.visualLine", "Visual Line Mode", InNormalOrVisual, ["V"], () => engine.Select(SelectionKind.Line)),
         ("vim.visualBlock", "Visual Block Mode", InNormalOrVisual, ["ctrl+v"], () => engine.Select(SelectionKind.Block)),

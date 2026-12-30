@@ -10,7 +10,7 @@ Any of these does it, at once and while termde runs:
 Turned off, termde goes back to the standard preset's keys. What you were typing stays, as one step to undo, and selected text stays selected.
 
 ## The modes
-The status bar shows the mode first at the left, `recording @a` beside it while a macro is recorded, and at the right what is typed so far of a command, such as `2"ad`.
+The status bar shows the mode first at the left, `recording @a` beside it while a macro is recorded, and at the right what is typed so far of a command, such as `2"ad`. While [one command](#while-typing) runs from Insert mode, the mode is in parentheses: `(INSERT)`.
 
 | Mode | Shown as | Cursor | Condition (`vimState`) |
 |---|---|---|---|
@@ -76,6 +76,26 @@ Commands follow Vim's grammar, `[count]["register]operator[count]motion`. Counts
 Everything typed from entering Insert or Replace mode until Escape is one step to undo, whatever was typed.
 
 As in Vim, `cw` on a word changes it without the blanks after it, and `dw` on a line's last word leaves the line break.
+
+### While typing
+These keys work in Insert and Replace mode:
+
+| Keys | What they do |
+|---|---|
+| `ctrl+w` | Delete the word before the cursor |
+| `ctrl+u` | Delete what was typed in the line, and then, pressed again, what is before it; the indentation goes last |
+| `ctrl+r` and a character | Type what that [register](#registers) holds: `ctrl+r` `+` for the clipboard. `ctrl+r` `ctrl+o` and the character keep its lines as they are, without indenting them |
+| `ctrl+o` | Run one command of Normal mode, such as `D` or `2w`, and go on typing |
+| `ctrl+n`, `ctrl+p` | Complete the word before the cursor |
+| `ctrl+e`, `ctrl+y` | Type the character below or above the cursor |
+
+Ctrl+W and Ctrl+U stop once where typing started. At a line's start they join it to the line above. In Replace mode they put back what was typed over.
+
+**Completing** takes the words that start as what is typed: Ctrl+N those after the cursor first, and Ctrl+P those before it. Again, either goes to the next word or back, and after the last to what was typed; the command line says which one it is. After the words of this file come those of the others open. Ctrl+E puts back what was typed, and Ctrl+Y or any other key keeps the word. `vim.ignore-case` makes it find words in any case.
+
+What was typed before a command run with Ctrl+O, the command, and what is typed after it are steps of their own to undo. A command that starts typing itself, such as `o`, ends in Normal mode as always.
+
+Ctrl+P opens the command palette only outside these modes, so press Escape or Ctrl+O before it.
 
 ### Text objects
 After an operator or while selecting, `i` (inner) and `a` (around) with one of these take the text the cursor is in: `ciw` changes a word, `da(` deletes brackets with what is in them, `yip` copies a paragraph.
@@ -153,7 +173,7 @@ A macro is text: `"ap` puts it in a file, Escape and the like as control charact
 Registers, marks, and jumps last until termde quits.
 
 ### Other keys
-Ctrl+B shows and hides the side panel only in Insert and Replace mode, or with the focus elsewhere, since it scrolls here; View > Toggle Side Panel does it in any mode. Of the other presets' keys, these work in Vim mode too: Ctrl+S saves, F3 and Shift+F3 find what the find bar looked for, which is apart from Vim's search, and Ctrl+K P copies the file's path; so do the keys every preset has, such as Ctrl+P for the command palette, Ctrl+Q, F6, and F10. Ctrl+C no longer copies, nor Ctrl+V pastes: use `"+y` and `"+p`, or Edit > Copy and Edit > Paste. Ctrl+O goes back a jump; File > Open File opens a file. Escape in Normal mode closes the find bar, whose matches show in place of the last search's while it is open. In the Explorer and other trees, `h`, `j`, `k`, `l`, `g g`, and `G` move.
+Ctrl+B shows and hides the side panel only in Insert and Replace mode, or with the focus elsewhere, since it scrolls here; View > Toggle Side Panel does it in any mode. Of the other presets' keys, these work in Vim mode too: Ctrl+S saves, F3 and Shift+F3 find what the find bar looked for, which is apart from Vim's search, and Ctrl+K P copies the file's path; so do the keys every preset has, such as Ctrl+P for the command palette (not while typing), Ctrl+Q, F6, and F10. Ctrl+C no longer copies, nor Ctrl+V pastes: use `"+y` and `"+p`, or Edit > Copy and Edit > Paste. Ctrl+O goes back a jump; File > Open File opens a file. Escape in Normal mode closes the find bar, whose matches show in place of the last search's while it is open. In the Explorer and other trees, `h`, `j`, `k`, `l`, `g g`, and `G` move.
 
 The mouse and the menus work in every mode. Text selected with the mouse or by Select All is a Visual selection. A paste of the terminal's goes after the cursor in Normal mode.
 
@@ -176,6 +196,9 @@ The conditions are `vimMode` (it is on), `vimState` (from the table above, or `c
 - A macro cannot play itself more than 1,000 deep except as its last command, which can go on for as long as you like.
 - `=` indents by the language's own rules ([editor.md](editor.md#indenting-lines-again)), not by Vim's for C or an external program. It leaves Python, YAML, and other languages in which indentation has a meaning alone, and files of a language it has no rules for.
 - `>` and `<` move lines by the editor's indentation settings (`editor.tab-size`, `editor.insert-spaces`, and what the file is found to use), in place of `shiftwidth`.
+- Text typed after Ctrl+W or Ctrl+U went back past where typing started is all deleted by the next Ctrl+U. Vim still stops where typing started first.
+- `.` types what Ctrl+R typed. Vim reads the register again after Ctrl+R Ctrl+O and for `-`.
+- Ctrl+N and Ctrl+P show no list of the words. A list comes with the completion of Phase 9. Ctrl+X, Ctrl+T, Ctrl+D, Ctrl+K, and Ctrl+V are not there in Insert mode, nor Ctrl+R Ctrl+P.
 - `.` after `p` or `P` over a selection puts the text again. Vim's only deletes as much again.
 - `r` and Enter over a selection breaks the line at each character, where Vim writes a control character.
 - An unknown sequence after an operator, such as `dgx`, drops the operator, but its last key still does what it does alone. A character that names no text object, as in `dix`, drops the command whole, as in Vim.
@@ -198,6 +221,7 @@ The conditions are `vimMode` (it is on), `vimState` (from the table above, or `c
 - **Scrolling** (`VimEngine.Scrolling.cs`) is the editor's: `Editor.ScrollByRows`, `ScrollByPages`, and `ScrollCursorTo` move the view and say which line the cursor goes to.
 - **Searching** (`VimEngine.Search.cs`): `VimPatternReader` writes a Vim pattern as a .NET regular expression, and `VimPattern` finds with it as Vim does, going on from each line's start without overlapping, so `n` and `N` stop at the same matches. `VimSearch` reads the offset and what follows `;`, and says where to go; the result is a motion like any other. The line typed is `EditorInputView.Line`, which the workbench shows in the command line with the message, and `EditorInputView.Highlight` is what the editor marks. Marks are found only around the rows shown, each time they are drawn, so they cost little in a long file while it is edited.
 - **Changes** (`VimChange`) are kept to be made again by `.`: how the change starts, and the `EditorAction`s typed in it, which `Editor.Acting` reports and `Editor.Perform` repeats.
+- **Typing** (`VimEngine.Typing.cs`): what these keys do is noted as `EditorAction`s too, so `.`, counts, and the register `.` have it. `VimTyping.From` is where typing started. After Ctrl+O the engine is in Normal mode with `_returnsTo` set, and each command that is complete goes back. `VimCompletion` finds the words, in up to 5 million characters.
 - **Visual selections** are the editor's own, with `Editor.IsVisual` set: they cover the character under the cursor. Any other command that edits first turns them into ordinary ones of the same text (`CoverSelections`), so it needs to know nothing of Vim.
 - **Registers** (`VimRegisters`) are for all editors. The clipboard is read into its register before a command that puts it runs, and written after the command, one write after another.
 - **Marks** (`VimMarks`) are places of a line and a column, moved by the buffer's changes. Marks of deleted lines are kept aside for undo.
