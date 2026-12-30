@@ -70,6 +70,68 @@ public sealed partial class Editor
 
     /**
     * <summary>
+    * Finds the brackets around a place, as Vim's text objects need them: those in code, or,
+    * when they are nearer, two in the strings and comments of the place's line.
+    * </summary>
+    * <param name="offset">The place; a bracket there is not before it.</param>
+    * <param name="open">The opening bracket, which need not be one of the language's.</param>
+    * <param name="close">The closing one.</param>
+    * <returns>Where they are; null when the place is not between two.</returns>
+    */
+    public (int Open, int Close)? FindEnclosingBrackets(int offset, char open, char close)
+    {
+        ThrowIfDisposed();
+        ITextSnapshot text = Text;
+
+        // Whether the place is in a string has to be known, even just after typing one
+        CurrentHighlighter?.GetLine(text.GetPosition(offset).Line);
+        (int Open, int Close)? Find(bool isCode, int limit) =>
+            FindOpen(text, offset, open, close, limit, isCode) is { } opening && FindClose(text, opening + 1, open, close, limit, isCode) is { } closing && closing >= offset
+                ? (opening, closing)
+                : null;
+
+        (int Open, int Close)? inCode = Find(isCode: true, int.MaxValue);
+        (int Open, int Close)? inLine = Find(isCode: false, limit: 1);
+        return inLine is { } near && (inCode is not { } far || near.Open > far.Open) ? near : inCode;
+    }
+
+    /**
+    * <summary>
+    * Finds the next opening bracket in code, unless one that closes comes first, or
+    * the place is after one that nothing closes.
+    * </summary>
+    * <param name="offset">Where to start.</param>
+    * <param name="open">The bracket.</param>
+    * <param name="close">The one that closes it.</param>
+    * <returns>Where it is; null when there is none.</returns>
+    */
+    public int? FindNextBracket(int offset, char open, char close)
+    {
+        ThrowIfDisposed();
+        ITextSnapshot text = Text;
+        if (FindOpen(text, offset, open, close, int.MaxValue) is not null)
+        {
+            return null;
+        }
+
+        TextPosition position = text.GetPosition(offset);
+        for (int line = position.Line; line < text.LineCount; line++)
+        {
+            string content = text.GetLineText(line);
+            for (int column = line == position.Line ? position.Column : 0; column < content.Length; column++)
+            {
+                if ((content[column] == open || content[column] == close) && IsCode(line, column))
+                {
+                    return content[column] == open ? text.GetLineStart(line) + column : null;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /**
+    * <summary>
     * Where Go to Bracket moves a cursor.
     * </summary>
     * <param name="text">The text.</param>

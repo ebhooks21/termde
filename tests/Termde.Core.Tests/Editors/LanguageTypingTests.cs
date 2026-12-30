@@ -130,6 +130,70 @@ public sealed class LanguageTypingTests : IDisposable
 
     /**
     * <summary>
+    * Lines are indented again as the language has them, closing brackets with the lines
+    * their opening ones are on. Where indentation says what belongs together, or no
+    * language tells, nothing changes.
+    * </summary>
+    * <param name="language">The language's id.</param>
+    * <param name="text">The text before.</param>
+    * <param name="expected">The text after.</param>
+    */
+    [Theory]
+    [InlineData("csharp", "class A\n{\nvoid B()\n{\nC(\n1,\n2);\n}\n}", "class A\n{\n    void B()\n    {\n        C(\n            1,\n            2);\n    }\n}")]
+    [InlineData("csharp", "      a();\n  b();\n\n   \n        c();", "a();\nb();\n\n\nc();")]
+    [InlineData("csharp", "if (a) {\nb();\n} else {\nc(\"}\");\n}", "if (a) {\n    b();\n} else {\n    c(\"}\");\n}")]
+    [InlineData("csharp", "{\n// }\na();\n}", "{\n    // }\n    a();\n}")]
+    [InlineData("javascript", "f(() => {\n/**\n* a\n*/\nb([\n1,\n]);\n});", "f(() => {\n    /**\n    * a\n    */\n    b([\n        1,\n    ]);\n});")]
+    [InlineData("json", "{\n\"a\": [\n1,\n2\n],\n\"b\": 3\n}", "{\n    \"a\": [\n        1,\n        2\n    ],\n    \"b\": 3\n}")]
+    [InlineData("cmake", "if(A)\nset(B)\nelseif(C)\nset(D)\nendif()\nset(E)", "if(A)\n    set(B)\nelseif(C)\n    set(D)\nendif()\nset(E)")]
+    [InlineData("csharp", "if (a)\nif (b)\nc();\nd();\nelse\n{\ne();\n}", "if (a)\n    if (b)\n        c();\nd();\nelse\n{\n    e();\n}")]
+    [InlineData("cpp", "switch (a) {\ncase 1:\nb();\nbreak;\ndefault:\nc();\n}\n#if X", "switch (a) {\n    case 1:\n        b();\n        break;\n    default:\n        c();\n}\n#if X")]
+    [InlineData("csharp", "{\n/*\n * a\n */\nb();\n}", "{\n    /*\n     * a\n     */\n    b();\n}")]
+    [InlineData("csharp", "{\nx = @\"a\n  b\nc\";\nd();\n}", "{\n    x = @\"a\n  b\nc\";\n    d();\n}")]
+    [InlineData("csharp", "{\nx = a\n    ? b\n    : c;\nd\n    .E(\n1)\n    .F();\ng();\n}", "{\n    x = a\n        ? b\n        : c;\n    d\n        .E(\n            1)\n        .F();\n    g();\n}")]
+    [InlineData("shellscript", "if a; then\n  b\nfi", "if a; then\n  b\nfi")]
+    [InlineData("python", "if a:\n    b\nc", "if a:\n    b\nc")]
+    [InlineData("yaml", "a:\n  b: 1\nc: 2", "a:\n  b: 1\nc: 2")]
+    [InlineData("makefile", "a: b\n\tcc a", "a: b\n\tcc a")]
+    [InlineData("markdown", "- a\n  - b", "- a\n  - b")]
+    [InlineData("plaintext", "a\n  b", "a\n  b")]
+    public void LinesAreIndentedAgain(string language, string text, string expected)
+    {
+        using Editor editor = Create(language, "|" + text);
+
+        IReadOnlyList<TextEdit> edits = editor.ReindentLines(0, editor.Text.LineCount - 1);
+        editor.Edit(edits, _ => SelectionSet.Caret(0));
+
+        Assert.Equal(expected, editor.Text.GetText());
+    }
+
+    /**
+    * <summary>
+    * The brackets around a place are those in code, or two in its string or comment when
+    * they are nearer.
+    * </summary>
+    * <param name="text">The text, a bar at the place.</param>
+    * <param name="expected">The text between them; null for none.</param>
+    */
+    [Theory]
+    [InlineData("f(a, |b)", "a, b")]
+    [InlineData("f(\")\", |b)", "\")\", b")]
+    [InlineData("f(\"a (b| c) d\")", "b c")]
+    [InlineData("f(\"a (b| c d\")", "\"a (b c d\"")]
+    [InlineData("f(|a, // )\n b)", "a, // )\n b")]
+    [InlineData("f(a) |b", null)]
+    [InlineData("f(a |b", null)]
+    public void EnclosingBracketsKnowStringsAndComments(string text, string? expected)
+    {
+        using Editor editor = Create("csharp", text);
+
+        (int Open, int Close)? found = editor.FindEnclosingBrackets(editor.Selections.Primary.Active, '(', ')');
+
+        Assert.Equal(expected, found is { } pair ? editor.Text.GetText(pair.Open + 1, pair.Close - pair.Open - 1) : null);
+    }
+
+    /**
+    * <summary>
     * What goes around a selection is the language's: C#'s angle brackets do, and Python's
     * replace it.
     * </summary>

@@ -61,6 +61,8 @@ public static class LanguageConfigurationReader
                 SurroundingPairs = root.TryGetProperty("surroundingPairs", out _)
                     ? Pairs(root, "surroundingPairs", location, problems)
                     : [.. autoClosing.Select(pair => new CharacterPair(pair.Open, pair.Close))],
+                IndentationMatters = root.TryGetProperty("folding", out JsonElement folding) && folding.ValueKind == JsonValueKind.Object
+                    && folding.TryGetProperty("offSide", out JsonElement offSide) && offSide.ValueKind == JsonValueKind.True,
                 IndentationRules = IndentationRules(root, location, problems),
                 OnEnterRules = OnEnterRules(root, location, problems),
             };

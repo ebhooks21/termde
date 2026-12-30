@@ -99,7 +99,7 @@ public sealed record IndentationRules(Regex? Increase, Regex? Decrease, Regex? I
 /**
 * <summary>
 * A language's configuration: what its <c>language-configuration.json</c> says that termde
-* uses. Folding and word patterns are not read yet.
+* uses. Word patterns are not read yet, nor is folding but for whether indentation matters.
 * </summary>
 */
 public sealed record LanguageConfiguration
@@ -130,6 +130,9 @@ public sealed record LanguageConfiguration
 
     /** <summary>The indentation patterns; null when the language has none.</summary> */
     public IndentationRules? IndentationRules { get; init; }
+
+    /** <summary>Whether indentation says what belongs together, as in Python and YAML (<c>folding.offSide</c>), so lines cannot be indented again from their text.</summary> */
+    public bool IndentationMatters { get; init; }
 
     /** <summary>The rules for Enter, the first that applies winning.</summary> */
     public IReadOnlyList<OnEnterRule> OnEnterRules { get; init; } = [];
