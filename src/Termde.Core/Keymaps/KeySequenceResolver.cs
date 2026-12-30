@@ -79,31 +79,22 @@ internal sealed class KeySequenceResolver
     * Handles a key press.
     * </summary>
     * <param name="chord">The key.</param>
-    * <returns>What it leads to, in order; empty when it starts or continues a sequence.</returns>
+    * <returns>What it leads to, in order; empty when it starts or continues a sequence. Each is found as it is asked for, so a key replayed after a command is resolved in the state the command left (findings/0052): perform each before asking for the next, and ask for them all.</returns>
     */
-    public IReadOnlyList<KeyAction> Press(KeyChord chord)
+    public IEnumerable<KeyAction> Press(KeyChord chord)
     {
-        List<KeyAction> actions = [];
-        Feed(chord, actions);
-        return actions;
+        return Feed(chord);
     }
 
     /**
     * <summary>
     * Ends the sequence in progress as if the next key could not continue it.
     * </summary>
-    * <returns>What it leads to, in order.</returns>
+    * <returns>What it leads to, in order, each found as it is asked for, as for <see cref="Press"/>.</returns>
     */
-    public IReadOnlyList<KeyAction> End()
+    public IEnumerable<KeyAction> End()
     {
-        List<KeyAction> actions = [];
-        if (_pending.Count > 0)
-        {
-            KeyChord[] keys = TakePending();
-            EndSequence(keys, null, actions);
-        }
-
-        return actions;
+        return _pending.Count > 0 ? EndSequence(TakePending(), null) : [];
     }
 
     /**
@@ -121,9 +112,9 @@ internal sealed class KeySequenceResolver
     * Adds a key to the sequence in progress and resolves the result.
     * </summary>
     * <param name="chord">The key.</param>
-    * <param name="actions">Where to add what it leads to.</param>
+    * <returns>What it leads to, in order.</returns>
     */
-    private void Feed(KeyChord chord, List<KeyAction> actions)
+    private IEnumerable<KeyAction> Feed(KeyChord chord)
     {
         KeySequence candidate = new([.. _pending, chord]);
         Keymap.ActiveBinding? exact = null;
@@ -166,15 +157,18 @@ internal sealed class KeySequenceResolver
         else if (exact is not null)
         {
             TakePending();
-            actions.Add(new KeyAction.Run(exact.Binding));
+            yield return new KeyAction.Run(exact.Binding);
         }
         else if (_pending.Count == 0)
         {
-            actions.Add(new KeyAction.NotBound(candidate));
+            yield return new KeyAction.NotBound(candidate);
         }
         else
         {
-            EndSequence(TakePending(), chord, actions);
+            foreach (KeyAction action in EndSequence(TakePending(), chord))
+            {
+                yield return action;
+            }
         }
     }
 
@@ -186,30 +180,37 @@ internal sealed class KeySequenceResolver
     * </summary>
     * <param name="keys">The sequence.</param>
     * <param name="next">The key that could not continue it, or null after the timeout.</param>
-    * <param name="actions">Where to add what it leads to.</param>
+    * <returns>What it leads to, in order.</returns>
     */
-    private void EndSequence(KeyChord[] keys, KeyChord? next, List<KeyAction> actions)
+    private IEnumerable<KeyAction> EndSequence(KeyChord[] keys, KeyChord? next)
     {
         for (int length = keys.Length; length >= 1; length--)
         {
             KeyBinding? bound = FindExact(new KeySequence(keys[..length]));
             if (bound is not null)
             {
-                actions.Add(new KeyAction.Run(bound));
-                Replay(keys[length..], next, actions);
-                return;
+                yield return new KeyAction.Run(bound);
+                foreach (KeyAction action in Replay(keys[length..], next))
+                {
+                    yield return action;
+                }
+
+                yield break;
             }
         }
 
         if ((keys[0].Modifiers & CommandModifiers) != 0)
         {
             KeySequence dropped = next is { } last ? new KeySequence([.. keys, last]) : new KeySequence(keys);
-            actions.Add(new KeyAction.NotBound(dropped));
-            return;
+            yield return new KeyAction.NotBound(dropped);
+            yield break;
         }
 
-        actions.Add(new KeyAction.NotBound(new KeySequence([keys[0]])));
-        Replay(keys[1..], next, actions);
+        yield return new KeyAction.NotBound(new KeySequence([keys[0]]));
+        foreach (KeyAction action in Replay(keys[1..], next))
+        {
+            yield return action;
+        }
     }
 
     /**
@@ -218,19 +219,11 @@ internal sealed class KeySequenceResolver
     * </summary>
     * <param name="keys">The keys left over from an ended sequence.</param>
     * <param name="next">The key that ended it, or null.</param>
-    * <param name="actions">Where to add what they lead to.</param>
+    * <returns>What they lead to, in order.</returns>
     */
-    private void Replay(KeyChord[] keys, KeyChord? next, List<KeyAction> actions)
+    private IEnumerable<KeyAction> Replay(KeyChord[] keys, KeyChord? next)
     {
-        foreach (KeyChord key in keys)
-        {
-            Feed(key, actions);
-        }
-
-        if (next is { } last)
-        {
-            Feed(last, actions);
-        }
+        return (next is { } last ? keys.Append(last) : keys).SelectMany(Feed);
     }
 
     /**

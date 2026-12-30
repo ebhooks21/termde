@@ -102,10 +102,10 @@ public sealed partial class KeyInput : IKeyInput
     * Starts the commands in order, reports keys without a binding, and announces a change of
     * the sequence in progress.
     * </summary>
-    * <param name="actions">What the keys lead to.</param>
+    * <param name="actions">What the keys lead to, each found once the one before it was performed.</param>
     * <param name="before">The sequence in progress before the keys.</param>
     */
-    private void Perform(IReadOnlyList<KeyAction> actions, KeySequence before)
+    private void Perform(IEnumerable<KeyAction> actions, KeySequence before)
     {
         foreach (KeyAction action in actions)
         {

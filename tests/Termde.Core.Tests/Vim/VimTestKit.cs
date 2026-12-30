@@ -1,0 +1,305 @@
+/**
+* VimTestKit.cs
+* Author: Eric Hooks, 2026
+* Purpose: An editor in Vim mode for tests: a workbench with the engine, the preset's key
+* bindings, and an editor, worked by keys written as Vim writes them, and read as text with
+* its cursor marked, so a test is a line: text, keys, text.
+*/
+
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Time.Testing;
+using Termde.Core.Buffers;
+using Termde.Core.Commands;
+using Termde.Core.Configuration;
+using Termde.Core.Context;
+using Termde.Core.Editors;
+using Termde.Core.Events;
+using Termde.Core.Files;
+using Termde.Core.Keymaps;
+using Termde.Core.Notifications;
+using Termde.Core.Themes;
+using Termde.Core.Views;
+using Termde.Core.Vim;
+using Termde.Sdk.Commands;
+using Termde.Sdk.Configuration;
+using Termde.Sdk.Input;
+using Termde.Sdk.Keymaps;
+using Termde.Sdk.Keys;
+using Termde.Sdk.Text;
+using Termde.Sdk.Views;
+
+namespace Termde.Core.Tests.Vim;
+
+/**
+* <summary>
+* A workbench 80 by 24 cells with Vim mode on, and an editor in it.
+* </summary>
+*/
+internal sealed class VimTestKit : IDisposable
+{
+    /** <summary>The names of keys in Vim's notation that termde calls otherwise.</summary> */
+    private static readonly Dictionary<string, string> KeyNames = new(StringComparer.Ordinal)
+    {
+        ["Esc"] = "escape",
+        ["CR"] = "enter",
+        ["BS"] = "backspace",
+        ["Del"] = "delete",
+        ["Tab"] = "tab",
+        ["Space"] = "space",
+        ["lt"] = "<",
+        ["bar"] = "|",
+    };
+
+    /** <summary>The folder the settings files are in.</summary> */
+    private readonly string _home = Directory.CreateTempSubdirectory("termde-vim-").FullName;
+
+    /** <summary>How many files were made.</summary> */
+    private int _files;
+
+    /** <summary>The settings set for the user.</summary> */
+    private readonly Dictionary<string, object> _user = [];
+
+    /** <summary>Reads the settings files.</summary> */
+    private readonly ConfigurationService _configuration;
+
+    /** <summary>Writes them.</summary> */
+    private readonly ConfigurationWriter _writer;
+
+    /** <summary>Fills the preset's bindings.</summary> */
+    private readonly PresetLayer _preset;
+
+    /**
+    * <summary>
+    * Creates the workbench, with Vim mode on.
+    * </summary>
+    * <param name="isOn">Whether Vim mode is on.</param>
+    */
+    public VimTestKit(bool isOn = true)
+    {
+        Context = new ContextKeys(Events);
+        foreach (SettingDefinition setting in new FileSettings().GetSettings()
+            .Concat(new BufferSettings().GetSettings())
+            .Concat(new EditorSettings().GetSettings())
+            .Concat(new KeymapSettings().GetSettings()))
+        {
+            Settings.Register(setting);
+        }
+
+        FakeTimeProvider time = new();
+        CommandRegistry registry = new();
+        Notifications = new NotificationService(Events, time, NullLogger<NotificationService>.Instance);
+        Keymap = new Keymap(registry, Events, NullLogger<Keymap>.Instance);
+        Dispatcher = new CommandDispatcher(registry, Context, Notifications, Events, NullLogger<CommandDispatcher>.Instance);
+        Keys = new KeyInput(Keymap, Dispatcher, Context, Events, Settings, NullLogger<KeyInput>.Instance);
+        ConfigurationFiles files = ConfigurationFiles.Locate(null, Path.Combine(_home, "config"), _home, _home, _home);
+        Workbench = new Workbench(Loop, Events, Context, Notifications, Keymap, registry, Dispatcher, new ThemeService([new WorkbenchThemeTokens()], Events), Settings, files, time);
+        Buffers = new BufferManager(Settings, Notifications, Events, Loop, time, NullLogger<BufferManager>.Instance);
+        _configuration = new ConfigurationService(files, Settings, Keymap, Notifications, Events, Loop, TimeProvider.System, NullLogger<ConfigurationService>.Instance);
+        _writer = new ConfigurationWriter(_configuration, NullLogger<ConfigurationWriter>.Instance);
+        Engine = new VimEngine(Workbench, Settings, Context, Events);
+
+        object[] contributors =
+        [
+            new EditorCommands(Workbench),
+            new EditingCommands(Workbench),
+            new TabCommands(Workbench),
+            new VimCommands(Engine, Workbench, new SettingChanger(Settings, _writer, _configuration, Notifications)),
+            new FindCommands(Workbench),
+        ];
+        foreach (CommandDefinition command in contributors.OfType<ICommandContributor>().SelectMany(contributor => contributor.GetCommands()))
+        {
+            registry.Register(command);
+        }
+
+        Keymap.SetLayer(KeymapLayer.Default, [.. contributors.OfType<IKeyBindingContributor>().SelectMany(contributor => contributor.GetKeyBindings())]);
+        _preset = new PresetLayer(contributors.OfType<IPresetKeyBindingContributor>(), Keymap, Settings, Events, NullLogger<PresetLayer>.Instance);
+        _preset.Apply();
+        Workbench.SetWindowSize(80, 24);
+        SetOn(isOn);
+    }
+
+    /** <summary>The loop.</summary> */
+    public TestEditorLoop Loop { get; } = new();
+
+    /** <summary>The event bus.</summary> */
+    public EventBus Events { get; } = new(NullLogger<EventBus>.Instance);
+
+    /** <summary>The context keys.</summary> */
+    public ContextKeys Context { get; }
+
+    /** <summary>The settings.</summary> */
+    public Settings Settings { get; } = new();
+
+    /** <summary>The notifications.</summary> */
+    public NotificationService Notifications { get; }
+
+    /** <summary>The key bindings.</summary> */
+    public Keymap Keymap { get; }
+
+    /** <summary>Runs commands.</summary> */
+    public CommandDispatcher Dispatcher { get; }
+
+    /** <summary>Presses keys.</summary> */
+    public KeyInput Keys { get; }
+
+    /** <summary>The workbench.</summary> */
+    public Workbench Workbench { get; }
+
+    /** <summary>The buffers.</summary> */
+    public BufferManager Buffers { get; }
+
+    /** <summary>The engine under test.</summary> */
+    public VimEngine Engine { get; }
+
+    /** <summary>The editor shown.</summary> */
+    public Editor Editor => Workbench.ActiveEditor!;
+
+    /** <summary>The mode the status bar shows; empty for none.</summary> */
+    public string ShownMode => Segment(Workbench.ModeSegmentId);
+
+    /** <summary>What the status bar shows of a command not complete; empty for none.</summary> */
+    public string Pending => Segment(Workbench.PendingInputSegmentId);
+
+    /**
+    * <summary>
+    * The editor's text with its cursor before the character marked by a bar; the selections
+    * of a Visual mode as [ and ] around what they cover.
+    * </summary>
+    */
+    public string Shown
+    {
+        get
+        {
+            string text = Editor.Text.GetText();
+            return Editor.HasSelection
+                ? Editor.CoveredSelections.Selections.Reverse().Aggregate(text, (marked, selection) => marked.Insert(selection.End, "]").Insert(selection.Start, "["))
+                : text.Insert(Editor.Selections.Primary.Active, "|");
+        }
+    }
+
+    /**
+    * <summary>
+    * Opens an editor of a new buffer.
+    * </summary>
+    * <param name="marked">Its text, a bar before the character the cursor is on, or none for the start.</param>
+    * <returns>The editor.</returns>
+    */
+    public Editor Open(string marked)
+    {
+        int cursor = Math.Max(0, marked.IndexOf('|', StringComparison.Ordinal));
+
+        // From a file, so the text it starts with is not a change to undo
+        string path = Path.Combine(_home, $"{++_files}.txt");
+        File.WriteAllText(path, marked.Replace("|", string.Empty, StringComparison.Ordinal));
+        Editor editor = Workbench.ShowBuffer(Buffers.Open(path));
+        editor.SetSelections(SelectionSet.Caret(cursor));
+        return editor;
+    }
+
+    /**
+    * <summary>
+    * Presses keys.
+    * </summary>
+    * <param name="keys">The keys as Vim writes them: characters, and names such as &lt;Esc&gt; and &lt;C-v&gt;.</param>
+    */
+    public void Press(string keys)
+    {
+        for (int index = 0; index < keys.Length; index++)
+        {
+            string name = keys[index].ToString();
+            if (keys[index] == '<')
+            {
+                int end = keys.IndexOf('>', index);
+                string inner = keys[(index + 1)..end];
+                name = inner.StartsWith("C-", StringComparison.Ordinal) ? "ctrl+" + inner[2..] : KeyNames.GetValueOrDefault(inner, inner);
+                index = end;
+            }
+            else if (name == " ")
+            {
+                name = "space";
+            }
+
+            KeyChord chord = KeyChord.Parse(name);
+            Loop.Run(() => Keys.Press(chord));
+        }
+    }
+
+    /**
+    * <summary>
+    * Runs a command, as a menu does.
+    * </summary>
+    * <param name="id">The command.</param>
+    */
+    public void Run(string id)
+    {
+        Loop.Run(() => _ = Dispatcher.ExecuteAsync(id));
+    }
+
+    /**
+    * <summary>
+    * Uses the mouse on the editor's text.
+    * </summary>
+    * <param name="action">What is done.</param>
+    * <param name="column">The text's column, from 0.</param>
+    * <param name="row">The text's row, from 0.</param>
+    */
+    public void Mouse(MouseAction action, int column, int row)
+    {
+        CellRectangle content = Workbench.Current.Layout.Editor.Content;
+        int gutter = ((EditorView)Workbench.Current.Editor.ActiveView!).GutterWidth;
+        Loop.Run(() => Workbench.HandleMouse(new MouseEvent(action, MouseButton.Left, content.X + gutter + column, content.Y + row, KeyModifiers.None)));
+    }
+
+    /**
+    * <summary>
+    * Sets a setting for the user, as a changed settings file does.
+    * </summary>
+    * <typeparam name="T">The setting's type.</typeparam>
+    * <param name="setting">The setting.</param>
+    * <param name="value">Its value.</param>
+    */
+    public void Set<T>(Setting<T> setting, T value)
+        where T : notnull
+    {
+        _user[setting.Key] = value;
+        Loop.Run(() =>
+        {
+            Settings.SetLayer(ConfigurationLayer.User, _user);
+            Events.Publish(new ConfigurationChanged([setting.Key]));
+        });
+    }
+
+    /**
+    * <summary>
+    * Turns Vim mode on or off by its setting.
+    * </summary>
+    * <param name="isOn">True for on.</param>
+    */
+    public void SetOn(bool isOn)
+    {
+        Set(KeymapSettings.Preset, isOn ? KeymapPresets.Vim : KeymapPresets.Standard);
+    }
+
+    /** <inheritdoc/> */
+    public void Dispose()
+    {
+        _preset.Dispose();
+        Engine.Dispose();
+        _writer.Dispose();
+        _configuration.Dispose();
+        Buffers.Dispose();
+        Directory.Delete(_home, recursive: true);
+    }
+
+    /**
+    * <summary>
+    * A status bar segment's text.
+    * </summary>
+    * <param name="id">The segment.</param>
+    * <returns>The text; empty when it is not shown.</returns>
+    */
+    private string Segment(string id)
+    {
+        return Workbench.Current.StatusBar.Items.FirstOrDefault(item => item.Id == id)?.Text ?? string.Empty;
+    }
+}

@@ -394,9 +394,9 @@ public sealed class TermdeHostTests : IDisposable
 
         MenuRowView[] view = MenuRows(workbench, Menus.View);
         Assert.Equal(
-            ["Command Palette...", "", "Explorer", "Source Control", "", "Toggle Menu Bar", "Toggle Icon Bar", "Toggle Side Panel", "Toggle Bottom Panel", "", "Focus Next Region", "Focus Previous Region", "", "Next Tab", "Previous Tab"],
+            ["Command Palette...", "", "Explorer", "Source Control", "", "Toggle Menu Bar", "Toggle Icon Bar", "Toggle Side Panel", "Toggle Bottom Panel", "Vim Mode", "", "Focus Next Region", "Focus Previous Region", "", "Next Tab", "Previous Tab"],
             view.Select(row => row.Title));
-        Assert.Equal(["ctrl+p", "", "", "", "", "", "", "ctrl+b", "ctrl+j", "", "f6", "shift+f6", "", "ctrl+right", "ctrl+left"], view.Select(row => row.Keys));
+        Assert.Equal(["ctrl+p", "", "", "", "", "", "", "ctrl+b", "ctrl+j", "", "", "f6", "shift+f6", "", "ctrl+right", "ctrl+left"], view.Select(row => row.Keys));
 
         MenuRowView[] help = MenuRows(workbench, Menus.Help);
         Assert.Equal(["Key Bindings"], help.Select(row => row.Title));

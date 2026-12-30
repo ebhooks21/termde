@@ -31,6 +31,7 @@ public sealed partial class Editor
     public string Copy(out bool wholeLines)
     {
         ThrowIfDisposed();
+        CoverSelections();
         StopSelecting();
         return Copied(Text, out wholeLines);
     }
@@ -47,6 +48,7 @@ public sealed partial class Editor
     public string Cut(out bool wholeLines)
     {
         ThrowIfDisposed();
+        CoverSelections();
         ITextSnapshot text = Text;
         string copied = Copied(text, out wholeLines);
         if (!wholeLines)
@@ -114,6 +116,7 @@ public sealed partial class Editor
             return;
         }
 
+        Act(wholeLines ? EditorActionKind.PasteLines : EditorActionKind.Paste, text);
         string pasted = text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
         IReadOnlyList<Selection> selections = Selections.Selections;
         if (wholeLines && selections.All(selection => selection.Start == selection.End))

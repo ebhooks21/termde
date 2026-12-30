@@ -20,7 +20,11 @@ namespace Termde.Core.Text;
 * <param name="Changes">The changes it made to the text, as an edit's.</param>
 * <param name="Selections">The selections to restore in the editor that asked for it, or null when the step did not record them (the editor keeps its own, which followed the changes).</param>
 */
-public sealed record UndoResult(TextChangeSet Changes, SelectionSet? Selections);
+public sealed record UndoResult(TextChangeSet Changes, SelectionSet? Selections)
+{
+    /** <summary>The selections from before the step, whether it was undone or redone, in the text before it; null when the step did not record them. Vim puts the cursor back by them both ways.</summary> */
+    public SelectionSet? SelectionsBefore { get; init; }
+}
 
 /**
 * <summary>
@@ -58,6 +62,12 @@ public sealed class UndoHistory : IDisposable
 
     /** <summary>Whether the next step starts anew instead of merging with the last.</summary> */
     private bool _break;
+
+    /** <summary>The selections undo restores for the open group, instead of those its first step recorded; null for those.</summary> */
+    private SelectionSet? _groupSelections;
+
+    /** <summary>Identifies the open group, whose steps become one; null when none is open.</summary> */
+    private object? _group;
 
     /** <summary>The next step's id; each state of the text the history can return to has an id.</summary> */
     private long _nextId = 1;
@@ -152,7 +162,7 @@ public sealed class UndoHistory : IDisposable
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (_depth == 0)
         {
-            _pending = new UndoStep { SelectionsBefore = selections, MergeKey = mergeKey };
+            _pending = new UndoStep { SelectionsBefore = _groupSelections ?? selections, MergeKey = mergeKey, Group = _group };
         }
         else if (_pending!.Ranges.Count == 0 && _pending.SelectionsBefore is null)
         {
@@ -171,6 +181,42 @@ public sealed class UndoHistory : IDisposable
     public void Break()
     {
         _break = true;
+    }
+
+    /**
+    * <summary>
+    * Opens a group: every step from now until <see cref="EndGroup"/> becomes one, whatever
+    * comes between them, as everything typed in one stay in Vim's Insert mode is. Unlike a
+    * transaction, which must end before anything else is done with the history, a group may
+    * stay open while the user works: the text can be saved, and undone, meanwhile. A step
+    * after the text was saved does not join the one that was saved, so undo can return to
+    * the saved text, and <see cref="RecordSaved"/> keeps a step of its own. A group already
+    * open ends.
+    * </summary>
+    * <param name="selections">The selections undo restores, when the cursor moves before the first edit; null for those the first step records.</param>
+    * <exception cref="ObjectDisposedException">The history was disposed.</exception>
+    */
+    public void BeginGroup(SelectionSet? selections = null)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        _groupSelections = selections;
+        _group = new object();
+        _break = true;
+    }
+
+    /**
+    * <summary>
+    * Ends the open group, if one is: the next step starts anew.
+    * </summary>
+    */
+    public void EndGroup()
+    {
+        if (_group is not null)
+        {
+            _group = null;
+            _groupSelections = null;
+            _break = true;
+        }
     }
 
     /**
@@ -224,7 +270,7 @@ public sealed class UndoHistory : IDisposable
             _undo.RemoveAt(_undo.Count - 1);
             _redo.Add(step);
         });
-        return new UndoResult(changes, step.SelectionsBefore);
+        return new UndoResult(changes, step.SelectionsBefore) { SelectionsBefore = step.SelectionsBefore };
     }
 
     /**
@@ -250,7 +296,7 @@ public sealed class UndoHistory : IDisposable
             _undo.Add(step);
             Trim();
         });
-        return new UndoResult(changes, step.SelectionsAfter);
+        return new UndoResult(changes, step.SelectionsAfter) { SelectionsBefore = step.SelectionsBefore };
     }
 
     /**
@@ -301,6 +347,11 @@ public sealed class UndoHistory : IDisposable
         {
             using (Begin())
             {
+                if (_depth == 1)
+                {
+                    _pending!.Group = null;
+                }
+
                 edit();
             }
 
@@ -381,7 +432,7 @@ public sealed class UndoHistory : IDisposable
 
         Update(() =>
         {
-            UndoStep step = _pending ?? new UndoStep();
+            UndoStep step = _pending ?? new UndoStep { SelectionsBefore = _groupSelections, Group = _group };
             step.Before ??= (TextSnapshot)changes.Before;
             step.After = (TextSnapshot)changes.After;
             step.Ranges = ChangeRanges.Compose(step.Ranges, ChangeRanges.FromChanges(changes));
@@ -421,6 +472,7 @@ public sealed class UndoHistory : IDisposable
                     SelectionsBefore = last.SelectionsBefore,
                     SelectionsAfter = step.SelectionsAfter ?? last.SelectionsAfter,
                     MergeKey = last.MergeKey,
+                    Group = last.Group,
                 };
             }
 
@@ -440,7 +492,8 @@ public sealed class UndoHistory : IDisposable
 
     /**
     * <summary>
-    * Whether a step may merge into the last one (see <see cref="Begin"/>); never into the
+    * Whether a step may merge into the last one: both are of one group (see
+    * <see cref="BeginGroup"/>), or they are alike (see <see cref="Begin"/>); never into the
     * step that was saved, so undo can return to the saved text.
     * </summary>
     * <param name="step">The step.</param>
@@ -448,12 +501,22 @@ public sealed class UndoHistory : IDisposable
     */
     private bool CanMerge(UndoStep step)
     {
-        if (_break || step.MergeKey is null || _undo.Count == 0)
+        if (_undo.Count == 0)
         {
             return false;
         }
 
         UndoStep last = _undo[^1];
+        if (step.Group is not null && last.Group == step.Group)
+        {
+            return last.Id != _savedState;
+        }
+
+        if (_break || step.MergeKey is null)
+        {
+            return false;
+        }
+
         return last.MergeKey == step.MergeKey
             && last.Id != _savedState
             && (last.SelectionsAfter is null || step.SelectionsBefore is null || last.SelectionsAfter.Equals(step.SelectionsBefore));
@@ -591,6 +654,9 @@ public sealed class UndoHistory : IDisposable
 
         /** <summary>The kind of edit for merging, or null.</summary> */
         public string? MergeKey { get; init; }
+
+        /** <summary>The group the step was made in, or null.</summary> */
+        public object? Group { get; set; }
     }
 }
 

@@ -88,8 +88,9 @@ public sealed partial class EditorSession(Workbench workbench, BufferManager buf
             SessionTable tab = table.AddTable(TabsKey);
             tab.SetPath(PathKey, editor.Buffer.Path!);
             ITextSnapshot text = editor.Text;
-            tab.Set(SelectionsKey, editor.Selections.Selections.Select(selection => Numbers(text, selection)));
-            tab.Set(PrimaryKey, editor.Selections.PrimaryIndex);
+            SelectionSet covered = editor.CoveredSelections;
+            tab.Set(SelectionsKey, covered.Selections.Select(selection => Numbers(text, selection)));
+            tab.Set(PrimaryKey, covered.PrimaryIndex);
             tab.Set(TopLineKey, editor.TopLine);
             tab.Set(TopRowKey, editor.TopRow);
             tab.Set(LeftCellKey, editor.LeftCell);

@@ -103,8 +103,10 @@ public sealed class FileCommands(Workbench workbench, FileActions files, IDialog
         {
             yield return new KeyBindingDefinition { Keys = "ctrl+n", Command = NewId };
             yield return new KeyBindingDefinition { Keys = "ctrl+o", Command = OpenId };
-            yield return new KeyBindingDefinition { Keys = "ctrl+s", Command = SaveId };
         }
+
+        // Vim gives Ctrl+S no meaning of its own, so it saves in Vim mode too
+        yield return new KeyBindingDefinition { Keys = "ctrl+s", Command = SaveId };
     }
 
     /** <inheritdoc/> */

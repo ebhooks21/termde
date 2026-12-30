@@ -343,12 +343,12 @@ public sealed partial class Editor
         List<TextSpan> spans = [];
         foreach (Selection selection in Selections.Selections)
         {
-            if (selection.IsCaret)
+            if (selection.IsCaret && !IsVisual)
             {
                 continue;
             }
 
-            foreach (TextSpan span in SelectionSpans.GetSpans(text, selection, inclusive: false, tabSize))
+            foreach (TextSpan span in SelectionSpans.GetSpans(text, selection, IsVisual, tabSize))
             {
                 if (span.End > from && span.Offset < to)
                 {

@@ -1,0 +1,88 @@
+#!/usr/bin/env python3
+"""
+compare_with_vim.py
+Author: Eric Hooks, 2026
+Purpose: Checks the Vim compatibility suite against Vim itself: runs every case of
+VimCompatibilityTests (a text with its cursor, the keys typed, and the text and cursor they
+leave) in the vim that is installed, and prints those where Vim leaves something else. The
+suite's expected results are only right when Vim agrees, so run it after adding cases:
+
+    python3 tests/vim/compare_with_vim.py
+
+Vim runs without the user's configuration, with 'autoindent' on, and changes no file outside
+a temporary folder.
+"""
+
+import json
+import pathlib
+import re
+import subprocess
+import sys
+import tempfile
+
+# Where the cases are, from the repository's root
+SUITE = pathlib.Path("tests/Termde.Core.Tests/Vim/VimCompatibilityTests.cs")
+
+# A case: three C# strings
+CASE = re.compile(r'\[InlineData\("((?:[^"\\]|\\.)*)", "((?:[^"\\]|\\.)*)", "((?:[^"\\]|\\.)*)"\)\]')
+
+# Runs each case in a buffer of its own, whose text undo cannot take away, and writes what is left
+SCRIPT = r"""
+set nocompatible autoindent backspace=indent,eol,start whichwrap=b,s shiftwidth=4 expandtab noswapfile
+let results = []
+for case in json_decode(join(readfile('cases.json'), ''))
+  enew!
+  set undolevels=-1
+  call setline(1, case.lines)
+  set undolevels=1000
+  call cursor(case.line, case.column)
+  call feedkeys(eval(case.keys), 'xt')
+  call add(results, #{lines: getline(1, '$'), line: line('.'), column: col('.')})
+endfor
+call writefile([json_encode(results)], 'results.json')
+qall!
+"""
+
+
+def unescape(text: str) -> str:
+    """Reads the escapes of a C# string that the suite uses."""
+    return text.replace("\\n", "\n").replace('\\"', '"').replace("\\\\", "\\")
+
+
+def place(marked: str) -> tuple[list[str], int, int]:
+    """Splits a text with its cursor marked by a bar into lines, and the cursor's line and column from 1."""
+    before = marked[: marked.index("|")]
+    return marked.replace("|", "", 1).split("\n"), before.count("\n") + 1, len(before) - before.rfind("\n")
+
+
+def main() -> int:
+    """Runs the cases and prints the differences; returns the exit code."""
+    cases = [tuple(unescape(part) for part in match) for match in CASE.findall(SUITE.read_text(encoding="utf-8"))]
+    with tempfile.TemporaryDirectory(prefix="termde-vim-") as folder:
+        root = pathlib.Path(folder)
+        asked = []
+        for text, keys, _ in cases:
+            lines, line, column = place(text)
+            escaped = keys.replace("\\", "\\\\").replace('"', '\\"')
+            asked.append({"lines": lines, "line": line, "column": column, "keys": '"' + re.sub(r"<([^>]+)>", r"\\<\1>", escaped) + '"'})
+
+        (root / "cases.json").write_text(json.dumps(asked), encoding="utf-8")
+        (root / "run.vim").write_text(SCRIPT, encoding="utf-8")
+        subprocess.run(["vim", "-u", "NONE", "-i", "NONE", "-es", "-S", "run.vim"], cwd=root, timeout=60, check=False)
+        results = json.loads((root / "results.json").read_text(encoding="utf-8"))
+
+    different = 0
+    for (text, keys, expected), result in zip(cases, results, strict=True):
+        lines = result["lines"]
+        row, at = result["line"] - 1, result["column"] - 1
+        lines[row] = lines[row][:at] + "|" + lines[row][at:]
+        if (actual := "\n".join(lines)) != expected:
+            different += 1
+            print(f"{text!r} {keys}\n  suite: {expected!r}\n  vim:   {actual!r}")
+
+    print(f"{len(cases)} cases, {different} different in Vim")
+    return 1 if different or not cases else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

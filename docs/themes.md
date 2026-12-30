@@ -51,6 +51,10 @@ The workbench's tokens, with how the default theme draws them:
 | `statusbar.pending-keys` | The keys of a sequence in progress | bold (and reverse, from `statusbar`) |
 | `statusbar.message` | A message, such as a key sequence that is not bound | bold (and reverse) |
 | `statusbar.mode` | The mode the editor is in: `Selecting` in selection mode | bold (and reverse) |
+| `statusbar.mode.normal` | Vim's Normal mode: `NORMAL` | bold (and reverse), from `statusbar.mode` |
+| `statusbar.mode.insert` | Vim's Insert mode: `INSERT` | `green`, bold (and reverse) |
+| `statusbar.mode.visual` | Vim's Visual modes: `VISUAL`, `V-LINE`, and `V-BLOCK` | `magenta`, bold (and reverse) |
+| `statusbar.mode.replace` | Vim's Replace mode: `REPLACE` | `red`, bold (and reverse) |
 | `statusbar.file` | The path of the file the editor area shows, with its markers | reverse, from `statusbar` |
 | `statusbar.position` | Where the editor area's view is: the cursor's line and column, or the lines shown | reverse |
 | `statusbar.indentation` | The indentation in effect in the editor: `Spaces: 4`, or `Tabs: 8` with the tab's width | reverse |
@@ -74,7 +78,7 @@ The workbench's tokens, with how the default theme draws them:
 | `explorer.folder` | The Explorer's folders: their names and icons, over `explorer` | `blue`, bold |
 | `explorer.ignored` | The files and folders git ignores, in place of `explorer` or `explorer.folder`, unless `explorer.hide-git-ignored` leaves them out | `bright-black` |
 
-The tokens are named in `StyleTokens` (`Termde.Sdk/Views`) and defined in `WorkbenchThemeTokens` (`Termde.Core/Views`), and the Explorer's in `ExplorerThemeTokens` (`Termde.Core/Explorer`). Vim mode (Phase 7) adds its modes' tokens under `statusbar.mode` (`statusbar.mode.normal`, `statusbar.mode.insert`), and version control (Phase 10) the branch's (`statusbar.branch`).
+The tokens are named in `StyleTokens` (`Termde.Sdk/Views`) and defined in `WorkbenchThemeTokens` (`Termde.Core/Views`), and the Explorer's in `ExplorerThemeTokens` (`Termde.Core/Explorer`). Version control (Phase 10) adds the branch's (`statusbar.branch`).
 
 A token drawn over another takes the parents it shares with that one **from the one below**. A tab's marks are drawn over the tab, and `tabs.modified` and `tabs.active` both inherit `tabs`: in the active tab, the marker is on the active tab's background, not on the one set on `tabs`. In the same way line numbers keep the background of `editor.gutter`, and a selection that sets only its text's color that of `editor.current-line` (`findings/0030`).
 

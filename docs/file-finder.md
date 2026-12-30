@@ -109,4 +109,4 @@ services.AddSingleton<IExtension, FileFinderExtension>();
 The configuration loads after the extensions start, so one the user turned off is on for a moment while termde starts, and turned off before anything is drawn. Phase 17's `plugin-loader` loads the built-in extensions like any plugin, and `plugin-manager-view` lists, turns off, and replaces them.
 
 ## What comes later
-The Vim preset's key for the finder (Phase 7), highlighting in the preview (Phase 6), and a list of the open buffers, which finds those without a tab (Phase 8's `:ls`).
+The Vim preset has no key for the finder, whose Ctrl+F is Vim's own; the command palette opens it, and any key can be bound to it. Still to come are highlighting in the preview and a list of the open buffers, which finds those without a tab (Phase 8's `:ls`).

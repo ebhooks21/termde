@@ -60,3 +60,4 @@ Errors and issues found during development, one file per finding, so they can be
 | [0049](0049-loading-a-grammar-held-the-editor-up.md) | Loading a grammar held the editor up | Resolved |
 | [0050](0050-explorer-test-checked-the-selection-too-early.md) | An Explorer test checked the selection before the command made it | Resolved |
 | [0051](0051-sixteen-color-terminals-were-sent-256-colors.md) | Terminals with 16 colors were sent 256-color codes | Resolved |
+| [0052](0052-replayed-keys-were-resolved-too-early.md) | Replayed keys were resolved before the command ahead of them ran | Resolved |

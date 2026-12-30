@@ -94,10 +94,8 @@ public sealed class ExplorerFileCommands(Workbench workbench, FileExplorer explo
     /** <inheritdoc/> */
     public IEnumerable<KeyBindingDefinition> GetKeyBindings(string preset)
     {
-        if (preset == KeymapPresets.Standard)
-        {
-            yield return new KeyBindingDefinition { Keys = "ctrl+k p", Command = CopyPathId };
-        }
+        // Vim's Ctrl+K belongs to Insert mode; termde's other sequences start with it in every preset
+        yield return new KeyBindingDefinition { Keys = "ctrl+k p", Command = CopyPathId };
     }
 
     /** <inheritdoc/> */

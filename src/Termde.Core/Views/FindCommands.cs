@@ -7,6 +7,7 @@
 * Escape from the editor in the standard preset), and their items in the Edit menu.
 */
 
+using Termde.Core.Vim;
 using Termde.Sdk.Commands;
 using Termde.Sdk.Keymaps;
 using Termde.Sdk.Views;
@@ -163,15 +164,17 @@ public sealed class FindCommands(Workbench workbench) : ICommandContributor, IKe
     /** <inheritdoc/> */
     public IEnumerable<KeyBindingDefinition> GetKeyBindings(string preset)
     {
-        if (preset != KeymapPresets.Standard)
+        yield return Binding("f3", NextId, Finding);
+        yield return Binding("shift+f3", PreviousId, Finding);
+        if (preset == KeymapPresets.Vim)
         {
+            // Only from Normal mode: in the others Escape goes back to it first
+            yield return Binding("escape", CloseId, $"{Workbench.EditorTextFocusKey} && {FindOpen} && {VimContextKeys.State} == normal");
             yield break;
         }
 
         yield return Binding("ctrl+f", OpenId, Finding);
         yield return Binding("ctrl+h", OpenReplaceId, Finding);
-        yield return Binding("f3", NextId, Finding);
-        yield return Binding("shift+f3", PreviousId, Finding);
 
         // Escape in the editor closes the bar before it cancels the selection: this contributor's bindings come after the editor's
         yield return Binding("escape", CloseId, $"{Workbench.EditorTextFocusKey} && {FindOpen}");

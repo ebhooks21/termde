@@ -466,9 +466,9 @@ public sealed partial class Workbench
     {
         ITextSnapshot text = editor.Text;
         Selection primary = editor.Selections.Primary;
-        if (!primary.IsCaret)
+        if (editor.HasSelection)
         {
-            string selected = text.GetText(primary.Start, primary.End - primary.Start);
+            string selected = editor.SelectedText;
             return selected.Contains('\n', StringComparison.Ordinal) ? null : selected;
         }
 

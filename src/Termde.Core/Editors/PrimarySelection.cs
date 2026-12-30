@@ -11,7 +11,6 @@ using Microsoft.Extensions.Logging;
 using Termde.Core.Platform.Clipboard;
 using Termde.Core.Views;
 using Termde.Sdk.Configuration;
-using Termde.Sdk.Text;
 using Termde.Sdk.Views;
 
 namespace Termde.Core.Editors;
@@ -98,13 +97,12 @@ public sealed partial class PrimarySelection : IDisposable
     */
     private void OnMouseSelectionEnded(object? sender, Editor editor)
     {
-        Selection selected = editor.Selections.Primary;
-        if (!IsOn || selected.IsCaret)
+        if (!IsOn || !editor.HasSelection)
         {
             return;
         }
 
-        string text = editor.Text.GetText(selected.Start, selected.End - selected.Start);
+        string text = editor.SelectedText;
         lock (_gate)
         {
             _waiting = text;

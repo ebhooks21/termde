@@ -1,0 +1,77 @@
+# Vim mode
+Vim mode edits with Vim's modes and commands. It is off until you turn it on, and turning it on or off never changes your text, tabs, or cursor.
+
+## Turning it on
+Any of these does it, at once and while termde runs:
+
+- **View > Vim Mode**, or `View: Toggle Vim Mode` in the command palette (the command `view.toggleVimMode`).
+- **The setting** `keys.preset = "vim"` in `config.toml`, or in Edit > Settings. The menu writes this setting ([configuration.md](configuration.md)).
+
+Turned off, termde goes back to the standard preset's keys. What you were typing stays, as one step to undo, and selected text stays selected.
+
+## The modes
+The status bar shows the mode first at the left, and at the right what is typed so far of a command, such as `2"ad`.
+
+| Mode | Shown as | Cursor | Condition (`vimState`) |
+|---|---|---|---|
+| Normal | `NORMAL` | block | `normal` |
+| Waiting for an operator's motion | `NORMAL` | underline | `operatorPending` |
+| Insert | `INSERT` | `editor.cursor-style` | `insert` |
+| Replace | `REPLACE` | underline | `replace` |
+| Visual, by characters, lines, or a block | `VISUAL`, `V-LINE`, `V-BLOCK` | block | `visual`, `visualLine`, `visualBlock` |
+
+The mode belongs to the editor shown: going to another tab starts in Normal mode there. Colorschemes style the segment with `statusbar.mode.normal`, `.insert`, `.visual`, and `.replace` ([themes.md](themes.md)).
+
+## The keys
+Commands follow Vim's grammar, `[count]["register]operator[count]motion`. Counts multiply: `2d3l` deletes six characters.
+
+| Keys | What they do |
+|---|---|
+| `h` `j` `k` `l`, the arrows | Move by characters and lines |
+| `0`, `^`, `$`, `home`, `end` | To the line's start, its first character that is not blank, and its end |
+| `space`, `backspace`, `enter` | To the next and previous character across lines, and to the next line's first character |
+| `d`, `c` with a motion; `dd`, `cc` | Delete, or change (delete and start typing); doubled, whole lines |
+| `x`, `delete` | Delete the characters at the cursor |
+| `i`, `a`, `I`, `A`, `o`, `O` | Insert before or after the cursor, at the line's start or end, or on a new line below or above |
+| `R` | Replace mode: type over the text; Backspace puts back what was there |
+| `v`, `V`, `ctrl+v` | Select by characters, lines, or a block; again to stop |
+| `o`, `O` while selecting | To the selection's other end, or a block's other side |
+| `d`, `c`, `x`, `I`, `A` while selecting | Delete, change, or insert at the start or end; on a block, on every line of it |
+| `u`, `ctrl+r` | Undo and redo |
+| `.` | Make the last change again, with a new count if one is typed |
+| `escape`, `ctrl+c` | Back to Normal mode |
+
+Everything typed from entering Insert or Replace mode until Escape is one step to undo, whatever was typed.
+
+Of the other presets' keys, these work in Vim mode too: Ctrl+S saves, F3 and Shift+F3 find, and Ctrl+K P copies the file's path; so do the keys every preset has, such as Ctrl+P for the command palette, Ctrl+Q, F6, and F10. Ctrl+C no longer copies, nor Ctrl+V pastes: use Edit > Copy and Edit > Paste until registers arrive. Escape in Normal mode closes the find bar. In the Explorer and other trees, `h`, `j`, `k`, `l`, `g g`, and `G` move.
+
+The mouse and the menus work in every mode. Text selected with the mouse or by Select All is a Visual selection. A paste of the terminal's goes after the cursor in Normal mode.
+
+## Changing the keys
+Every key above is a key binding of the preset `vim` to a command (`vim.left`, `vim.delete`, `vim.escape`), so it is changed like any other ([keymaps.md](keymaps.md)). For `j k` to leave Insert mode:
+
+```toml
+[[keys.bindings]]
+keys = "j k"
+command = "vim.escape"
+when = "vimState == insert"
+```
+
+The conditions are `vimMode` (it is on), `vimState` (from the table above, or `character` while a register's name is awaited), `vimCommands` (motions and operators apply), `vimVisual`, and `vimCount` (a count is being typed). `termde --list-keys` lists the bindings.
+
+## Where it differs from Vim
+- `d`, `c`, and `x` do not keep what they delete, so it cannot be put back with `p`; a register's name is read but not used. Registers come with `vim-registers-marks-macros`.
+- Word, search, and scrolling motions, text objects, the other operators, and the EX command line come with the rest of Phases 7 and 8 of the [plan](../plan.md).
+- `I` and `A` on a selection of characters or lines insert at its start, and after its cursor or, for lines, at the end of the last one. Vim documents them only for blocks, and otherwise puts the text in less predictable places.
+- `o` on a line of only blanks takes the blanks away, as Enter does in termde.
+- After a click or an arrow key in Insert mode, undo still takes back everything typed since the mode was entered. Vim starts a new step there.
+
+## How it works
+`VimEngine` (`Termde.Core/Vim`) holds the mode; `VimCommands` contributes its commands and their keys for the preset (`IPresetKeyBindingContributor`), and the menu item. The engine subscribes to the `keys.preset` setting and attaches to the workbench as its `IEditorInput`: keys nothing is bound to go to its `Press` before they are typed, and its `View` gives the workbench the mode, the pending command, and the cursor's shape. Counts and registers are such keys (`VimInput`).
+
+- **Motions** (`VimMotions`) are functions from a cursor and a count to a target, with a kind (exclusive, inclusive, linewise) that says what an operator takes. **Operators** (`VimOperators`) work on a `VimRange`. A new one of either is a line in its table, and gets its command and keys from there.
+- **Changes** (`VimChange`) are kept to be made again by `.`: how the change starts, and the `EditorAction`s typed in it, which `Editor.Acting` reports and `Editor.Perform` repeats.
+- **Visual selections** are the editor's own, with `Editor.IsVisual` set: they cover the character under the cursor. Any other command that edits first turns them into ordinary ones of the same text (`CoverSelections`), so it needs to know nothing of Vim.
+- **Undo groups** (`UndoHistory.BeginGroup`) make one step of an Insert session ([text.md](text.md#undo-and-redo)).
+
+`tests/Termde.Core.Tests/Vim/VimCompatibilityTests.cs` is the compatibility suite: a text with its cursor, the keys, and what they leave. `python3 tests/vim/compare_with_vim.py` runs every case in the `vim` installed and prints those where Vim does something else. Run it after adding cases.

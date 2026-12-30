@@ -200,7 +200,7 @@ public sealed partial class Editor : IDisposable
     * cursor shows with scroll-off rows around it.
     * </summary>
     * <param name="move">Where to.</param>
-    * <param name="select">True to extend the selections instead of moving the cursors alone; in selection mode they are extended anyway.</param>
+    * <param name="select">True to extend the selections instead of moving the cursors alone; in selection mode, and in Vim's Visual modes, they are extended anyway.</param>
     */
     public void MoveCursor(CursorMove move, bool select = false)
     {
@@ -208,7 +208,7 @@ public sealed partial class Editor : IDisposable
         EditorOptions options = Options;
         ITextSnapshot text = Text;
         int page = Math.Max(1, _height - 1);
-        bool extend = select || IsSelecting;
+        bool extend = select || IsSelecting || IsVisual;
         SelectionSet moved = Selections.Transform(selection => Move(text, selection, move, extend, options.TabSize, page));
         Update(() =>
         {
@@ -337,7 +337,7 @@ public sealed partial class Editor : IDisposable
             }
 
             int offset = OffsetAt(column, row, options);
-            MoveTo(SelectionSet.Of(Selections.Primary.ExtendTo(offset)));
+            MoveTo(SelectionSet.Of(Selections.Primary.ExtendTo(offset)), keepSelecting: IsVisual);
             Reveal(0, options);
         });
     }
@@ -581,7 +581,7 @@ public sealed partial class Editor : IDisposable
     * </summary>
     * <param name="change">The change.</param>
     */
-    private void Update(Action change)
+    internal void Update(Action change)
     {
         _updating++;
         try

@@ -29,9 +29,9 @@ To take a binding away, bind its keys to the command id with a `-` in front: `-a
 A built-in feature provides its default bindings through an `IKeyBindingContributor`, registered next to its `ICommandContributor` in `TermdeHost`. Every default and preset binding must work without Alt, Ctrl+Shift, and Super, or be an alternative to one that does: window managers and terminals often take those chords (`findings/0011`). A move that selects counts on its own: it needs such a key, or a move with one and selection mode ([editor.md](editor.md#selecting)). The host test `TheBuiltInBindingsWorkInEveryTerminal` checks every built-in binding.
 
 ## Presets
-The setting `keys.preset` chooses the bindings of the `Preset` layer: `standard`, the default, for conventional editing keys; Vim mode adds `vim` in Phase 7. A built-in feature gives its bindings for each preset through an `IPresetKeyBindingContributor` (`Termde.Sdk/Keymaps`, with the names in `KeymapPresets`), and `PresetLayer` (`Termde.Core/Keymaps`) fills the layer with every contributor's bindings for the preset chosen: when the host starts, right after the default layer (which `DefaultLayer` fills), and again whenever the setting changes in a configuration file. An extension's bindings come after the built-in features' in each layer, so they win over them for the same keys, and both layers are filled again when an extension is turned on or off, so its bindings come and go with it ([file-finder.md](file-finder.md#built-as-an-extension)). The user's own bindings stay above it.
+The setting `keys.preset` chooses the bindings of the `Preset` layer: `standard`, the default, for conventional editing keys, or `vim` for Vim mode ([vim-mode.md](vim-mode.md) has its keys and its conditions, such as `vimState == insert`). A built-in feature gives its bindings for each preset through an `IPresetKeyBindingContributor` (`Termde.Sdk/Keymaps`, with the names in `KeymapPresets`), and `PresetLayer` (`Termde.Core/Keymaps`) fills the layer with every contributor's bindings for the preset chosen: when the host starts, right after the default layer (which `DefaultLayer` fills), and again whenever the setting changes in a configuration file. An extension's bindings come after the built-in features' in each layer, so they win over them for the same keys, and both layers are filled again when an extension is turned on or off, so its bindings come and go with it ([file-finder.md](file-finder.md#built-as-an-extension)). The user's own bindings stay above it.
 
-The standard preset binds:
+Both bind `f3`, `shift+f3`, `ctrl+s`, `ctrl+k p`, and `ctrl+v` in text fields. The standard preset binds:
 
 | Keys | What they do |
 |---|---|
@@ -54,7 +54,7 @@ A key that begins a longer bound sequence waits for the next key (the status bar
 
 - **completes** a binding, which runs;
 - **continues**, and waits again;
-- **cannot continue**. Its longest beginning that is bound runs, and the keys after it are handled again, as in Vim: with `g` and `g g` bound, `g j` runs `g`, then `j`. If no beginning is bound:
+- **cannot continue**. Its longest beginning that is bound runs, and the keys after it are handled again, as in Vim: with `g` and `g g` bound, `g j` runs `g`, then `j`. Each is looked up once the command before it has run, so a key after one that changes the mode means what it does in the new mode (`findings/0052`). If no beginning is bound:
     - a sequence that started with Ctrl, Alt, or Super is dropped as a whole, with the key that ended it, as in VS Code (`ctrl+k x` is reported as not bound);
     - one that started with another key reports its first key and handles the rest again. With Vim's Insert-mode `j k` bound, `j x` types `j` and then `x`, and `j j k` types `j` and runs the binding.
 

@@ -5,7 +5,7 @@
 * lines, deleting, indenting, undo and redo, selecting all, and going to a line or a
 * bracket's match. Enter,
 * Backspace, and Delete are bound by default, as the arrows are, since every way of editing
-* has them; the standard preset adds Tab and Shift+Tab, Ctrl+Z and Ctrl+Y, Ctrl+A, and
+* has them; Vim's adds Tab and Shift+Tab in Insert mode, and the standard preset Tab and Shift+Tab, Ctrl+Z and Ctrl+Y, Ctrl+A, and
 * Ctrl+G, and Ctrl+\ (VS Code's Ctrl+Shift+\, which most terminals send without Shift). Undo, Redo, Select All, Toggle
 * Selection Mode (from EditorCommands), Go to Line, and Go to Bracket are in the Edit menu.
 */
@@ -13,6 +13,7 @@
 using System.Globalization;
 using Termde.Core.Text;
 using Termde.Core.Views;
+using Termde.Core.Vim;
 using Termde.Sdk.Commands;
 using Termde.Sdk.Keymaps;
 using Termde.Sdk.Text;
@@ -79,6 +80,9 @@ public sealed class EditingCommands(Workbench workbench) : ICommandContributor, 
     /** <summary>When the commands and their keys apply: an editor has the focus.</summary> */
     private const string EditorTextFocus = Workbench.EditorTextFocusKey;
 
+    /** <summary>When Vim's preset indents with Tab: while keys type text.</summary> */
+    private const string TypingInVim = $"{Workbench.EditorTextFocusKey} && !{VimContextKeys.TakesCommands}";
+
     /** <inheritdoc/> */
     public IEnumerable<CommandDefinition> GetCommands()
     {
@@ -126,6 +130,12 @@ public sealed class EditingCommands(Workbench workbench) : ICommandContributor, 
     /** <inheritdoc/> */
     public IEnumerable<KeyBindingDefinition> GetKeyBindings(string preset)
     {
+        if (preset == KeymapPresets.Vim)
+        {
+            yield return new KeyBindingDefinition { Keys = "tab", Command = IndentId, When = TypingInVim };
+            yield return new KeyBindingDefinition { Keys = "shift+tab", Command = OutdentId, When = TypingInVim };
+        }
+
         if (preset != KeymapPresets.Standard)
         {
             yield break;
