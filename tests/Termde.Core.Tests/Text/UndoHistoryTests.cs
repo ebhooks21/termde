@@ -3,7 +3,7 @@
 * Author: Eric Hooks, 2026
 * Purpose: Tests for the undo history: steps and transactions, the earlier tree put back,
 * the changes undo and redo report, selections restored, typing merged into one step (over
-* a cursor moved as part of it) and where merging stops, the modified flag and save points, edits recorded as saved in one
+* a cursor moved as part of it) and where merging stops, groups of steps made one, the modified flag and save points, edits recorded as saved in one
 * change, the step limit, and thousands of random edits, undos, redos, and saves checked
 * against a model.
 */
@@ -46,6 +46,106 @@ public sealed class UndoHistoryTests
         Assert.NotNull(history.Redo());
         Assert.Equal("ello world", buffer.Current.GetText());
         Assert.Null(history.Redo());
+    }
+
+    /**
+    * <summary>
+    * The steps of a group are one, whatever came between them; one before the group, and one
+    * after it, stay apart, even with the same merge key.
+    * </summary>
+    */
+    [Fact]
+    public void AGroupIsOneStep()
+    {
+        TextBuffer buffer = TextBuffer.FromText("a");
+        using UndoHistory history = new(buffer);
+        Type(1, "b");
+
+        history.BeginGroup();
+        Type(2, "c");
+        history.Break();
+        buffer.Delete(0, 1);
+        Type(0, "d");
+        Assert.Equal((2, "dbc"), (history.UndoCount, buffer.Current.GetText()));
+
+        history.EndGroup();
+        Type(3, "e");
+        Assert.Equal(3, history.UndoCount);
+
+        history.Undo();
+        history.Undo();
+        Assert.Equal("ab", buffer.Current.GetText());
+        history.Redo();
+        Assert.Equal("dbc", buffer.Current.GetText());
+
+        void Type(int offset, string text)
+        {
+            using UndoTransaction transaction = history.Begin(SelectionSet.Caret(offset), "type");
+            buffer.Insert(offset, text);
+            transaction.Complete(SelectionSet.Caret(offset + text.Length));
+        }
+    }
+
+    /**
+    * <summary>
+    * A save and an undo in an open group work: undo can return to the saved text, and an
+    * edit after the undo starts the group's step again.
+    * </summary>
+    */
+    [Fact]
+    public void AGroupCanBeSavedAndUndoneWhileOpen()
+    {
+        TextBuffer buffer = TextBuffer.FromText("a");
+        using UndoHistory history = new(buffer);
+        history.BeginGroup();
+        buffer.Insert(1, "b");
+        history.MarkSaved(buffer.Current);
+        Assert.False(history.IsModified);
+
+        buffer.Insert(2, "c");
+        buffer.Insert(3, "d");
+        Assert.Equal((2, true), (history.UndoCount, history.IsModified));
+        history.Undo();
+        Assert.Equal(("ab", false), (buffer.Current.GetText(), history.IsModified));
+
+        buffer.Insert(2, "e");
+        buffer.Insert(3, "f");
+        history.RecordSaved(() => buffer.Insert(0, "> "));
+        Assert.Equal(("> abef", 3), (buffer.Current.GetText(), history.UndoCount));
+        history.Undo();
+        history.Undo();
+        Assert.Equal("ab", buffer.Current.GetText());
+    }
+
+    /**
+    * <summary>
+    * Undo and redo both give the selections from before the step.
+    * </summary>
+    */
+    [Fact]
+    public void TheSelectionsBeforeTheStepComeBothWays()
+    {
+        TextBuffer buffer = TextBuffer.FromText("abc");
+        using UndoHistory history = new(buffer);
+        using (UndoTransaction transaction = history.Begin(SelectionSet.Caret(1)))
+        {
+            buffer.Delete(1, 1);
+            transaction.Complete(SelectionSet.Caret(2));
+        }
+
+        Assert.Equal(SelectionSet.Caret(1), history.Undo()!.SelectionsBefore);
+        UndoResult redo = history.Redo()!;
+        Assert.Equal((SelectionSet.Caret(1), SelectionSet.Caret(2)), (redo.SelectionsBefore, redo.Selections));
+
+        // A group's own selections win over its steps'
+        history.BeginGroup(SelectionSet.Caret(0));
+        using (UndoTransaction transaction = history.Begin(SelectionSet.Caret(2)))
+        {
+            buffer.Insert(2, "d");
+        }
+
+        history.EndGroup();
+        Assert.Equal(SelectionSet.Caret(0), history.Undo()!.Selections);
     }
 
     /**
