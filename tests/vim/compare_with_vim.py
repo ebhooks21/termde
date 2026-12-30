@@ -28,16 +28,17 @@ CASE = re.compile(r'\[InlineData\("((?:[^"\\]|\\.)*)", "((?:[^"\\]|\\.)*)", "((?
 
 # Runs each case in a buffer of its own, whose text undo cannot take away, and writes what is left
 SCRIPT = r"""
-set nocompatible autoindent backspace=indent,eol,start whichwrap=b,s shiftwidth=4 expandtab noswapfile
+set nocompatible encoding=utf-8 autoindent backspace=indent,eol,start whichwrap=b,s tabstop=4 shiftwidth=4 expandtab noswapfile
 let results = []
 for case in json_decode(join(readfile('cases.json'), ''))
   enew!
   set undolevels=-1
   call setline(1, case.lines)
   set undolevels=1000
-  call cursor(case.line, case.column)
+  call setcursorcharpos(case.line, case.column)
+  call setcharsearch(#{char: ''})
   call feedkeys(eval(case.keys), 'xt')
-  call add(results, #{lines: getline(1, '$'), line: line('.'), column: col('.')})
+  call add(results, #{lines: getline(1, '$'), line: line('.'), column: charcol('.')})
 endfor
 call writefile([json_encode(results)], 'results.json')
 qall!
@@ -46,11 +47,11 @@ qall!
 
 def unescape(text: str) -> str:
     """Reads the escapes of a C# string that the suite uses."""
-    return text.replace("\\n", "\n").replace('\\"', '"').replace("\\\\", "\\")
+    return text.replace("\\n", "\n").replace("\\t", "\t").replace('\\"', '"').replace("\\\\", "\\")
 
 
 def place(marked: str) -> tuple[list[str], int, int]:
-    """Splits a text with its cursor marked by a bar into lines, and the cursor's line and column from 1."""
+    """Splits a text with its cursor marked by a bar into lines, and the cursor's line and column in characters, from 1."""
     before = marked[: marked.index("|")]
     return marked.replace("|", "", 1).split("\n"), before.count("\n") + 1, len(before) - before.rfind("\n")
 
