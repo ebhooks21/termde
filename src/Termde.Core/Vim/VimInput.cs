@@ -45,6 +45,12 @@ internal sealed class VimInput
     /** <summary>Whether the next key names a register.</summary> */
     public bool WaitsForRegister { get; private set; }
 
+    /** <summary>What the next key's character is to be found by; null when it is not one to find.</summary> */
+    public VimFind? Awaited { get; private set; }
+
+    /** <summary>Whether the next key is a character of the command, not one of its own.</summary> */
+    public bool WaitsForCharacter => WaitsForRegister || Awaited is not null;
+
     /** <summary>Whether a count is being typed, so 0 belongs to it.</summary> */
     public bool IsTypingCount => _typed is not null;
 
@@ -105,6 +111,18 @@ internal sealed class VimInput
 
     /**
     * <summary>
+    * Waits for the character to find.
+    * </summary>
+    * <param name="find">Which way it will be looked for.</param>
+    */
+    public void Await(VimFind find)
+    {
+        Awaited = find;
+        _text.Append(find.Key);
+    }
+
+    /**
+    * <summary>
     * Drops the command.
     * </summary>
     */
@@ -116,6 +134,7 @@ internal sealed class VimInput
         Operator = null;
         Register = null;
         WaitsForRegister = false;
+        Awaited = null;
     }
 
     /**

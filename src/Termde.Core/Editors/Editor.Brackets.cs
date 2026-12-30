@@ -41,6 +41,35 @@ public sealed partial class Editor
 
     /**
     * <summary>
+    * Finds the bracket that goes with the first one from a place to its line's end, as Vim's
+    * % does. A bracket in a string or a comment goes with one in a string or a comment.
+    * </summary>
+    * <param name="offset">The place.</param>
+    * <returns>Where the bracket is; null when the line has none from there, or it has no match.</returns>
+    */
+    public int? FindBracketMatch(int offset)
+    {
+        ThrowIfDisposed();
+        ITextSnapshot text = Text;
+        (char Open, char Close)[] brackets = Brackets();
+        for (int at = offset; at < text.Length && text[at] != '\n'; at++)
+        {
+            char found = text[at];
+            foreach ((char open, char close) in brackets)
+            {
+                if (found == open || found == close)
+                {
+                    bool isCode = IsCode(text, at);
+                    return found == open ? FindClose(text, at + 1, open, close, int.MaxValue, isCode) : FindOpen(text, at, open, close, int.MaxValue, isCode);
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /**
+    * <summary>
     * Where Go to Bracket moves a cursor.
     * </summary>
     * <param name="text">The text.</param>
@@ -151,9 +180,10 @@ public sealed partial class Editor
     * <param name="open">The opening bracket.</param>
     * <param name="close">The closing one.</param>
     * <param name="limit">The characters to search.</param>
+    * <param name="isCode">True to count brackets in code, false for those in strings and comments.</param>
     * <returns>Where it is; null when it is not found.</returns>
     */
-    private int? FindClose(ITextSnapshot text, int offset, char open, char close, int limit)
+    private int? FindClose(ITextSnapshot text, int offset, char open, char close, int limit, bool isCode = true)
     {
         TextPosition position = text.GetPosition(offset);
         int column = position.Column;
@@ -163,7 +193,7 @@ public sealed partial class Editor
             string content = text.GetLineText(line);
             for (int index = column; index < content.Length; index++)
             {
-                if ((content[index] == open || content[index] == close) && IsCode(line, index))
+                if ((content[index] == open || content[index] == close) && IsCode(line, index) == isCode)
                 {
                     depth += content[index] == open ? 1 : -1;
                     if (depth < 0)
@@ -188,9 +218,10 @@ public sealed partial class Editor
     * <param name="open">The opening bracket.</param>
     * <param name="close">The closing one.</param>
     * <param name="limit">The characters to search.</param>
+    * <param name="isCode">True to count brackets in code, false for those in strings and comments.</param>
     * <returns>Where it is; null when it is not found.</returns>
     */
-    private int? FindOpen(ITextSnapshot text, int offset, char open, char close, int limit)
+    private int? FindOpen(ITextSnapshot text, int offset, char open, char close, int limit, bool isCode = true)
     {
         TextPosition position = text.GetPosition(offset);
         int depth = 0;
@@ -199,7 +230,7 @@ public sealed partial class Editor
             string content = text.GetLineText(line);
             for (int index = (line == position.Line ? position.Column : content.Length) - 1; index >= 0; index--)
             {
-                if ((content[index] == open || content[index] == close) && IsCode(line, index))
+                if ((content[index] == open || content[index] == close) && IsCode(line, index) == isCode)
                 {
                     depth += content[index] == close ? 1 : -1;
                     if (depth < 0)

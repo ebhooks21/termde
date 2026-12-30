@@ -5,7 +5,7 @@
 * to a word's end, the word a double click selects, and which characters make words, for
 * finding whole words. A word is a run of letters, digits, and underscores, or a run of other
 * symbols; spaces are passed over, and a line break is a stop of its own. Vim's words (w, b,
-* e, and WORDs) are Phase 7's.
+* e, and WORDs) are in VimWords.
 */
 
 using System.Globalization;

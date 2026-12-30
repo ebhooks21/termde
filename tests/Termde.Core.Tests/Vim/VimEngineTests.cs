@@ -55,6 +55,11 @@ public sealed class VimEngineTests : IDisposable
     [InlineData("2d3", "NORMAL", "2d3", "operatorPending")]
     [InlineData("\"", "NORMAL", "\"", "character")]
     [InlineData("\"a2d", "NORMAL", "\"a2d", "operatorPending")]
+    [InlineData("2d3f", "NORMAL", "2d3f", "character")]
+    [InlineData("vT", "VISUAL", "T", "character")]
+    [InlineData("df<Esc>", "NORMAL", "", "normal")]
+    [InlineData("df<Del>", "NORMAL", "", "normal")]
+    [InlineData("vf<CR>", "VISUAL", "", "visual")]
     [InlineData("2d<Esc>", "NORMAL", "", "normal")]
     [InlineData("dq", "NORMAL", "", "normal")]
     [InlineData("v<Esc>", "NORMAL", "", "normal")]
@@ -68,6 +73,51 @@ public sealed class VimEngineTests : IDisposable
         Assert.Equal((mode, pending), (_kit.ShownMode, _kit.Pending));
         Assert.Equal(Workbench.ModeSegmentId, _kit.Workbench.Current.StatusBar.Items[0].Id);
         Assert.Equal(state, _kit.Context.GetValue(VimContextKeys.State));
+    }
+
+    /**
+    * <summary>
+    * A key bound to a command, or that starts a sequence, is still the character that f
+    * looks for.
+    * </summary>
+    * <param name="key">The character's key.</param>
+    */
+    [Theory]
+    [InlineData("d")]
+    [InlineData("g")]
+    [InlineData("z")]
+    [InlineData("0")]
+    [InlineData("3")]
+    [InlineData(";")]
+    [InlineData("\"")]
+    public void FindTakesKeysThatAreBound(string key)
+    {
+        _kit.Open($"|ab{key}c");
+
+        _kit.Press("f" + key);
+
+        Assert.Equal($"ab|{key}c", _kit.Shown);
+    }
+
+    /**
+    * <summary>
+    * Ctrl+B scrolls the editor in Normal mode, and is left to other bindings in Insert mode.
+    * </summary>
+    * <param name="keys">The keys before it.</param>
+    * <param name="scrolls">Whether it scrolls.</param>
+    */
+    [Theory]
+    [InlineData("G", true)]
+    [InlineData("Gi", false)]
+    public void CtrlBScrollsOutsideInsertMode(string keys, bool scrolls)
+    {
+        Editor editor = _kit.Open(string.Join('\n', Enumerable.Range(1, 100)));
+        _kit.Press(keys);
+        int top = editor.TopLine;
+
+        _kit.Press("<C-b>");
+
+        Assert.Equal(scrolls, editor.TopLine < top);
     }
 
     /**

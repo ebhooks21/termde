@@ -362,12 +362,12 @@ public sealed partial class VimEngine
     */
     private static VimRange? Between(Editor editor, VimMotion motion, int? count, VimOperator chosen)
     {
-        if (motion.Find(QueryAt(editor, count, pastEnd: true)) is not { } target)
+        if (motion.Find(QueryAt(editor, count, pastEnd: true, chosen)) is not { } target)
         {
             return null;
         }
 
-        VimRange range = VimRange.Between(editor.Text, motion.Kind, editor.Selections.Primary.Active, target.Offset);
+        VimRange range = VimRange.Between(editor.Text, target.Kind ?? motion.Kind, editor.Selections.Primary.Active, target.Offset, motion.TakesLineBreak);
         return chosen == VimOperators.Delete ? range.WidenedToLines(editor.Text) : range;
     }
 
