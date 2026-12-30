@@ -47,9 +47,10 @@ public sealed partial class Editor
     * buffer fills.
     * </summary>
     * <param name="search">A search whose matches to mark, as while the find bar is open; null for none.</param>
+    * <param name="highlight">What to mark instead of a search's matches, such as those of a Vim search; null for nothing.</param>
     * <returns>The snapshot.</returns>
     */
-    public EditorView Build(TextSearch? search = null)
+    public EditorView Build(TextSearch? search = null, IEditorHighlight? highlight = null)
     {
         EditorOptions options = Options;
         ITextSnapshot text = Text;
@@ -62,7 +63,14 @@ public sealed partial class Editor
         int lastLine = (int)Math.Min(text.LineCount - 1L, (long)line + _height);
         int shownEnd = text.GetLineStart(lastLine) + text.GetLineLength(lastLine) + 1;
         List<TextSpan> selected = SelectedSpans(text, text.GetLineStart(line), shownEnd, options.TabSize);
-        List<TextSpan> matched = MatchedSpans(search, text.GetLineStart(line), shownEnd);
+        List<TextSpan> matched = highlight is null ? MatchedSpans(search, text.GetLineStart(line), shownEnd) : [.. highlight.Find(text, text.GetLineStart(line), shownEnd)];
+        if (highlight?.Current is { } current)
+        {
+            // The match found is drawn as the find bar's is, which selects it
+            selected.Add(current);
+            selected.Sort((left, right) => left.Offset.CompareTo(right.Offset));
+        }
+
 
         ISyntaxHighlighter? highlighter = CurrentHighlighter;
         List<EditorRow> rows = [];

@@ -176,4 +176,47 @@ public sealed class TextFieldTests
         field.SetText("new");
         Assert.False(field.IsAllSelected);
     }
+
+    /**
+    * <summary>
+    * The word before the cursor is deleted with the blanks after it, and so is a run of other
+    * characters.
+    * </summary>
+    * <param name="text">The text, a bar before the cursor.</param>
+    * <param name="expected">What is left.</param>
+    */
+    [Theory]
+    [InlineData("one two|", "one ")]
+    [InlineData("one two  |x", "one x")]
+    [InlineData("one.two|", "one.")]
+    [InlineData("one..|two", "onetwo")]
+    [InlineData("  |", "")]
+    [InlineData("|one", "one")]
+    public void TheWordBeforeTheCursorIsDeleted(string text, string expected)
+    {
+        TextField field = new(text.Replace("|", string.Empty, StringComparison.Ordinal));
+        while (field.Cursor > text.IndexOf('|', StringComparison.Ordinal))
+        {
+            field.Move(right: false);
+        }
+
+        Assert.Equal(text[0] != '|', field.DeleteWordBefore());
+
+        Assert.Equal(expected, field.Text);
+    }
+
+    /** <summary>Everything before the cursor is deleted, or the whole text when it is selected.</summary> */
+    [Fact]
+    public void TheTextBeforeTheCursorIsDeleted()
+    {
+        TextField field = new("one");
+        field.Move(right: false);
+
+        Assert.True(field.DeleteToStart());
+        Assert.Equal(("e", 0), (field.Text, field.Cursor));
+        Assert.False(field.DeleteToStart());
+        field.SelectAll();
+        Assert.True(field.DeleteToStart());
+        Assert.Equal(string.Empty, field.Text);
+    }
 }

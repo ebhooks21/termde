@@ -62,6 +62,11 @@ internal static class WorkbenchRenderer
         RenderEditor(context, theme, layout.Editor, view.Editor);
         RenderPanel(context, theme, layout.BottomPanel, view.BottomPanel, StyleTokens.BottomPanelTitle, " {0} ");
         RenderStatus(context, theme, ToRectangle(layout.StatusBar.Bounds), view.StatusBar);
+        if (view.CommandLine is { } commandLine && layout.CommandLine is { IsShown: true, Bounds: { } row })
+        {
+            context.SetLine(row.X, row.Y, theme.ToTextLine(commandLine, StyleTokens.CommandLine), row.Width);
+        }
+
         List<Rectangle> boxes = RenderNotifications(context, theme, ToRectangle(layout.Editor.Bounds), view.Notifications);
 
         // The open menu is over the regions, and the open dialog over everything

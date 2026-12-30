@@ -176,6 +176,78 @@ public sealed class TextField
 
     /**
     * <summary>
+    * Deletes the text before the cursor.
+    * </summary>
+    * <returns>True when the text changed.</returns>
+    */
+    public bool DeleteToStart()
+    {
+        return DeleteBack(0);
+    }
+
+    /**
+    * <summary>
+    * Deletes the word before the cursor, or the run of other characters there, with the
+    * blanks between them and the cursor, as Vim's Ctrl-W does.
+    * </summary>
+    * <returns>True when the text changed.</returns>
+    */
+    public bool DeleteWordBefore()
+    {
+        int start = Cursor;
+        while (start > 0 && char.IsWhiteSpace(_text[start - 1]))
+        {
+            start = PreviousBoundary(start);
+        }
+
+        int end = start;
+        while (start > 0 && !char.IsWhiteSpace(_text[start - 1]) && (start == end || IsWordBefore(start) == IsWordBefore(end)))
+        {
+            start = PreviousBoundary(start);
+        }
+
+        return DeleteBack(start);
+    }
+
+    /**
+    * <summary>
+    * Whether the cluster before a place is part of a word.
+    * </summary>
+    * <param name="offset">The place, after the text's start.</param>
+    * <returns>True for a letter, a digit, or the like.</returns>
+    */
+    private bool IsWordBefore(int offset)
+    {
+        return Rune.TryGetRuneAt(_text, PreviousBoundary(offset), out Rune rune) && WordMotions.IsWordCharacter(rune);
+    }
+
+    /**
+    * <summary>
+    * Deletes from a place to the cursor, or the whole text when it is selected.
+    * </summary>
+    * <param name="start">The place.</param>
+    * <returns>True when the text changed.</returns>
+    */
+    private bool DeleteBack(int start)
+    {
+        if (IsAllSelected)
+        {
+            SetText(string.Empty);
+            return true;
+        }
+
+        if (start == Cursor)
+        {
+            return false;
+        }
+
+        _text = _text.Remove(start, Cursor - start);
+        Cursor = start;
+        return true;
+    }
+
+    /**
+    * <summary>
     * Replaces the text, with the cursor at its end and nothing selected.
     * </summary>
     * <param name="text">The text; cleaned of control characters.</param>

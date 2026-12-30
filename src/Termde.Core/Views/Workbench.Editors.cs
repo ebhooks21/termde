@@ -316,8 +316,9 @@ public sealed partial class Workbench
     /**
     * <summary>
     * Where the text cursor shows: in the find bar's field, or on its part, while the keyboard
-    * is in the bar; otherwise on the primary cursor of the editor the editor area shows,
-    * while the editor area has the focus, no menu is open, and the cursor is in view.
+    * is in the bar; in the command line while a line is typed there; otherwise on the primary
+    * cursor of the editor the editor area shows, while the cursor is in view. The last two
+    * need the editor area to have the focus, and no menu open.
     * </summary>
     * <returns>The cursor, in the window's cells; null to hide it.</returns>
     */
@@ -328,7 +329,17 @@ public sealed partial class Workbench
             return _find.Cursor is { } place ? new CursorView(place.Column, place.Row, CursorShape.Bar, Blinking: true) : null;
         }
 
-        if (IsMenuOpen || _focus != WorkbenchRegion.Editor || ActiveEditor is not { } editor || editor.GetCursorCell() is not { } cell)
+        if (IsMenuOpen || _focus != WorkbenchRegion.Editor || ActiveEditor is not { } editor)
+        {
+            return null;
+        }
+
+        if (_commandLineCursor is { } typed)
+        {
+            return new CursorView(typed, _layout.CommandLine.Bounds.Y, CursorShape.Bar, Blinking: true);
+        }
+
+        if (editor.GetCursorCell() is not { } cell)
         {
             return null;
         }
