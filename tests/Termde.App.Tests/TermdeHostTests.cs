@@ -25,6 +25,7 @@ using Termde.Core.Platform.Clipboard;
 using Termde.Core.Platform.Processes;
 using Termde.Core.Platform.Trash;
 using Termde.Core.Sessions;
+using Termde.Core.Syntax;
 using Termde.Core.Themes;
 using Termde.Core.Threading;
 using Termde.Core.Views;
@@ -85,7 +86,7 @@ public sealed class TermdeHostTests : IDisposable
         ThemeService themes = host.Services.GetRequiredService<ThemeService>();
         Assert.Same(themes, host.Services.GetRequiredService<IThemeService>());
         Assert.Same(themes.Default, host.Services.GetRequiredService<IWorkbench>().Current.Theme);
-        Assert.Equal(new WorkbenchThemeTokens().GetTokens().Concat(new ExplorerThemeTokens().GetTokens()).Concat(new WorkspaceThemeTokens().GetTokens()).Select(token => token.Name).Order(StringComparer.Ordinal), themes.Tokens.Select(token => token.Name));
+        Assert.Equal(new WorkbenchThemeTokens().GetTokens().Concat(new ExplorerThemeTokens().GetTokens()).Concat(new WorkspaceThemeTokens().GetTokens()).Concat(new SyntaxThemeTokens().GetTokens()).Select(token => token.Name).Order(StringComparer.Ordinal), themes.Tokens.Select(token => token.Name));
     }
 
     /**
@@ -708,6 +709,38 @@ public sealed class TermdeHostTests : IDisposable
         Assert.Equal(2, host.Services.GetRequiredService<BufferManager>().Buffers.Count);
         Notification error = Assert.Single(host.Services.GetRequiredService<INotificationService>().Recent, notification => notification.Severity == NotificationSeverity.Error);
         Assert.StartsWith($"Cannot open {folder}: ", error.Message, StringComparison.Ordinal);
+    }
+
+    /**
+    * <summary>
+    * A user's grammar package in the configuration folder adds a file type, and its files are
+    * highlighted with its grammar as the host opens them.
+    * </summary>
+    */
+    [Fact]
+    public async Task StartingTheHostHighlightsWithAUsersGrammar()
+    {
+        string package = Path.Combine(_folder, ".config", "termde", "grammars", "notes");
+        Directory.CreateDirectory(package);
+        File.WriteAllText(
+            Path.Combine(package, "package.json"),
+            """{ "contributes": { "languages": [{ "id": "notes", "extensions": [".notes"] }], "grammars": [{ "language": "notes", "scopeName": "text.notes", "path": "./notes.json" }] } }""");
+        File.WriteAllText(
+            Path.Combine(package, "notes.json"),
+            """{ "scopeName": "text.notes", "patterns": [{ "name": "keyword.notes", "match": "TODO" }] }""");
+        string file = Path.Combine(_folder, "a.notes");
+        File.WriteAllText(file, "a TODO\n");
+        using IHost host = BuildHost(new CommandLineOptions { Paths = [file] }, logProvider: null);
+
+        await StartHostedServicesAsync(host.Services);
+
+        Editor editor = Assert.Single(host.Services.GetRequiredService<Workbench>().Editors);
+        Assert.Equal("notes", editor.Buffer.FileType.Id);
+
+        // The grammar is loaded on another thread, and handed over on the loop
+        host.Services.GetRequiredService<EditorLoop>().Attach(new InlineContext());
+        Assert.True(SpinWait.SpinUntil(() => editor.Buffer.Highlighter is { IsComplete: true }, TimeSpan.FromSeconds(10)), "The grammar was not loaded.");
+        Assert.Contains(editor.Build().Rows[0].Text.Spans, span => span is { Text: "TODO", Style: "syntax.keyword" });
     }
 
     /**

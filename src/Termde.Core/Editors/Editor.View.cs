@@ -5,14 +5,15 @@
 * many as a line needs at the editor's width; the gutter of each row (the sign column and
 * the line number); the text of each row in cells, with tabs as spaces, control characters
 * in their notation, characters cut by the edges as spaces, and the selections marked; and
-* where the cursor shows; with a search, its matches are marked too. Rows count from the top
-* row, (TopLine, TopRow).
+* where the cursor shows; with a search, its matches are marked too, and the rest of the text
+* is in the tokens its highlighter gives. Rows count from the top row, (TopLine, TopRow).
 */
 
 using System.Buffers;
 using System.Globalization;
 using System.Text;
 using Termde.Core.Text;
+using Termde.Sdk.Syntax;
 using Termde.Sdk.Text;
 using Termde.Sdk.Views;
 
@@ -60,6 +61,8 @@ public sealed partial class Editor
         List<TextSpan> selected = SelectedSpans(text, text.GetLineStart(line), shownEnd, options.TabSize);
         List<TextSpan> matched = MatchedSpans(search, text.GetLineStart(line), shownEnd);
 
+        // One that has not followed the last edit yet would color the wrong text
+        ISyntaxHighlighter? highlighter = Buffer.Highlighter is { } current && ReferenceEquals(current.Text, text) ? current : null;
         List<EditorRow> rows = [];
         for (; rows.Count < _height && line < text.LineCount; line++, row = 0)
         {
@@ -70,6 +73,7 @@ public sealed partial class Editor
             {
                 ReadOnlySpan<char> span = buffer.AsSpan(0, length);
                 List<RowStart> starts = RowStarts(span, options, textWidth);
+                IReadOnlyList<SyntaxSpan> syntax = highlighter?.GetLine(line) ?? [];
                 bool lineBreakSelected = line < text.LineCount - 1 && IsSelected(selected, start + length);
                 for (; row < starts.Count && rows.Count < _height; row++)
                 {
@@ -78,7 +82,7 @@ public sealed partial class Editor
                     bool lastRow = row == starts.Count - 1;
                     rows.Add(new EditorRow(
                         Gutter(line, row == 0, cursor.Line, options, digits),
-                        RowText(span, start, first, first + textWidth, limit, new RowMarks(selected, matched, lastRow && lineBreakSelected), options.TabSize),
+                        RowText(span, start, first, first + textWidth, limit, new RowMarks(selected, matched, syntax, lastRow && lineBreakSelected), options.TabSize),
                         line == cursor.Line ? StyleTokens.EditorCurrentLine : StyleTokens.Default));
                 }
             }
@@ -226,7 +230,7 @@ public sealed partial class Editor
     * <param name="first">The row's first cell.</param>
     * <param name="end">The cell after the row's last.</param>
     * <param name="limit">The next row's first cell; clusters from it on belong to that row.</param>
-    * <param name="marks">The selected text and the matches, and whether the line break is selected and this is the line's last row.</param>
+    * <param name="marks">The selected text, the matches, the line's highlighting, and whether the line break is selected and this is the line's last row.</param>
     * <param name="tabSize">The cells between tab stops.</param>
     * <returns>The row's text.</returns>
     */
@@ -236,6 +240,7 @@ public sealed partial class Editor
         StringBuilder text = new();
         string token = StyleTokens.Default;
         int lineWidth = 0;
+        int syntax = 0;
         foreach (CellCluster cluster in TextCells.Enumerate(line, tabSize))
         {
             lineWidth = cluster.Cell + cluster.Width;
@@ -252,9 +257,15 @@ public sealed partial class Editor
                 continue;
             }
 
+            while (syntax < marks.Syntax.Count && marks.Syntax[syntax].End <= cluster.Column)
+            {
+                syntax++;
+            }
+
             string clusterToken = IsSelected(marks.Selected, lineStart + cluster.Column) ? StyleTokens.EditorSelection
                 : IsSelected(marks.Matched, lineStart + cluster.Column) ? StyleTokens.EditorFindMatch
                 : cluster.Kind == CellClusterKind.Control ? StyleTokens.EditorControlCharacter
+                : syntax < marks.Syntax.Count ? marks.Syntax[syntax].Style
                 : StyleTokens.Default;
             Append(spans, text, ref token, clusterToken);
             bool whole = from == cluster.Cell && to == cluster.Cell + cluster.Width;
@@ -659,7 +670,8 @@ public sealed partial class Editor
     * </summary>
     * <param name="Selected">The selected text, sorted.</param>
     * <param name="Matched">A search's matches, sorted, drawn under the selections.</param>
+    * <param name="Syntax">The line's highlighting; empty for none.</param>
     * <param name="LineBreakSelected">Whether the line break is selected and the row is its line's last.</param>
     */
-    private readonly record struct RowMarks(List<TextSpan> Selected, List<TextSpan> Matched, bool LineBreakSelected);
+    private readonly record struct RowMarks(List<TextSpan> Selected, List<TextSpan> Matched, IReadOnlyList<SyntaxSpan> Syntax, bool LineBreakSelected);
 }

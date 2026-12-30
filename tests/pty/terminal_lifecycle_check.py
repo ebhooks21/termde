@@ -43,7 +43,9 @@ and Ctrl+T, Escape, Ctrl+Shift+F for the find bar as the kitty keyboard protocol
 turning it off and on in the configuration file, and a narrow window), the settings editor
 (Edit > Settings, a setting found, switched in place, applied at once, and written into
 config.toml, the workspace's settings by Ctrl+W, and a configuration file that is not valid
-TOML offered to be opened), a workspace's session (quit and opened again with its tabs, the
+TOML offered to be opened), syntax highlighting (C# and CMake files in color,
+a comment opened by typing coloring the lines below to the end of a long file, and undone),
+a workspace's session (quit and opened again with its tabs, the
 cursor and scroll position, the side panel's width, the Explorer's expanded folders, and
 the palette's recent commands back, in .termde/state beside its .gitignore, and a plain
 folder that keeps nothing and opens fresh), and the clipboard (Ctrl+C, Ctrl+X, and Ctrl+V
@@ -368,7 +370,7 @@ SIDE_PANEL = 6
 SIDE_PANEL_BORDER = 35
 EDITOR = 36
 EDITOR_WIDTH = 80 - EDITOR
-BRIGHT_BLACK, CYAN, BLUE = 8, 6, 4
+BRIGHT_BLACK, CYAN, MAGENTA, BLUE, GREEN = 8, 6, 5, 4, 2
 MENU_TITLES = " File  Edit  View  Workspace  Build  Run  VCS  Tools  Help"
 # The File menu as it opens from column 0, 36 columns wide
 FILE_MENU = ["┌──────────────────────────────────┐", "│ New File                  ctrl+n │", "│ Open File...              ctrl+o │",
@@ -1140,6 +1142,32 @@ if started(t, "file types"):
     t.send(b"\x17")
     report("a file matched by files.associations in config.toml takes the type it names",
            t.wait_for_screen(lambda s: s.part(1, EDITOR).rstrip() == " page.tmpl ×" and s.line(23).endswith(" │ Spaces: 4 │ HTML │ UTF-8 LF")))
+    t.send(b"\x11")
+    report("Ctrl+Q exits with 0", t.wait_exit() == 0)
+
+print("=== syntax highlighting ===")
+t = Termde(cols=100, rows=24,
+           files={"a.cs": "// note\nif (a) { b(\"c\"); }\n\n" + "int x = 1;\n" * 3000, "CMakeLists.txt": "set(A \"b\") # c\n"})
+if started(t, "syntax highlighting"):
+    TEXT = EDITOR + 6
+    report("a CMake file is in colors: the string, the comment, and the plain text around them",
+           t.wait_for_screen(lambda s: s.part(2, TEXT).rstrip() == 'set(A "b") # c' and s.color(TEXT + 6, 2) == GREEN
+                             and s.color(TEXT + 11, 2) == BRIGHT_BLACK and s.color(TEXT + 4, 2) is None))
+    t.send(b"\x17")  # ctrl+w
+    CODE = TEXT + 1  # line numbers of four digits
+    report("a C# file is in colors: a comment, a control keyword, and a string",
+           t.wait_for_screen(lambda s: s.part(2, CODE).rstrip() == "// note" and s.color(CODE, 2) == BRIGHT_BLACK
+                             and s.color(CODE, 3) == MAGENTA and s.color(CODE + 11, 3) == GREEN and s.color(CODE, 5) == BLUE))
+    t.send(b"\x1b[B/*")  # down
+    report("typing the start of a comment colors every line below it",
+           t.wait_for_screen(lambda s: s.part(3, CODE).startswith("/*if") and all(s.color(CODE, r) == BRIGHT_BLACK for r in (2, 3, 5, 20))))
+    t.send(b"\x1b[1;5F")  # ctrl+end
+    report("the end of the file is in the comment too, once the lines between are done",
+           t.wait_for_screen(lambda s: " 3004:1 " in s.line(23) and s.part(10, CODE).startswith("int x") and s.color(CODE, 10) == BRIGHT_BLACK))
+    t.send(b"\x1a")  # ctrl+z
+    t.send(b"\x1a")
+    report("undoing it brings the colors back",
+           t.wait_for_screen(lambda s: s.part(3, CODE).startswith("if (a)") and s.color(CODE, 3) == MAGENTA and s.color(CODE, 5) == BLUE))
     t.send(b"\x11")
     report("Ctrl+Q exits with 0", t.wait_exit() == 0)
 

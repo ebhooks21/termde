@@ -10,7 +10,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Termde.App.CommandLine;
-using Termde.Core;
 using Termde.Core.Buffers;
 using Termde.Core.Commands;
 using Termde.Core.Configuration;
@@ -19,19 +18,22 @@ using Termde.Core.Editors;
 using Termde.Core.Events;
 using Termde.Core.Explorer;
 using Termde.Core.Extensions;
-using Termde.Core.Files;
 using Termde.Core.FileTypes;
+using Termde.Core.Files;
 using Termde.Core.Keymaps;
+using Termde.Core.Languages;
 using Termde.Core.Notifications;
-using Termde.Core.Platform;
 using Termde.Core.Platform.Clipboard;
 using Termde.Core.Platform.Processes;
 using Termde.Core.Platform.Trash;
+using Termde.Core.Platform;
 using Termde.Core.Sessions;
+using Termde.Core.Syntax;
 using Termde.Core.Themes;
 using Termde.Core.Threading;
 using Termde.Core.Views;
 using Termde.Core.Workspaces;
+using Termde.Core;
 using Termde.Extensions.FileFinder;
 using Termde.Sdk.Commands;
 using Termde.Sdk.Configuration;
@@ -45,11 +47,11 @@ using Termde.Sdk.Themes;
 using Termde.Sdk.Threading;
 using Termde.Sdk.Views;
 using Termde.Sdk.Workspaces;
-using Termde.Tui;
 using Termde.Tui.Input;
 using Termde.Tui.Rendering;
-using Termde.Tui.Terminal;
 using Termde.Tui.Terminal.Unix;
+using Termde.Tui.Terminal;
+using Termde.Tui;
 
 namespace Termde.App.Hosting;
 
@@ -313,6 +315,12 @@ internal static class TermdeHost
 
         // The file types, which the configuration's associations and settings for file types name; each feature adds its own
         services.AddSingleton<IFileTypeContributor, BuiltInFileTypes>();
+
+        // The languages of the bundled packages and the user's, after the built-in types, which stand for theirs
+        services.AddSingleton(services => new LanguageRegistry(
+            [.. LanguageRegistry.BundledPackages(), .. LanguageRegistry.UserPackages(services.GetRequiredService<IAppDirectories>().ConfigDirectory)],
+            services.GetRequiredService<ILogger<LanguageRegistry>>()));
+        services.AddSingleton<IFileTypeContributor>(services => services.GetRequiredService<LanguageRegistry>());
         services.AddSingleton<FileTypeRegistry>();
         services.AddSingleton<IFileTypes>(services => services.GetRequiredService<FileTypeRegistry>());
         services.AddSingleton(services => new WorkspaceTrustStore(
@@ -354,6 +362,7 @@ internal static class TermdeHost
         services.AddSingleton<IThemeTokenContributor, WorkbenchThemeTokens>();
         services.AddSingleton<IThemeTokenContributor, ExplorerThemeTokens>();
         services.AddSingleton<IThemeTokenContributor, WorkspaceThemeTokens>();
+        services.AddSingleton<IThemeTokenContributor, SyntaxThemeTokens>();
         services.AddSingleton<ThemeService>();
         services.AddSingleton<IThemeService>(services => services.GetRequiredService<ThemeService>());
         services.AddSingleton<Workbench>();
@@ -391,7 +400,8 @@ internal static class TermdeHost
 
     /**
     * <summary>
-    * Registers the buffer manager: the open buffers, their files, and the watching of them.
+    * Registers the buffer manager: the open buffers, their files, and the watching of them;
+    * and what highlights them.
     * The container disposes it, closing every file, when the host stops.
     * </summary>
     * <param name="services">The services.</param>
@@ -399,6 +409,11 @@ internal static class TermdeHost
     private static void AddBuffers(IServiceCollection services)
     {
         services.AddSingleton<BufferManager>();
+
+        // Highlights the buffers from the start, before any editor follows one
+        services.AddSingleton<TextMateGrammars>();
+        services.AddSingleton<SyntaxService>();
+        services.AddHostedService<SyntaxHighlighting>();
     }
 
     /**
