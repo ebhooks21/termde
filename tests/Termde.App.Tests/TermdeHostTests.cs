@@ -18,6 +18,7 @@ using Termde.Core.Commands;
 using Termde.Core.Configuration;
 using Termde.Core.Editors;
 using Termde.Core.Explorer;
+using Termde.Core.FileTypes;
 using Termde.Core.Keymaps;
 using Termde.Core.Platform;
 using Termde.Core.Platform.Clipboard;
@@ -32,6 +33,7 @@ using Termde.Sdk.Commands;
 using Termde.Sdk.Configuration;
 using Termde.Sdk.Context;
 using Termde.Sdk.Events;
+using Termde.Sdk.FileTypes;
 using Termde.Sdk.Keymaps;
 using Termde.Sdk.Notifications;
 using Termde.Sdk.Themes;
@@ -706,6 +708,49 @@ public sealed class TermdeHostTests : IDisposable
         Assert.Equal(2, host.Services.GetRequiredService<BufferManager>().Buffers.Count);
         Notification error = Assert.Single(host.Services.GetRequiredService<INotificationService>().Recent, notification => notification.Severity == NotificationSeverity.Error);
         Assert.StartsWith($"Cannot open {folder}: ", error.Message, StringComparison.Ordinal);
+    }
+
+    /**
+    * <summary>
+    * The file types are one registry, which the configuration's associations go to before
+    * the files named open: a file named is detected as its association says, and its editor
+    * follows the settings for that file type; an unknown file type is a problem
+    * --check-config reports.
+    * </summary>
+    * <returns>A task that completes when the test is done.</returns>
+    */
+    [Fact]
+    public async Task StartingTheHostAppliesTheFileTypesConfiguration()
+    {
+        string configFile = Path.Combine(_folder, "my-config.toml");
+        string notes = Path.Combine(_folder, "notes.txt");
+        File.WriteAllText(notes, "x = 1\n");
+        await File.WriteAllTextAsync(
+            configFile,
+            """
+            [files.associations]
+            "notes.txt" = "python"
+            "*.tpl" = "pyhton"
+
+            [file-types.python]
+            editor.tab-size = 7
+            """,
+            TestContext.Current.CancellationToken);
+        using IHost host = BuildHost(new CommandLineOptions { ConfigFile = configFile, Paths = [notes] }, logProvider: null);
+        IServiceProvider services = host.Services;
+        FileTypeRegistry fileTypes = services.GetRequiredService<FileTypeRegistry>();
+        Assert.Same(fileTypes, services.GetRequiredService<IFileTypes>());
+        Assert.Same(fileTypes, services.GetRequiredService<BufferManager>().FileTypes);
+
+        await StartHostedServicesAsync(services);
+
+        Editor editor = Assert.Single(services.GetRequiredService<Workbench>().Editors);
+        Assert.Equal(("python", FileTypeSource.Association), (editor.Buffer.FileType.Id, editor.Buffer.FileTypeSource));
+        Assert.Equal(7, editor.Options.TabSize);
+
+        using StringWriter check = new();
+        Assert.Equal(ExitCodes.Success, Program.CheckConfig(services, check));
+        Assert.Contains("~/my-config.toml line 3: There is no file type pyhton; did you mean python?", check.ToString(), StringComparison.Ordinal);
     }
 
     /**

@@ -25,7 +25,9 @@ the focus), tabs (several files in tabs, scrolling in a narrow window, Ctrl+Left
 Ctrl+Right, clicks that show and close tabs, and a middle click), and the status bar (the
 file from the workspace folder, the cursor's line and column, the indentation and file
 type, the encoding and line ending, a path shortened in a narrow window, and the read-only
-and modified markers after the terminal regains the focus), the menu bar (its titles, F10, Alt with a letter, the arrows,
+and modified markers after the terminal regains the focus), file types (a Makefile known by
+its name, a script by its #! line, a file associated in config.toml, the tab size configured
+for a file type, and Change File Type from the command palette), the menu bar (its titles, F10, Alt with a letter, the arrows,
 Enter, and Escape, clicks on titles and items, and a click outside a menu), and a dialog
 (the question about a file changed on disk while its buffer had unsaved changes: its place,
 its buttons, the keys and clicks that answer it, and the keys it holds back), editing with
@@ -1113,6 +1115,33 @@ if started(t, "status bar"):
     report("a file deleted on disk is marked modified, as saving would write it again",
            t.wait_for_screen(lambda s: s.line(23).startswith(" src/notes/plan.txt ● ")))
     report("Ctrl+Q asks about the unsaved changes, and Don't Save exits with 0", quit_discarding(t))
+
+print("=== file types ===")
+t = Termde(cols=100, rows=24, config='[files.associations]\n"*.tmpl" = "html"\n\n[file-types.python]\neditor.tab-size = 2\n',
+           files={"page.tmpl": "<p>\n", "tool": "#!/usr/bin/env python3\nprint(1)\n", "Makefile": "all:\n\techo hi\n"})
+if started(t, "file types"):
+    report("a Makefile is known by its name, and the status bar shows its file type and its tabs between the cursor and the encoding",
+           t.wait_for_screen(lambda s: s.part(1, EDITOR).rstrip().endswith(" Makefile ×") and s.line(23).endswith(" 1:1 │ Tabs: 4 │ Makefile │ UTF-8 LF")))
+    t.send(b"\x10")  # ctrl+p
+    t.wait_for_screen(lambda s: "> Type to find a command" in s.text())
+    t.send(b"change file type")
+    t.wait_for_screen(lambda s: "File: Change File Type..." in s.text())
+    t.send(b"\r")
+    report("Change File Type lists Auto Detect first, saying what decided the type",
+           t.wait_for_screen(lambda s: "┌─ Change File Type ─" in s.text() and "Auto Detect  current: from the file's name" in s.text()))
+    t.send(b"python")
+    t.wait_for_screen(lambda s: "Python  python" in s.text())
+    t.send(b"\r")
+    report("the type chosen shows, and the tab size configured for it applies",
+           t.wait_for_screen(lambda s: "Change File Type" not in s.text() and s.line(23).endswith(" │ Tabs: 2 │ Python │ UTF-8 LF")))
+    t.send(b"\x17")  # ctrl+w
+    report("a file with a #! line and no extension is known by its interpreter",
+           t.wait_for_screen(lambda s: s.part(1, EDITOR).rstrip().endswith(" tool ×") and s.line(23).endswith(" │ Spaces: 2 │ Python │ UTF-8 LF")))
+    t.send(b"\x17")
+    report("a file matched by files.associations in config.toml takes the type it names",
+           t.wait_for_screen(lambda s: s.part(1, EDITOR).rstrip() == " page.tmpl ×" and s.line(23).endswith(" │ Spaces: 4 │ HTML │ UTF-8 LF")))
+    t.send(b"\x11")
+    report("Ctrl+Q exits with 0", t.wait_exit() == 0)
 
 print("=== the menu bar ===")
 t = Termde(cols=80, rows=24, files={"a.txt": "aaa\n"})

@@ -20,6 +20,7 @@ using Termde.Core.Events;
 using Termde.Core.Explorer;
 using Termde.Core.Extensions;
 using Termde.Core.Files;
+using Termde.Core.FileTypes;
 using Termde.Core.Keymaps;
 using Termde.Core.Notifications;
 using Termde.Core.Platform;
@@ -37,6 +38,7 @@ using Termde.Sdk.Configuration;
 using Termde.Sdk.Context;
 using Termde.Sdk.Events;
 using Termde.Sdk.Extensions;
+using Termde.Sdk.FileTypes;
 using Termde.Sdk.Keymaps;
 using Termde.Sdk.Notifications;
 using Termde.Sdk.Themes;
@@ -285,9 +287,10 @@ internal static class TermdeHost
 
     /**
     * <summary>
-    * Adds the editor loop, the settings, the workspace, and the configuration files: the
-    * workspace is opened when the host starts, then the user's file and, in a workspace the
-    * user trusts, the workspace's are read, and all are watched while termde runs. What the
+    * Adds the editor loop, the settings, the file types, the workspace, and the configuration
+    * files: the workspace is opened when the host starts, then the user's file and, in a
+    * workspace the user trusts, the workspace's are read, and all are watched while termde
+    * runs. What the
     * user answered about trusting workspaces, and the workspaces opened lately, are kept in
     * the state folder.
     * </summary>
@@ -307,6 +310,11 @@ internal static class TermdeHost
             services.GetRequiredService<XdgBaseDirectories>().Home));
         services.AddSingleton<ConfigurationService>();
         services.AddSingleton<ConfigurationWriter>();
+
+        // The file types, which the configuration's associations and settings for file types name; each feature adds its own
+        services.AddSingleton<IFileTypeContributor, BuiltInFileTypes>();
+        services.AddSingleton<FileTypeRegistry>();
+        services.AddSingleton<IFileTypes>(services => services.GetRequiredService<FileTypeRegistry>());
         services.AddSingleton(services => new WorkspaceTrustStore(
             Path.Combine(services.GetRequiredService<IAppDirectories>().StateDirectory, WorkspaceTrustStore.FileName),
             services.GetRequiredService<ILogger<WorkspaceTrustStore>>()));
