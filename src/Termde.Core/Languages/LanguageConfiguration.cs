@@ -56,7 +56,7 @@ public enum IndentAction
     /** <summary>One level more than the line it breaks.</summary> */
     Indent,
 
-    /** <summary>One level more, and the text after the cursor goes on a line after it, as the line it breaks: Enter between brackets.</summary> */
+    /** <summary>One level more, and the text after the cursor goes on a line after it, as the line it breaks: Enter between brackets. With text to add, no level more, as in VS Code.</summary> */
     IndentOutdent,
 
     /** <summary>One level less than the line it breaks.</summary> */

@@ -1173,6 +1173,23 @@ if started(t, "syntax highlighting"):
     t.send(b"\x11")
     report("Ctrl+Q exits with 0", t.wait_exit() == 0)
 
+print("=== typing help by language ===")
+t = Termde(cols=100, rows=24, files={"a.py": "x = 1\n", "CMakeLists.txt": "\n"})
+if started(t, "typing by language"):
+    TEXT = EDITOR + 6
+    t.send(b"if(A)\rset(B)\rendif")
+    report("CMake's if indents the lines after it, and endif goes back as it is typed",
+           t.wait_for_screen(lambda s: [s.part(r, TEXT).rstrip() for r in (2, 3, 4)] == ["if(A)", "    set(B)", "endif"]))
+    t.send(b"\x1a" * 20)  # ctrl+z, so closing asks nothing
+    t.wait_for_screen(lambda s: s.part(1, EDITOR).rstrip().endswith("CMakeLists.txt ×"))
+    t.send(b"\x17")  # ctrl+w
+    t.wait_for_screen(lambda s: s.part(1, EDITOR).rstrip() == " a.py ×")
+    t.send(b"if x:\rf\"a\" # don\"")
+    report("Python indents after a colon, pairs f-strings, and leaves a quote in a comment alone",
+           t.wait_for_screen(lambda s: [s.part(r, TEXT).rstrip() for r in (2, 3)] == ["if x:", "    f\"a\" # don\"x = 1"]))
+    t.send(b"\x1a" * 20 + b"\x11")
+    report("Ctrl+Q exits with 0", t.wait_exit() == 0)
+
 print("=== the menu bar ===")
 t = Termde(cols=80, rows=24, files={"a.txt": "aaa\n"})
 if started(t, "menu bar"):

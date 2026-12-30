@@ -47,6 +47,9 @@ public enum AutoIndent
 
     /** <summary>As the line it breaks, one level more after an opening bracket; a closing bracket typed at the start of a line goes back a level.</summary> */
     Brackets,
+
+    /** <summary>As <see cref="Brackets"/>, and by the rules and patterns of the file type's language, such as a level more after a colon in Python.</summary> */
+    Full,
 }
 
 /**
@@ -113,6 +116,9 @@ public sealed class EditorSettings : ISettingContributor
 
     /** <summary>The auto-indent setting's value for <see cref="Editors.AutoIndent.Brackets"/>.</summary> */
     public const string BracketsIndent = "brackets";
+
+    /** <summary>The auto-indent setting's value for <see cref="Editors.AutoIndent.Full"/>.</summary> */
+    public const string FullIndent = "full";
 
     /** <summary>How lines are numbered.</summary> */
     public static readonly Setting<string> LineNumbersSetting = new(
@@ -184,9 +190,9 @@ public sealed class EditorSettings : ISettingContributor
     /** <summary>How Enter indents the new line. VS Code's editor.autoIndent; Vim's 'autoindent'.</summary> */
     public static readonly Setting<string> AutoIndentSetting = new(
         "editor.auto-indent",
-        BracketsIndent,
-        "How Enter indents the new line: none; keep, as the line it breaks; or brackets, one level more after an opening bracket, with a closing bracket typed at the start of a line going back a level.",
-        [NoAutoIndent, KeepIndent, BracketsIndent])
+        FullIndent,
+        "How Enter indents the new line: none; keep, as the line it breaks; brackets, one level more after an opening bracket, with a closing bracket typed at the start of a line going back a level; or full, that and the rules of the file type's language, such as a level more after a colon in Python.",
+        [NoAutoIndent, KeepIndent, BracketsIndent, FullIndent])
     {
         PerFileType = true,
     };
@@ -263,7 +269,8 @@ public sealed class EditorSettings : ISettingContributor
         {
             NoAutoIndent => AutoIndent.None,
             KeepIndent => AutoIndent.Keep,
-            _ => AutoIndent.Brackets,
+            BracketsIndent => AutoIndent.Brackets,
+            _ => AutoIndent.Full,
         };
         int tabSize = editorConfig?.TabWidth ?? (int)settings.GetValue(TabSize, fileType);
         DetectedIndentation? guess = settings.GetValue(DetectIndentation, fileType) ? detected : null;
