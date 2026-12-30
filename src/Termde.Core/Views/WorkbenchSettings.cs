@@ -5,6 +5,7 @@
 * because Nerd Font glyphs need a Nerd Font in the terminal, which termde cannot detect.
 */
 
+using Termde.Core.Themes;
 using Termde.Sdk.Configuration;
 using Termde.Sdk.Views;
 
@@ -25,6 +26,12 @@ public sealed class WorkbenchSettings : ISettingContributor
 
     /** <summary>The setting's value for <see cref="IconStyle.Ascii"/>.</summary> */
     public const string AsciiIcons = "ascii";
+
+    /** <summary>The colorscheme, by name.</summary> */
+    public static readonly Setting<string> ColorschemeSetting = new(
+        "workbench.colorscheme",
+        ThemeService.DefaultThemeName,
+        "The colorscheme: default for the terminal's own colors; default-dark, default-light, or high-contrast; or the name of a file in the colorschemes folder beside config.toml, without .toml. Edit > Colorscheme shows each as you move through them.");
 
     /** <summary>How icons are drawn.</summary> */
     public static readonly Setting<string> IconStyleSetting = new(
@@ -53,6 +60,6 @@ public sealed class WorkbenchSettings : ISettingContributor
     /** <inheritdoc/> */
     public IEnumerable<SettingDefinition> GetSettings()
     {
-        return [IconStyleSetting];
+        return [ColorschemeSetting, IconStyleSetting];
     }
 }

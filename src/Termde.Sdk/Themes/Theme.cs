@@ -46,6 +46,14 @@ public sealed class Theme
 
     /**
     * <summary>
+    * The 16 colors programs in the integrated terminal are shown in, by number (0 black to 15
+    * bright white), where the theme sets them; the others are the terminal's own.
+    * </summary>
+    */
+    public IReadOnlyDictionary<int, ThemeColor> AnsiColors { get; init; } = FrozenDictionary<int, ThemeColor>.Empty;
+
+    /**
+    * <summary>
     * Resolves a token: its style over each token it inherits from, so what neither the token
     * nor those set is the terminal's default. The empty token is the terminal's defaults.
     * </summary>

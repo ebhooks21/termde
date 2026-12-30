@@ -2,10 +2,11 @@
 * ThemeService.cs
 * Author: Eric Hooks, 2026
 * Purpose: Keeps the theme tokens the features define and the theme in use: the default
-* theme, made of each token's default style, until another is applied (Phase 6's
-* colorschemes), which is announced so the workbench redraws.
+* theme, made of each token's default style, until a colorscheme's is applied, which is
+* announced so the workbench redraws.
 */
 
+using System.Collections.Frozen;
 using Termde.Sdk.Events;
 using Termde.Sdk.Themes;
 
@@ -76,9 +77,10 @@ public sealed class ThemeService : IThemeService
     * </summary>
     * <param name="name">The theme's name.</param>
     * <param name="styles">The style of each token it sets.</param>
+    * <param name="ansiColors">The integrated terminal's colors it sets, by number; null for none.</param>
     * <returns>The theme.</returns>
     */
-    public Theme CreateTheme(string name, IReadOnlyDictionary<string, ThemeStyle> styles)
+    public Theme CreateTheme(string name, IReadOnlyDictionary<string, ThemeStyle> styles, IReadOnlyDictionary<int, ThemeColor>? ansiColors = null)
     {
         ArgumentNullException.ThrowIfNull(styles);
         Dictionary<string, ThemeStyle> merged = new(Default.Styles, StringComparer.Ordinal);
@@ -87,7 +89,7 @@ public sealed class ThemeService : IThemeService
             merged[token] = style;
         }
 
-        return new Theme(name, merged);
+        return ansiColors is null ? new Theme(name, merged) : new Theme(name, merged) { AnsiColors = ansiColors.ToFrozenDictionary() };
     }
 
     /**

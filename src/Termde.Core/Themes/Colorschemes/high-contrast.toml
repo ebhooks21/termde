@@ -1,0 +1,47 @@
+# high-contrast.toml
+# Author: Eric Hooks, 2026
+# Purpose: termde's high-contrast colorscheme: bright text on black, no greys for text, and
+# selections marked by more than a shade, for eyes, screens, and light that make softer colors hard to read.
+
+[meta]
+name = "High Contrast"
+extends = "default-dark"
+
+[palette]
+shade = "#000000"
+bg = "#000000"
+raised = "#000000"
+selection = "#003c96"
+bright = "#ffffff"
+fg = "#ffffff"
+soft = "#e4e4e4"
+grey = "#d0d0d0"
+line = "#ffffff"
+red = "#ff9a9a"
+orange = "#ffb860"
+yellow = "#ffff00"
+green = "#7dff7d"
+cyan = "#00ffff"
+blue = "#b0e0ff"
+magenta = "#ffa8ff"
+
+[ui]
+"editor.current-line" = { bg = "#262626" }
+"editor.selection" = { fg = "bg", bg = "yellow" }
+"editor.find-match" = { fg = "bg", bg = "cyan" }
+"editor.find.toggle" = { fg = "bg", bg = "bright" }
+"tabs.active" = { fg = "bg", bg = "bright", bold = true }
+"menubar" = { fg = "bg", bg = "bright" }
+"border.focused" = { fg = "yellow", bold = true }
+"statusbar" = { fg = "bright", bg = "#262626" }
+"statusbar.mode" = { fg = "bg", bg = "yellow", bold = true }
+# The rows selected in lists keep their own colors, so an underline marks them as well as the background
+"menu.selected" = { fg = "bright", bg = "selection", bold = true, underline = true }
+"dialog.selected" = { fg = "bright", bg = "selection", bold = true, underline = true }
+"iconbar.selected" = { fg = "bright", bg = "selection", bold = true, underline = true }
+"tree.selected" = { fg = "bright", bg = "selection", bold = true, underline = true }
+"tree.selected.inactive" = { fg = "bright", bg = "#262626", bold = true }
+
+[ansi]
+black = "bg"
+bright-black = "#a0a0a0"
