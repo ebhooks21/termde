@@ -57,6 +57,9 @@ public sealed partial class VimEngine
     /** <summary>Where the block the last I or A was for starts, in the text before the block's own changes, which come after it.</summary> */
     private int _block;
 
+    /** <summary>Whether the change being started left a line with only its indentation.</summary> */
+    private bool _leftIndentation;
+
     /** <summary>The last change, for . to make again; null before the first.</summary> */
     private VimChange? _last;
 
@@ -90,11 +93,71 @@ public sealed partial class VimEngine
             _mode = VimMode.Normal;
             if (waiting is null)
             {
-                Make(editor, OnSelection(editor, (at, range) => Run(at, chosen, range)) with { Types = chosen.StartsInsert ? VimMode.Insert : null, Indents = editor.Selections.Primary.Kind == SelectionKind.Line }, null);
+                OperateOnSelection(editor, chosen, count);
             }
             else if (waiting == chosen)
             {
-                Operate(editor, chosen, Lines, count, indents: true);
+                Operate(editor, chosen, (at, times) => Lines(at, times, chosen), count);
+            }
+        });
+    }
+
+    /**
+    * <summary>
+    * Runs an operator that waits on the cursor's lines, as its last key again does: guu.
+    * </summary>
+    * <param name="chosen">The operator the key belongs to; when another waits, that is dropped.</param>
+    */
+    public void OperateOnLines(VimOperator chosen)
+    {
+        ArgumentNullException.ThrowIfNull(chosen);
+        if (_input.Operator == chosen)
+        {
+            Operate(chosen);
+            return;
+        }
+
+        Command((_, _) => { });
+    }
+
+    /**
+    * <summary>
+    * Runs an operator with a motion of its own, as D does, or on lines without one, as Y
+    * does.
+    * </summary>
+    * <param name="chosen">The operator.</param>
+    * <param name="motion">The motion; null for lines.</param>
+    */
+    public void Operate(VimOperator chosen, VimMotion? motion)
+    {
+        Command((editor, count) =>
+        {
+            if (_input.Operator is null && !editor.IsVisual)
+            {
+                Operate(editor, chosen, (at, times) => motion is null ? Lines(at, times, chosen) : Between(at, motion, times, chosen) is { } range && (chosen != VimOperators.Delete || !range.Spans[0].IsEmpty) ? range : null, count);
+            }
+        });
+    }
+
+    /**
+    * <summary>
+    * Runs an operator on the lines of the Visual selection, or on a block.
+    * </summary>
+    * <param name="chosen">The operator.</param>
+    * <param name="takesBlock">Whether a block stays one; otherwise its lines are taken too.</param>
+    * <param name="toLineEnd">Whether a block is taken up to each line's end.</param>
+    */
+    public void OperateOnSelectedLines(VimOperator chosen, bool takesBlock, bool toLineEnd)
+    {
+        Command((editor, count) =>
+        {
+            if (editor.IsVisual)
+            {
+                Selection selection = editor.Selections.Primary;
+                editor.SelectVisually(takesBlock && selection.Kind == SelectionKind.Block
+                    ? selection with { DesiredCell = toLineEnd ? Selection.EndOfLine : selection.DesiredCell }
+                    : selection with { Kind = SelectionKind.Line });
+                OperateOnSelection(editor, chosen, count);
             }
         });
     }
@@ -162,7 +225,7 @@ public sealed partial class VimEngine
         {
             if (editor.IsVisual)
             {
-                Make(editor, OnSelection(editor, (at, range) => GoToSelection(at, range, after)) with { Types = VimMode.Insert, EndsAtBlock = editor.Selections.Primary.Kind == SelectionKind.Block }, null);
+                Make(editor, OnSelection(editor, (at, range, _) => GoToSelection(at, range, after)) with { Types = VimMode.Insert, EndsAtBlock = editor.Selections.Primary.Kind == SelectionKind.Block }, null);
             }
         });
     }
@@ -287,10 +350,19 @@ public sealed partial class VimEngine
     * <param name="chosen">The operator.</param>
     * <param name="find">Finds the text from the cursor, with a count; null when there is none.</param>
     * <param name="count">The count typed.</param>
-    * <param name="indents">Whether it leaves a line with only its indentation, which goes when nothing is typed after it.</param>
     */
-    private void Operate(Editor editor, VimOperator chosen, Func<Editor, int?, VimRange?> find, int? count, bool indents = false)
+    private void Operate(Editor editor, VimOperator chosen, Func<Editor, int?, VimRange?> find, int? count)
     {
+        if (!chosen.Changes)
+        {
+            if (find(editor, count) is { } copied)
+            {
+                Run(editor, chosen, copied, 1);
+            }
+
+            return;
+        }
+
         Make(
             editor,
             new VimChange((at, times) =>
@@ -300,31 +372,57 @@ public sealed partial class VimEngine
                     return false;
                 }
 
-                Run(at, chosen, range);
+                Run(at, chosen, range, 1);
                 return true;
             })
             {
                 Types = chosen.StartsInsert ? VimMode.Insert : null,
-                Indents = indents,
             },
             count);
     }
 
     /**
     * <summary>
-    * Runs an operator on text, with the cursor first where undo returns it to: where the text
-    * says, or for lines that are changed the second one, since Vim keeps the first.
+    * Runs an operator on the Visual selection.
+    * </summary>
+    * <param name="editor">The editor.</param>
+    * <param name="chosen">The operator.</param>
+    * <param name="count">The count typed, which says how far indenting moves the text.</param>
+    */
+    private void OperateOnSelection(Editor editor, VimOperator chosen, int? count)
+    {
+        if (!chosen.Changes)
+        {
+            Run(editor, chosen, VimRange.Selected(editor), 1);
+            return;
+        }
+
+        Make(editor, OnSelection(editor, (at, range, times) => Run(at, chosen, range, times ?? 1)) with { Types = chosen.StartsInsert ? VimMode.Insert : null }, count);
+    }
+
+    /**
+    * <summary>
+    * Runs an operator on text, which is kept for p when the operator does that, with the
+    * cursor first where undo returns it to: where the text says, or for lines that are
+    * changed the second one, since Vim keeps the first.
     * </summary>
     * <param name="editor">The editor.</param>
     * <param name="chosen">The operator.</param>
     * <param name="range">The text.</param>
+    * <param name="times">How often it does it, when it indents.</param>
     */
-    private static void Run(Editor editor, VimOperator chosen, VimRange range)
+    private void Run(Editor editor, VimOperator chosen, VimRange range, int times)
     {
+        if (chosen.Keeps && (!chosen.Changes || range.Kind != SelectionKind.Character || !range.Spans[0].IsEmpty))
+        {
+            _kept = VimText.Of(editor.Text, range);
+        }
+
+        _leftIndentation = chosen.StartsInsert && range.Kind == SelectionKind.Line;
         bool keepsFirst = chosen.StartsInsert && range.Kind == SelectionKind.Line && range.LastLine > range.FirstLine;
         int origin = keepsFirst ? TextMotions.MoveVertically(editor.Text, range.Origin, 1, null, editor.Options.TabSize).Offset : range.Origin;
         editor.SetSelections(SelectionSet.Caret(origin));
-        chosen.Run(editor, range);
+        chosen.Run(editor, range, times);
     }
 
     /**
@@ -332,20 +430,20 @@ public sealed partial class VimEngine
     * A change to a Visual selection: made again, it is made to as much text from the cursor.
     * </summary>
     * <param name="editor">The editor, with the selection.</param>
-    * <param name="run">Makes the change to the text selected.</param>
+    * <param name="run">Makes the change to the text selected, with a count.</param>
     * <returns>The change.</returns>
     */
-    private static VimChange OnSelection(Editor editor, Action<Editor, VimRange> run)
+    private static VimChange OnSelection(Editor editor, Action<Editor, VimRange, int?> run)
     {
         VimExtent extent = VimExtent.Of(editor);
-        return new VimChange((at, _) =>
+        return new VimChange((at, times) =>
         {
             if (!at.IsVisual)
             {
                 at.SelectVisually(extent.From(at.Text, at.Selections.Primary.Active, at.Options.TabSize));
             }
 
-            run(at, VimRange.Selected(at));
+            run(at, VimRange.Selected(at), times);
             return true;
         });
     }
@@ -373,13 +471,36 @@ public sealed partial class VimEngine
 
     /**
     * <summary>
+    * What a text object at the cursor gives an operator.
+    * </summary>
+    * <param name="editor">The editor.</param>
+    * <param name="named">The object.</param>
+    * <param name="count">The count.</param>
+    * <param name="around">Whether to take what surrounds it too.</param>
+    * <param name="chosen">The operator.</param>
+    * <returns>The text; null when there is none at the cursor.</returns>
+    */
+    private static VimRange? ObjectAt(Editor editor, VimObject named, int? count, bool around, VimOperator chosen)
+    {
+        if (named.Find(new VimObjectQuery(editor, editor.Selections.Primary.Active, null, SelectionKind.Character, count ?? 1, around)) is not { } match)
+        {
+            return null;
+        }
+
+        VimRange range = VimRange.Between(editor.Text, match.Kind, match.Start, match.End, match.TakesLineBreak);
+        return chosen == VimOperators.Delete ? range.WidenedToLines(editor.Text) : range;
+    }
+
+    /**
+    * <summary>
     * The lines an operator typed twice takes: the cursor's, and with a count those below it.
     * </summary>
     * <param name="editor">The editor.</param>
     * <param name="count">The count.</param>
+    * <param name="chosen">The operator.</param>
     * <returns>The lines; null when a count asks for lines below the last one.</returns>
     */
-    private static VimRange? Lines(Editor editor, int? count)
+    private static VimRange? Lines(Editor editor, int? count, VimOperator chosen)
     {
         VimMotionQuery query = QueryAt(editor, count, pastEnd: true);
         VimTarget? last = query.Times > 1 ? VimMotions.MoveLines(query, query.Times - 1) : new VimTarget(query.Cursor);
@@ -388,8 +509,8 @@ public sealed partial class VimEngine
             return null;
         }
 
-        // On one line, the operator first goes to its first character that is not blank, as undo then does
-        int origin = query.Times > 1 ? query.Cursor : Math.Min(query.Cursor, TextMotions.FirstNonBlank(query.Text, query.Cursor));
+        // On one line, the operator first goes to its first character that is not blank, as undo then does; y leaves the cursor
+        int origin = query.Times > 1 || !chosen.Changes ? query.Cursor : Math.Min(query.Cursor, TextMotions.FirstNonBlank(query.Text, query.Cursor));
         return VimRange.Lines(query.Text, origin, query.Text.GetPosition(target.Offset).Line);
     }
 
@@ -523,11 +644,15 @@ public sealed partial class VimEngine
     private void Make(Editor editor, VimChange change, int? count)
     {
         change = change with { Count = count };
+        _leftIndentation = false;
         if (!Begin(editor, change))
         {
             editor.Buffer.History.EndGroup();
+            return;
         }
-        else if (change.Types is { } mode)
+
+        change = change with { Indents = change.Indents || _leftIndentation };
+        if (change.Types is { } mode)
         {
             _typing = new VimTyping(change);
             _mode = mode;

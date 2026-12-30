@@ -9,7 +9,7 @@ suite's expected results are only right when Vim agrees, so run it after adding 
 
     python3 tests/vim/compare_with_vim.py
 
-Vim runs without the user's configuration, with 'autoindent' on, and changes no file outside
+Vim runs without the user's configuration, with 'autoindent' on and 'joinspaces' off, and changes no file outside
 a temporary folder.
 """
 
@@ -28,7 +28,7 @@ CASE = re.compile(r'\[InlineData\("((?:[^"\\]|\\.)*)", "((?:[^"\\]|\\.)*)", "((?
 
 # Runs each case in a buffer of its own, whose text undo cannot take away, and writes what is left
 SCRIPT = r"""
-set nocompatible encoding=utf-8 autoindent backspace=indent,eol,start whichwrap=b,s tabstop=4 shiftwidth=4 expandtab noswapfile
+set nocompatible encoding=utf-8 autoindent backspace=indent,eol,start whichwrap=b,s tabstop=4 shiftwidth=4 expandtab nojoinspaces noswapfile
 let results = []
 for case in json_decode(join(readfile('cases.json'), ''))
   enew!
@@ -37,6 +37,7 @@ for case in json_decode(join(readfile('cases.json'), ''))
   set undolevels=1000
   call setcursorcharpos(case.line, case.column)
   call setcharsearch(#{char: ''})
+  call setreg('"', [])
   call feedkeys(eval(case.keys), 'xt')
   call add(results, #{lines: getline(1, '$'), line: line('.'), column: charcol('.')})
 endfor

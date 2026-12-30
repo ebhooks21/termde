@@ -2,8 +2,8 @@
 * VimCommands.cs
 * Author: Eric Hooks, 2026
 * Purpose: Vim mode as commands: turning it on and off (also in the View menu), its motions,
-* operators, and scrolling, the ways into its other modes and back, x, undo, redo, and ., with the keys the
-* preset vim binds them to.
+* operators, text objects, and scrolling, the ways into its other modes and back, the changes
+* that are not operators, undo, redo, and ., with the keys the preset vim binds them to.
 */
 
 using Termde.Core.Configuration;
@@ -58,11 +58,17 @@ public sealed class VimCommands(VimEngine engine, IWorkbench workbench, SettingC
     /** <summary>When a command waits for a character.</summary> */
     private const string AwaitsCharacter = $"{Workbench.EditorTextFocusKey} && {VimContextKeys.State} == {VimModes.WaitingForCharacter}";
 
+    /** <summary>When an operator waits for the text it acts on.</summary> */
+    private const string OperatorWaits = $"{Workbench.EditorTextFocusKey} && {VimContextKeys.State} == operatorPending";
+
+    /** <summary>When a text object can be named.</summary> */
+    private const string TakesObjects = $"{Workbench.EditorTextFocusKey} && ({VimContextKeys.State} == operatorPending || {VimContextKeys.IsVisual})";
+
     /** <summary>When 0 is the motion, not a digit of a count.</summary> */
     private const string WithoutCount = $"{TakesCommands} && !{VimContextKeys.HasCount}";
 
     /** <summary>The keys that are bound in every preset, or edit, and are no character to find.</summary> */
-    private static readonly string[] NotCharacters = ["enter", "backspace", "delete", "shift+tab", "left", "right", "up", "down", "home", "end", "pageup", "pagedown", "ctrl+home", "ctrl+end"];
+    private static readonly string[] NotCharacters = ["backspace", "delete", "shift+tab", "left", "right", "up", "down", "home", "end", "pageup", "pagedown", "ctrl+home", "ctrl+end"];
 
     /** <summary>How long the status bar says that Vim mode was turned on or off.</summary> */
     private static readonly TimeSpan MessageDuration = TimeSpan.FromSeconds(5);
@@ -94,6 +100,27 @@ public sealed class VimCommands(VimEngine engine, IWorkbench workbench, SettingC
         ("vim.findAgain", "Find Character Again", TakesCommands, [";"], () => engine.FindAgain(opposite: false)),
         ("vim.findAgainBack", "Find Character Again, Other Way", TakesCommands, [","], () => engine.FindAgain(opposite: true)),
         ("vim.takeTab", "Take Tab as Character", AwaitsCharacter, ["tab"], () => engine.TakeCharacter("\t")),
+        ("vim.takeEnter", "Take Enter as Character", AwaitsCharacter, ["enter"], () => engine.TakeCharacter("\n")),
+        ("vim.innerObject", "Inside Text Object", TakesObjects, ["i"], () => engine.SelectObject(around: false)),
+        ("vim.aroundObject", "Around Text Object", TakesObjects, ["a"], () => engine.SelectObject(around: true)),
+        ("vim.putAfter", "Put After Cursor", InNormalOrVisual, ["p"], () => engine.Put(after: true)),
+        ("vim.putBefore", "Put Before Cursor", InNormalOrVisual, ["P"], () => engine.Put(after: false)),
+        ("vim.replaceCharacter", "Replace Character", InNormalOrVisual, ["r"], engine.ReplaceCharacter),
+        ("vim.swapCharacterCase", "Swap Case of Character", InNormal, ["~"], engine.SwapCase),
+        ("vim.joinLines", "Join Lines", InNormalOrVisual, ["J"], () => engine.JoinLines(spaces: true)),
+        ("vim.joinLinesAsTheyAre", "Join Lines Without Spaces", InNormalOrVisual, ["g J"], () => engine.JoinLines(spaces: false)),
+        ("vim.deleteCharacterBefore", "Delete Character Before Cursor", InNormal, ["X"], () => engine.Operate(VimOperators.Delete, VimMotions.Left)),
+        ("vim.deleteToLineEnd", "Delete to Line End", InNormal, ["D"], () => engine.Operate(VimOperators.Delete, VimMotions.LineEnd)),
+        ("vim.changeToLineEnd", "Change to Line End", InNormal, ["C"], () => engine.Operate(VimOperators.Change, VimMotions.LineEnd)),
+        ("vim.yankLine", "Yank Line", InNormal, ["Y"], () => engine.Operate(VimOperators.Yank, null)),
+        ("vim.changeCharacter", "Change Character", InNormal, ["s"], () => engine.Operate(VimOperators.Change, VimMotions.Right)),
+        ("vim.changeLine", "Change Line", InNormal, ["S"], () => engine.Operate(VimOperators.Change, null)),
+        ("vim.changeSelection", "Change Selection", InVisual, ["s"], () => engine.Operate(VimOperators.Change)),
+        ("vim.deleteSelectedLines", "Delete Selected Lines", InVisual, ["X"], () => engine.OperateOnSelectedLines(VimOperators.Delete, takesBlock: true, toLineEnd: false)),
+        ("vim.deleteSelectionToLineEnd", "Delete Selected Lines or Block to Line End", InVisual, ["D"], () => engine.OperateOnSelectedLines(VimOperators.Delete, takesBlock: true, toLineEnd: true)),
+        ("vim.changeSelectionToLineEnd", "Change Selected Lines or Block to Line End", InVisual, ["C"], () => engine.OperateOnSelectedLines(VimOperators.Change, takesBlock: true, toLineEnd: true)),
+        ("vim.changeSelectedLines", "Change Selected Lines", InVisual, ["S", "R"], () => engine.OperateOnSelectedLines(VimOperators.Change, takesBlock: false, toLineEnd: false)),
+        ("vim.yankSelectedLines", "Yank Selected Lines", InVisual, ["Y"], () => engine.OperateOnSelectedLines(VimOperators.Yank, takesBlock: true, toLineEnd: false)),
         ("vim.cancelCharacter", "Cancel Waiting for Character", AwaitsCharacter, NotCharacters, engine.CancelCharacter),
         ("vim.scrollHalfPageDown", "Scroll Down Half a Page", TakesCommands, ["ctrl+d"], () => engine.ScrollHalfPage(up: false)),
         ("vim.scrollHalfPageUp", "Scroll Up Half a Page", TakesCommands, ["ctrl+u"], () => engine.ScrollHalfPage(up: true)),
@@ -126,6 +153,10 @@ public sealed class VimCommands(VimEngine engine, IWorkbench workbench, SettingC
         foreach (VimOperator action in VimOperators.All)
         {
             yield return Command(action.Id, action.Title, TakesCommands, () => engine.Operate(action));
+            if (action.Keys.Length > 1)
+            {
+                yield return Command(OnLines(action), $"{action.Title} of Line", OperatorWaits, () => engine.OperateOnLines(action));
+            }
         }
 
         foreach ((string id, string title, string when, string[] _, Action run) in _commands)
@@ -146,6 +177,8 @@ public sealed class VimCommands(VimEngine engine, IWorkbench workbench, SettingC
         [
             .. VimMotions.All.SelectMany(motion => Bind(motion.Id, motion == VimMotions.LineStart ? WithoutCount : TakesCommands, motion.Keys)),
             .. VimOperators.All.SelectMany(action => Bind(action.Id, TakesCommands, action.Keys)),
+            .. VimOperators.All.SelectMany(action => Bind(action.Id, InVisual, action.VisualKeys)),
+            .. VimOperators.All.Where(action => action.Keys.Length > 1).SelectMany(action => Bind(OnLines(action), OperatorWaits, action.LastKey)),
             .. _commands.SelectMany(command => Bind(command.Id, command.When, command.Keys)),
         ];
     }
@@ -155,6 +188,19 @@ public sealed class VimCommands(VimEngine engine, IWorkbench workbench, SettingC
     {
         // After what the window shows
         yield return new MenuItemDefinition { Menu = Menus.View, Command = ToggleId, Title = "Vim Mode", Group = 20, Order = 500 };
+    }
+
+    /**
+    * <summary>
+    * The command that gives an operator of two keys the cursor's line by its second one, as
+    * the u after gu does.
+    * </summary>
+    * <param name="action">The operator.</param>
+    * <returns>The command's id.</returns>
+    */
+    private static string OnLines(VimOperator action)
+    {
+        return $"{action.Id}Line";
     }
 
     /**
