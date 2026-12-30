@@ -50,6 +50,7 @@ keys.sequence-timeout = 500
 | `editor.primary-selection` | `true` or `false` | `true` | Whether text selected with the mouse goes to the primary selection, and a middle click pastes it, as in other X11 and Wayland programs ([editor.md](editor.md#the-clipboard)) |
 | `editor.cursor-style` | text: `bar`, `block`, or `underline` | `"bar"` | The text cursor's shape |
 | `editor.cursor-blink` | `true` or `false` | `true` | Whether the text cursor blinks |
+| `workbench.colorscheme` | text | `"default"` | The colorscheme: `default` for the terminal's own colors, `default-dark`, `default-light`, `high-contrast`, or the name of a file in `~/.config/termde/colorschemes/`; Edit > Colorscheme shows each as you move through them ([colorschemes.md](colorschemes.md)) |
 | `workbench.icon-style` | text: `unicode`, `nerd-font`, or `ascii` | `"unicode"` | How icons are drawn: plain Unicode symbols, which every font has; Nerd Font glyphs, which need a Nerd Font as the terminal's font or its fallback (`findings/0012`); or ASCII letters ([workbench.md](workbench.md#icon-bar)) |
 | `explorer.hide-git-ignored` | `true` or `false` | `false` | Whether the Explorer leaves out the files and folders git ignores, which it otherwise shows dimmed ([explorer.md](explorer.md)) |
 | `explorer.auto-reveal` | `true` or `false` | `true` | Whether the Explorer selects the active editor's file whenever another editor comes to the top, expanding the folders down to it |
