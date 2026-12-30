@@ -265,6 +265,28 @@ public sealed partial class Editor : IDisposable
 
     /**
     * <summary>
+    * Scrolls the view to a place without moving the selections, as when termde starts again
+    * where it was: the line at the top, which of its rows is at the top when soft wrap
+    * breaks it, and the cell at the text's left edge. A place outside the text is brought
+    * into it; the row waits for the editor to have a width, since rows depend on it.
+    * </summary>
+    * <param name="topLine">The line at the top, from zero.</param>
+    * <param name="topRow">Which of its rows is at the top, from zero.</param>
+    * <param name="leftCell">The cell at the text's left edge, from zero; none with soft wrap.</param>
+    */
+    public void ScrollTo(int topLine, int topRow, int leftCell)
+    {
+        ThrowIfDisposed();
+        Update(() =>
+        {
+            (_topLine, _topRow, _leftCell) = (topLine, topRow, leftCell);
+            ClampScroll();
+            NotifyChanged();
+        });
+    }
+
+    /**
+    * <summary>
     * Places a single cursor at a cell of the editor, as a click does: on a character, before
     * it; right of a line's end, at its end; below the last line, at the text's end.
     * </summary>
@@ -536,14 +558,17 @@ public sealed partial class Editor : IDisposable
     /**
     * <summary>
     * Keeps the scroll position in the text after an edit or a resize: the top line in it,
-    * the top row in that line's rows, and no sideways scroll with soft wrap.
+    * the top row in that line's rows (once the editor has a width), and no sideways scroll
+    * with soft wrap.
     * </summary>
     */
     private void ClampScroll()
     {
         EditorOptions options = Options;
         _topLine = Math.Clamp(_topLine, 0, Text.LineCount - 1);
-        _topRow = Math.Clamp(_topRow, 0, RowCount(_topLine, options) - 1);
+
+        // Without a width, a wrapped line's rows are not known: its row stays until there is one
+        _topRow = options.SoftWrap && TextWidth(options) == 0 ? Math.Max(0, _topRow) : Math.Clamp(_topRow, 0, RowCount(_topLine, options) - 1);
         _leftCell = options.SoftWrap ? 0 : Math.Max(0, _leftCell);
     }
 
