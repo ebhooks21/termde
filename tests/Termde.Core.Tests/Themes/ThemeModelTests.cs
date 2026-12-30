@@ -164,4 +164,40 @@ public sealed class ThemeModelTests
         Assert.Equal(new ThemeStyle { Foreground = ThemeColor.Red, Background = ThemeColor.Blue, Bold = true }, theme.Resolve("text.error", "notification"));
         Assert.Equal(theme.Resolve("notification"), theme.Resolve(string.Empty, "notification"));
     }
+
+    /**
+    * <summary>
+    * A token drawn over another takes the parents they share from the one below, so a style
+    * set on a parent does not cover the layer's: a mark on the active tab keeps the tab's
+    * background, line numbers the gutter's, and a selection the current line's
+    * (finding 0030).
+    * </summary>
+    */
+    [Fact]
+    public void SharedParentsComeFromTheLayerBelow()
+    {
+        Theme theme = new("test", new Dictionary<string, ThemeStyle>
+        {
+            ["editor"] = new() { Foreground = ThemeColor.White, Background = ThemeColor.Indexed(234) },
+            ["editor.gutter"] = new() { Background = ThemeColor.Indexed(236) },
+            ["editor.line-number"] = new() { Foreground = ThemeColor.BrightBlack },
+            ["editor.line-number.current"] = new() { Bold = true },
+            ["editor.current-line"] = new() { Background = ThemeColor.Indexed(235) },
+            ["editor.selection"] = new() { Underline = true },
+            ["tabs"] = new() { Foreground = ThemeColor.BrightBlack, Background = ThemeColor.Black },
+            ["tabs.active"] = new() { Foreground = ThemeColor.Default, Background = ThemeColor.Blue },
+            ["tabs.disk-changed"] = new() { Foreground = ThemeColor.Yellow },
+        });
+
+        Assert.Equal(new ThemeStyle { Foreground = ThemeColor.Default, Background = ThemeColor.Blue }, theme.Resolve("tabs.modified", "tabs.active", "editor"));
+        Assert.Equal(new ThemeStyle { Foreground = ThemeColor.Yellow, Background = ThemeColor.Blue }, theme.Resolve("tabs.disk-changed", "tabs.active", "editor"));
+        Assert.Equal(new ThemeStyle { Foreground = ThemeColor.Yellow, Background = ThemeColor.Black }, theme.Resolve("tabs.disk-changed", "tabs", "editor"));
+        Assert.Equal(new ThemeStyle { Foreground = ThemeColor.BrightBlack, Background = ThemeColor.Indexed(236), Bold = true }, theme.Resolve("editor.line-number.current", "editor.gutter"));
+        Assert.Equal(new ThemeStyle { Foreground = ThemeColor.White, Background = ThemeColor.Indexed(235), Underline = true }, theme.Resolve("editor.selection", "editor.current-line", "editor"));
+
+        // Over what they share nothing with, tokens bring everything their parents set
+        Assert.Equal(theme.Resolve("tabs"), theme.Resolve("tabs.modified", "editor"));
+        Assert.Equal(theme.Resolve("editor.current-line"), theme.Resolve("editor", "editor.current-line", string.Empty));
+        Assert.Equal(theme.Resolve("tabs"), theme.Resolve("tabs", "tab", string.Empty));
+    }
 }

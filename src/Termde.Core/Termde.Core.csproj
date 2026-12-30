@@ -33,6 +33,11 @@ Purpose: The headless editor engine: buffers, editing, modes, commands, workspac
     <EmbeddedResource Include="Languages\Packages\**\*.json" LogicalName="termde/languages/$([System.String]::Copy('%(RecursiveDir)').Replace('\', '/'))%(Filename)%(Extension)" />
   </ItemGroup>
 
+  <!-- termde's own colorschemes, written as the user's are -->
+  <ItemGroup>
+    <EmbeddedResource Include="Themes\Colorschemes\*.toml" LogicalName="termde/colorschemes/%(Filename)%(Extension)" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\Termde.Sdk\Termde.Sdk.csproj" />
   </ItemGroup>

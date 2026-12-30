@@ -19,6 +19,7 @@ using Termde.Core.Configuration;
 using Termde.Core.Keymaps;
 using Termde.Core.Platform;
 using Termde.Core.Sessions;
+using Termde.Core.Themes;
 using Termde.Core.Threading;
 using Termde.Core.Workspaces;
 using Termde.Sdk.Commands;
@@ -178,7 +179,8 @@ internal static partial class Program
     {
         ConfigurationFiles files = services.GetRequiredService<ConfigurationFiles>();
         WorkspaceService workspace = services.GetRequiredService<WorkspaceService>();
-        IReadOnlyList<ConfigurationProblem> problems = [.. workspace.Problems, .. services.GetRequiredService<ConfigurationService>().GetProblems()];
+        Colorscheme? scheme = services.GetRequiredService<ColorschemeService>().Scheme;
+        IReadOnlyList<ConfigurationProblem> problems = [.. workspace.Problems, .. services.GetRequiredService<ConfigurationService>().GetProblems(), .. scheme?.Problems ?? []];
         if (workspace.IsWorkspace)
         {
             string trust = workspace.IsTrusted ? "trusted"
@@ -199,6 +201,13 @@ internal static partial class Program
                 : null));
 
         output.WriteLine();
+        if (scheme is not null && scheme.Name != ThemeService.DefaultThemeName)
+        {
+            string where = scheme.Location is null ? "not found" : scheme.IsBundled ? "bundled" : scheme.Location;
+            output.WriteLine($"Colorscheme {scheme.Name}: {where}{(scheme.IsUsable ? string.Empty : ", not used")}");
+            output.WriteLine();
+        }
+
         foreach (ConfigurationProblem problem in problems)
         {
             output.WriteLine(problem.ToString());

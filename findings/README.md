@@ -38,7 +38,7 @@ Errors and issues found during development, one file per finding, so they can be
 | [0027](0027-filesystemwatcher-inotify-instance-each.md) | Each FileSystemWatcher takes an inotify instance of its own on Linux | Resolved |
 | [0028](0028-unicode-icons-from-fallback-fonts.md) | The first Unicode icons were drawn from fallback fonts and looked small | Resolved |
 | [0029](0029-spectre-tui-shows-cursor-before-moving-it.md) | Spectre.Tui shows the cursor before moving it, and leaves it on while drawing | Resolved |
-| [0030](0030-layered-tokens-bring-their-parents-styles.md) | A token drawn over another brings its parents' styles, which win over the layer | Open |
+| [0030](0030-layered-tokens-bring-their-parents-styles.md) | A token drawn over another brings its parents' styles, which win over the layer | Resolved |
 | [0031](0031-reload-reported-modified-then-saved.md) | Reloading an unmodified buffer reported it modified, then saved | Resolved |
 | [0032](0032-bindings-differing-by-arguments-read-alike.md) | Bindings of one command that differ only in their arguments read alike in the key bindings report | Resolved |
 | [0033](0033-ctrl-q-fallback-quits-from-a-dialog.md) | Ctrl+Q's fallback quit termde while a dialog was open | Resolved |
@@ -59,3 +59,4 @@ Errors and issues found during development, one file per finding, so they can be
 | [0048](0048-first-lines-of-a-language-ran-out-of-time.md) | A language's first lines ran out of time on a busy machine | Resolved |
 | [0049](0049-loading-a-grammar-held-the-editor-up.md) | Loading a grammar held the editor up | Resolved |
 | [0050](0050-explorer-test-checked-the-selection-too-early.md) | An Explorer test checked the selection before the command made it | Resolved |
+| [0051](0051-sixteen-color-terminals-were-sent-256-colors.md) | Terminals with 16 colors were sent 256-color codes | Resolved |

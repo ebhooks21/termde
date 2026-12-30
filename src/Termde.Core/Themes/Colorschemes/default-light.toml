@@ -1,0 +1,142 @@
+# default-light.toml
+# Author: Eric Hooks, 2026
+# Purpose: termde's light colorscheme, on a near-white background, and the one to extend for a
+# light colorscheme of your own: it gives every part of termde a color.
+
+[meta]
+name = "Default Light"
+
+[palette]
+# Backgrounds: the bars and panels around the editor, the editor, what is raised over it, and what is selected
+shade = "#eceef2"
+bg = "#fbfbfc"
+raised = "#e0e3e9"
+selection = "#c4e0ff"
+# Text, from the darkest
+bright = "#14171c"
+fg = "#2f343d"
+soft = "#4d5463"
+grey = "#5c6472"
+line = "#7f8796"
+# Colors
+red = "#b3202c"
+orange = "#8f4a00"
+yellow = "#775600"
+green = "#2b6a1c"
+cyan = "#00636f"
+blue = "#0b57b0"
+magenta = "#8a2ba8"
+
+[ui]
+"editor" = { fg = "fg", bg = "bg" }
+"editor.gutter" = { fg = "grey" }
+"editor.line-number" = { fg = "grey" }
+"editor.line-number.current" = { fg = "bright", bold = true }
+"editor.current-line" = { bg = "raised" }
+"editor.selection" = { fg = "bright", bg = "selection" }
+"editor.control-character" = { fg = "cyan" }
+"editor.find-match" = { fg = "bright", bg = "#f2cf63" }
+"editor.bracket-match" = { fg = "yellow", bold = true, underline = true }
+"editor.find" = { fg = "fg", bg = "shade" }
+"editor.find.field" = { fg = "bright", underline = true }
+"editor.find.toggle" = { fg = "shade", bg = "blue" }
+"editor.find.selected" = { bold = true, underline = true }
+
+"tabs" = { fg = "soft", bg = "shade" }
+"tabs.active" = { fg = "shade", bg = "blue", bold = true }
+"tabs.disk-changed" = { italic = true }
+
+"menubar" = { fg = "fg", bg = "raised" }
+"menubar.mnemonic" = { underline = true }
+"menu" = { fg = "fg", bg = "shade" }
+"menu.selected" = { fg = "bright", bg = "selection" }
+"menu.disabled" = { fg = "grey" }
+"menu.keys" = { fg = "yellow" }
+
+"dialog" = { fg = "fg", bg = "shade" }
+"dialog.border" = { fg = "blue" }
+"dialog.selected" = { fg = "bright", bg = "selection" }
+"dialog.match" = { fg = "cyan", bold = true }
+
+"iconbar" = { fg = "soft", bg = "shade" }
+"iconbar.item" = { fg = "grey" }
+"iconbar.item.active" = { fg = "bright", bold = true }
+"iconbar.selected" = { fg = "bright", bg = "selection" }
+
+"sidepanel" = { fg = "fg", bg = "shade" }
+"sidepanel.title" = { fg = "bright", bold = true }
+"bottompanel" = { fg = "fg", bg = "shade" }
+"bottompanel.title" = { fg = "bright", bold = true }
+
+"tree.selected" = { fg = "bright", bg = "selection" }
+"tree.selected.inactive" = { bg = "raised", bold = true }
+"explorer.folder" = { fg = "blue", bold = true }
+"explorer.ignored" = { fg = "grey" }
+
+"border" = { fg = "line" }
+"border.focused" = { fg = "blue" }
+
+"text.heading" = { fg = "bright", bold = true }
+"text.muted" = { fg = "soft" }
+"text.keys" = { fg = "yellow", bold = true }
+"text.error" = { fg = "red" }
+"text.warning" = { fg = "orange" }
+
+"statusbar" = { fg = "fg", bg = "raised" }
+"statusbar.pending-keys" = { fg = "yellow", bold = true }
+"statusbar.message" = { fg = "bright", bold = true }
+"statusbar.mode" = { fg = "shade", bg = "blue", bold = true }
+"commandline" = { fg = "fg", bg = "bg" }
+
+"notification" = { fg = "fg", bg = "shade" }
+"notification.info" = { fg = "cyan" }
+"notification.warning" = { fg = "orange" }
+"notification.error" = { fg = "red" }
+
+[syntax]
+"comment" = { fg = "grey", italic = true }
+"string" = { fg = "green" }
+"string.regexp" = { fg = "orange" }
+"constant" = { fg = "orange" }
+"constant.language" = { fg = "orange" }
+"constant.character.escape" = { fg = "cyan" }
+"keyword" = { fg = "magenta" }
+"keyword.control" = { fg = "magenta" }
+"keyword.operator" = { fg = "fg" }
+"keyword.operator.new" = { fg = "magenta" }
+"keyword.operator.expression" = { fg = "magenta" }
+"keyword.operator.wordlike" = { fg = "magenta" }
+"storage" = { fg = "magenta" }
+"variable.language" = { fg = "red" }
+"entity.name.function" = { fg = "blue" }
+"entity.name.type" = { fg = "yellow" }
+"entity.name.tag" = { fg = "red" }
+"entity.other.attribute-name" = { fg = "orange" }
+"entity.other.inherited-class" = { fg = "yellow" }
+"support.function" = { fg = "blue" }
+"support.class" = { fg = "yellow" }
+"support.type" = { fg = "cyan" }
+"markup.heading" = { fg = "blue", bold = true }
+"markup.inline.raw" = { fg = "green" }
+"markup.inserted" = { fg = "green" }
+"markup.deleted" = { fg = "red" }
+"markup.changed" = { fg = "yellow" }
+"invalid" = { fg = "red", underline = true }
+
+[ansi]
+black = "bright"
+red = "red"
+green = "green"
+yellow = "yellow"
+blue = "blue"
+magenta = "magenta"
+cyan = "cyan"
+white = "raised"
+bright-black = "grey"
+bright-red = "#c93a45"
+bright-green = "#3a7d2a"
+bright-yellow = "#8c6a0c"
+bright-blue = "#2b70c9"
+bright-magenta = "#a047bd"
+bright-cyan = "#167884"
+bright-white = "bg"

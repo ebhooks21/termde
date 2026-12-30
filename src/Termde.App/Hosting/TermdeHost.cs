@@ -208,6 +208,7 @@ internal static class TermdeHost
         services.AddSingleton<ICommandContributor>(services => services.GetRequiredService<WorkspaceCommands>());
         services.AddSingleton<SettingsEditor>();
         services.AddSingleton<ICommandContributor>(services => services.GetRequiredService<SettingsEditor>());
+        services.AddSingleton<ICommandContributor>(services => services.GetRequiredService<ColorschemePicker>());
 
         // Registers the contributed commands when the host starts, before the frontend runs
         services.AddHostedService<CommandRegistration>();
@@ -262,6 +263,7 @@ internal static class TermdeHost
 
         // After the dialogs', so Enter and Space change the setting selected in the settings list rather than choose it
         services.AddSingleton<IKeyBindingContributor>(services => services.GetRequiredService<SettingsEditor>());
+        services.AddSingleton<IKeyBindingContributor>(services => services.GetRequiredService<ColorschemePicker>());
 
         // After the menus' and the editor's, so the find bar's keys (Alt+W, Escape) come first where they apply
         services.AddSingleton<IKeyBindingContributor>(services => services.GetRequiredService<FindCommands>());
@@ -365,6 +367,13 @@ internal static class TermdeHost
         services.AddSingleton<IThemeTokenContributor, SyntaxThemeTokens>();
         services.AddSingleton<ThemeService>();
         services.AddSingleton<IThemeService>(services => services.GetRequiredService<ThemeService>());
+        services.AddSingleton(services => new ColorschemeCatalog(
+            services.GetRequiredService<IAppDirectories>().ConfigDirectory,
+            services.GetRequiredService<ConfigurationFiles>(),
+            services.GetRequiredService<IThemeService>()));
+        services.AddSingleton(services => new ColorSupport(services.GetRequiredService<TerminalColors>().ShowsColors));
+        services.AddSingleton<ColorschemeService>();
+        services.AddSingleton<ColorschemePicker>();
         services.AddSingleton<Workbench>();
         services.AddSingleton<IWorkbench>(services => services.GetRequiredService<Workbench>());
         services.AddSingleton<IDialogService>(services => services.GetRequiredService<Workbench>());
@@ -392,6 +401,7 @@ internal static class TermdeHost
         services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<KeyBindingsView>());
         services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<WorkspaceCommands>());
         services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<SettingsEditor>());
+        services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<ColorschemePicker>());
         services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<ExtensionHost>());
 
         // Adds the items when the host starts; they show while their commands are registered
