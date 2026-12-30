@@ -168,6 +168,12 @@ public static class StyleTokens
     /** <summary>Where the editor area's view is, in the status bar: its line and column, or the lines shown.</summary> */
     public const string StatusBarPosition = "statusbar.position";
 
+    /** <summary>The indentation in effect in the editor the editor area shows, in the status bar, such as Spaces: 4.</summary> */
+    public const string StatusBarIndentation = "statusbar.indentation";
+
+    /** <summary>The file type of the file the editor area shows, in the status bar.</summary> */
+    public const string StatusBarFileType = "statusbar.file-type";
+
     /** <summary>The encoding and line ending of the file the editor area shows, in the status bar.</summary> */
     public const string StatusBarEncoding = "statusbar.encoding";
 

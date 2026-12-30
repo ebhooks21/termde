@@ -23,9 +23,9 @@ named on the command line, its gutter, the text cursor's place and shape, keys a
 that move it, a drag that selects, the wheel, and the cursor hidden while another region has
 the focus), tabs (several files in tabs, scrolling in a narrow window, Ctrl+Left and
 Ctrl+Right, clicks that show and close tabs, and a middle click), and the status bar (the
-file from the workspace folder, the cursor's line and column, the encoding and line ending,
-a path shortened in a narrow window, and the read-only and modified markers after the
-terminal regains the focus), the menu bar (its titles, F10, Alt with a letter, the arrows,
+file from the workspace folder, the cursor's line and column, the indentation and file
+type, the encoding and line ending, a path shortened in a narrow window, and the read-only
+and modified markers after the terminal regains the focus), the menu bar (its titles, F10, Alt with a letter, the arrows,
 Enter, and Escape, clicks on titles and items, and a click outside a menu), and a dialog
 (the question about a file changed on disk while its buffer had unsaved changes: its place,
 its buttons, the keys and clicks that answer it, and the keys it holds back), editing with
@@ -727,7 +727,7 @@ if started(t, "editor"):
     # the cursor's line of the 60 and its column at the right of the status bar
     TEXT = EDITOR + 6
     report("a file named on the command line opens in an editor, in its tab, with line numbers and the cursor's place in the status bar",
-           t.wait_for_screen(lambda s: s.part(1, EDITOR) == " notes.txt ×" and s.line(23).endswith("Ln 1/60 1% │ 1:1 │ UTF-8 LF")
+           t.wait_for_screen(lambda s: s.part(1, EDITOR) == " notes.txt ×" and s.line(23).endswith("Ln 1/60 1% │ 1:1 │ Tabs: 4 │ Plain Text │ UTF-8 LF")
                              and s.part(2, EDITOR) == "    1 first line" and s.part(3, EDITOR) == "    2     second"
                              and s.color(EDITOR + 4, 2) is None and s.color(EDITOR + 4, 3) == BRIGHT_BLACK))
     report("the cursor shows as a blinking bar before the first character, moved there before it was shown",
@@ -735,20 +735,20 @@ if started(t, "editor"):
            and b"\x1b[3;%dH\x1b[?25h" % (TEXT + 1) in t.output and b"\x1b[?25h\x1b[3;" not in t.output)
     t.send(b"\x1b[B\x1b[F")  # down, end
     report("Down and End move it to the end of the line, its column counted in cells past the tab",
-           t.wait_for_screen(lambda s: s.line(23).endswith("Ln 2/60 3% │ 2:11 │ UTF-8 LF") and s.cursor() == (TEXT + 10, 3)))
+           t.wait_for_screen(lambda s: s.line(23).endswith("Ln 2/60 3% │ 2:11 │ Tabs: 4 │ Plain Text │ UTF-8 LF") and s.cursor() == (TEXT + 10, 3)))
     t.send(b"\x1b[1;5F")  # ctrl+end
     report("Ctrl+End scrolls to the last line, at the bottom",
-           t.wait_for_screen(lambda s: s.line(23).endswith("Ln 60/60 100% │ 60:1 │ UTF-8 LF") and s.part(2, EDITOR) == "   40 line 40"
+           t.wait_for_screen(lambda s: s.line(23).endswith("Ln 60/60 100% │ 60:1 │ Tabs: 4 │ Plain Text │ UTF-8 LF") and s.part(2, EDITOR) == "   40 line 40"
                              and s.part(21, EDITOR) == "   59 line 59" and s.cursor() == (TEXT, 22)))
     t.send(b"\x1b[1;5H")  # ctrl+home
     t.send(mouse(0, TEXT + 2, 4) + mouse(32, TEXT + 4, 5) + mouse(0, TEXT + 4, 5, release=True))
     report("a click places the cursor and a drag selects, in reverse video",
-           t.wait_for_screen(lambda s: s.line(23).endswith("Ln 4/60 6% │ 4:5 │ UTF-8 LF") and s.cursor() == (TEXT + 4, 5)
+           t.wait_for_screen(lambda s: s.line(23).endswith("Ln 4/60 6% │ 4:5 │ Tabs: 4 │ Plain Text │ UTF-8 LF") and s.cursor() == (TEXT + 4, 5)
                              and s.is_reversed(TEXT + 2, 4) and s.is_reversed(TEXT + 3, 5) and not s.is_reversed(TEXT + 4, 5)
                              and not s.is_reversed(TEXT + 1, 4)))
     t.send(mouse(65, TEXT, 10))
     report("the wheel scrolls the editor without moving the cursor",
-           t.wait_for_screen(lambda s: s.part(2, EDITOR) == "    4 line 4" and s.line(23).endswith("Ln 4/60 6% │ 4:5 │ UTF-8 LF") and s.cursor() == (TEXT + 4, 2)))
+           t.wait_for_screen(lambda s: s.part(2, EDITOR) == "    4 line 4" and s.line(23).endswith("Ln 4/60 6% │ 4:5 │ Tabs: 4 │ Plain Text │ UTF-8 LF") and s.cursor() == (TEXT + 4, 2)))
     t.send(b"\x1b[17~")  # f6
     report("the cursor hides while another region has the focus", t.wait_for_screen(lambda s: s.cursor() is None and s.color(ICON_BAR_BORDER, 5) == CYAN))
     t.write_config('[editor]\ncursor-style = "block"\ncursor-blink = false\nline-numbers = "relative"\n')
@@ -769,11 +769,11 @@ if started(t, "editing"):
     t.send(b"Hi\r")
     report("typed keys go in at the cursor in order, Enter breaks the line, and the tab shows unsaved changes",
            t.wait_for_screen(lambda s: s.part(2, EDITOR) == "    1 Hi" and s.part(3, EDITOR) == "    2 foo bar" and s.part(1, EDITOR) == " e.txt ●"
-                             and s.line(23).endswith("Ln 2/3 66% │ 2:1 │ UTF-8 LF")))
+                             and s.line(23).endswith("Ln 2/3 66% │ 2:1 │ Spaces: 4 │ Plain Text │ UTF-8 LF")))
     t.send(b"\x1b[1;5B\x1b[1;2F")  # ctrl+down, shift+end
     report("Ctrl+Down moves by a word and Shift+End selects to the line's end",
            t.wait_for_screen(lambda s: s.is_reversed(TEXT + 3, 3) and s.is_reversed(TEXT + 6, 3) and not s.is_reversed(TEXT + 2, 3)
-                             and s.cursor() == (TEXT + 7, 3) and s.line(23).endswith("Ln 2/3 66% │ 2:8 │ UTF-8 LF")))
+                             and s.cursor() == (TEXT + 7, 3) and s.line(23).endswith("Ln 2/3 66% │ 2:8 │ Spaces: 4 │ Plain Text │ UTF-8 LF")))
     t.send(b"\x7f")  # backspace
     report("Backspace deletes the selection", t.wait_for_screen(lambda s: s.part(3, EDITOR) == "    2 foo"))
     t.send(b"\x1a\x1a\x1a")  # ctrl+z three times
@@ -800,7 +800,7 @@ if started(t, "editing"):
     report("Ctrl+G asks for a line", t.wait_for_screen(lambda s: "┌─ Go to Line ─" in s.text()))
     t.send(b"2\r")
     report("the line typed takes the cursor there",
-           t.wait_for_screen(lambda s: "Go to Line" not in s.text() and s.line(23).endswith("Ln 2/2 100% │ 2:1 │ UTF-8 LF")))
+           t.wait_for_screen(lambda s: "Go to Line" not in s.text() and s.line(23).endswith("Ln 2/2 100% │ 2:1 │ Spaces: 4 │ Plain Text │ UTF-8 LF")))
     t.send(b"\x1b[200~one\r\ntwo\x1b[201~")
     report("a bracketed paste goes in as pasted", t.wait_for_screen(lambda s: s.part(3, EDITOR) == "    2 one" and s.part(4, EDITOR) == "    3 two"))
     report("Ctrl+Q asks about the unsaved changes, and Don't Save exits with 0", quit_discarding(t))
@@ -1095,8 +1095,8 @@ print("=== the status bar ===")
 t = Termde(cols=80, rows=24, files={"src/notes/plan.txt": "one\r\ntwo\r\nthree\r\n"})
 if started(t, "status bar"):
     PLAN = os.path.join(t.workspace, "src", "notes", "plan.txt")
-    report("the status bar shows the file from the workspace folder, the cursor's line of the lines, its line and column, and the encoding and line ending",
-           t.wait_for_screen(lambda s: s.line(23).startswith(" src/notes/plan.txt ") and s.line(23).endswith(" Ln 1/4 25% │ 1:1 │ UTF-8 CRLF")
+    report("the status bar shows the file from the workspace folder, the cursor's line of the lines, its line and column, the indentation, the file type, and the encoding and line ending",
+           t.wait_for_screen(lambda s: s.line(23).startswith(" src/notes/plan.txt ") and s.line(23).endswith(" Ln 1/4 25% │ 1:1 │ Spaces: 4 │ Plain Text │ UTF-8 CRLF")
                              and s.is_reversed(62, 23)))
     t.resize(36, 24)
     report("in a narrow window the path is cut from its start and the encoding left out",
@@ -1105,8 +1105,9 @@ if started(t, "status bar"):
     if os.geteuid() != 0:
         os.chmod(PLAN, 0o444)
         t.send(b"\x1b[O\x1b[I")  # the terminal loses and regains the focus
+        # Beside the indentation and the file type, the path gives up a cell at 80 columns
         report("a file made read-only is marked once the terminal regains the focus",
-               t.wait_for_screen(lambda s: s.line(23).startswith(" src/notes/plan.txt [RO] ")))
+               t.wait_for_screen(lambda s: s.line(23).startswith(" …") and "/notes/plan.txt [RO] " in s.line(23)))
     os.remove(PLAN)
     t.send(b"\x1b[O\x1b[I")
     report("a file deleted on disk is marked modified, as saving would write it again",
