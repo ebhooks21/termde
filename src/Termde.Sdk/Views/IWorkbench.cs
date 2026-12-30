@@ -601,6 +601,34 @@ public interface IWorkbench
 
     /**
     * <summary>
+    * The items of a tree that are expanded and in sight, from the top, then those still
+    * waiting to be expanded (see <see cref="ExpandTreeItems"/>): what to expand again to show
+    * the tree as it is, as when termde starts again.
+    * </summary>
+    * <param name="region">The panel.</param>
+    * <param name="id">The view's id.</param>
+    * <returns>The items' ids; none when no such tree is open there.</returns>
+    */
+    IReadOnlyList<string> GetExpandedTreeItems(WorkbenchRegion region, string id);
+
+    /**
+    * <summary>
+    * Expands items of a tree by their ids, asking for their children, without selecting
+    * them or moving the focus. An item the tree has is expanded at once (out of sight, it is
+    * shown expanded when it comes into sight); one it does not have yet waits, and is
+    * expanded when the provider gives it, so expanding a folder and folders below it builds
+    * the tree back level by level. A waiting id is forgotten when it comes as an item that
+    * cannot expand, when the whole tree is collapsed, or when the view closes.
+    * </summary>
+    * <param name="region">The panel.</param>
+    * <param name="id">The view's id.</param>
+    * <param name="itemIds">The items' ids.</param>
+    * <returns>False when no such tree is open there.</returns>
+    */
+    bool ExpandTreeItems(WorkbenchRegion region, string id, IEnumerable<string> itemIds);
+
+    /**
+    * <summary>
     * Moves the selection of the tree on top of the region with the focus, keeping it in
     * view. With no item selected, the first is.
     * </summary>

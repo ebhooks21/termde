@@ -454,6 +454,34 @@ public sealed class EditorTests : IDisposable
 
     /**
     * <summary>
+    * Scrolling to a place puts its line at the top and its cell at the left edge without
+    * moving the cursor, kept in the text. With soft wrap, the row of a long line waits for
+    * the editor's width when it has none, as when termde starts again before it knows the
+    * window's size, and there is no sideways scroll.
+    * </summary>
+    */
+    [Fact]
+    public void ScrollingToAPlaceKeepsTheCursor()
+    {
+        Editor editor = Create(Lines(20) + "\n" + new string('x', 60), 30, 5);
+        editor.ScrollTo(12, 0, 4);
+        Assert.Equal((12, 0, 4, 0), (editor.TopLine, editor.TopRow, editor.LeftCell, editor.Selections.Primary.Active));
+        Assert.Equal("   13  12", Rows(editor.Build())[0]);
+        editor.ScrollTo(500, 3, -2);
+        Assert.Equal((20, 0, 0), (editor.TopLine, editor.TopRow, editor.LeftCell));
+
+        Set(EditorSettings.SoftWrap, true);
+        Editor wrapped = Track(new Editor(editor.Buffer, _settings));
+        wrapped.ScrollTo(20, 2, 4);
+        Assert.Equal((20, 2, 0), (wrapped.TopLine, wrapped.TopRow, wrapped.LeftCell));
+        wrapped.SetSize(30, 5);
+        Assert.Equal((20, 2), (wrapped.TopLine, wrapped.TopRow));
+        wrapped.SetSize(70, 5);
+        Assert.Equal((20, 0), (wrapped.TopLine, wrapped.TopRow));
+    }
+
+    /**
+    * <summary>
     * A move raises <see cref="Editor.Changed"/> once; an edit raises it and keeps the view in
     * the text.
     * </summary>

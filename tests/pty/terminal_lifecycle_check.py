@@ -41,8 +41,11 @@ and Ctrl+T, Escape, Ctrl+Shift+F for the find bar as the kitty keyboard protocol
 turning it off and on in the configuration file, and a narrow window), the settings editor
 (Edit > Settings, a setting found, switched in place, applied at once, and written into
 config.toml, the workspace's settings by Ctrl+W, and a configuration file that is not valid
-TOML offered to be opened), and the clipboard (Ctrl+C, Ctrl+X, and Ctrl+V through OSC 52,
-and the primary selection pasted by a middle click). A small screen
+TOML offered to be opened), a workspace's session (quit and opened again with its tabs, the
+cursor and scroll position, the side panel's width, the Explorer's expanded folders, and
+the palette's recent commands back, in .termde/state beside its .gitignore, and a plain
+folder that keeps nothing and opens fresh), and the clipboard (Ctrl+C, Ctrl+X, and Ctrl+V
+through OSC 52, and the primary selection pasted by a middle click). A small screen
 emulator reads what is on screen, the color each cell's text is drawn in, which cells are
 in reverse video, and the cursor, because frames rewrite only the cells that changed. These are the paths unit tests cannot reach,
 because they need a real terminal. Each run gets its own empty configuration folder
@@ -214,14 +217,16 @@ def report(name, ok, detail=""):
 class Termde:
     """termde running in a new pseudo-terminal, as the session leader (like a terminal's shell)."""
 
-    def __init__(self, cols=100, rows=30, args=(), config=None, files=None, data_in=None, setup=None):
+    def __init__(self, cols=100, rows=30, args=(), config=None, files=None, data_in=None, setup=None, workspace=None):
         self.cols, self.rows = cols, rows
         self.master, slave = os.openpty()
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
         self.original = termios.tcgetattr(slave)
         self.state = tempfile.mkdtemp(prefix="termde-state-")
         self.config_home = tempfile.mkdtemp(prefix="termde-config-")
-        self.workspace = tempfile.mkdtemp(prefix="termde-workspace-")
+
+        # A folder of its own, or one an earlier run opened, to open it again
+        self.workspace = workspace or tempfile.mkdtemp(prefix="termde-workspace-")
 
         # Where the trash is: beside the workspace, or in another folder, as one on another file system
         self.data_home = tempfile.mkdtemp(prefix="termde-data-", dir=data_in)
@@ -1340,6 +1345,72 @@ if started(t, "switching folders"):
     t.wait_for_screen(lambda s: "Open Recent Workspace" not in s.text(), start=mark)
     t.send(b"\x11")
     report("Ctrl+Q then ends termde with 0, and the terminal is as it was", t.wait_exit() == 0 and t.restored())
+
+print("=== session persistence ===")
+t = Termde(cols=80, rows=24, files={"b.txt": "bbb\n", "src/a.txt": "".join(f"line {n}\n" for n in range(1, 61))},
+           setup={".termde/workspace.toml": 'name = "Keep"\n', "docs/notes.md": "notes\n"})
+if started(t, "session"):
+    KEEP = t.workspace
+    STATE = os.path.join(KEEP, ".termde", "state")
+    WIDER = SIDE_PANEL_BORDER + 4
+    EDITOR_WIDER = EDITOR + 4
+
+    def side(s, border, *rows):
+        """Whether the side panel's rows under its title, to its border, are these, and no more."""
+        return all(s.part(2 + line, SIDE_PANEL, border) == text for line, text in enumerate((*rows, "")))
+
+    # A session needs no trust: the workspace stays Restricted
+    t.wait_for_screen(lambda s: "┌─ Trust Workspace? ─" in s.text())
+    t.send(b"\x1b")
+    t.wait_for_screen(lambda s: "Trust Workspace?" not in s.text() and s.part(1, EDITOR).rstrip() == " b.txt ×  a.txt ×")
+    t.send(b"\x1b[B" * 40)  # down 40 times
+    t.wait_for_screen(lambda s: "│ 41:1 │" in s.line(23))
+    t.send(b"\x1b[17~\x1b[17~\x1b[A\x1b[A\x1b[C")  # f6 twice, to the side panel, a.txt selected; up twice, to docs; right
+    t.wait_for_screen(lambda s: side(s, SIDE_PANEL_BORDER, "▸ .termde", "▾ docs", "    notes.md", "▾ src", "    a.txt", "  b.txt"))
+    t.send(b"\x10")  # ctrl+p
+    t.wait_for_screen(lambda s: "> Type to find a command" in s.text())
+    t.send(b"side panel wider")
+    t.wait_for_screen(lambda s: "View: Make Side Panel Wider" in s.text())
+    t.send(b"\r\x1b[17~")  # enter, then f6 to the editor
+    report("before quitting: two tabs, the cursor on line 41 of a.txt, docs expanded, the side panel 4 columns wider",
+           t.wait_for_screen(lambda s: s.part(1, EDITOR_WIDER).rstrip() == " b.txt ×  a.txt ×" and s.cursor() is not None and "│ 41:1 │" in s.line(23)
+                             and side(s, WIDER, "▸ .termde", "▾ docs", "    notes.md", "▾ src", "    a.txt", "  b.txt")))
+    top = t.screen().part(2, EDITOR_WIDER)
+    t.send(b"\x11")
+    report("Ctrl+Q exits with 0", t.wait_exit() == 0)
+    with open(os.path.join(STATE, ".gitignore")) if os.path.exists(os.path.join(STATE, ".gitignore")) else open(os.devnull) as file:
+        ignore = file.read()
+    report("quitting in a workspace saves the session in .termde/state, which its own .gitignore keeps out of git",
+           os.path.exists(os.path.join(STATE, "session.toml")) and ignore.splitlines()[-1:] == ["*"])
+
+    t = Termde(cols=80, rows=24, workspace=KEEP)
+    if started(t, "session reopened"):
+        t.wait_for_screen(lambda s: "┌─ Trust Workspace? ─" in s.text())
+        t.send(b"\x1b")
+        report("reopening the workspace restores its tabs, a.txt on top with its cursor and scroll position, the editor with the focus",
+               t.wait_for_screen(lambda s: "Trust Workspace?" not in s.text() and s.part(1, EDITOR_WIDER).rstrip() == " b.txt ×  a.txt ×"
+                                 and s.part(2, EDITOR_WIDER) == top and "│ 41:1 │" in s.line(23) and s.cursor() is not None))
+        report("and the side panel's width, with the folders the Explorer had expanded",
+               t.wait_for_screen(lambda s: side(s, WIDER, "▸ .termde", "▾ docs", "    notes.md", "▾ src", "    a.txt", "  b.txt")))
+        t.send(b"\x10")
+        report("and the commands run from the palette, first in it",
+               t.wait_for_screen(lambda s: s.part(8, 12, 68).startswith("View: Make Side Panel Wider") and s.is_reversed(12, 8)))
+        t.send(b"\x1b")
+        t.wait_for_screen(lambda s: "Command Palette" not in s.text())
+        t.send(b"\x11")
+        report("Ctrl+Q exits with 0", t.wait_exit() == 0)
+
+t = Termde(cols=80, rows=24, files={"a.txt": "aaa\n"})
+if started(t, "plain folder"):
+    t.wait_for_screen(lambda s: s.part(1, EDITOR).rstrip() == " a.txt ×")
+    t.send(b"\x11")
+    report("a plain folder keeps no session: quitting writes nothing in it", t.wait_exit() == 0 and not os.path.exists(os.path.join(t.workspace, ".termde")))
+    t = Termde(cols=80, rows=24, workspace=t.workspace)
+    if started(t, "plain folder reopened"):
+        report("and it opens fresh every time: no tab, the editor area's hints",
+               t.wait_for_screen(lambda s: TITLE in s.text() and s.part(1, EDITOR).strip() == ""))
+        t.send(b"\x11")
+        report("Ctrl+Q exits with 0", t.wait_exit() == 0)
 
 print("=== the command palette ===")
 t = Termde(cols=80, rows=24, files={"a.txt": "aaa\n"})

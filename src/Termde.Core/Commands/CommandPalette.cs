@@ -6,10 +6,11 @@
 * there, filtered as you type. The command chosen runs once the list has closed, after its
 * required arguments are asked for. Contributes the command that opens it, its default key
 * (Ctrl+P), and its item at the top of the View menu. It opens once at a time, however often
-* its key is pressed before it shows.
+* its key is pressed before it shows. The commands run lately are kept in the session.
 */
 
 using Termde.Core.Conditions;
+using Termde.Core.Sessions;
 using Termde.Sdk.Commands;
 using Termde.Sdk.Context;
 using Termde.Sdk.Keymaps;
@@ -31,7 +32,7 @@ namespace Termde.Core.Commands;
 * <param name="context">The context keys, against which a binding's condition is checked.</param>
 * <param name="dialogs">Shows the list and asks for arguments.</param>
 */
-public sealed class CommandPalette(ICommandRegistry commands, ICommandDispatcher dispatcher, IKeymap keymap, IContextKeys context, IDialogService dialogs) : ICommandContributor, IKeyBindingContributor, IMenuContributor
+public sealed class CommandPalette(ICommandRegistry commands, ICommandDispatcher dispatcher, IKeymap keymap, IContextKeys context, IDialogService dialogs) : ICommandContributor, IKeyBindingContributor, IMenuContributor, ISessionPart
 {
     /** <summary>The id of the command that opens the palette.</summary> */
     public const string ShowId = "palette.show";
@@ -41,6 +42,12 @@ public sealed class CommandPalette(ICommandRegistry commands, ICommandDispatcher
 
     /** <summary>How many commands run from the palette it remembers, most recent first, as VS Code's history does.</summary> */
     public const int RecentLimit = 50;
+
+    /** <summary>The palette's table in the session file.</summary> */
+    public const string SessionPartName = "palette";
+
+    /** <summary>The key of the recent commands in the palette's table.</summary> */
+    private const string RecentKey = "recent";
 
     /** <summary>The ids of the commands run from the palette, most recent first.</summary> */
     private readonly List<string> _recent = [];
@@ -218,6 +225,37 @@ public sealed class CommandPalette(ICommandRegistry commands, ICommandDispatcher
         }
 
         return values.Count == 0 ? CommandArguments.Empty : new CommandArguments(values);
+    }
+
+    /** <inheritdoc/> */
+    string ISessionPart.Name => SessionPartName;
+
+    /** <inheritdoc/> */
+    void ISessionPart.Save(SessionTable table)
+    {
+        ArgumentNullException.ThrowIfNull(table);
+        if (_recent.Count > 0)
+        {
+            table.Set(RecentKey, _recent);
+        }
+    }
+
+    /**
+    * <summary>
+    * Takes back the commands run lately, the most recent first, each once, at most
+    * <see cref="RecentLimit"/>. A command no longer registered is kept, and simply not listed.
+    * </summary>
+    * <param name="table">The palette's table.</param>
+    */
+    void ISessionPart.Restore(SessionTable table)
+    {
+        ArgumentNullException.ThrowIfNull(table);
+        IReadOnlyList<string> recent = table.GetStrings(RecentKey);
+        if (recent.Count > 0)
+        {
+            _recent.Clear();
+            _recent.AddRange(recent.Where(id => id.Length > 0).Distinct(StringComparer.Ordinal).Take(RecentLimit));
+        }
     }
 
     /**

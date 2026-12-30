@@ -23,6 +23,7 @@ using Termde.Core.Platform;
 using Termde.Core.Platform.Clipboard;
 using Termde.Core.Platform.Processes;
 using Termde.Core.Platform.Trash;
+using Termde.Core.Sessions;
 using Termde.Core.Themes;
 using Termde.Core.Threading;
 using Termde.Core.Views;
@@ -709,6 +710,60 @@ public sealed class TermdeHostTests : IDisposable
 
     /**
     * <summary>
+    * Starting the host in a workspace restores its session, at the window's size, before the
+    * files named on the command line open, so the last of those is on top; saving writes them
+    * all back. A plain folder's session file is not read.
+    * </summary>
+    * <returns>A task that completes when the test is done.</returns>
+    */
+    [Fact]
+    public async Task StartingTheHostRestoresTheSessionBeforeTheFilesNamed()
+    {
+        foreach (string name in new[] { "a.txt", "b.txt", "c.txt" })
+        {
+            File.WriteAllText(Path.Combine(_folder, name), name);
+        }
+
+        string state = Directory.CreateDirectory(Path.Combine(_folder, ".termde", "state")).FullName;
+        File.WriteAllText(Path.Combine(state, SessionService.FileName), """
+            version = 1
+            [editors]
+            recent = [1, 0]
+            [[editors.tabs]]
+            path = "a.txt"
+            selections = [[0, 1, 0, 2]]
+            [[editors.tabs]]
+            path = "b.txt"
+            [workbench]
+            side-panel-width = 41
+            focus = "editor"
+
+            """);
+        using (IHost plain = BuildHost(new CommandLineOptions(), logProvider: null))
+        {
+            await StartHostedServicesAsync(plain.Services);
+            Assert.Empty(plain.Services.GetRequiredService<Workbench>().Editors);
+        }
+
+        File.WriteAllText(Path.Combine(_folder, ".termde", "workspace.toml"), "name = \"Session\"\n");
+        using IHost host = BuildHost(new CommandLineOptions { Paths = [_folder, Path.Combine(_folder, "c.txt")] }, logProvider: null);
+        await StartHostedServicesAsync(host.Services);
+
+        Workbench workbench = host.Services.GetRequiredService<Workbench>();
+        Assert.Equal(80, workbench.Current.Layout.StatusBar.Bounds.Width);
+        Assert.Equal(["a.txt", "b.txt", "c.txt"], workbench.Editors.Select(editor => editor.Buffer.Name));
+        Assert.Equal("c.txt", workbench.ActiveEditor!.Buffer.Name);
+        Assert.Equal(new Termde.Sdk.Text.Selection(1, 2), workbench.Editors[0].Selections.Primary);
+        Assert.Equal(41, workbench.GetPanelSize(WorkbenchRegion.SidePanel));
+
+        Assert.True(host.Services.GetRequiredService<SessionService>().Save());
+        string saved = File.ReadAllText(Path.Combine(state, SessionService.FileName));
+        Assert.Contains("path = \"c.txt\"", saved);
+        Assert.Contains("recent = [2, 1, 0]", saved);
+    }
+
+    /**
+    * <summary>
     * Starting the host makes the workbench the dialog service and starts asking about files
     * changed on disk: a buffer with unsaved changes whose file changed is asked about in a
     * dialog, which has the keys, and Enter keeps the changes.
@@ -821,16 +876,28 @@ public sealed class TermdeHostTests : IDisposable
 
     /**
     * <summary>
-    * Starts the hosted services only: TermdeHostLifetime would register signal handlers.
+    * Starts the hosted services only: TermdeHostLifetime would register signal handlers. As
+    * Program does, the editor loop's context is on the thread meanwhile, so what they await
+    * waits for the loop instead of changing the workbench beside them (findings/0045).
     * </summary>
     * <param name="services">The host's services.</param>
     * <returns>A task that completes when they started.</returns>
     */
     private static async Task StartHostedServicesAsync(IServiceProvider services)
     {
-        foreach (IHostedService hostedService in services.GetServices<IHostedService>())
+        SynchronizationContext? previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(new EditorLoopSynchronizationContext(services.GetRequiredService<EditorLoop>()));
+        try
         {
-            await hostedService.StartAsync(TestContext.Current.CancellationToken);
+            // Each starts at once, so nothing here resumes through the loop, which runs only when a test attaches it
+            foreach (IHostedService hostedService in services.GetServices<IHostedService>())
+            {
+                await hostedService.StartAsync(TestContext.Current.CancellationToken);
+            }
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
         }
     }
 

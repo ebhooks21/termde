@@ -256,7 +256,7 @@ public sealed class ExplorerFileCommandsTests : IDisposable
     /**
     * <summary>
     * F2 renames a file with its tab and unsaved changes following, and a folder with the
-    * tabs of its files.
+    * tabs of its files, expanded as it was with the folders below it.
     * </summary>
     */
     [Fact]
@@ -274,12 +274,15 @@ public sealed class ExplorerFileCommandsTests : IDisposable
         Assert.Equal((At("src/z.txt"), "changed a", true), (editor.Buffer.Path, editor.Text.GetText(), editor.Buffer.IsModified));
         Assert.Equal(("a", "Moved src/a.txt to src/z.txt"), (File.ReadAllText(At("src/z.txt")), Status()));
 
+        Write("src/deep/d.txt", "d");
+        Select("src", "src/deep", "src/deep/d.txt");
         Select("src");
         Press("f2");
         Replace("lib");
         Press("enter");
         Until(() => _explorer.SelectedPath == At("lib"));
-        WaitFor("lib", "c.txt");
+        WaitFor("lib", "  deep", "    d.txt", "  b.txt", "  z.txt", "c.txt");
+        Assert.Equal([At("lib"), At("lib/deep")], _explorer.ExpandedFolders);
         Assert.Equal(At("lib/z.txt"), editor.Buffer.Path);
         Assert.False(Directory.Exists(At("src")));
         Assert.Empty(_notifications.Recent);
