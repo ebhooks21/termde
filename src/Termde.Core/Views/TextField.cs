@@ -248,6 +248,24 @@ public sealed class TextField
 
     /**
     * <summary>
+    * Replaces the text from a place up to the cursor, which goes after the new text; what is
+    * after the cursor stays.
+    * </summary>
+    * <param name="start">Where the part replaced starts, at or before the cursor.</param>
+    * <param name="text">The text; cleaned of control characters.</param>
+    */
+    public void ReplaceBeforeCursor(int start, string text)
+    {
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(start, Cursor);
+        string clean = Clean(text);
+        _allSelected = false;
+        _text = _text[..start] + clean + _text[Cursor..];
+        Cursor = start + clean.Length;
+        _scroll = Math.Min(_scroll, start);
+    }
+
+    /**
+    * <summary>
     * Replaces the text, with the cursor at its end and nothing selected.
     * </summary>
     * <param name="text">The text; cleaned of control characters.</param>
