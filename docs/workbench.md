@@ -394,6 +394,7 @@ The glyphs follow `workbench.icon-style`:
 | `findFieldFocus` | the keyboard is in one of the find bar's text fields |
 | `editorHasTabs` | the editor area has a tab open |
 | `activeEditor` | the editor area shows an editor on top, wherever the focus is: the file commands act on its file ([editor.md](editor.md#file-commands)) |
+| `editorFileType` | the id of that editor's file type, such as `python` (empty while there is none), for a binding of one file type: `when = "editorFileType == makefile"` ([file-types.md](file-types.md)) |
 | `sidePanelVisible` | the side panel is turned on (a window too small for it may still hide it) |
 | `bottomPanelVisible` | the bottom panel is turned on |
 
@@ -401,7 +402,7 @@ The glyphs follow `workbench.icon-style`:
 The status bar is a row of **segments**: the editor's mode and the file the editor area shows at the left, and where its cursor is and how the file is written at the right, with a separator between neighbors.
 
 ```
- src/Termde.Core/Buffers/PieceTable.cs ●        Ln 42/311 13% │ 42:8 │ UTF-8 LF
+ src/Termde.Core/Buffers/PieceTable.cs ●    Ln 42/311 13% │ 42:8 │ Spaces: 4 │ C# │ UTF-8 LF
 ```
 
 For the view the editor area shows, the workbench makes these segments each time it publishes:
@@ -412,6 +413,8 @@ For the view the editor area shows, the workbench makes these segments each time
 | `workbench.file` | The file's path from the workspace folder; a file elsewhere by its whole path, with `~` for the home folder; an untitled buffer by its name (`Untitled-1`). Then `[RO]` (a lock with Nerd Font icons) while the file is read-only, and `●` while it has unsaved changes | left, -100 | 100, shortened from its start |
 | `workbench.lines` | The cursor's line out of the lines and how far through them it is (`Ln 42/311 13%`); for a text view, the lines it shows (`3-24 of 140`, or `empty`) | right, 100 | 50 |
 | `workbench.cursor` | The cursor's line and column (`42:8`), the column counted in cells, as VS Code counts it ([editor.md](editor.md#what-an-editor-shows)) | right, 200 | 200 |
+| `workbench.indentation` | The indentation in effect: `Spaces: 4`, the size of a level of spaces, or `Tabs: 8`, the width of a tab, in `statusbar.indentation` ([file-types.md](file-types.md#the-status-bar-and-change-file-type)) | right, 240 | 30 |
+| `workbench.file-type` | The file type's name (`Python`, `Plain Text`), in `statusbar.file-type` ([file-types.md](file-types.md)) | right, 260 | 40 |
 | `workbench.encoding` | The encoding the next save writes and the line ending (`UTF-8 LF`, `UTF-8 with BOM CRLF`, `UTF-16 LE LF`; [files.md](files.md)) | right, 300 | 25 |
 
 And on events:
@@ -419,11 +422,11 @@ And on events:
 | Segment | Shows | End and order | Priority |
 |---|---|---|---|
 | `keys.pending` | The key sequence in progress, from `PendingKeysChanged` | right, 0 | 300 |
-| `workbench.message` | A message set with `ShowStatusMessage(text, duration)`. A sequence that was dropped, such as Ctrl+K followed by an unbound key, shows `ctrl+k x is not bound to a command` for five seconds | left, 0 | 300, shortened from its end |
-| `iconBar.selection` | The selected icon bar entry's title, while the icon bar has the focus | left, 0 | 300, shortened from its end |
+| `workbench.message` | A message set with `ShowStatusMessage(text, duration)`. A sequence that was dropped, such as Ctrl+K followed by an unbound key, shows `ctrl+k x is not bound to a command` for five seconds | left, 0 | 300, kept whole, then shortened from its end |
+| `iconBar.selection` | The selected icon bar entry's title, while the icon bar has the focus | left, 0 | 300, kept whole, then shortened from its end |
 | `workspace.restricted` | `Restricted`, in `statusbar.restricted` (bold), while the workspace open is not trusted, from `WorkspaceTrustChanged` and `WorkspaceChanged` ([workspaces.md](workspaces.md#trust)) | left, -300 | 175 |
 
-The fields follow the buffer. Its name, its unsaved changes, its file on disk, and its file's properties (read-only, encoding, line ending: `BufferChangeKind.PropertiesChanged`) each publish a new snapshot when they change; a file made read-only or writable is found when the file watcher sees it, or when the terminal regains the focus ([buffers.md](buffers.md)).
+The fields follow the buffer. Its name, its unsaved changes, its file on disk, its file's properties (read-only, encoding, line ending: `BufferChangeKind.PropertiesChanged`), and its file type (`BufferChangeKind.FileTypeChanged`) each publish a new snapshot when they change, as does a change to the settings the indentation comes from; a file made read-only or writable is found when the file watcher sees it, or when the terminal regains the focus ([buffers.md](buffers.md)).
 
 ### Adding segments
 `SetStatus` adds or replaces a segment by id, and `RemoveStatus` takes it away. A `StatusSegment` has an id, its text, its token (drawn over `statusbar`), and its end, and three optional properties:
@@ -431,8 +434,9 @@ The fields follow the buffer. Its name, its unsaved changes, its file on disk, a
 - `Order`: its place within its end, lowest first reading left to right. Segments with the same order keep the order they were set in, after the icon bar's selection and before the workbench's own.
 - `Priority`: which segments stay when the row is too narrow; the lowest goes first. A feature's segment has 0 unless it says otherwise, so it goes before the workbench's.
 - `Truncation`: `Start` or `End` lets it be shortened from that side, with `…` (`...` with ASCII icons) where the text was cut; `None`, the default, shows it whole or not at all.
+- `KeepWhole`: for text to be read whole, such as a message, segments of lower priority are left out before it is shortened. Without it, a segment that may be shortened is shortened first, as the file's path is, so the segments after it stay.
 
-The workbench lays the segments out in cells (`StatusBarLayout`), as it does the tab strip, and the frontend only draws them. When they do not fit, the segments that may be shortened are cut to 10 cells, then segments are left out, lowest priority first (of two with the same priority, the one further right), and the cells left go back to the shortened ones, the highest priority first. So a narrow window cuts the path from its start, keeping the file's name, then leaves out the encoding and then the lines:
+The workbench lays the segments out in cells (`StatusBarLayout`), as it does the tab strip, and the frontend only draws them. When they do not fit, the segments that may be shortened are cut to 10 cells (one kept whole only once no segment of lower priority is left), then segments are left out, lowest priority first (of two with the same priority, the one further right), and the cells left go back to the shortened ones, the highest priority first. So a narrow window cuts the path from its start, keeping the file's name, then leaves out the encoding, the indentation, the file type, and then the lines, while a message stays whole as long as anything else can make room:
 
 ```
  …s/PieceTable.cs  Ln 42/311 13% │ 42:8

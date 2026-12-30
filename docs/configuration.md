@@ -56,6 +56,16 @@ keys.sequence-timeout = 500
 
 Each feature adds its settings to this table as it is built.
 
+The editor settings that shape how a file is edited (`editor.line-numbers`, `editor.soft-wrap`, `editor.tab-size`, `editor.insert-spaces`, `editor.detect-indentation`, `editor.auto-indent`, `editor.auto-close-brackets`, `editor.auto-close-quotes`) and the two save settings (`files.trim-trailing-whitespace`, `files.insert-final-newline`) can also be set for one file type, in a `[file-types.<id>]` table, and `[files.associations]` maps file names and paths to file types. [file-types.md](file-types.md) covers both:
+
+```toml
+[files.associations]
+"*.h" = "c"
+
+[file-types.makefile]
+editor.insert-spaces = false
+```
+
 ## The settings editor
 Edit > Settings (`settings.open`, `Preferences: Open Settings` in the command palette) lists every setting, termde's own and those extensions contribute, in a large box over the workbench, and changes them in the files without touching anything else in them. It has no default key: VS Code's Ctrl+, reaches termde only through the kitty keyboard protocol. Any key can be bound to it:
 
@@ -141,6 +151,7 @@ termde never refuses to start because of its configuration. What it cannot use, 
 - **Not valid TOML** (a syntax error, or a key defined twice): nothing in the file applies, and the error gives its line and column. If the file was applied before, during this run, that version stays in effect until the file is fixed.
 - **Unknown setting**: a warning, with the closest setting when one is probably meant (`There is no setting keys.sequence-timout; did you mean keys.sequence-timeout?`). The line is ignored.
 - **Value of the wrong type or out of range**: an error. The setting keeps the value it would have without the line (from the user's file, or the default).
+- **Settings for a file type and file associations**: a setting that cannot differ by file type, a file type that does not exist (with the closest one), and an association whose value is not a file type's id, as [file-types.md](file-types.md#settings-for-a-file-type) lists them.
 - **Key binding** with a missing or mistyped field: an error, and the binding is skipped; an unknown field is a warning. Problems the keymap finds (an unknown command, arguments the command does not accept, chords terminals cannot send) are reported as in [keymaps.md](keymaps.md).
 
 Each problem is posted as a notification (at most ten per file at a time, then a count) and written to the log. Notifications appear at the bottom right of the screen ([workbench.md](workbench.md#notifications)).
@@ -193,6 +204,15 @@ public static readonly Setting<string> LineNumbersSetting = new(
 ```
 
 `SettingDefinition.AllowedValues` lists them (empty for a setting without such a set), and the settings editor offers them as a list. The values must be distinct and include the default.
+
+A setting that can differ by file type says so with `PerFileType = true`, as the editor and save settings do, and code reads it for a file with `ISettings.GetValue(setting, fileType)` ([file-types.md](file-types.md#in-code)):
+
+```csharp
+public static readonly Setting<long> TabSize = new("editor.tab-size", 4, "...", value => ...)
+{
+    PerFileType = true,
+};
+```
 
 A built-in feature registers its `ISettingContributor` in `TermdeHost.AddConfiguration`; the settings are registered when the host starts, before the files are read, so the files are checked against them. Code reads a value with `ISettings.GetValue(KeymapSettings.SequenceTimeout)`, which is safe from any thread and always returns a valid value. A definition with an invalid key, an unsupported type, or a default its own check refuses throws when it is created, so the mistake shows at startup.
 
