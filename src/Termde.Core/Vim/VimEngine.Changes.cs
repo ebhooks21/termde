@@ -366,9 +366,8 @@ public sealed partial class VimEngine
     }
 
     /** <inheritdoc/> */
-    public bool Paste(Editor editor, string text)
+    public bool Paste(Editor? editor, string text)
     {
-        ArgumentNullException.ThrowIfNull(editor);
         if (_line is not null)
         {
             // Without the line break a copied line ends with
@@ -376,7 +375,7 @@ public sealed partial class VimEngine
             return true;
         }
 
-        if (VimModes.IsTyping(_mode) || editor.IsVisual)
+        if (editor is null || VimModes.IsTyping(_mode) || editor.IsVisual)
         {
             return false;
         }

@@ -506,7 +506,7 @@ public sealed partial class Workbench : IDialogService
         }
 
         KeyChord chord = notBound.Keys.Chords[0];
-        if (TypingEditor is { } editor && _editorInput?.Press(editor, chord) is true)
+        if (EditorAreaTakesKeys && _editorInput?.Press(ActiveEditor, chord) is true)
         {
             return;
         }

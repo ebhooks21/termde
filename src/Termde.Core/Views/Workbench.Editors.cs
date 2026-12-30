@@ -198,7 +198,15 @@ public sealed partial class Workbench
     * open (<see cref="EditorTextFocusKey"/>).
     * </summary>
     */
-    public Editor? TypingEditor => !IsMenuOpen && !IsDialogOpen && _focus == WorkbenchRegion.Editor && !IsFindFocused ? ActiveEditor : null;
+    public Editor? TypingEditor => EditorAreaTakesKeys ? ActiveEditor : null;
+
+    /**
+    * <summary>
+    * Whether keys go to the editor area, with an editor in it or none: it has the focus, the
+    * keyboard is not in the find bar, and no menu or dialog is open.
+    * </summary>
+    */
+    public bool EditorAreaTakesKeys => !IsMenuOpen && !IsDialogOpen && _focus == WorkbenchRegion.Editor && !IsFindFocused;
 
     /**
     * <summary>
@@ -220,9 +228,9 @@ public sealed partial class Workbench
     */
     private void PasteInEditor(string text)
     {
-        if (TypingEditor is { } editor && _editorInput?.Paste(editor, text) is not true)
+        if (EditorAreaTakesKeys && _editorInput?.Paste(ActiveEditor, text) is not true)
         {
-            editor.InsertText(text);
+            ActiveEditor?.InsertText(text);
         }
     }
 
@@ -329,7 +337,7 @@ public sealed partial class Workbench
             return _find.Cursor is { } place ? new CursorView(place.Column, place.Row, CursorShape.Bar, Blinking: true) : null;
         }
 
-        if (IsMenuOpen || _focus != WorkbenchRegion.Editor || ActiveEditor is not { } editor)
+        if (IsMenuOpen || _focus != WorkbenchRegion.Editor)
         {
             return null;
         }
@@ -339,7 +347,7 @@ public sealed partial class Workbench
             return new CursorView(typed, _layout.CommandLine.Bounds.Y, CursorShape.Bar, Blinking: true);
         }
 
-        if (editor.GetCursorCell() is not { } cell)
+        if (ActiveEditor is not { } editor || editor.GetCursorCell() is not { } cell)
         {
             return null;
         }

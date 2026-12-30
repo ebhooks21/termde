@@ -44,8 +44,7 @@ internal sealed class VimRegisters
 
     /**
     * <summary>
-    * Whether a character names a register. The ones of the last command line and the last
-    * search have nothing to say yet, and the one for an expression is not there.
+    * Whether a character names a register. The one for an expression is not there.
     * </summary>
     * <param name="name">The character.</param>
     * <returns>True when it does.</returns>

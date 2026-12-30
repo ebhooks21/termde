@@ -50,10 +50,10 @@ public static class VimContextKeys
     /** <summary>Whether Vim mode is on.</summary> */
     public const string IsOn = "vimMode";
 
-    /** <summary>The mode, by the names of <see cref="VimModes.NameOf"/>; "character" while a command waits for a character, such as a register's name; "search" while a search is typed; not set while Vim mode is off.</summary> */
+    /** <summary>The mode, by the names of <see cref="VimModes.NameOf"/>; "character" while a command waits for a character, such as a register's name; "search" while a search is typed; "commandLine" while a command is; not set while Vim mode is off.</summary> */
     public const string State = "vimState";
 
-    /** <summary>Whether keys are commands: in Normal mode, the Visual modes, and after an operator, unless a command waits for a character or a search is typed.</summary> */
+    /** <summary>Whether keys are commands: in Normal mode, the Visual modes, and after an operator, unless a command waits for a character or a line is typed in the command line.</summary> */
     public const string TakesCommands = "vimCommands";
 
     /** <summary>Whether the mode is one of the Visual ones, and keys are commands.</summary> */
@@ -75,6 +75,9 @@ internal static class VimModes
 
     /** <summary>What the state context key says while a search is typed.</summary> */
     public const string TypingSearch = "search";
+
+    /** <summary>The state while a command is typed in the command line, which is no mode of its own either.</summary> */
+    public const string TypingCommand = "commandLine";
 
     /**
     * <summary>

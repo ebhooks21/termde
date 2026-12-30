@@ -177,6 +177,9 @@ public static class StyleTokens
     /** <summary>Vim's Replace mode, in the status bar.</summary> */
     public const string StatusBarModeReplace = "statusbar.mode.replace";
 
+    /** <summary>The completion chosen for the command line, among the others in the status bar's row.</summary> */
+    public const string StatusBarChoice = "statusbar.choice";
+
     /** <summary>The path of the file the editor area shows, in the status bar.</summary> */
     public const string StatusBarFile = "statusbar.file";
 

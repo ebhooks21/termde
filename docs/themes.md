@@ -55,6 +55,7 @@ The workbench's tokens, with how the default theme draws them:
 | `statusbar.mode.insert` | Vim's Insert mode: `INSERT` | `green`, bold (and reverse) |
 | `statusbar.mode.visual` | Vim's Visual modes: `VISUAL`, `V-LINE`, and `V-BLOCK` | `magenta`, bold (and reverse) |
 | `statusbar.mode.replace` | Vim's Replace mode: `REPLACE` | `red`, bold (and reverse) |
+| `statusbar.choice` | The completion chosen for the command line, while the status bar's row shows what it can become | bold, not reverse |
 | `statusbar.file` | The path of the file the editor area shows, with its markers | reverse, from `statusbar` |
 | `statusbar.position` | Where the editor area's view is: the cursor's line and column, or the lines shown | reverse |
 | `statusbar.indentation` | The indentation in effect in the editor: `Spaces: 4`, or `Tabs: 8` with the tab's width | reverse |

@@ -43,12 +43,20 @@ public sealed record EditorInputView(string Text, string Style, string Pending, 
 * <param name="Prompt">What shows before it, such as /.</param>
 * <param name="Field">The text and its cursor. After changing it, the way of editing tells the workbench (<see cref="Workbench.RefreshEditorInput"/>).</param>
 */
-public sealed record EditorInputLine(string Prompt, TextField Field);
+public sealed record EditorInputLine(string Prompt, TextField Field)
+{
+    /** <summary>What can complete the text, shown in the status bar's row while it is chosen; empty for nothing.</summary> */
+    public IReadOnlyList<string> Choices { get; init; } = [];
+
+    /** <summary>Which of them is in the text; -1 for what was typed.</summary> */
+    public int Selected { get; init; } = -1;
+}
 
 /**
 * <summary>
 * A way of editing that takes keys before the editor types them. The workbench offers it the
-* keys without a binding that arrive while an editor has the focus, and pasted text. All of it
+* keys without a binding that arrive while an editor, or the editor area without one, has the
+* focus, and pasted text. All of it
 * runs on the editor's loop.
 * </summary>
 */
@@ -61,19 +69,19 @@ public interface IEditorInput
     * <summary>
     * Handles a key without a binding.
     * </summary>
-    * <param name="editor">The editor with the focus.</param>
+    * <param name="editor">The editor with the focus; null while the editor area has it and shows none.</param>
     * <param name="chord">The key.</param>
     * <returns>True when it took the key; false for the editor to type it.</returns>
     */
-    bool Press(Editor editor, KeyChord chord);
+    bool Press(Editor? editor, KeyChord chord);
 
     /**
     * <summary>
     * Handles pasted text.
     * </summary>
-    * <param name="editor">The editor with the focus.</param>
+    * <param name="editor">The editor with the focus; null while the editor area has it and shows none.</param>
     * <param name="text">The text.</param>
     * <returns>True when it took the text; false for the editor to insert it.</returns>
     */
-    bool Paste(Editor editor, string text);
+    bool Paste(Editor? editor, string text);
 }

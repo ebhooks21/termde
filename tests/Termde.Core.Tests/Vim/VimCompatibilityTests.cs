@@ -1681,6 +1681,33 @@ public sealed class VimCompatibilityTests
         Check(text, keys, expected);
     }
 
+    /** <summary>The command line, as far as the text shows it: the cursor and the mode after it, and its registers.</summary> */
+    [Theory]
+    [InlineData("one |two", ":zz<CR>x", "one |wo")]
+    [InlineData("|abc", ":<CR>x", "|bc")]
+    [InlineData("|abc", ": :<CR>x", "|bc")]
+    [InlineData("|abc", ":zz<C-u><CR>x", "|bc")]
+    [InlineData("o|ne two", "vl:zz<CR>x", "o|e two")]
+    [InlineData("o|ne two\nthree", "vj:zz<CR>x", "o|e two\nthree")]
+    [InlineData("o|ne two\nthree", "Vj:zz<CR>x", "|ne two\nthree")]
+    [InlineData("o|ne two\nthree", "V:zz<CR>x", "|ne two\nthree")]
+    [InlineData("one two\nth|ree", "Vk:zz<CR>x", "on| two\nthree")]
+    [InlineData("one two\nth|ree", "vk:zz<CR>x", "on| two\nthree")]
+    [InlineData("one| two\nthree", "<C-v>jh:zz<CR>x", "on| two\nthree")]
+    [InlineData("one two\nth|ree", "<C-v>kl:zz<CR>x", "on| two\nthree")]
+    [InlineData("one two\nth|ree", "<C-v>khh:zz<CR>x", "|ne two\nthree")]
+    [InlineData("o|ne two\nthree", "v$:zz<CR>jx", "one two\nt|ree")]
+    [InlineData("|abcdef", "3:<C-u>zz<CR>x", "|bcdef")]
+    [InlineData("|abc", ":zz<CR>\":p", "az|zbc")]
+    [InlineData("|abc", ":zz<CR>@:\":p", "az|zbc")]
+    [InlineData("|abc", "i<C-o>:zz<CR>x<Esc>", "|xabc")]
+    [InlineData("|one two", "yw:<C-r>\"<C-b>zz<CR>\":p", "ozzone| ne two")]
+    [InlineData("|abc", ":zz<CR>i<C-r>:<Esc>", "z|zabc")]
+    public void CommandLine(string text, string keys, string expected)
+    {
+        Check(text, keys, expected);
+    }
+
     /**
     * <summary>
     * Types keys in a text and compares what they leave.

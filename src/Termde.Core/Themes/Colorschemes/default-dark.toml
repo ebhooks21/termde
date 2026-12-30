@@ -89,6 +89,7 @@ magenta = "#cf8ee8"
 "statusbar.mode.insert" = { fg = "shade", bg = "green" }
 "statusbar.mode.visual" = { fg = "shade", bg = "magenta" }
 "statusbar.mode.replace" = { fg = "shade", bg = "red" }
+"statusbar.choice" = { fg = "bright", bg = "selection", bold = true }
 "commandline" = { fg = "fg", bg = "bg" }
 
 "notification" = { fg = "fg", bg = "shade" }
