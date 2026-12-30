@@ -4,6 +4,8 @@
 * Purpose: The commands of Vim mode's command line by name: reads a line, runs the command it
 * names, and completes the line.
 */
+using System.Globalization;
+
 namespace Termde.Core.Vim;
 
 /**
@@ -14,6 +16,9 @@ namespace Termde.Core.Vim;
 */
 public sealed class ExCommandTable
 {
+    /** <summary>What is said of lines the text does not have.</summary> */
+    internal const string InvalidRange = "Invalid range";
+
     /** <summary>The commands, by name.</summary> */
     private readonly ExCommand[] _commands;
 
@@ -41,90 +46,159 @@ public sealed class ExCommandTable
 
     /**
     * <summary>
-    * Runs the command a line names.
+    * Runs the command a line names, when all that was typed with it is something it takes.
     * </summary>
-    * <param name="line">The line, without the colon before it.</param>
-    * <returns>What it says; null for nothing. An empty line does nothing.</returns>
+    * <param name="line">The line.</param>
+    * <param name="locate">Finds the lines typed before the command, or the cursor's, or says why it cannot. Only a command for lines asks.</param>
+    * <returns>What it says; null for nothing.</returns>
     */
-    public Task<ExMessage?> RunAsync(string line)
+    internal Task<ExMessage?> RunAsync(ExLine line, Func<(ExRange Range, string? Error)> locate)
     {
-        ArgumentNullException.ThrowIfNull(line);
-        Parts parts = Read(line);
-        if (parts.Start == line.Length)
+        if (Find(line.Name) is not { } command)
         {
-            return Task.FromResult<ExMessage?>(null);
+            return Refuse($"Not an editor command: {line.Command}");
         }
 
-        if (Find(parts.Name) is not { } command)
+        if (line.HasBang && !command.TakesBang)
         {
-            return Task.FromResult<ExMessage?>(ExMessage.Error($"Not an editor command: {line[parts.Start..].TrimEnd()}"));
+            return Refuse($"No ! allowed: {command.Name}");
         }
 
-        return parts.HasBang
-            ? Task.FromResult<ExMessage?>(ExMessage.Error($"No ! allowed: {command.Name}"))
-            : command.Run(line[parts.Argument..].TrimEnd());
+        ExCall call = new(line.ArgumentText) { HasBang = line.HasBang };
+        string? error = null;
+        switch (command.Range)
+        {
+            case ExRangeKind.None when line.Addresses.Count > 0:
+                return Refuse($"No range allowed: {command.Name}");
+            case ExRangeKind.Number when line.Addresses.Count > 0:
+                if (line.Addresses is not [{ Parts: [{ Kind: ExAddressKind.Number } number] }])
+                {
+                    return Refuse(InvalidRange);
+                }
+
+                call = call with { Number = number.Amount };
+                error = call.Argument.Length > 0 ? $"Trailing characters: {call.Argument}" : null;
+                break;
+            case ExRangeKind.Lines:
+                (ExRange range, error) = locate();
+                if (error is null)
+                {
+                    (call, error) = Take(command, call, range);
+                }
+
+                break;
+        }
+
+        error ??= command.Argument switch
+        {
+            ExArgument.None when call.Argument.Length > 0 => $"Trailing characters: {call.Argument}",
+            ExArgument.Required when call.Argument.Length == 0 => "Argument required",
+            _ => null,
+        };
+        return error is null ? command.Run(call) : Refuse(error);
     }
 
     /**
     * <summary>
-    * Finds what can complete a line: the name of a command, or else its argument.
+    * Finds what can complete a text: the name of its last command, or else that one's argument.
     * </summary>
-    * <param name="line">The line up to the cursor, without the colon before it.</param>
+    * <param name="text">The text up to the cursor, without the colon before it.</param>
     * <returns>The choices.</returns>
     */
-    public ExChoices Complete(string line)
+    public ExChoices Complete(string text)
     {
-        ArgumentNullException.ThrowIfNull(line);
-        Parts parts = Read(line);
-        if (parts.Start + parts.Name.Length == line.Length)
+        ExLine line = ExLine.Read(text);
+        while (line.ReadNext() is { } next)
         {
-            return ExChoices.Of(parts.Start, _commands.Select(command => command.Name).Where(name => name.StartsWith(parts.Name, StringComparison.Ordinal)));
+            line = next;
         }
 
-        if (Find(parts.Name)?.Complete is not { } complete)
+        if (line.Error is not null || line.IsInPattern)
         {
             return ExChoices.None;
         }
 
-        ExChoices choices = complete(line[parts.Argument..]);
-        return choices with { Start = parts.Argument + choices.Start };
-    }
+        if (line.Start + line.Name.Length == text.Length)
+        {
+            return ExChoices.Of(line.Start, _commands.Select(command => command.Name).Where(name => name.StartsWith(line.Name, StringComparison.Ordinal)));
+        }
 
-    /**
-    * <summary>
-    * Splits a line in its parts.
-    * </summary>
-    * <param name="line">The line.</param>
-    * <returns>The parts.</returns>
-    */
-    private static Parts Read(string line)
-    {
+        if (Find(line.Name)?.Complete is not { } complete)
+        {
+            return ExChoices.None;
+        }
+
+        string typed = text[line.Argument..];
+        ExChoices choices = complete(ExLine.Unescape(typed));
+
+        // Where the part completed starts, counted with the backslashes the command did not see
         int start = 0;
-        while (start < line.Length && (line[start] == ':' || char.IsWhiteSpace(line[start])))
+        while (ExLine.Unescape(typed[..start]).Length < choices.Start || (start > 0 && typed.AsSpan(start - 1).StartsWith("\\|", StringComparison.Ordinal)))
         {
             start++;
         }
 
-        // The name ends at the first character that is no letter, so :b2 is :b 2
-        int end = start;
-        while (end < line.Length && char.IsAsciiLetter(line[end]))
+        return new ExChoices(line.Argument + start, [.. choices.Choices.Select(choice => choice with { Text = ExLine.Escape(choice.Text) })]);
+    }
+
+    /**
+    * <summary>
+    * Checks that a command can work on lines.
+    * </summary>
+    * <param name="range">The lines.</param>
+    * <returns>Why it cannot; null when it can.</returns>
+    */
+    internal static string? Check(ExRange range)
+    {
+        return range.First < 0 || range.Last < 0 || range.First > range.LineCount || range.Last > range.LineCount ? InvalidRange
+            : range.First > range.Last ? "Backwards range given"
+            : null;
+    }
+
+    /**
+    * <summary>
+    * Gives a command its lines, with the count after its name.
+    * </summary>
+    * <param name="command">The command.</param>
+    * <param name="call">What was typed with it.</param>
+    * <param name="range">The lines typed before it, or the cursor's.</param>
+    * <returns>What was typed, with the lines, or why it cannot be done.</returns>
+    */
+    private static (ExCall Call, string? Error) Take(ExCommand command, ExCall call, ExRange range)
+    {
+        if (Check(range) is { } error)
         {
-            end++;
+            return (call, error);
         }
 
-        int argument = end;
-        bool hasBang = end > start && end < line.Length && line[end] == '!';
-        if (hasBang)
+        // Line 0 is before the first, for the commands that put lines after one; for others it is the first
+        range = range with { First = Math.Max(1, range.First), Last = Math.Max(1, range.Last) };
+        int digits = call.Argument.TakeWhile(char.IsAsciiDigit).Count();
+        if (command.TakesCount && digits > 0)
         {
-            argument++;
+            int count = int.TryParse(call.Argument.AsSpan(0, digits), NumberStyles.None, CultureInfo.InvariantCulture, out int number) ? number : int.MaxValue;
+            if (count == 0)
+            {
+                return (call, "Positive count required");
+            }
+
+            range = range with { First = range.Last, Last = (int)Math.Min(range.LineCount, range.Last + (long)count - 1), IsTyped = true };
+            call = call with { Argument = call.Argument[digits..].TrimStart() };
         }
 
-        while (argument < line.Length && char.IsWhiteSpace(line[argument]))
-        {
-            argument++;
-        }
+        return (call with { Range = range }, null);
+    }
 
-        return new Parts(start, line[start..end], hasBang, argument);
+    /**
+    * <summary>
+    * Says why a command does not run.
+    * </summary>
+    * <param name="error">Why.</param>
+    * <returns>A task that is done.</returns>
+    */
+    private static Task<ExMessage?> Refuse(string error)
+    {
+        return Task.FromResult<ExMessage?>(ExMessage.Error(error));
     }
 
     /**
@@ -138,15 +212,4 @@ public sealed class ExCommandTable
     {
         return typed.Length == 0 ? null : Array.Find(_commands, command => command.IsNamed(typed));
     }
-
-    /**
-    * <summary>
-    * The parts of a line.
-    * </summary>
-    * <param name="Start">Where the name starts, after blanks and colons.</param>
-    * <param name="Name">The name typed; empty for none.</param>
-    * <param name="HasBang">Whether ! is after the name.</param>
-    * <param name="Argument">Where the argument starts.</param>
-    */
-    private readonly record struct Parts(int Start, string Name, bool HasBang, int Argument);
 }

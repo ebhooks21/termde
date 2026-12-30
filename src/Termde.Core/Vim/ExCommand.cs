@@ -2,7 +2,7 @@
 * ExCommand.cs
 * Author: Eric Hooks, 2026
 * Purpose: A command of Vim mode's command line, such as :edit: its name, how short it may be
-* typed, what completes its argument, what it does, and what it says.
+* typed, what may be typed with it, what completes its argument, what it does, and what it says.
 */
 namespace Termde.Core.Vim;
 
@@ -63,6 +63,61 @@ public sealed record ExChoices(int Start, IReadOnlyList<ExChoice> Choices)
     }
 }
 
+/** <summary>What the lines typed before a command are to it.</summary> */
+public enum ExRangeKind
+{
+    /** <summary>Nothing: it takes none.</summary> */
+    None,
+
+    /** <summary>A number, such as that of an open file in ":3b".</summary> */
+    Number,
+
+    /** <summary>The lines it works on; without any, the cursor's.</summary> */
+    Lines,
+}
+
+/** <summary>Whether a command takes an argument.</summary> */
+public enum ExArgument
+{
+    /** <summary>It may have one.</summary> */
+    Optional,
+
+    /** <summary>It has none.</summary> */
+    None,
+
+    /** <summary>It needs one.</summary> */
+    Required,
+}
+
+/**
+* <summary>
+* The lines a command is for.
+* </summary>
+* <param name="First">The first line, from 1.</param>
+* <param name="Last">The last line.</param>
+* <param name="LineCount">How many lines the text has.</param>
+* <param name="IsTyped">Whether they were typed, and are not only the cursor's.</param>
+*/
+public readonly record struct ExRange(int First, int Last, int LineCount, bool IsTyped);
+
+/**
+* <summary>
+* What was typed with a command.
+* </summary>
+* <param name="Argument">The argument; empty when none was typed.</param>
+*/
+public sealed record ExCall(string Argument)
+{
+    /** <summary>Whether ! was typed after the name.</summary> */
+    public bool HasBang { get; init; }
+
+    /** <summary>The number typed before it, for a command that takes one; null for none.</summary> */
+    public int? Number { get; init; }
+
+    /** <summary>The lines it is for, when it takes any.</summary> */
+    public ExRange Range { get; init; }
+}
+
 /**
 * <summary>
 * A command of the command line. It runs on the editor's loop, where its task goes on after
@@ -78,8 +133,20 @@ public sealed record ExCommand
     /** <summary>The fewest characters of the name that are enough, such as 1 for ":e".</summary> */
     public required int Shortest { get; init; }
 
-    /** <summary>What it does with the argument, which is empty when none was typed. Its result is what it says; null for nothing.</summary> */
-    public required Func<string, Task<ExMessage?>> Run { get; init; }
+    /** <summary>What the lines typed before it are to it.</summary> */
+    public ExRangeKind Range { get; init; }
+
+    /** <summary>Whether ! may follow the name.</summary> */
+    public bool TakesBang { get; init; }
+
+    /** <summary>Whether a number after the name is how many lines it is for, from the last one typed before it.</summary> */
+    public bool TakesCount { get; init; }
+
+    /** <summary>Whether it takes an argument, other than the count.</summary> */
+    public ExArgument Argument { get; init; }
+
+    /** <summary>What it does with what was typed. Its result is what it says; null for nothing.</summary> */
+    public required Func<ExCall, Task<ExMessage?>> Run { get; init; }
 
     /** <summary>What can complete the argument typed so far; null when nothing does.</summary> */
     public Func<string, ExChoices>? Complete { get; init; }

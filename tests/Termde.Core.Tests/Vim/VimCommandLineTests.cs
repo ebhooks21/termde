@@ -274,6 +274,141 @@ public sealed class VimCommandLineTests : IDisposable
         Assert.True(_kit.Settings.GetValue(VimSettings.SmartCase));
     }
 
+    /** <summary>The line starts with the lines selected, or with as many as the count, which can be edited.</summary> */
+    [Theory]
+    [InlineData("Vj:", "'<,'>")]
+    [InlineData("<C-v>j:", "'<,'>")]
+    [InlineData("3:", ".,.+2")]
+    [InlineData("1:", ".")]
+    [InlineData(":", "")]
+    [InlineData("Vj:<C-u>2", "2")]
+    public void TheLineStartsWithTheLinesMeant(string keys, string expected)
+    {
+        _kit.Open("|one\ntwo\nthree");
+
+        _kit.Press(keys);
+
+        Assert.Equal(":" + expected, _kit.CommandLine);
+    }
+
+    /** <summary>Lines that cannot be gone to say why, and nothing after them is done.</summary> */
+    [Theory]
+    [InlineData("'x", "Mark not set: x")]
+    [InlineData("'", "Expected the name of a mark after '")]
+    [InlineData("-9", "Invalid range")]
+    [InlineData("?two? -9", "Invalid range")]
+    [InlineData("/zz/", "Pattern not found: zz")]
+    [InlineData("?zz", "Pattern not found: zz")]
+    [InlineData("//", "No previous search pattern")]
+    [InlineData("3zz", "Not an editor command: zz")]
+    [InlineData("2,3set x", "No range allowed: set")]
+    [InlineData("2,3b", "Invalid range")]
+    [InlineData("2b x", "Trailing characters: x")]
+    public void LinesThatCannotBeAreSaid(string typed, string expected)
+    {
+        _kit.Open("one\n|two\nthree");
+
+        _kit.Press($":{typed.Replace("<", "<lt>", StringComparison.Ordinal)}<CR>");
+
+        Assert.Equal(expected, _kit.CommandLine);
+        Assert.Equal("one\n|two\nthree", _kit.Shown);
+
+        _kit.Press($":{typed}|3<CR>");
+        Assert.Equal(typed switch { "?zz" => "Pattern not found: zz|3", "'" => "Mark not set: |", _ => expected }, _kit.CommandLine);
+        Assert.Equal("one\n|two\nthree", _kit.Shown);
+    }
+
+    /** <summary>A pattern before a command searches: it says when it goes around, and is marked, kept in the history, and repeated by n.</summary> */
+    [Fact]
+    public void APatternForALineIsASearch()
+    {
+        _kit.Open("one\ntwo\n|three");
+
+        _kit.Press(":/one/<CR>");
+        Assert.Equal("search hit BOTTOM, continuing at TOP", _kit.CommandLine);
+        Assert.Equal("|one\ntwo\nthree", _kit.Shown);
+
+        _kit.Press(":?t?<CR>");
+        Assert.Equal("search hit TOP, continuing at BOTTOM", _kit.CommandLine);
+        _kit.Press("n");
+        Assert.Equal("one\n|two\nthree", _kit.Shown);
+        _kit.Press("/<Up>");
+        Assert.Equal("/t", _kit.CommandLine);
+        _kit.Press("<Up>");
+        Assert.Equal("/one", _kit.CommandLine);
+    }
+
+    /** <summary>Lines before the first and after the last are searched from too.</summary> */
+    [Theory]
+    [InlineData("0;/o/", "|one\ntwo\none")]
+    [InlineData("0;?o?", "one\ntwo\n|one")]
+    [InlineData("99;?o?", "one\n|two\none")]
+    [InlineData("99/o/", "|one\ntwo\none")]
+    [InlineData("0?e?", "|one\ntwo\none")]
+    public void ASearchStartsOutsideTheText(string typed, string expected)
+    {
+        _kit.Open("one\n|two\none");
+
+        _kit.Press($":{typed}<CR>");
+
+        Assert.Equal(expected, _kit.Shown);
+    }
+
+    /** <summary>A macro ends at lines that cannot be found, and goes on after those that can.</summary> */
+    [Fact]
+    public void AMacroGoesToLines()
+    {
+        _kit.Open("|abc\ndef\nghi");
+
+        _kit.Press("qa:+1<CR>xq2@a");
+
+        Assert.Equal("abc\nef\n|i", _kit.Shown.Replace("|hi", "|i", StringComparison.Ordinal));
+        _kit.Press("u:1<CR>qb:'x<CR>q@bx");
+        Assert.StartsWith("|bc", _kit.Shown, StringComparison.Ordinal);
+    }
+
+    /** <summary>Commands separated by | run one after another, each in the file shown by then.</summary> */
+    [Fact]
+    public void CommandsRunOneAfterAnother()
+    {
+        Write("a.txt", "one\ntwo\nthree");
+        _kit.Open("|x\ny\nz");
+        int first = _kit.Editor.Buffer.Id;
+
+        _kit.Press(":2|e a.txt|3<CR>");
+        Assert.Equal("one\ntwo\n|three", _kit.Shown);
+
+        _kit.Press($":{first}b<CR>");
+        Assert.Equal("|x\ny\nz", _kit.Shown);
+
+        _kit.Press(":zz|b a.txt<CR>");
+        Assert.Equal("Not an editor command: zz", _kit.CommandLine);
+        Assert.Equal("|x\ny\nz", _kit.Shown);
+    }
+
+    /** <summary>A capital mark in another file is no line of this one.</summary> */
+    [Fact]
+    public void AMarkInAnotherFileIsNoLine()
+    {
+        Write("a.txt", "one\ntwo");
+        _kit.Open("|x\ny");
+
+        _kit.Press("mA:e a.txt<CR>:'A<CR>");
+
+        Assert.Equal("Mark in another file: A", _kit.CommandLine);
+    }
+
+    /** <summary>Without an editor there are no lines, but an open file's number can be typed.</summary> */
+    [Fact]
+    public void LinesNeedAnEditor()
+    {
+        _kit.Press(":3<CR>");
+        Assert.Equal("No file open", _kit.CommandLine);
+
+        _kit.Press(":3b<CR>");
+        Assert.Equal("Buffer 3 does not exist", _kit.CommandLine);
+    }
+
     /** <summary>With no editor open, files are opened from the command line too.</summary> */
     [Fact]
     public void ACommandIsTypedWithoutAnEditor()

@@ -105,7 +105,7 @@ public sealed partial class VimEngine
     /**
     * <summary>
     * Opens the line for a command, also with no editor open. A Visual selection stays until
-    * the line is closed.
+    * the line is closed, which starts with the lines of it, or with as many as the count.
     * </summary>
     */
     public void OpenCommandLine()
@@ -118,10 +118,14 @@ public sealed partial class VimEngine
         Settle();
         if (!VimModes.IsTyping(_mode))
         {
+            string range = _editor is { IsVisual: true } ? SelectedLines
+                : _input is { Operator: null, Count: { } count } ? (count > 1 ? $".,.+{count - 1}" : ".")
+                : string.Empty;
             _message = null;
             _input.Clear();
             _entered.Reset();
             _line = new CommandLine(_entered);
+            _line.Field.SetText(range);
             ShowTyped(_line);
         }
     }
@@ -332,39 +336,48 @@ public sealed partial class VimEngine
 
     /**
     * <summary>
-    * Runs a command, and says what it says.
+    * Runs what was typed, one command after another until one cannot be done, and says what
+    * they say.
     * </summary>
-    * <param name="text">The command.</param>
-    * <returns>A task that completes when it is done.</returns>
+    * <param name="text">What was typed.</param>
+    * <returns>A task that completes when all are done.</returns>
     */
     private async Task RunAsync(string text)
     {
-        ExMessage? message;
-        try
+        // Enter on the lines a selection starts the command line with leaves the cursor, as in Vim
+        ExLine? line = text.TrimEnd() == SelectedLines ? null : ExLine.Read(text);
+        for (; line is not null; line = line.ReadNext())
         {
-            message = await _commands.RunAsync(text);
-        }
-        catch
-        {
-            // Reported by what ran the command; a macro must not go on after it
-            Fail();
-            throw;
-        }
+            ExMessage? message;
+            try
+            {
+                message = line.Error is { } error ? ExMessage.Error(error)
+                    : line.IsEmpty ? GoTo(line)
+                    : await _commands.RunAsync(line, () => Locate(line));
+            }
+            catch
+            {
+                // Reported by what ran the command; a macro must not go on after it
+                Fail();
+                throw;
+            }
 
-        if (message is null)
-        {
-            return;
-        }
+            if (message is null)
+            {
+                continue;
+            }
 
-        if (message.IsError)
-        {
-            Fail();
-        }
+            if (IsOn)
+            {
+                Say(message.Text, message.IsError ? StyleTokens.Error : StyleTokens.Default);
+                _workbench.RefreshEditorInput();
+            }
 
-        if (IsOn)
-        {
-            Say(message.Text, message.IsError ? StyleTokens.Error : StyleTokens.Default);
-            _workbench.RefreshEditorInput();
+            if (message.IsError)
+            {
+                Fail();
+                return;
+            }
         }
     }
 

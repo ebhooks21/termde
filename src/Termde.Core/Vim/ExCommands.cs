@@ -32,16 +32,14 @@ public sealed class ExCommands(FileActions files, BufferManager buffers, Workben
     /** <summary>What messages about settings that could not be written come from.</summary> */
     private const string MessageSource = "Vim";
 
-    /** <summary>What a command that needs an argument says without one.</summary> */
-    private const string ArgumentRequired = "Argument required";
-
     /** <inheritdoc/> */
     public IEnumerable<ExCommand> GetExCommands()
     {
-        yield return new ExCommand { Name = "edit", Shortest = 1, Run = argument => Task.FromResult(Edit(argument)), Complete = CompletePath };
-        yield return new ExCommand { Name = "buffer", Shortest = 1, Run = argument => Task.FromResult(ShowBuffer(argument)), Complete = CompleteBuffer };
-        yield return new ExCommand { Name = "set", Shortest = 2, Run = SetAsync, Complete = CompleteSetting };
-        yield return new ExCommand { Name = "colorscheme", Shortest = 4, Run = SetColorschemeAsync, Complete = CompleteColorscheme };
+        yield return new ExCommand { Name = "edit", Shortest = 1, Argument = ExArgument.Required, Run = call => Task.FromResult(Edit(call.Argument)), Complete = CompletePath };
+        // Vim's ! leaves unsaved changes behind, which stay in the open file here anyway
+        yield return new ExCommand { Name = "buffer", Shortest = 1, Range = ExRangeKind.Number, TakesBang = true, Run = call => Task.FromResult(ShowBuffer(call.Number?.ToString(CultureInfo.InvariantCulture) ?? call.Argument)), Complete = CompleteBuffer };
+        yield return new ExCommand { Name = "set", Shortest = 2, Argument = ExArgument.Required, Run = call => SetAsync(call.Argument), Complete = CompleteSetting };
+        yield return new ExCommand { Name = "colorscheme", Shortest = 4, Run = call => SetColorschemeAsync(call.Argument), Complete = CompleteColorscheme };
     }
 
     /**
@@ -53,11 +51,6 @@ public sealed class ExCommands(FileActions files, BufferManager buffers, Workben
     */
     private ExMessage? Edit(string argument)
     {
-        if (argument.Length == 0)
-        {
-            return ExMessage.Error(ArgumentRequired);
-        }
-
         string path = files.Resolve(argument.Replace("\\ ", " ", StringComparison.Ordinal));
         if (Directory.Exists(path))
         {
@@ -180,7 +173,7 @@ public sealed class ExCommands(FileActions files, BufferManager buffers, Workben
             }
         }
 
-        return argument.Length == 0 ? ExMessage.Error(ArgumentRequired) : shown.Count > 0 ? new ExMessage(string.Join("  ", shown)) : null;
+        return shown.Count > 0 ? new ExMessage(string.Join("  ", shown)) : null;
     }
 
     /**
