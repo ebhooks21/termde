@@ -15,7 +15,9 @@ using Termde.Core.Files;
 using Termde.Core.LanguageServers;
 using Termde.Core.Notifications;
 using Termde.Core.Platform.Processes;
+using Termde.Core.Syntax;
 using Termde.Core.Tests;
+using Termde.Core.Themes;
 using Termde.Lsp;
 using Termde.Sdk.Configuration;
 using Termde.Sdk.LanguageServers;
@@ -38,6 +40,9 @@ internal sealed class RealServer : IAsyncDisposable
 
     /** <summary>The problems found.</summary> */
     private readonly DiagnosticsService _diagnostics;
+
+    /** <summary>What the names in the files are.</summary> */
+    private readonly SemanticTokensService _tokens;
 
     /** <summary>The servers known: this one.</summary> */
     private readonly LanguageServerRegistry _registry;
@@ -67,8 +72,9 @@ internal sealed class RealServer : IAsyncDisposable
         NotificationService notifications = new(events, TimeProvider.System, NullLogger<NotificationService>.Instance);
         Buffers = new BufferManager(settings, notifications, events, Loop, TimeProvider.System, NullLogger<BufferManager>.Instance);
         _diagnostics = new DiagnosticsService(Buffers, Loop);
+        _tokens = new SemanticTokensService(Buffers, settings, new ThemeService([new SyntaxThemeTokens()], events), events);
         _registry = new LanguageServerRegistry(() => [new Only(_definition)], events);
-        Service = new LanguageServerService(_registry, Buffers, new Workspace(folder), locator, runner, _diagnostics, new PlainWorkspaceEditor(Buffers), notifications, events, Loop, TimeProvider.System, NullLogger<LanguageServerService>.Instance);
+        Service = new LanguageServerService(_registry, Buffers, new Workspace(folder), locator, runner, _diagnostics, _tokens, new PlainWorkspaceEditor(Buffers), notifications, events, Loop, TimeProvider.System, NullLogger<LanguageServerService>.Instance);
         Service.Start();
     }
 
@@ -119,6 +125,7 @@ internal sealed class RealServer : IAsyncDisposable
         await Service.DisposeAsync();
         _registry.Dispose();
         _diagnostics.Dispose();
+        _tokens.Dispose();
         Buffers.Dispose();
     }
 

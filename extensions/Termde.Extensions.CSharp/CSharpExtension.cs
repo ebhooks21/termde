@@ -47,6 +47,15 @@ public sealed class CSharpExtension : IExtension, ILanguageServerContributor
             RootMarkers = ["*.slnx", "*.sln", "*.csproj"],
             InstallHint = "dotnet tool install --global roslyn-language-server --prerelease",
             NestedActions = NestedActions,
+            TokenScopes = new Dictionary<string, string>
+            {
+                ["constant"] = "constant.other",
+                ["delegate"] = "entity.name.type.delegate",
+                ["excludedCode"] = "comment.block.preprocessor",
+                ["extensionMethod"] = "entity.name.function.member",
+                ["recordClass"] = "entity.name.type.class",
+                ["recordStruct"] = "entity.name.type.struct",
+            },
         };
     }
 

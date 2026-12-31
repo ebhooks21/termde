@@ -1528,9 +1528,10 @@ if started(t, "session"):
     if started(t, "session reopened"):
         t.wait_for_screen(lambda s: "┌─ Trust Workspace? ─" in s.text())
         t.send(b"\x1b")
+        restored = t.wait_for_screen(lambda s: "Trust Workspace?" not in s.text() and s.part(1, EDITOR_WIDER).rstrip() == " b.txt ×  a.txt ×"
+                                     and s.part(2, EDITOR_WIDER) == top and "│ 41:1 │" in s.line(23) and s.cursor() is not None)
         report("reopening the workspace restores its tabs, a.txt on top with its cursor and scroll position, the editor with the focus",
-               t.wait_for_screen(lambda s: "Trust Workspace?" not in s.text() and s.part(1, EDITOR_WIDER).rstrip() == " b.txt ×  a.txt ×"
-                                 and s.part(2, EDITOR_WIDER) == top and "│ 41:1 │" in s.line(23) and s.cursor() is not None))
+               restored, "" if restored else f"top {top!r}, cursor {t.screen().cursor()}, screen {t.screen().text()!r}")
         report("and the side panel's width, with the folders the Explorer had expanded",
                t.wait_for_screen(lambda s: side(s, WIDER, "▸ .termde", "▾ docs", "    notes.md", "▾ src", "    a.txt", "  b.txt")))
         t.send(b"\x10")
@@ -2231,6 +2232,54 @@ for name, keys, bar, hover, define, back, references, outline, undo in (
         if keys == "vim":
             t.send(b":qa!\r")
         report("and termde exits with 0, the files as they were", (t.wait_exit() == 0 if keys == "vim" else quit_discarding(t)) and open(os.path.join(t.workspace, "a.py")).read().startswith("x  = 1"), t.screen().text())
+
+print("=== language servers: the colors of names ===")
+COLOR_SERVER = """
+import json, sys
+
+def send(message):
+    body = json.dumps(dict(message, jsonrpc="2.0")).encode()
+    sys.stdout.buffer.write(b"Content-Length: %d\\r\\n\\r\\n" % len(body) + body)
+    sys.stdout.buffer.flush()
+
+while True:
+    length = 0
+    while (line := sys.stdin.buffer.readline().strip()):
+        length = int(line.split(b":")[1]) if line.lower().startswith(b"content-length") else length
+    if not length:
+        break
+    message = json.loads(sys.stdin.buffer.read(length))
+    if message["method"] == "initialize":
+        send({"id": message["id"], "result": {"capabilities": {"textDocumentSync": 1, "semanticTokensProvider": {"legend": {"tokenTypes": ["class"], "tokenModifiers": []}, "full": True}}}})
+    elif message["method"] == "textDocument/didOpen":
+        text = message["params"]["textDocument"]["text"]
+    elif message["method"] == "textDocument/didChange":
+        text = message["params"]["contentChanges"][-1]["text"]
+    elif message["method"] == "textDocument/semanticTokens/full":
+        send({"id": message["id"], "result": {"data": [number for line in range(text.count("\\n")) for number in (1 if line else 0, 0, 5, 0, 0)]}})
+    elif message["method"] == "shutdown":
+        send({"id": message["id"], "result": None})
+    elif message["method"] == "exit":
+        sys.exit(0)
+"""
+
+
+def colors_of(screen, text):
+    """The colors of a text where it first is on screen, one for each character; None when it is not."""
+    place = place_of(screen, text)
+    return place and [screen.color(place[0] + index, place[1]) for index in range(len(text))]
+
+
+t = Termde(cols=110, rows=30, files={"a.py": "thing = 1\n"}, setup={"server.py": COLOR_SERVER}, config=PROBLEM_CONFIG % "default")
+if started(t, "colors of names"):
+    report("a name has the color of what the server says it is", t.wait_for_screen(lambda s: colors_of(s, "thing") == [CYAN] * 5 and colors_of(s, "1")[0] != CYAN), f"{colors_of(t.screen(), 'thing')}")
+    t.send(b"\x1b[B" + b"other = 2\r")
+    report("and so has one typed since", t.wait_for_screen(lambda s: colors_of(s, "other") == [CYAN] * 5 and colors_of(s, "thing") == [CYAN] * 5), t.screen().text())
+    t.write_config("[editor]\nsemantic-colors = false\n" + PROBLEM_CONFIG % "default")
+    report("the setting takes the colors away", t.wait_for_screen(lambda s: colors_of(s, "thing") not in (None, [CYAN] * 5) and colors_of(s, "other") != [CYAN] * 5), t.screen().text())
+    t.write_config(PROBLEM_CONFIG % "default")
+    report("and brings them back", t.wait_for_screen(lambda s: colors_of(s, "thing") == [CYAN] * 5))
+    report("Ctrl+Q asks about the unsaved changes, and Don't Save exits with 0", quit_discarding(t))
 
 if shutil.which("clangd"):
     print("=== language servers: C with clangd ===")

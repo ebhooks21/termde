@@ -77,6 +77,15 @@ public sealed record LanguageServerDefinition
 
     /**
     * <summary>
+    * The TextMate scopes of the semantic token types only this server has, by their names,
+    * such as "entity.name.type" for "recordClass", which decide their colors. The protocol's
+    * own types have theirs, unless named here; any other type is drawn as the grammar says.
+    * </summary>
+    */
+    public IReadOnlyDictionary<string, string> TokenScopes { get; init; } = new Dictionary<string, string>();
+
+    /**
+    * <summary>
     * Whether a text can be a server's id: lowercase words of letters and digits joined by '-'.
     * </summary>
     * <param name="id">The text.</param>
