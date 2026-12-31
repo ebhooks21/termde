@@ -36,6 +36,9 @@ public sealed record UndoResult(TextChangeSet Changes, SelectionSet? Selections)
 */
 public sealed class UndoHistory : IDisposable
 {
+    /** <summary>From how many ranges on a step's newest ones wait to be composed with the others.</summary> */
+    private const int ManyRanges = 64;
+
     /** <summary>How many steps are kept unless asked otherwise, as in Vim.</summary> */
     public const int DefaultLimit = 1000;
 
@@ -213,6 +216,16 @@ public sealed class UndoHistory : IDisposable
     {
         if (_group is not null)
         {
+            // Many edits may have come back to the text they started with
+            if (_undo.Count > 0 && _undo[^1] is { } last && last.Group == _group && last.Id != _savedState && last.Ranges.Count == 0)
+            {
+                Update(() =>
+                {
+                    _undo.RemoveAt(_undo.Count - 1);
+                    RememberVersion();
+                });
+            }
+
             _group = null;
             _groupSelections = null;
             _break = true;
@@ -464,20 +477,21 @@ public sealed class UndoHistory : IDisposable
             {
                 UndoStep last = _undo[^1];
                 _undo.RemoveAt(_undo.Count - 1);
+                List<ChangeRange> added = step.Ranges;
                 step = new UndoStep
                 {
                     Before = last.Before,
                     After = step.After,
-                    Ranges = ChangeRanges.WithoutUnchanged(ChangeRanges.Compose(last.Ranges, step.Ranges), last.Before!, step.After!),
                     SelectionsBefore = last.SelectionsBefore,
                     SelectionsAfter = step.SelectionsAfter ?? last.SelectionsAfter,
                     MergeKey = last.MergeKey,
                     Group = last.Group,
                 };
+                step.Follow(last, added);
             }
 
             // A merged step gets a new id: the text it leads to is not the one the last step led to
-            if (step.Ranges.Count > 0)
+            if (step.HasRanges)
             {
                 step.Id = _nextId++;
                 _undo.Add(step);
@@ -643,8 +657,31 @@ public sealed class UndoHistory : IDisposable
         /** <summary>The text after the step.</summary> */
         public TextSnapshot? After { get; set; }
 
+        /** <summary>The ranges, but for those in <see cref="_newest"/>.</summary> */
+        private List<ChangeRange> _ranges = [];
+
+        /** <summary>What the newest edits of a step with many ranges changed after that, not yet composed with the others.</summary> */
+        private List<ChangeRange> _newest = [];
+
         /** <summary>Where the texts before and after differ.</summary> */
-        public List<ChangeRange> Ranges { get; set; } = [];
+        public List<ChangeRange> Ranges
+        {
+            get
+            {
+                if (_newest.Count > 0)
+                {
+                    _ranges = ChangeRanges.WithoutUnchanged(ChangeRanges.Compose(_ranges, _newest), Before!, After!);
+                    _newest = [];
+                }
+
+                return _ranges;
+            }
+
+            set => (_ranges, _newest) = (value, []);
+        }
+
+        /** <summary>Whether there are ranges, without composing them: many that all turn out to have changed nothing count until they are composed.</summary> */
+        public bool HasRanges => _ranges.Count > 0 || _newest.Count > 0;
 
         /** <summary>The selections to restore on undo.</summary> */
         public SelectionSet? SelectionsBefore { get; set; }
@@ -657,6 +694,25 @@ public sealed class UndoHistory : IDisposable
 
         /** <summary>The group the step was made in, or null.</summary> */
         public object? Group { get; set; }
+
+        /**
+        * <summary>
+        * Takes the ranges of the step this one merges into, and those of the edits added to
+        * it. Composing goes through all of them, so with many it waits until enough are new:
+        * thousands of edits in one group would otherwise take time with the square of their number.
+        * </summary>
+        * <param name="last">The step this one goes on from.</param>
+        * <param name="added">What the edits after it changed.</param>
+        */
+        public void Follow(UndoStep last, List<ChangeRange> added)
+        {
+            _ranges = last._ranges;
+            _newest = ChangeRanges.Compose(last._newest, added);
+            if (_ranges.Count < ManyRanges || (long)_newest.Count * _newest.Count > _ranges.Count)
+            {
+                _ = Ranges;
+            }
+        }
     }
 }
 

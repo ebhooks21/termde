@@ -72,3 +72,4 @@ Errors and issues found during development, one file per finding, so they can be
 | [0061](0061-new-lists-in-views-published-forever.md) | A list made anew in the editor input's view published forever | Resolved |
 | [0062](0062-vim-comparison-ran-in-ex-mode.md) | The comparison with Vim ran in Ex mode, where lines mean something else | Resolved |
 | [0063](0063-checks-depended-on-the-machines-speed.md) | Two checks failed on a busy machine | Resolved |
+| [0064](0064-undo-groups-slowed-with-each-edit.md) | An undo group took longer with each edit | Resolved |
