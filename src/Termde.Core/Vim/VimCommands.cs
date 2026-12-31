@@ -195,6 +195,8 @@ public sealed class VimCommands(VimEngine engine, IWorkbench workbench, SettingC
         ("vim.repeat", "Repeat Last Change", InNormal, ["."], engine.Repeat),
         ("vim.substituteAgain", "Repeat Last Substitution", InNormal, ["&"], () => _ = engine.SubstituteAgainAsync(everywhere: false)),
         ("vim.substituteAgainEverywhere", "Repeat Last Substitution in Whole File", InNormal, ["g &"], () => _ = engine.SubstituteAgainAsync(everywhere: true)),
+        ("vim.saveAndClose", "Save and Close", InNormal, ["Z Z"], () => _ = engine.RunLineAsync(_ => "x")),
+        ("vim.closeWithoutSaving", "Close Without Saving", InNormal, ["Z Q"], () => _ = engine.RunLineAsync(_ => "q!")),
     ];
 
     /** <inheritdoc/> */

@@ -65,19 +65,7 @@ public sealed partial class VimEngine
     */
     public Task SubstituteAgainAsync(bool everywhere)
     {
-        string? command = null;
-        Command((_, count) =>
-        {
-            if (_input.Operator is null)
-            {
-                command = everywhere ? "%~&" : count > 1 ? $".,.+{count - 1}s" : "s";
-            }
-            else
-            {
-                Fail();
-            }
-        });
-        return command is null ? Task.CompletedTask : RunHeldAsync(command);
+        return RunLineAsync(count => everywhere ? "%~&" : count > 1 ? $".,.+{count - 1}s" : "s");
     }
 
     /**

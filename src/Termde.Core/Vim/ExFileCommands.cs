@@ -28,7 +28,7 @@ public sealed class ExFileCommands(FileActions files, BufferManager buffers, Wor
     public const string BuffersViewId = "vim.buffers";
 
     /** <summary>What there is to do when a command refuses.</summary> */
-    private const string AddBang = "(add ! to override)";
+    internal const string AddBang = "(add ! to override)";
 
     /** <summary>What is said when a command needs a file and none is shown.</summary> */
     private const string NoFileOpen = "No file open";
@@ -180,7 +180,7 @@ public sealed class ExFileCommands(FileActions files, BufferManager buffers, Wor
     * <param name="call">The lines, the path, and whether ! was typed.</param>
     * <returns>What to say.</returns>
     */
-    private async Task<ExMessage?> WriteAsync(ExCall call)
+    internal async Task<ExMessage?> WriteAsync(ExCall call)
     {
         if (workbench.ActiveEditor?.Buffer is not { } buffer)
         {
@@ -287,7 +287,7 @@ public sealed class ExFileCommands(FileActions files, BufferManager buffers, Wor
     * <param name="hasBang">Whether to do so over changes on disk, and for read-only files.</param>
     * <returns>What to say: why one was not saved, or how many were.</returns>
     */
-    private async Task<ExMessage?> WriteAllAsync(bool hasBang)
+    internal async Task<ExMessage?> WriteAllAsync(bool hasBang)
     {
         ExMessage? failed = null;
         int saved = 0;
@@ -456,7 +456,7 @@ public sealed class ExFileCommands(FileActions files, BufferManager buffers, Wor
     * <param name="hasBang">Whether to lose unsaved changes.</param>
     * <returns>What to say.</returns>
     */
-    private ExMessage? Close(string argument, bool hasBang)
+    internal ExMessage? Close(string argument, bool hasBang)
     {
         string[] names = argument.Length == 0 ? ["%"] : argument.Replace("\\ ", "\0", StringComparison.Ordinal).Split(' ', StringSplitOptions.RemoveEmptyEntries);
 
@@ -506,7 +506,7 @@ public sealed class ExFileCommands(FileActions files, BufferManager buffers, Wor
     * <param name="argument">What is typed of it.</param>
     * <returns>The files and folders that start so.</returns>
     */
-    private ExChoices CompletePath(string argument)
+    internal ExChoices CompletePath(string argument)
     {
         // A folder is listed anew each time, so the completion knows files made since
         PickListItems<string> entries = new PathCompletion(files.Resolve).ItemsFor(argument.Replace("\\ ", " ", StringComparison.Ordinal));

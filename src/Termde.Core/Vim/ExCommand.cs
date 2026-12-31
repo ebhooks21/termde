@@ -151,6 +151,9 @@ public sealed record ExCommand
     /** <summary>What the lines typed before it are to it.</summary> */
     public ExRangeKind Range { get; init; }
 
+    /** <summary>Whether a command for lines needs a file; without one, it otherwise runs with no lines, unless some were typed.</summary> */
+    public bool NeedsFile { get; init; } = true;
+
     /** <summary>Whether ! may follow the name.</summary> */
     public bool TakesBang { get; init; }
 
