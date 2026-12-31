@@ -1018,4 +1018,16 @@ public sealed partial class VimEngine
             typing.Note(action, editor.Text, editor.Selections.Primary.Active);
         }
     }
+
+    /**
+    * <summary>
+    * Moves where typing started with an edit made elsewhere in the text.
+    * </summary>
+    * <param name="sender">The editor.</param>
+    * <param name="changes">The edit.</param>
+    */
+    private void OnEditedElsewhere(object? sender, TextChangeSet changes)
+    {
+        _typing?.Follow(changes);
+    }
 }

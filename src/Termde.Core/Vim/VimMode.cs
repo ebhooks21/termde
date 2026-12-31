@@ -164,7 +164,7 @@ internal static class VimModes
         {
             VimMode.Normal => new EditorInputView("NORMAL", StyleTokens.StatusBarModeNormal, pending, CursorShape.Block),
             VimMode.OperatorPending => new EditorInputView("NORMAL", StyleTokens.StatusBarModeNormal, pending, CursorShape.Underline),
-            VimMode.Insert => new EditorInputView("INSERT", StyleTokens.StatusBarModeInsert, pending, null),
+            VimMode.Insert => new EditorInputView("INSERT", StyleTokens.StatusBarModeInsert, pending, null) { IsTyping = true },
             VimMode.Replace => new EditorInputView("REPLACE", StyleTokens.StatusBarModeReplace, pending, CursorShape.Underline),
             VimMode.Visual => new EditorInputView("VISUAL", StyleTokens.StatusBarModeVisual, pending, CursorShape.Block),
             VimMode.VisualLine => new EditorInputView("V-LINE", StyleTokens.StatusBarModeVisual, pending, CursorShape.Block),

@@ -12,6 +12,7 @@ using Microsoft.Extensions.Logging;
 using Termde.App.CommandLine;
 using Termde.Core.Buffers;
 using Termde.Core.Commands;
+using Termde.Core.Completion;
 using Termde.Core.Configuration;
 using Termde.Core.Context;
 using Termde.Core.Diagnostics;
@@ -44,8 +45,8 @@ using Termde.Extensions.Go;
 using Termde.Extensions.Python;
 using Termde.Extensions.Rust;
 using Termde.Extensions.TypeScript;
-using Termde.Sdk.Commands;
 using Termde.Lsp;
+using Termde.Sdk.Commands;
 using Termde.Sdk.Configuration;
 using Termde.Sdk.Context;
 using Termde.Sdk.Diagnostics;
@@ -317,6 +318,9 @@ internal static class TermdeHost
         services.AddSingleton<IPresetKeyBindingContributor>(services => services.GetRequiredService<FileCommands>());
         services.AddSingleton<IPresetKeyBindingContributor>(services => services.GetRequiredService<ExplorerFileCommands>());
 
+        // After the editing's and Vim's, whose Tab, Enter, and Ctrl+N mean the list while it is open
+        services.AddSingleton<IPresetKeyBindingContributor>(services => services.GetRequiredService<CompletionCommands>());
+
         // The extensions' last, so the file finder's Ctrl+F wins over the find bar's
         services.AddSingleton<IPresetKeyBindingContributor>(services => services.GetRequiredService<ExtensionHost>());
         services.AddSingleton<PresetLayer>();
@@ -484,7 +488,8 @@ internal static class TermdeHost
     /**
     * <summary>
     * Registers the language servers: those known, from the extensions and the configuration,
-    * the service that runs them for the open files, and their commands.
+    * the service that runs them for the open files, their commands, and the completing of what is
+    * typed, which asks them.
     * </summary>
     * <param name="services">The services.</param>
     */
@@ -500,6 +505,11 @@ internal static class TermdeHost
 
         // Before FileOpening opens any file
         services.AddHostedService<LanguageServerRunning>();
+
+        services.AddSingleton<CompletionService>();
+        services.AddSingleton<CompletionCommands>();
+        services.AddSingleton<ICommandContributor>(services => services.GetRequiredService<CompletionCommands>());
+        services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<CompletionCommands>());
     }
 
     /**

@@ -265,6 +265,7 @@ public sealed class TermdeHostTests : IDisposable
             ctrl+shift+left   editor.cursorWordLeft       Editor: Cursor Word Left { select = true }   editorTextFocus                                preset
             ctrl+shift+right  editor.cursorWordRight      Editor: Cursor Word Right { select = true }  editorTextFocus                                preset
             ctrl+shift+up     editor.cursorWordLeft       Editor: Cursor Word Left { select = true }   editorTextFocus                                preset
+            ctrl+space        completion.show             Completion: Show Completions                 editorTextFocus                                preset
             ctrl+t            fileFinder.openInNewTab     File: Open in New Tab                        pickList == fileFinder                         default
             ctrl+up           editor.cursorWordLeft       Editor: Cursor Word Left                     editorTextFocus                                preset
             ctrl+v            find.paste                  Find: Paste                                  findFieldFocus                                 preset
@@ -281,6 +282,7 @@ public sealed class TermdeHostTests : IDisposable
             delete            dialog.deleteRight          Dialog: Delete Right                         dialogHasInput                                 default
             delete            editor.deleteRight          Editor: Delete Right                         editorTextFocus                                default
             delete            explorer.delete             Explorer: Delete...                          focusedTree == 'explorer' && treeHasSelection  default
+            down              completion.next             Completion: Next                             completionOpen                                 preset
             down              dialog.selectNext           Dialog: Select Next                          dialogOpen                                     default
             down              menu.selectNext             Menu: Select Next Menu Item                  menuOpen                                       default
             down              editor.cursorDown           Editor: Cursor Down                          editorTextFocus                                default
@@ -292,6 +294,7 @@ public sealed class TermdeHostTests : IDisposable
             end               editor.cursorEnd            Editor: Cursor End                           editorTextFocus                                default
             end               tree.last                   Tree: Select Last                            treeFocus                                      default
             end               view.scrollToBottom         View: Scroll to Bottom                       textViewFocus                                  default
+            enter             completion.accept           Completion: Accept                           completionTakesEnter                           preset
             enter             find.replaceAll             Find: Replace All                            findFocus && findPart == replaceAll            default
             enter             find.replace                Find: Replace Match                          findFocus && findPart == replace               default
             enter             find.toggleRegex            Find: Toggle Regular Expression              findFocus && findPart == regex                 default
@@ -305,6 +308,7 @@ public sealed class TermdeHostTests : IDisposable
             enter             editor.newLine              Editor: New Line                             editorTextFocus                                default
             enter             iconBar.activate            View: Activate Icon                          iconBarFocus                                   default
             enter             tree.open                   Tree: Open                                   treeFocus                                      default
+            escape            completion.close            Completion: Close                            completionOpen                                 preset
             escape            find.close                  Find: Close Find                             editorTextFocus && findOpen                    preset
             escape            editor.cancelSelection      Editor: Cancel Selection                     editorTextFocus                                preset
             escape            find.close                  Find: Close Find                             findFocus                                      default
@@ -329,10 +333,12 @@ public sealed class TermdeHostTests : IDisposable
             left              menu.previous               Menu: Previous Menu                          menuOpen                                       default
             left              editor.cursorLeft           Editor: Cursor Left                          editorTextFocus                                default
             left              tree.collapse               Tree: Collapse                               treeFocus                                      default
+            pagedown          completion.nextPage         Completion: Page Down                        completionOpen                                 preset
             pagedown          dialog.selectNextPage       Dialog: Select Next Page                     dialogHasList                                  default
             pagedown          editor.cursorPageDown       Editor: Cursor Page Down                     editorTextFocus                                default
             pagedown          tree.pageDown               Tree: Select a Page Down                     treeFocus                                      default
             pagedown          view.pageDown               View: Page Down                              textViewFocus                                  default
+            pageup            completion.previousPage     Completion: Page Up                          completionOpen                                 preset
             pageup            dialog.selectPreviousPage   Dialog: Select Previous Page                 dialogHasList                                  default
             pageup            editor.cursorPageUp         Editor: Cursor Page Up                       editorTextFocus                                default
             pageup            tree.pageUp                 Tree: Select a Page Up                       treeFocus                                      default
@@ -369,10 +375,13 @@ public sealed class TermdeHostTests : IDisposable
             space             menu.activate               Menu: Run Selected Menu Item                 menuOpen                                       default
             space             iconBar.activate            View: Activate Icon                          iconBarFocus                                   default
             space             tree.openKeepingFocus       Tree: Open, Keeping the Focus                treeFocus                                      default
+            tab               completion.accept           Completion: Accept                           completionOpen                                 preset
+            tab               completion.show             Completion: Show Completions                 editorTextFocus && completionAtWord            preset
             tab               editor.indent               Editor: Indent                               editorTextFocus                                preset
             tab               find.focusNext              Find: Focus Next Part                        findFocus                                      default
             tab               dialog.complete             Dialog: Complete                             dialogHasList                                  default
             tab               dialog.selectNext           Dialog: Select Next                          dialogOpen                                     default
+            up                completion.previous         Completion: Previous                         completionOpen                                 preset
             up                dialog.selectPrevious       Dialog: Select Previous                      dialogOpen                                     default
             up                menu.selectPrevious         Menu: Select Previous Menu Item              menuOpen                                       default
             up                editor.cursorUp             Editor: Cursor Up                            editorTextFocus                                default
@@ -436,8 +445,8 @@ public sealed class TermdeHostTests : IDisposable
         Assert.Equal([true, true, true, true, false, false, false, true, false, false, false, false, false, false, false, false, false, true], file.Select(row => row.IsEnabled));
 
         MenuRowView[] edit = MenuRows(workbench, Menus.Edit);
-        Assert.Equal(["Undo", "Redo", "", "Cut", "Copy", "Paste", "", "Select All", "Toggle Selection Mode", "", "Find", "Replace", "Find Next", "Find Previous", "", "Go to Line", "Go to Bracket", "", "Settings...", "Colorscheme..."], edit.Select(row => row.Title));
-        Assert.Equal(["ctrl+z", "ctrl+y", "", "ctrl+x", "ctrl+c", "ctrl+v", "", "ctrl+a", "ctrl+6", "", "ctrl+shift+f", "ctrl+h", "f3", "shift+f3", "", "ctrl+g", "ctrl+\\", "", "", "ctrl+k ctrl+t"], edit.Select(row => row.Keys));
+        Assert.Equal(["Undo", "Redo", "", "Cut", "Copy", "Paste", "", "Select All", "Toggle Selection Mode", "", "Find", "Replace", "Find Next", "Find Previous", "", "Go to Line", "Go to Bracket", "Show Completions", "", "Settings...", "Colorscheme..."], edit.Select(row => row.Title));
+        Assert.Equal(["ctrl+z", "ctrl+y", "", "ctrl+x", "ctrl+c", "ctrl+v", "", "ctrl+a", "ctrl+6", "", "ctrl+shift+f", "ctrl+h", "f3", "shift+f3", "", "ctrl+g", "ctrl+\\", "ctrl+space", "", "", "ctrl+k ctrl+t"], edit.Select(row => row.Keys));
         Assert.Equal(["Settings...", "Colorscheme..."], edit.Where(row => row.IsEnabled).Select(row => row.Title));
 
         MenuRowView[] view = MenuRows(workbench, Menus.View);
@@ -556,7 +565,7 @@ public sealed class TermdeHostTests : IDisposable
         Assert.Same(services.GetRequiredService<ISettings>(), services.GetRequiredService<Settings>());
         await StartHostedServicesAsync(services);
 
-        Assert.Equal(["editor.auto-close-brackets", "editor.auto-close-quotes", "editor.auto-indent", "editor.cursor-blink", "editor.cursor-style", "editor.detect-indentation", "editor.insert-spaces", "editor.line-numbers", "editor.match-brackets", "editor.primary-selection", "editor.scroll-off", "editor.soft-wrap", "editor.tab-size", "editor.undo-limit", "explorer.auto-reveal", "explorer.hide-git-ignored", "extensions.cpp.enabled", "extensions.csharp.enabled", "extensions.file-finder.enabled", "extensions.go.enabled", "extensions.python.enabled", "extensions.rust.enabled", "extensions.typescript.enabled", "files.editorconfig", "files.encoding", "files.fallback-encoding", "files.insert-final-newline", "files.large-file-size", "files.line-ending", "files.trim-trailing-whitespace", "input.escape-timeout", "input.kitty-keyboard", "input.mouse", "keys.preset", "keys.sequence-timeout", "vim.highlight-search", "vim.ignore-case", "vim.smart-case", "workbench.colorscheme", "workbench.icon-style"], services.GetRequiredService<ISettings>().Definitions.Select(setting => setting.Key));
+        Assert.Equal(["editor.auto-close-brackets", "editor.auto-close-quotes", "editor.auto-complete", "editor.auto-indent", "editor.cursor-blink", "editor.cursor-style", "editor.detect-indentation", "editor.enter-completes", "editor.insert-spaces", "editor.line-numbers", "editor.match-brackets", "editor.primary-selection", "editor.scroll-off", "editor.soft-wrap", "editor.tab-completes", "editor.tab-size", "editor.undo-limit", "explorer.auto-reveal", "explorer.hide-git-ignored", "extensions.cpp.enabled", "extensions.csharp.enabled", "extensions.file-finder.enabled", "extensions.go.enabled", "extensions.python.enabled", "extensions.rust.enabled", "extensions.typescript.enabled", "files.editorconfig", "files.encoding", "files.fallback-encoding", "files.insert-final-newline", "files.large-file-size", "files.line-ending", "files.trim-trailing-whitespace", "input.escape-timeout", "input.kitty-keyboard", "input.mouse", "keys.preset", "keys.sequence-timeout", "vim.highlight-search", "vim.ignore-case", "vim.smart-case", "workbench.colorscheme", "workbench.icon-style"], services.GetRequiredService<ISettings>().Definitions.Select(setting => setting.Key));
         Assert.Equal(400L, services.GetRequiredService<ISettings>().GetValue(KeymapSettings.SequenceTimeout));
         int quitRequests = 0;
         using IDisposable subscription = services.GetRequiredService<IEventBus>().Subscribe<QuitRequested>(_ => quitRequests++);

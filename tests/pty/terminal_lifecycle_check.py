@@ -1071,7 +1071,7 @@ if started(t, "settings editor"):
            t.wait_for_screen(lambda s: s.part(3, 10, 90).startswith("┌─ User Settings (") and "/termde/config.toml) ─" in s.part(3, 10, 90)
                              and s.at(57, 5) == "┬" and s.at(57, 26) == "┴"
                              and s.part(6, 12, 56).startswith("editor.auto-close-brackets  ") and s.part(6, 12, 56).endswith("  true")
-                             and s.part(18, 12, 56).startswith("editor.tab-size  ") and s.part(18, 12, 56).endswith("  • 8 (user)")
+                             and s.part(21, 12, 56).startswith("editor.tab-size  ") and s.part(21, 12, 56).endswith("  • 8 (user)")
                              and s.part(6, 59, 89).rstrip() == "editor.auto-close-brackets" and "Default: true" in s.part(15, 59, 89)))
     t.send(b"soft-wrap\r")
     # Line 1 wraps onto row 3, past the box's right side
@@ -1265,7 +1265,7 @@ if started(t, "menu bar"):
     t.send(b"\x1b[C")  # right
     # Find has Ctrl+Shift+F while the File Finder has Ctrl+F
     report("Right opens the next menu, Edit, with the editing, clipboard, and find commands and the standard preset's keys, Settings, and Colorscheme",
-           t.wait_for_screen(lambda s: [s.part(r, 6, 47) for r in range(1, 23)] == ["┌───────────────────────────────────────┐", "│ Undo                    ctrl+z        │",
+           t.wait_for_screen(lambda s: [s.part(r, 6, 47) for r in range(1, 24)] == ["┌───────────────────────────────────────┐", "│ Undo                    ctrl+z        │",
                                                                                       "│ Redo                    ctrl+y        │", "├───────────────────────────────────────┤",
                                                                                       "│ Cut                     ctrl+x        │", "│ Copy                    ctrl+c        │",
                                                                                       "│ Paste                   ctrl+v        │", "├───────────────────────────────────────┤",
@@ -1273,7 +1273,8 @@ if started(t, "menu bar"):
                                                                                       "├───────────────────────────────────────┤", "│ Find                    ctrl+shift+f  │",
                                                                                       "│ Replace                 ctrl+h        │", "│ Find Next               f3            │",
                                                                                       "│ Find Previous           shift+f3      │", "├───────────────────────────────────────┤",
-                                                                                      "│ Go to Line              ctrl+g        │", "│ Go to Bracket           ctrl+\\        │", "├───────────────────────────────────────┤",
+                                                                                      "│ Go to Line              ctrl+g        │", "│ Go to Bracket           ctrl+\\        │",
+                                                                                      "│ Show Completions        ctrl+space    │", "├───────────────────────────────────────┤",
                                                                                       "│ Settings...                           │", "│ Colorscheme...          ctrl+k ctrl+t │",
                                                                                       "└───────────────────────────────────────┘"]
                              and "Close Tab" not in s.text()))

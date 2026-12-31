@@ -114,6 +114,17 @@ internal sealed class VimTyping(VimChange change, int from, bool moved = false)
 
     /**
     * <summary>
+    * Moves where typing started with an edit elsewhere, such as an import a completion adds.
+    * </summary>
+    * <param name="changes">The edit.</param>
+    */
+    public void Follow(TextChangeSet changes)
+    {
+        From = changes.MapOffset(From, OffsetBias.After);
+    }
+
+    /**
+    * <summary>
     * Notes that the cursor moved.
     * </summary>
     */

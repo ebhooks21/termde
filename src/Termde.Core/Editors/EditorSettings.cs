@@ -224,6 +224,33 @@ public sealed class EditorSettings : ISettingContributor
         PerFileType = true,
     };
 
+    /** <summary>Whether completions show while typing. VS Code's editor.quickSuggestions.</summary> */
+    public static readonly Setting<bool> AutoComplete = new(
+        "editor.auto-complete",
+        true,
+        "Whether completions show while you type, where a language server has some; Ctrl+Space shows them at any time.")
+    {
+        PerFileType = true,
+    };
+
+    /** <summary>Whether Tab shows completions after a word.</summary> */
+    public static readonly Setting<bool> TabCompletes = new(
+        "editor.tab-completes",
+        true,
+        "Whether Tab right after a word, or a . before a member's name, shows completions where a language server has some; elsewhere it indents.")
+    {
+        PerFileType = true,
+    };
+
+    /** <summary>Whether Enter accepts the selected completion. VS Code's editor.acceptSuggestionOnEnter.</summary> */
+    public static readonly Setting<bool> EnterCompletes = new(
+        "editor.enter-completes",
+        true,
+        "Whether Enter puts the selected completion in the text while they show, as Tab does; when that changes nothing, it starts a new line.")
+    {
+        PerFileType = true,
+    };
+
     /** <summary>Whether text selected with the mouse goes to the primary selection, which a middle click pastes.</summary> */
     public static readonly Setting<bool> PrimarySelection = new(
         "editor.primary-selection",
@@ -234,7 +261,7 @@ public sealed class EditorSettings : ISettingContributor
     public static readonly IReadOnlySet<string> Keys = new HashSet<string>(StringComparer.Ordinal)
     {
         LineNumbersSetting.Key, SoftWrap.Key, ScrollOff.Key, TabSize.Key, CursorStyle.Key, CursorBlink.Key, InsertSpaces.Key, DetectIndentation.Key,
-        AutoIndentSetting.Key, AutoCloseBrackets.Key, AutoCloseQuotes.Key, MatchBrackets.Key, PrimarySelection.Key,
+        AutoIndentSetting.Key, AutoCloseBrackets.Key, AutoCloseQuotes.Key, MatchBrackets.Key, AutoComplete.Key, TabCompletes.Key, EnterCompletes.Key, PrimarySelection.Key,
     };
 
     /**
@@ -301,6 +328,6 @@ public sealed class EditorSettings : ISettingContributor
     /** <inheritdoc/> */
     public IEnumerable<SettingDefinition> GetSettings()
     {
-        return [LineNumbersSetting, SoftWrap, ScrollOff, TabSize, CursorStyle, CursorBlink, InsertSpaces, DetectIndentation, AutoIndentSetting, AutoCloseBrackets, AutoCloseQuotes, MatchBrackets, PrimarySelection];
+        return [LineNumbersSetting, SoftWrap, ScrollOff, TabSize, CursorStyle, CursorBlink, InsertSpaces, DetectIndentation, AutoIndentSetting, AutoCloseBrackets, AutoCloseQuotes, MatchBrackets, AutoComplete, TabCompletes, EnterCompletes, PrimarySelection];
     }
 }

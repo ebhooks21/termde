@@ -62,6 +62,10 @@ magenta = "#cf8ee8"
 "dialog.selected" = { fg = "bright", bg = "selection" }
 "dialog.match" = { fg = "cyan", bold = true }
 
+"completion" = { fg = "fg", bg = "shade" }
+"completion.selected" = { fg = "bright", bg = "selection" }
+"completion.match" = { fg = "cyan", bold = true }
+
 "iconbar" = { fg = "soft", bg = "shade" }
 "iconbar.item" = { fg = "grey" }
 "iconbar.item.active" = { fg = "bright", bold = true }
