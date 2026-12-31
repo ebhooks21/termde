@@ -599,6 +599,13 @@ public sealed partial class LanguageServerService : IAsyncDisposable
     private void Fail(Session session, string problem)
     {
         LogFailed(session.Definition.Id, session.RootFolder, problem);
+
+        // One that never ran may be there in name only, as rustup's rust-analyzer is before its component is added
+        if (!session.HasRun && session.Definition.InstallHint is { } hint)
+        {
+            problem = $"{problem} To install it: {hint}.";
+        }
+
         session.Set(LanguageServerState.Failed, problem);
         _notifications.Post(NotificationSeverity.Warning, $"{session.Definition.Name} does not run: {problem} Tools > Language Servers starts it again.", "Language Servers");
     }

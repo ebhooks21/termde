@@ -462,6 +462,7 @@ internal static class TermdeHost
         services.AddSingleton<ILanguageServerContributor>(services => services.GetRequiredService<ExtensionHost>());
         services.AddSingleton(services => new LanguageServerRegistry(services.GetServices<ILanguageServerContributor>, services.GetRequiredService<IEventBus>()));
         services.AddSingleton<LanguageServerService>();
+        services.AddSingleton<ILanguageServers, ShownLanguageServers>();
         services.AddSingleton<LanguageServerCommands>();
         services.AddSingleton<ICommandContributor>(services => services.GetRequiredService<LanguageServerCommands>());
         services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<LanguageServerCommands>());

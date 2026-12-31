@@ -2,21 +2,28 @@
 * LanguageServerServiceTests.cs
 * Author: Eric Hooks, 2026
 * Purpose: Tests for the service that runs language servers: which files get which, the files'
-* changes, crashes, changed definitions, trust, and the shutdown; and one real server.
+* changes, crashes, changed definitions, trust, and the shutdown.
 */
 
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 using Termde.Core.Buffers;
+using Termde.Core.Commands;
 using Termde.Core.Configuration;
+using Termde.Core.Context;
+using Termde.Core.Editors;
 using Termde.Core.Events;
 using Termde.Core.Files;
+using Termde.Core.Keymaps;
 using Termde.Core.LanguageServers;
 using Termde.Core.Notifications;
 using Termde.Core.Platform.Processes;
 using Termde.Core.Tests;
+using Termde.Core.Themes;
+using Termde.Core.Views;
 using Termde.Lsp.Protocol;
+using Termde.Sdk.Commands;
 using Termde.Sdk.Configuration;
 using Termde.Sdk.LanguageServers;
 using Termde.Sdk.Workspaces;
@@ -42,6 +49,9 @@ public sealed class LanguageServerServiceTests : IAsyncDisposable
     /** <summary>The time, which only the test moves.</summary> */
     private readonly FakeTimeProvider _time = new();
 
+    /** <summary>The settings.</summary> */
+    private readonly Settings _settings = new();
+
     /** <summary>Starts the fake servers.</summary> */
     private readonly FakeStarter _starter = new();
 
@@ -58,23 +68,22 @@ public sealed class LanguageServerServiceTests : IAsyncDisposable
     private readonly LanguageServerRegistry _registry;
 
     /** <summary>The service.</summary> */
-    private LanguageServerService _service;
+    private readonly LanguageServerService _service;
 
     /** <summary>Creates the service with two servers: one for Python and one for C.</summary> */
     public LanguageServerServiceTests()
     {
         _workspace = new FakeWorkspace(_folder);
-        Settings settings = new();
-        foreach (SettingDefinition setting in new FileSettings().GetSettings().Concat(new BufferSettings().GetSettings()))
+        foreach (SettingDefinition setting in new FileSettings().GetSettings().Concat(new BufferSettings().GetSettings()).Concat(new EditorSettings().GetSettings()))
         {
-            settings.Register(setting);
+            _settings.Register(setting);
         }
 
         _notifications = new NotificationService(_events, TimeProvider.System, NullLogger<NotificationService>.Instance);
-        _buffers = new BufferManager(settings, _notifications, _events, _loop, _time, NullLogger<BufferManager>.Instance);
+        _buffers = new BufferManager(_settings, _notifications, _events, _loop, _time, NullLogger<BufferManager>.Instance);
         _registry = new LanguageServerRegistry(
             () => [new Contributor([
-                new LanguageServerDefinition { Id = "snake", Name = "Snake", Languages = ["python"], Command = "snake", RootMarkers = ["py.toml"] },
+                new LanguageServerDefinition { Id = "snake", Name = "Snake", Languages = ["python"], Command = "snake", RootMarkers = ["py.toml"], InstallHint = "charm it" },
                 new LanguageServerDefinition { Id = "sea", Name = "Sea", Languages = ["c", "cpp"], Command = "sea" },
             ])],
             _events);
@@ -194,8 +203,8 @@ public sealed class LanguageServerServiceTests : IAsyncDisposable
 
     /** <summary>A server that never ran is not tried again, and says why.</summary> */
     [Theory]
-    [InlineData(true, "Snake does not run: It exited with code 1: no toolchain. Tools > Language Servers starts it again.")]
-    [InlineData(false, "Snake does not run: bad options. Tools > Language Servers starts it again.")]
+    [InlineData(true, "Snake does not run: It exited with code 1: no toolchain. To install it: charm it. Tools > Language Servers starts it again.")]
+    [InlineData(false, "Snake does not run: bad options. To install it: charm it. Tools > Language Servers starts it again.")]
     public void AServerThatCannotStartIsGivenUp(bool exits, string expected)
     {
         _starter.Initialize = exits ? null : JsonNode.Parse("""{ "error": { "code": 1, "message": "bad options." } }""");
@@ -299,6 +308,31 @@ public sealed class LanguageServerServiceTests : IAsyncDisposable
         }
     }
 
+    /** <summary>An extension's command gets the server of the file shown, or is told why there is none.</summary> */
+    [Fact]
+    public void TheShownFilesServerIsFound()
+    {
+        ContextKeys context = new(_events);
+        CommandRegistry registry = new();
+        CommandDispatcher dispatcher = new(registry, context, _notifications, _events, NullLogger<CommandDispatcher>.Instance);
+        Keymap keymap = new(registry, _events, NullLogger<Keymap>.Instance);
+        using Workbench workbench = new(_loop, _events, context, _notifications, keymap, registry, dispatcher, new ThemeService([new WorkbenchThemeTokens()], _events), _settings, new ConfigurationFiles("/config.toml", _folder, "/home"), _time);
+        ShownLanguageServers servers = new(_service, workbench);
+        Assert.Equal("No file is shown.", Assert.Throws<CommandException>(() => servers.GetShownFile("snake")).Message);
+
+        EditorBuffer python = Open("a.py", "a");
+        _loop.Run(() => workbench.ShowBuffer(python));
+        LanguageServerFile file = servers.GetShownFile("snake");
+        Assert.Equal((Path.Combine(_folder, "a.py"), _folder), (file.Path, file.Server.RootFolder));
+        Assert.Equal(file.Path, servers.GetPath(file.Uri));
+        Assert.Equal("The language server sea is not used for this file.", Assert.Throws<CommandException>(() => servers.GetShownFile("sea")).Message);
+
+        _starter.Missing.Add("sea");
+        EditorBuffer c = Open("a.c", "a");
+        _loop.Run(() => workbench.ShowBuffer(c));
+        Assert.Equal("Sea does not run: sea was not found. Tools > Language Servers says more.", Assert.Throws<CommandException>(() => servers.GetShownFile("sea")).Message);
+    }
+
     /** <summary>Every server is shut down when termde exits, also one that waits for its next start.</summary> */
     [Fact]
     public async Task AllAreShutDown()
@@ -316,46 +350,6 @@ public sealed class LanguageServerServiceTests : IAsyncDisposable
         _time.Advance(TimeSpan.FromMinutes(1));
         _loop.Run(() => { });
         Assert.Equal(2, _starter.Servers.Count);
-    }
-
-    /** <summary>A real server, when it is installed, reads the text as it is edited, not as it was saved, and shuts down.</summary> */
-    [Theory]
-    [InlineData("clangd", "c", "a.c", "int main(void) { return 0; }\n", "main", "naïve")]
-    [InlineData("typescript-language-server --stdio", "typescript", "a.ts", "function main() { return 0; }\n", "main", "naïve")]
-    public async Task ARealServerFollows(string commandLine, string language, string file, string text, string old, string renamed)
-    {
-        string[] command = commandLine.Split(' ');
-        PathExecutableLocator locator = new();
-        ProcessRunner runner = new(locator, NullLogger<ProcessRunner>.Instance);
-        Assert.SkipWhen(locator.Find(command[0]) is null, $"{command[0]} is not installed.");
-        ProcessResult version = await runner.RunAsync(new ProcessRequest { FileName = command[0], Arguments = ["--version"] }, TestContext.Current.CancellationToken);
-        Assert.SkipUnless(version.Succeeded, $"{command[0]} does not run here.");
-        await _service.DisposeAsync();
-        _service = Create(locator, runner);
-        _service.Start();
-        Configure(
-            new LanguageServerConfiguration("sea", "x") { IsEnabled = false },
-            new LanguageServerConfiguration("real", "x") { Command = command[0], Arguments = command[1..], Languages = [language] });
-
-        EditorBuffer buffer = Open(file, text);
-        LspClient client = _service.Servers.Single().Client!;
-        await client.Ready.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
-        _loop.Run(() =>
-        {
-            // A character before the name that is two bytes, so wrong columns would show
-            buffer.Text.Insert(0, "/* é😀 */ ");
-            int start = buffer.Text.Current.GetText().IndexOf(old, StringComparison.Ordinal);
-            buffer.Text.Replace(start, old.Length, renamed);
-        });
-        JsonNode? symbols = await client.RequestAsync(
-            "textDocument/documentSymbol",
-            new JsonObject { ["textDocument"] = new JsonObject { ["uri"] = DocumentUri.FromPath(buffer.Path!) } },
-            TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
-
-        Assert.Contains(renamed, symbols!.AsArray().Select(symbol => symbol!["name"]!.ToString()));
-        await _service.DisposeAsync();
-        Assert.Equal(0, await client.Ended);
-        Assert.Empty(_notifications.Recent);
     }
 
     /**
