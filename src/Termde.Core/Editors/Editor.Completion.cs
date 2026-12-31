@@ -103,15 +103,7 @@ public sealed partial class Editor
     {
         ArgumentNullException.ThrowIfNull(edits);
         ThrowIfDisposed();
-        List<TextEdit> apart = [];
-        foreach (TextEdit edit in edits.OrderBy(edit => edit.Offset))
-        {
-            if (apart.Count == 0 || edit.Offset >= apart[^1].End)
-            {
-                apart.Add(edit);
-            }
-        }
-
+        List<TextEdit> apart = Apart(edits);
         if (apart.Count == 0)
         {
             return;

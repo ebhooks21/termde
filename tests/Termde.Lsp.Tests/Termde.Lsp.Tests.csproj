@@ -13,6 +13,7 @@ Purpose: Tests for the language server client: against a server the tests play t
   <!-- The core tests' loop -->
   <ItemGroup>
     <Compile Include="..\Termde.Core.Tests\TestEditorLoop.cs" Link="TestEditorLoop.cs" />
+    <Compile Include="..\Termde.Core.Tests\PlainWorkspaceEditor.cs" Link="PlainWorkspaceEditor.cs" />
   </ItemGroup>
 
   <ItemGroup>

@@ -68,7 +68,7 @@ internal sealed class RealServer : IAsyncDisposable
         Buffers = new BufferManager(settings, notifications, events, Loop, TimeProvider.System, NullLogger<BufferManager>.Instance);
         _diagnostics = new DiagnosticsService(Buffers, Loop);
         _registry = new LanguageServerRegistry(() => [new Only(_definition)], events);
-        Service = new LanguageServerService(_registry, Buffers, new Workspace(folder), locator, runner, _diagnostics, notifications, events, Loop, TimeProvider.System, NullLogger<LanguageServerService>.Instance);
+        Service = new LanguageServerService(_registry, Buffers, new Workspace(folder), locator, runner, _diagnostics, new PlainWorkspaceEditor(Buffers), notifications, events, Loop, TimeProvider.System, NullLogger<LanguageServerService>.Instance);
         Service.Start();
     }
 

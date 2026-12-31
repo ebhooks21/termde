@@ -228,6 +228,22 @@ public sealed partial class VimEngine
 
     /**
     * <summary>
+    * Remembers where the cursor was when something else goes to a place in the file, such as
+    * to a definition, so Ctrl-O comes back.
+    * </summary>
+    * <param name="sender">The editor.</param>
+    * <param name="args">Nothing.</param>
+    */
+    private void OnLeaving(object? sender, EventArgs args)
+    {
+        if (IsOn && !_busy && _editor is { } editor)
+        {
+            _marks.AddJump(PlaceOf(editor));
+        }
+    }
+
+    /**
+    * <summary>
     * Remembers what is selected, for when it no longer is.
     * </summary>
     * <param name="editor">The editor.</param>

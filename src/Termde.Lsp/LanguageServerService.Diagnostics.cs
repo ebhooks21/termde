@@ -54,7 +54,7 @@ public sealed partial class LanguageServerService
             Document? document = FindDocument(session, uri, path);
             if (client.IsCurrent(document?.Uri ?? uri, DiagnosticReader.NumberOf(told["version"])))
             {
-                _diagnostics.Replace(session.ToldOwner, path, DiagnosticReader.Read(told["diagnostics"], document?.Buffer.Text.Current, client.Encoding, session.Definition.Name));
+                _diagnostics.Replace(session.ToldOwner, path, DiagnosticReader.Read(told["diagnostics"], document?.Buffer.Text.Current, client.Encoding, session.Definition.Name, problem => new ServerProblem(client, problem)));
             }
         });
     }
@@ -300,7 +300,7 @@ public sealed partial class LanguageServerService
     {
         if (DiagnosticReader.TextOf(answer["kind"]) == "full")
         {
-            _diagnostics.Replace(session.AskedOwner, document.Path, DiagnosticReader.Read(answer["items"], document.Buffer.Text.Current, client.Encoding, session.Definition.Name));
+            _diagnostics.Replace(session.AskedOwner, document.Path, DiagnosticReader.Read(answer["items"], document.Buffer.Text.Current, client.Encoding, session.Definition.Name, problem => new ServerProblem(client, problem)));
         }
 
         if (DiagnosticReader.TextOf(answer["resultId"]) is { } id)
@@ -316,7 +316,7 @@ public sealed partial class LanguageServerService
         {
             if (DiagnosticReader.TextOf(related?["kind"]) == "full" && DocumentUri.ToPath(uri) is { } path && FindDocument(session, uri, path) is null)
             {
-                _diagnostics.Replace(session.AskedOwner, path, DiagnosticReader.Read(related!["items"], null, client.Encoding, session.Definition.Name));
+                _diagnostics.Replace(session.AskedOwner, path, DiagnosticReader.Read(related!["items"], null, client.Encoding, session.Definition.Name, problem => new ServerProblem(client, problem)));
             }
         }
     }

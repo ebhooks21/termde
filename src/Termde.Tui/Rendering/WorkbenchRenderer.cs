@@ -74,6 +74,11 @@ internal static class WorkbenchRenderer
             RenderCompletion(context, theme, completion);
         }
 
+        if (view.Note is { } note)
+        {
+            RenderNote(context, theme, note);
+        }
+
         // The open menu is over the regions, and the open dialog over everything
         if (view.MenuBar.Menu is { } menu)
         {
@@ -216,6 +221,32 @@ internal static class WorkbenchRenderer
             {
                 context.SetLine(details.Bounds.X + 2, details.Bounds.Y + 1 + index, theme.ToTextLine(details.Lines[index], StyleTokens.Completion), details.Bounds.Width - 4);
             }
+        }
+    }
+
+    /**
+    * <summary>
+    * Draws the box of text by the cursor: its lines, and in the bottom border which of them
+    * are in view when not all are.
+    * </summary>
+    * <param name="context">The frame.</param>
+    * <param name="theme">The theme.</param>
+    * <param name="note">The box, laid out.</param>
+    */
+    private static void RenderNote(RenderContext context, TuiTheme theme, NoteView note)
+    {
+        CellRectangle box = note.Bounds;
+        Style border = theme.Get(StyleTokens.Border, StyleTokens.Completion);
+        RenderCompletionBox(context, theme, box, border);
+        for (int index = 0; index < note.Lines.Count; index++)
+        {
+            context.SetLine(box.X + 2, box.Y + 1 + index, theme.ToTextLine(note.Lines[index], StyleTokens.Completion), box.Width - 4);
+        }
+
+        string place = $" {note.First + note.Lines.Count}/{note.Count} ";
+        if (note.Count > note.Lines.Count && place.Length <= box.Width - 2)
+        {
+            context.SetString(box.Right - 1 - place.Length, box.Bottom - 1, place, border, place.Length);
         }
     }
 

@@ -175,6 +175,9 @@ public sealed partial class BufferManager : IDisposable
     /** <summary>The open buffers, the most recently used first.</summary> */
     public IReadOnlyList<EditorBuffer> RecentlyUsed => _recent;
 
+    /** <summary>What is done with a buffer before it is saved to its file, such as formatting it; null for nothing. It may not fail but by being canceled.</summary> */
+    public Func<EditorBuffer, CancellationToken, Task>? BeforeSave { get; set; }
+
     /** <summary>Whether any buffer has unsaved changes, so quitting must ask.</summary> */
     public bool HasUnsavedChanges => _buffers.Exists(buffer => buffer.IsModified);
 
@@ -302,6 +305,12 @@ public sealed partial class BufferManager : IDisposable
     public async Task SaveAsync(EditorBuffer buffer, bool overwrite = false, bool evenReadOnly = false, CancellationToken cancellationToken = default)
     {
         CheckOpen(buffer);
+        if (BeforeSave is { } prepare)
+        {
+            await prepare(buffer, cancellationToken);
+            CheckOpen(buffer);
+        }
+
         FileProperties before = FileProperties.Of(buffer);
         FollowSaveSettings(buffer);
         await buffer.File.SaveAsync(overwrite, evenReadOnly, cancellationToken);

@@ -18,6 +18,7 @@ The workbench is what termde shows: the regions of the window (the menu bar, ico
 | `Theme` | The theme to draw it in; a new theme makes a new snapshot |
 | `CommandLine` | What the command line says or has typed in it, styled, while Vim mode shows it; null for nothing |
 | `Completion` | The open list of completions, laid out in cells: its box, the rows in view, and the box with what there is to read about the selected one ([language-servers.md](language-servers.md#completing-what-you-type)); null while none is open |
+| `Note` | The open box by the cursor, laid out in cells: its box, the lines in view, and which of how many they are ([language-servers.md](language-servers.md#finding-your-way-and-changing-code)); null while none is open |
 | `Cursor` | Where the text cursor shows, in the window's cells, its shape, and whether it blinks; null while it is hidden, as it is unless the editor area has the focus and shows an editor's cursor ([editor.md](editor.md#the-cursor)), or a dialog with a text field is open, whose field has it; while the keyboard is in the find bar, it is in the bar's field, as a blinking bar, or on its toggle or button |
 | `Dialog` | The open dialog, laid out in cells: its kind, box, and title, its message's lines, its text field, the items of a pick list shown, the buttons, and the rows of the lines across it (see [Dialogs](#dialogs)); null while none is open |
 
@@ -124,7 +125,7 @@ public sealed class NuGetViews(IWorkbench workbench) : IIconBarContributor
 An entry shows only while its condition holds, so the icon bar follows the context keys as they change. `IWorkbench` has `AddIconBarEntry` (which refuses a bad id, title, icon, or condition, and an id added twice), `ActivateIconBarEntry`, `OpenIconBarEntry` (the view without moving the focus), and `MoveIconBarSelection`.
 
 ## Menu bar
-The menu bar across the top shows nine menus, always all of them and in this order, so each stays where the user learned it: File, Edit, View, Workspace, Build, Run, VCS, Tools, and Help. Every item of a menu is a command: it shows the command's keys, and is disabled (`menu.disabled`) when the command does not apply.
+The menu bar across the top shows ten menus, always all of them and in this order, so each stays where the user learned it: File, Edit, View, Workspace, Code, Build, Run, VCS, Tools, and Help. Every item of a menu is a command: it shows the command's keys, and is disabled (`menu.disabled`) when the command does not apply.
 
 ```
  File  Edit  View  Workspace  Build  Run  VCS  Tools  Help
@@ -149,7 +150,7 @@ The menu bar across the top shows nine menus, always all of them and in this ord
 
 | Command | Default keys | What it does |
 |---|---|---|
-| `menu.open` | `f10`; `alt+f`, `alt+e`, `alt+v`, `alt+w`, `alt+b`, `alt+r`, `alt+s`, `alt+t`, `alt+h` | Opens a menu, with the selection on its first item: the one named by the argument `menu` (`file`, `edit`, `view`, `workspace`, `build`, `run`, `vcs`, `tools`, `help`), or File; while the keyboard is in the find bar, Alt+W and Alt+R flip its toggles instead ([editor.md](editor.md#find-and-replace)) |
+| `menu.open` | `f10`; `alt+f`, `alt+e`, `alt+v`, `alt+w`, `alt+c`, `alt+b`, `alt+r`, `alt+s`, `alt+t`, `alt+h` | Opens a menu, with the selection on its first item: the one named by the argument `menu` (`file`, `edit`, `view`, `workspace`, `build`, `run`, `vcs`, `tools`, `help`), or File; while the keyboard is in the find bar, Alt+W and Alt+R flip its toggles instead ([editor.md](editor.md#find-and-replace)) |
 | `menu.next`, `menu.previous` | `right`, `left` | Opens the menu to the right or left, going around at either end |
 | `menu.selectNext`, `menu.selectPrevious` | `down`, `up` | Moves the selection along the items, passing over the lines between groups and going around at either end |
 | `menu.activate` | `enter`, `space` | Runs the selected item |
@@ -390,6 +391,8 @@ The glyphs follow `workbench.icon-style`:
 | `focusedTree` | not true or false but the id of that tree view, such as `explorer`; empty when there is none |
 | `treeHasSelection` | an item is selected in that tree view |
 | `editorTextFocus` | the editor area has the focus and shows an editor on top, and the keyboard is not in the find bar ([editor.md](editor.md#moving-the-cursor)) |
+| `noteOpen` | the box by the cursor is open, with what a name means or a call takes |
+| `hoverOpen` | it is, and says what a name means |
 | `completionOpen` | the list of completions is open |
 | `completionTakesEnter` | it is, and Enter puts the selected one in the text rather than starting a line |
 | `completionAtWord` | it is not, and Tab would open it: the cursor is right after a word, a `.`, a `::`, or a `->` in code that a running language server completes |

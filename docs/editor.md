@@ -230,6 +230,8 @@ A click in the text places a single cursor before the character clicked (on a ta
 | `editor.auto-complete` | `true` or `false` | `true` | Whether completions show while you type, where a language server has some; Ctrl+Space shows them at any time ([language-servers.md](language-servers.md#completing-what-you-type)) |
 | `editor.tab-completes` | `true` or `false` | `true` | Whether Tab right after a word, or a `.` before a member's name, shows completions where a language server has some; elsewhere it indents |
 | `editor.enter-completes` | `true` or `false` | `true` | Whether Enter puts the selected completion in the text while they show, as Tab does |
+| `editor.auto-parameters` | `true` or `false` | `true` | Whether the parameters of a call show while you type it, where a language server knows them; Ctrl+K S shows them at any time ([language-servers.md](language-servers.md#finding-your-way-and-changing-code)) |
+| `editor.format-on-save` | `true` or `false` | `false` | Whether a language server that can lays the file out each time it is saved ([language-servers.md](language-servers.md#finding-your-way-and-changing-code)) |
 | `editor.primary-selection` | `true` or `false` | `true` | Whether text selected with the mouse goes to the primary selection, and a middle click pastes it |
 | `editor.cursor-style` | text: `bar`, `block`, or `underline` | `"bar"` | The text cursor's shape |
 | `editor.cursor-blink` | `true` or `false` | `true` | Whether the text cursor blinks |

@@ -3,7 +3,8 @@
 * Author: Eric Hooks, 2026
 * Purpose: Runs the language servers the open files need: starts each for a file's project,
 * keeps the files' text the same in it, starts it again when it crashes, and stops it when it
-* is turned off or termde exits. What they find wrong is in LanguageServerService.Diagnostics.cs.
+* is turned off or termde exits. What they find wrong, complete, and know of the
+* code is in LanguageServerService.Diagnostics.cs, .Completion.cs, and .Navigation.cs.
 */
 
 using System.ComponentModel;
@@ -16,6 +17,7 @@ using Termde.Lsp.Protocol;
 using Termde.Sdk.Diagnostics;
 using Termde.Sdk.Events;
 using Termde.Sdk.LanguageServers;
+using Termde.Sdk.Navigation;
 using Termde.Sdk.Notifications;
 using Termde.Sdk.Text;
 using Termde.Sdk.Threading;
@@ -93,6 +95,9 @@ public sealed partial class LanguageServerService : IAsyncDisposable
     /** <summary>Takes the problems the servers find.</summary> */
     private readonly IDiagnostics _diagnostics;
 
+    /** <summary>Changes files, as servers ask.</summary> */
+    private readonly IWorkspaceEditor _editor;
+
     /** <summary>Tells of servers that fail.</summary> */
     private readonly INotificationService _notifications;
 
@@ -133,6 +138,7 @@ public sealed partial class LanguageServerService : IAsyncDisposable
     * <param name="locator">Finds the servers' programs.</param>
     * <param name="starter">Starts them.</param>
     * <param name="diagnostics">Takes the problems the servers find.</param>
+    * <param name="editor">Changes files, as servers ask.</param>
     * <param name="notifications">Tells of servers that fail.</param>
     * <param name="events">Tells of the workspace's changes.</param>
     * <param name="loop">Where everything is done.</param>
@@ -146,6 +152,7 @@ public sealed partial class LanguageServerService : IAsyncDisposable
         IExecutableLocator locator,
         IProcessStarter starter,
         IDiagnostics diagnostics,
+        IWorkspaceEditor editor,
         INotificationService notifications,
         IEventBus events,
         IEditorLoop loop,
@@ -161,6 +168,7 @@ public sealed partial class LanguageServerService : IAsyncDisposable
         _locator = locator;
         _starter = starter;
         _diagnostics = diagnostics;
+        _editor = editor;
         _notifications = notifications;
         _loop = loop;
         _time = time;
@@ -478,7 +486,7 @@ public sealed partial class LanguageServerService : IAsyncDisposable
         LspClient client;
         try
         {
-            client = LspClient.Start(definition, session.RootFolder, _starter, _notifications, _logger, OnDiagnostics, OnRefresh);
+            client = LspClient.Start(definition, session.RootFolder, _starter, _notifications, _logger, OnDiagnostics, OnRefresh, OnApplyEditAsync);
         }
         catch (Exception exception) when (exception is IOException or Win32Exception or UnauthorizedAccessException)
         {

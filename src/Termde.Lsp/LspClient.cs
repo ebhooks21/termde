@@ -20,6 +20,16 @@ namespace Termde.Lsp;
 
 /**
 * <summary>
+* Answers a server's request.
+* </summary>
+* <param name="client">The server.</param>
+* <param name="parameters">What it sent.</param>
+* <returns>The answer.</returns>
+*/
+public delegate Task<JsonNode?> LspRequestHandler(LspClient client, JsonNode? parameters);
+
+/**
+* <summary>
 * A running language server. What is sent waits until the server has answered the first
 * request (<c>initialize</c>), and then goes out in the order it was asked for, from a
 * background thread, so a slow server never holds up the editor. Safe to use from any thread.
@@ -72,6 +82,9 @@ public sealed partial class LspClient : ILanguageServer, IAsyncDisposable
     /** <summary>Hears that the server wants the problems asked for again; null for nobody.</summary> */
     private readonly Action<LspClient>? _onRefresh;
 
+    /** <summary>Changes documents as the server asks; null when nothing does.</summary> */
+    private readonly LspRequestHandler? _onApplyEdit;
+
     /** <summary>Whether it was disposed of.</summary> */
     private int _disposed;
 
@@ -87,14 +100,16 @@ public sealed partial class LspClient : ILanguageServer, IAsyncDisposable
     * <param name="logger">Records its messages and errors.</param>
     * <param name="onDiagnostics">Takes the problems the server tells, as it sent them, on any thread; null to ignore them.</param>
     * <param name="onRefresh">Hears that the server wants the problems asked for again, on any thread; null for nobody.</param>
+    * <param name="onApplyEdit">Changes documents as the server asks, on any thread; null for nobody.</param>
     */
-    private LspClient(LanguageServerDefinition definition, string rootFolder, IRunningProcess process, LastLine lastError, INotificationService notifications, ILogger logger, Action<LspClient, JsonNode?>? onDiagnostics, Action<LspClient>? onRefresh)
+    private LspClient(LanguageServerDefinition definition, string rootFolder, IRunningProcess process, LastLine lastError, INotificationService notifications, ILogger logger, Action<LspClient, JsonNode?>? onDiagnostics, Action<LspClient>? onRefresh, LspRequestHandler? onApplyEdit)
     {
         Definition = definition;
         RootFolder = rootFolder;
         _settings = definition.Settings;
         _onDiagnostics = onDiagnostics;
         _onRefresh = onRefresh;
+        _onApplyEdit = onApplyEdit;
         _process = process;
         _lastError = lastError;
         _notifications = notifications;
@@ -141,12 +156,13 @@ public sealed partial class LspClient : ILanguageServer, IAsyncDisposable
     * <param name="logger">Records its messages and errors.</param>
     * <param name="onDiagnostics">Takes the problems the server tells, as it sent them, on any thread; null to ignore them.</param>
     * <param name="onRefresh">Hears that the server wants the problems asked for again, on any thread; null for nobody.</param>
+    * <param name="onApplyEdit">Changes documents as the server asks, on any thread; null for nobody.</param>
     * <returns>The client.</returns>
     * <exception cref="FileNotFoundException">The program is not installed.</exception>
     * <exception cref="DirectoryNotFoundException">The root folder does not exist.</exception>
     * <exception cref="System.ComponentModel.Win32Exception">The program cannot be run.</exception>
     */
-    public static LspClient Start(LanguageServerDefinition definition, string rootFolder, IProcessStarter starter, INotificationService notifications, ILogger logger, Action<LspClient, JsonNode?>? onDiagnostics = null, Action<LspClient>? onRefresh = null)
+    public static LspClient Start(LanguageServerDefinition definition, string rootFolder, IProcessStarter starter, INotificationService notifications, ILogger logger, Action<LspClient, JsonNode?>? onDiagnostics = null, Action<LspClient>? onRefresh = null, LspRequestHandler? onApplyEdit = null)
     {
         ArgumentNullException.ThrowIfNull(definition);
         ArgumentNullException.ThrowIfNull(starter);
@@ -163,7 +179,7 @@ public sealed partial class LspClient : ILanguageServer, IAsyncDisposable
             last.Text = string.IsNullOrWhiteSpace(line) ? last.Text : line.Trim();
             LogErrorLine(logger, definition.Id, line);
         });
-        return new LspClient(definition, rootFolder, process, last, notifications, logger, onDiagnostics, onRefresh);
+        return new LspClient(definition, rootFolder, process, last, notifications, logger, onDiagnostics, onRefresh, onApplyEdit);
     }
 
     /** <inheritdoc/> */
@@ -440,6 +456,11 @@ public sealed partial class LspClient : ILanguageServer, IAsyncDisposable
             Task.FromResult(JsonSerializer.SerializeToNode<LspWorkspaceFolder[]>([new(DocumentUri.FromPath(RootFolder), Path.GetFileName(RootFolder))], LspJson.Options));
         handlers["textDocument/publishDiagnostics"] = (parameters, _) => Take(() => _onDiagnostics?.Invoke(this, parameters));
         handlers["workspace/diagnostic/refresh"] = (_, _) => Take(() => _onRefresh?.Invoke(this));
+        if (_onApplyEdit is { } apply)
+        {
+            handlers["workspace/applyEdit"] = (parameters, _) => apply(this, parameters);
+        }
+
         handlers["window/logMessage"] = (parameters, _) => Take(() => Log(parameters));
         handlers["window/showMessage"] = (parameters, _) => Take(() => Show(parameters));
         handlers["window/showMessageRequest"] = (parameters, _) => Take(() => Show(parameters));

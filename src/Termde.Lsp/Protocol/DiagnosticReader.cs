@@ -27,9 +27,10 @@ public static class DiagnosticReader
     * <param name="text">The document's text; null when it is not open, which leaves columns as they are.</param>
     * <param name="encoding">What the server counts columns in.</param>
     * <param name="serverName">Names a problem that does not say what found it.</param>
+    * <param name="keep">Makes what is kept with a problem, from the problem as the server wrote it; null to keep nothing.</param>
     * <returns>The problems.</returns>
     */
-    public static IReadOnlyList<Diagnostic> Read(JsonNode? items, ITextSnapshot? text, PositionEncoding encoding, string serverName)
+    public static IReadOnlyList<Diagnostic> Read(JsonNode? items, ITextSnapshot? text, PositionEncoding encoding, string serverName, Func<JsonObject, object>? keep = null)
     {
         List<Diagnostic> diagnostics = [];
         foreach (JsonNode? item in items as JsonArray ?? [])
@@ -49,6 +50,7 @@ public static class DiagnosticReader
                 Source = TextOf(problem["source"]) ?? serverName,
                 IsUnnecessary = tags.Contains(DiagnosticTagSupport.Unnecessary),
                 IsDeprecated = tags.Contains(DiagnosticTagSupport.Deprecated),
+                Data = keep?.Invoke(problem),
             });
         }
 

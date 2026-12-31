@@ -62,9 +62,15 @@ public sealed partial class Editor
     * line to the middle of the editor when it is out of view.
     * </summary>
     * <param name="position">The place, its column in UTF-16 code units.</param>
+    * <param name="isJump">Whether the user may want to come back to where the cursor is now; not in a file just opened for the place.</param>
     */
-    public void GoTo(TextPosition position)
+    public void GoTo(TextPosition position, bool isJump = true)
     {
+        if (isJump)
+        {
+            Leaving?.Invoke(this, EventArgs.Empty);
+        }
+
         ITextSnapshot text = Text;
         int line = Math.Clamp(position.Line, 0, text.LineCount - 1);
         MoveInView(text.GetLineStart(line) + Math.Clamp(position.Column, 0, text.GetLineLength(line)));

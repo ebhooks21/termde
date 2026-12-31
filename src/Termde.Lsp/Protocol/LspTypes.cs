@@ -115,8 +115,29 @@ public sealed record WorkspaceClientCapabilities
     /** <summary>That a server may ask to be told of new settings.</summary> */
     public DynamicRegistration DidChangeConfiguration { get; init; } = new(true);
 
+    /** <summary>That a server may change documents, as some do for an action.</summary> */
+    public bool ApplyEdit { get; init; } = true;
+
+    /** <summary>What it understands of changes to several documents.</summary> */
+    public WorkspaceEditClientCapabilities WorkspaceEdit { get; init; } = new();
+
+    /** <summary>That it has a server run its commands, as some do for an action.</summary> */
+    public DynamicRegistration ExecuteCommand { get; init; } = new(false);
+
     /** <summary>That a server may have the problems of the open documents asked for again.</summary> */
     public DiagnosticWorkspaceClientCapabilities Diagnostics { get; init; } = new();
+}
+
+/**
+* <summary>
+* What termde understands of changes to several documents. It does not say it can create, move,
+* or delete files, so servers do not ask it to.
+* </summary>
+*/
+public sealed record WorkspaceEditClientCapabilities
+{
+    /** <summary>That the changes may say which text they are for.</summary> */
+    public bool DocumentChanges { get; init; } = true;
 }
 
 /**
@@ -156,7 +177,151 @@ public sealed record TextDocumentClientCapabilities
 
     /** <summary>What it understands of completions.</summary> */
     public CompletionClientCapabilities Completion { get; init; } = new();
+
+    /** <summary>How what a name means may be written.</summary> */
+    public HoverClientCapabilities Hover { get; init; } = new([CompletionItemClientCapabilities.Markdown, CompletionItemClientCapabilities.PlainText]);
+
+    /** <summary>What it understands of how a call is written.</summary> */
+    public SignatureHelpClientCapabilities SignatureHelp { get; init; } = new();
+
+    /** <summary>What it understands of where a name is defined.</summary> */
+    public LinkClientCapabilities Definition { get; init; } = new(true);
+
+    /** <summary>What it understands of where a name is declared.</summary> */
+    public LinkClientCapabilities Declaration { get; init; } = new(true);
+
+    /** <summary>What it understands of where the type of a name is defined.</summary> */
+    public LinkClientCapabilities TypeDefinition { get; init; } = new(true);
+
+    /** <summary>What it understands of where a name is implemented.</summary> */
+    public LinkClientCapabilities Implementation { get; init; } = new(true);
+
+    /** <summary>That it asks where a name is used.</summary> */
+    public DynamicRegistration References { get; init; } = new(false);
+
+    /** <summary>What it understands of renaming.</summary> */
+    public RenameClientCapabilities Rename { get; init; } = new(true);
+
+    /** <summary>That it has documents laid out.</summary> */
+    public DynamicRegistration Formatting { get; init; } = new(false);
+
+    /** <summary>That it has parts of documents laid out.</summary> */
+    public DynamicRegistration RangeFormatting { get; init; } = new(false);
+
+    /** <summary>What it understands of fixes and refactorings.</summary> */
+    public CodeActionClientCapabilities CodeAction { get; init; } = new();
+
+    /** <summary>What it understands of what a document declares.</summary> */
+    public DocumentSymbolClientCapabilities DocumentSymbol { get; init; } = new(true);
 }
+
+/**
+* <summary>
+* How what a name means may be written.
+* </summary>
+* <param name="ContentFormat">The formats, the preferred first.</param>
+*/
+public sealed record HoverClientCapabilities(IReadOnlyList<string> ContentFormat);
+
+/**
+* <summary>
+* What termde understands of how a call is written.
+* </summary>
+*/
+public sealed record SignatureHelpClientCapabilities
+{
+    /** <summary>What it understands of each way to write it.</summary> */
+    public SignatureInformationClientCapabilities SignatureInformation { get; init; } = new();
+}
+
+/**
+* <summary>
+* What termde understands of a way to write a call.
+* </summary>
+*/
+public sealed record SignatureInformationClientCapabilities
+{
+    /** <summary>How its documentation may be written, the preferred first.</summary> */
+    public IReadOnlyList<string> DocumentationFormat { get; init; } = [CompletionItemClientCapabilities.Markdown, CompletionItemClientCapabilities.PlainText];
+
+    /** <summary>That a parameter may be told by its place in the text.</summary> */
+    public ParameterInformationClientCapabilities ParameterInformation { get; init; } = new(true);
+
+    /** <summary>That each way may say which parameter is at the cursor.</summary> */
+    public bool ActiveParameterSupport { get; init; } = true;
+}
+
+/**
+* <summary>
+* What termde understands of a parameter.
+* </summary>
+* <param name="LabelOffsetSupport">Whether it may be told by its place in the text of the call.</param>
+*/
+public sealed record ParameterInformationClientCapabilities(bool LabelOffsetSupport);
+
+/**
+* <summary>
+* What termde understands of a place.
+* </summary>
+* <param name="LinkSupport">Whether the place may be told with all of what is there.</param>
+*/
+public sealed record LinkClientCapabilities(bool LinkSupport);
+
+/**
+* <summary>
+* What termde understands of renaming.
+* </summary>
+* <param name="PrepareSupport">Whether it asks what can be renamed first.</param>
+*/
+public sealed record RenameClientCapabilities(bool PrepareSupport);
+
+/**
+* <summary>
+* What termde understands of what a document declares.
+* </summary>
+* <param name="HierarchicalDocumentSymbolSupport">Whether each may have others in it.</param>
+*/
+public sealed record DocumentSymbolClientCapabilities(bool HierarchicalDocumentSymbolSupport);
+
+/**
+* <summary>
+* What termde understands of fixes and refactorings.
+* </summary>
+*/
+public sealed record CodeActionClientCapabilities
+{
+    /** <summary>That they may be more than commands, and of which kinds.</summary> */
+    public CodeActionLiteralSupport CodeActionLiteralSupport { get; init; } = new(new CodeActionKindSupport(
+        [string.Empty, "quickfix", "refactor", "refactor.extract", "refactor.inline", "refactor.rewrite", "source", "source.organizeImports", "source.fixAll"]));
+
+    /** <summary>That one may be the likeliest.</summary> */
+    public bool IsPreferredSupport { get; init; } = true;
+
+    /** <summary>That one may say why it cannot be done.</summary> */
+    public bool DisabledSupport { get; init; } = true;
+
+    /** <summary>That one may have data of the server's.</summary> */
+    public bool DataSupport { get; init; } = true;
+
+    /** <summary>What may be told once an action is chosen.</summary> */
+    public CompletionResolveSupport ResolveSupport { get; init; } = new(["edit", "command"]);
+}
+
+/**
+* <summary>
+* The actions a server may give.
+* </summary>
+* <param name="CodeActionKind">Their kinds.</param>
+*/
+public sealed record CodeActionLiteralSupport(CodeActionKindSupport CodeActionKind);
+
+/**
+* <summary>
+* The kinds of actions.
+* </summary>
+* <param name="ValueSet">Their names.</param>
+*/
+public sealed record CodeActionKindSupport(IReadOnlyList<string> ValueSet);
 
 /**
 * <summary>
@@ -188,11 +353,14 @@ public sealed record CompletionItemClientCapabilities
     /** <summary>The protocol's name for documentation in Markdown.</summary> */
     public const string Markdown = "markdown";
 
+    /** <summary>The protocol's name for plain documentation.</summary> */
+    public const string PlainText = "plaintext";
+
     /** <summary>Whether its text may have places to fill in.</summary> */
     public bool SnippetSupport { get; init; }
 
     /** <summary>How its documentation may be written, the preferred first.</summary> */
-    public IReadOnlyList<string> DocumentationFormat { get; init; } = [Markdown, "plaintext"];
+    public IReadOnlyList<string> DocumentationFormat { get; init; } = [Markdown, PlainText];
 
     /** <summary>What it may say of itself.</summary> */
     public CompletionItemTagSupport TagSupport { get; init; } = new([CompletionItemTagSupport.Deprecated]);

@@ -209,6 +209,7 @@ public sealed class TermdeHostTests : IDisposable
             Keys              Command                     Title                                        When                                           Layer
             alt+b             menu.open                   Menu: Open Menu { menu = "build" }                                                          default
             alt+c             find.toggleMatchCase        Find: Toggle Match Case                      findFocus                                      default
+            alt+c             menu.open                   Menu: Open Menu { menu = "code" }                                                           default
             alt+e             menu.open                   Menu: Open Menu { menu = "edit" }                                                           default
             alt+f             menu.open                   Menu: Open Menu { menu = "file" }                                                           default
             alt+h             menu.open                   Menu: Open Menu { menu = "help" }                                                           default
@@ -235,19 +236,27 @@ public sealed class TermdeHostTests : IDisposable
             ctrl+end          view.scrollToBottom         View: Scroll to Bottom                       textViewFocus                                  default
             ctrl+f            fileFinder.open             File: Go to File...                                                                         preset
             ctrl+f            find.open                   Find: Find                                   editorTextFocus || findFocus                   preset
+            ctrl+f12          code.goToImplementation     Code: Go to Implementation                   editorTextFocus                                default
             ctrl+g            editor.goToLine             Editor: Go to Line                           editorTextFocus                                preset
             ctrl+h            find.openReplace            Find: Replace                                editorTextFocus || findFocus                   preset
             ctrl+home         editor.cursorTop            Editor: Cursor to Top                        editorTextFocus                                default
             ctrl+home         view.scrollToTop            View: Scroll to Top                          textViewFocus                                  default
             ctrl+j            layout.toggleBottomPanel    View: Toggle Bottom Panel                                                                   default
+            ctrl+k a          code.showActions            Code: Code Actions...                        editorTextFocus                                default
+            ctrl+k b          code.goBack                 Code: Go Back                                                                               default
             ctrl+k ctrl+s     keys.showBindings           Help: Show Key Bindings                                                                     default
             ctrl+k ctrl+t     colorscheme.choose          Preferences: Choose Colorscheme                                                             default
             ctrl+k down       layout.shrinkBottomPanel    View: Make Bottom Panel Shorter              bottomPanelVisible                             default
+            ctrl+k f          code.format                 Code: Format File or Selection               editorTextFocus                                default
+            ctrl+k h          code.showInfo               Code: Show Info                              editorTextFocus                                default
             ctrl+k i          problems.showMessage        Problems: Show Whole Message                                                                default
             ctrl+k left       layout.shrinkSidePanel      View: Make Side Panel Narrower               sidePanelVisible                               default
             ctrl+k m          problems.show               Problems: Show Problems                                                                     default
+            ctrl+k n          code.goForward              Code: Go Forward                                                                            default
+            ctrl+k o          code.showOutline            Code: Outline...                             editorTextFocus                                default
             ctrl+k p          file.copyPath               File: Copy Path                                                                             preset
             ctrl+k right      layout.growSidePanel        View: Make Side Panel Wider                  sidePanelVisible                               default
+            ctrl+k s          code.showParameters         Code: Show Parameters, or Next Overload      editorTextFocus                                default
             ctrl+k up         layout.growBottomPanel      View: Make Bottom Panel Taller               bottomPanelVisible                             default
             ctrl+left         tabs.previous               Tabs: Previous Tab                           editorFocus                                    default
             ctrl+n            file.new                    File: New File                                                                              preset
@@ -309,6 +318,7 @@ public sealed class TermdeHostTests : IDisposable
             enter             iconBar.activate            View: Activate Icon                          iconBarFocus                                   default
             enter             tree.open                   Tree: Open                                   treeFocus                                      default
             escape            completion.close            Completion: Close                            completionOpen                                 preset
+            escape            code.closeInfo              Code: Close Info                             noteOpen                                       preset
             escape            find.close                  Find: Close Find                             editorTextFocus && findOpen                    preset
             escape            editor.cancelSelection      Editor: Cancel Selection                     editorTextFocus                                preset
             escape            find.close                  Find: Close Find                             findFocus                                      default
@@ -317,6 +327,8 @@ public sealed class TermdeHostTests : IDisposable
             escape            view.close                  View: Close View                             textViewFocus                                  default
             f10               menu.close                  Menu: Close Menu                             menuOpen                                       default
             f10               menu.open                   Menu: Open Menu                              !menuOpen                                      default
+            f12               code.goToDefinition         Code: Go to Definition                       editorTextFocus                                default
+            f2                code.rename                 Code: Rename...                              editorTextFocus                                default
             f2                explorer.rename             Explorer: Rename...                          focusedTree == 'explorer' && treeHasSelection  default
             f3                find.next                   Find: Find Next                              editorTextFocus || findFocus                   preset
             f6                layout.focusNextRegion      View: Focus Next Region                                                                     default
@@ -334,11 +346,13 @@ public sealed class TermdeHostTests : IDisposable
             left              editor.cursorLeft           Editor: Cursor Left                          editorTextFocus                                default
             left              tree.collapse               Tree: Collapse                               treeFocus                                      default
             pagedown          completion.nextPage         Completion: Page Down                        completionOpen                                 preset
+            pagedown          code.infoPageDown           Code: Info: Page Down                        hoverOpen                                      preset
             pagedown          dialog.selectNextPage       Dialog: Select Next Page                     dialogHasList                                  default
             pagedown          editor.cursorPageDown       Editor: Cursor Page Down                     editorTextFocus                                default
             pagedown          tree.pageDown               Tree: Select a Page Down                     treeFocus                                      default
             pagedown          view.pageDown               View: Page Down                              textViewFocus                                  default
             pageup            completion.previousPage     Completion: Page Up                          completionOpen                                 preset
+            pageup            code.infoPageUp             Code: Info: Page Up                          hoverOpen                                      preset
             pageup            dialog.selectPreviousPage   Dialog: Select Previous Page                 dialogHasList                                  default
             pageup            editor.cursorPageUp         Editor: Cursor Page Up                       editorTextFocus                                default
             pageup            tree.pageUp                 Tree: Select a Page Up                       treeFocus                                      default
@@ -353,6 +367,7 @@ public sealed class TermdeHostTests : IDisposable
             shift+down        editor.cursorDown           Editor: Cursor Down { select = true }        editorTextFocus                                preset
             shift+end         editor.cursorEnd            Editor: Cursor End { select = true }         editorTextFocus                                preset
             shift+f10         menu.openContext            Menu: Open Context Menu                      treeFocus                                      default
+            shift+f12         code.findReferences         Code: Find References                        editorTextFocus                                default
             shift+f3          find.previous               Find: Find Previous                          editorTextFocus || findFocus                   preset
             shift+f6          layout.focusPreviousRegion  View: Focus Previous Region                                                                 default
             shift+f8          problems.previous           Problems: Go to Previous Problem                                                            default
@@ -565,7 +580,7 @@ public sealed class TermdeHostTests : IDisposable
         Assert.Same(services.GetRequiredService<ISettings>(), services.GetRequiredService<Settings>());
         await StartHostedServicesAsync(services);
 
-        Assert.Equal(["editor.auto-close-brackets", "editor.auto-close-quotes", "editor.auto-complete", "editor.auto-indent", "editor.cursor-blink", "editor.cursor-style", "editor.detect-indentation", "editor.enter-completes", "editor.insert-spaces", "editor.line-numbers", "editor.match-brackets", "editor.primary-selection", "editor.scroll-off", "editor.soft-wrap", "editor.tab-completes", "editor.tab-size", "editor.undo-limit", "explorer.auto-reveal", "explorer.hide-git-ignored", "extensions.cpp.enabled", "extensions.csharp.enabled", "extensions.file-finder.enabled", "extensions.go.enabled", "extensions.python.enabled", "extensions.rust.enabled", "extensions.typescript.enabled", "files.editorconfig", "files.encoding", "files.fallback-encoding", "files.insert-final-newline", "files.large-file-size", "files.line-ending", "files.trim-trailing-whitespace", "input.escape-timeout", "input.kitty-keyboard", "input.mouse", "keys.preset", "keys.sequence-timeout", "vim.highlight-search", "vim.ignore-case", "vim.smart-case", "workbench.colorscheme", "workbench.icon-style"], services.GetRequiredService<ISettings>().Definitions.Select(setting => setting.Key));
+        Assert.Equal(["editor.auto-close-brackets", "editor.auto-close-quotes", "editor.auto-complete", "editor.auto-indent", "editor.auto-parameters", "editor.cursor-blink", "editor.cursor-style", "editor.detect-indentation", "editor.enter-completes", "editor.format-on-save", "editor.insert-spaces", "editor.line-numbers", "editor.match-brackets", "editor.primary-selection", "editor.scroll-off", "editor.soft-wrap", "editor.tab-completes", "editor.tab-size", "editor.undo-limit", "explorer.auto-reveal", "explorer.hide-git-ignored", "extensions.cpp.enabled", "extensions.csharp.enabled", "extensions.file-finder.enabled", "extensions.go.enabled", "extensions.python.enabled", "extensions.rust.enabled", "extensions.typescript.enabled", "files.editorconfig", "files.encoding", "files.fallback-encoding", "files.insert-final-newline", "files.large-file-size", "files.line-ending", "files.trim-trailing-whitespace", "input.escape-timeout", "input.kitty-keyboard", "input.mouse", "keys.preset", "keys.sequence-timeout", "vim.highlight-search", "vim.ignore-case", "vim.smart-case", "workbench.colorscheme", "workbench.icon-style"], services.GetRequiredService<ISettings>().Definitions.Select(setting => setting.Key));
         Assert.Equal(400L, services.GetRequiredService<ISettings>().GetValue(KeymapSettings.SequenceTimeout));
         int quitRequests = 0;
         using IDisposable subscription = services.GetRequiredService<IEventBus>().Subscribe<QuitRequested>(_ => quitRequests++);

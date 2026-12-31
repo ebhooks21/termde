@@ -50,6 +50,9 @@ public static class Menus
     /** <summary>The workspace and its settings.</summary> */
     public const string Workspace = "workspace";
 
+    /** <summary>The code: finding a way around it, and changing it.</summary> */
+    public const string Code = "code";
+
     /** <summary>Building the workspace's projects.</summary> */
     public const string Build = "build";
 
@@ -79,6 +82,7 @@ public static class Menus
         new(Edit, "Edit", 'E'),
         new(View, "View", 'V'),
         new(Workspace, "Workspace", 'W'),
+        new(Code, "Code", 'C'),
         new(Build, "Build", 'B'),
         new(Run, "Run", 'R'),
         new(Vcs, "VCS", 'S'),

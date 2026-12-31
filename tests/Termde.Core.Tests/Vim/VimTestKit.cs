@@ -17,6 +17,7 @@ using Termde.Core.Editors;
 using Termde.Core.Events;
 using Termde.Core.Files;
 using Termde.Core.Keymaps;
+using Termde.Core.Navigation;
 using Termde.Core.Notifications;
 using Termde.Core.Platform.Clipboard;
 using Termde.Core.Themes;
@@ -30,6 +31,7 @@ using Termde.Sdk.Input;
 using Termde.Sdk.Keymaps;
 using Termde.Sdk.Keys;
 using Termde.Sdk.Text;
+using Termde.Sdk.Navigation;
 using Termde.Sdk.Views;
 
 namespace Termde.Core.Tests.Vim;
@@ -79,6 +81,12 @@ internal sealed class VimTestKit : IDisposable
     /** <summary>Fills the preset's bindings.</summary> */
     private readonly PresetLayer _preset;
 
+    /** <summary>Finds a way around code, and changes it.</summary> */
+    private readonly CodeNavigation _navigation;
+
+    /** <summary>Shows notes on code.</summary> */
+    private readonly CodeNotes _notes;
+
     /**
     * <summary>
     * Creates the workbench, with Vim mode on.
@@ -86,8 +94,9 @@ internal sealed class VimTestKit : IDisposable
     * <param name="isOn">Whether Vim mode is on.</param>
     * <param name="clipboard">The clipboard; null for one that keeps the text in memory.</param>
     * <param name="provider">What completes the files; null for nothing.</param>
+    * <param name="navigator">What knows the files' code; null for nothing.</param>
     */
-    public VimTestKit(bool isOn = true, IClipboard? clipboard = null, ICompletionProvider? provider = null)
+    public VimTestKit(bool isOn = true, IClipboard? clipboard = null, ICompletionProvider? provider = null, ICodeNavigator? navigator = null)
     {
         Clipboards = new Clipboards(clipboard ?? new InMemoryClipboard(), new InMemoryClipboard());
         Context = new ContextKeys(Events);
@@ -121,6 +130,10 @@ internal sealed class VimTestKit : IDisposable
         ExFileCommands fileCommands = new(actions, Buffers, Workbench);
         Commands = new ExCommandTable([fileCommands, new ExQuitCommands(fileCommands, Buffers, Workbench, Events), commands], new ExIdeCommands(registry, Dispatcher, Context, Events, Workbench));
         _completion = new CompletionService(provider is null ? [] : [provider], Workbench, Context, player, Loop, time, NullLogger<CompletionService>.Instance);
+        ICodeNavigator[] navigators = navigator is null ? [] : [navigator];
+        PlaceHistory places = new(actions, Workbench);
+        _navigation = new CodeNavigation(navigators, new WorkspaceEditor(Buffers, Workbench), places, Buffers, Workbench, Workbench, files, time, NullLogger<CodeNavigation>.Instance);
+        _notes = new CodeNotes(navigators, Workbench, Context, player, NullLogger<CodeNotes>.Instance);
         Events.Subscribe<QuitRequested>(_ => Quits++);
         Engine = new VimEngine(Workbench, Settings, Context, Events, player, Clipboards, Notifications, actions, files, Commands);
 
@@ -131,6 +144,7 @@ internal sealed class VimTestKit : IDisposable
             new TabCommands(Workbench),
             new VimCommands(Engine, Workbench, changer),
             new FindCommands(Workbench),
+            new CodeCommands(_navigation, _notes, Workbench),
             new CompletionCommands(_completion, Workbench),
             new FileCommands(Workbench, actions, Workbench),
             new ClipboardCommands(Workbench, Clipboards),
@@ -388,6 +402,8 @@ internal sealed class VimTestKit : IDisposable
         _preset.Dispose();
         Engine.Dispose();
         _completion.Dispose();
+        _navigation.Dispose();
+        _notes.Dispose();
         _editorService.Dispose();
         _writer.Dispose();
         _configuration.Dispose();
