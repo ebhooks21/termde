@@ -123,6 +123,7 @@ public sealed partial class VimEngine : IEditorInput, IDisposable
         _opener = opener;
         _files = files;
         _commands = commands;
+        _commands.Add(GetTextCommands());
         _player.Ended += OnPlayed;
         _subscriptions =
         [
@@ -454,6 +455,13 @@ public sealed partial class VimEngine : IEditorInput, IDisposable
             return;
         }
 
+        if (_question is not null)
+        {
+            _stopsGlobal = true;
+            Answer("q");
+            return;
+        }
+
         if (_input.WaitsForCharacter)
         {
             Act(_ => DropCommand());
@@ -553,8 +561,7 @@ public sealed partial class VimEngine : IEditorInput, IDisposable
             _message = null;
             if (_mode == VimMode.Normal && _input.IsEmpty)
             {
-                _marksLast = false;
-                _highlight = null;
+                StopMarking();
             }
 
             _input.Clear();
@@ -656,7 +663,11 @@ public sealed partial class VimEngine : IEditorInput, IDisposable
 
                 SettleIn(editor);
                 RememberSelection(editor);
-                _marks.EndJump(PlaceOf(editor));
+                if (!_runsLine)
+                {
+                    _marks.EndJump(PlaceOf(editor));
+                }
+
                 editor.IsCursorOnCharacter = !VimModes.IsTyping(_mode);
             });
         }
@@ -707,6 +718,7 @@ public sealed partial class VimEngine : IEditorInput, IDisposable
                     {
                         // The command being typed was for where the cursor was
                         _input.Clear();
+                        DropQuestion();
                         EndCompletion();
                         if (_line is not null)
                         {
@@ -797,7 +809,7 @@ public sealed partial class VimEngine : IEditorInput, IDisposable
         {
             editor.Acting += OnActing;
             _marks.Show(editor.Buffer);
-            if (_player.IsPlaying)
+            if (_player.IsPlaying || _runsLine)
             {
                 BeginPlaying(editor);
             }
@@ -848,6 +860,7 @@ public sealed partial class VimEngine : IEditorInput, IDisposable
         CloseLine();
         _message = null;
         _input.Clear();
+        DropQuestion();
         _left = null;
         _scrollRows = null;
         _mode = VimMode.Normal;

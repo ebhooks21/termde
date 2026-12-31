@@ -5,6 +5,7 @@
 * its name, whether ! follows it, its argument, and where the command after a | starts.
 */
 using System.Globalization;
+using System.Text.RegularExpressions;
 
 namespace Termde.Core.Vim;
 
@@ -28,6 +29,9 @@ internal enum ExAddressKind
 
     /** <summary>The previous line with a match (?pattern?).</summary> */
     Previous,
+
+    /** <summary>The next line with a match of the pattern text was last replaced by (\&amp;).</summary> */
+    Substituted,
 
     /** <summary>So many lines on from the line before it (+2).</summary> */
     Offset,
@@ -58,13 +62,22 @@ internal sealed record ExAddress(IReadOnlyList<ExAddressPart> Parts, bool MovesC
 * One command of what is typed in the command line. Places are offsets in the whole text.
 * </summary>
 */
-internal sealed class ExLine
+internal sealed partial class ExLine
 {
+    /** <summary>The signs that are names of commands.</summary> */
+    private const string Signs = "<>&~";
+
     /** <summary>The largest number an address holds; a larger one means this.</summary> */
     private const int LargestNumber = 999_999_999;
 
     /** <summary>The whole text.</summary> */
     private readonly string _text;
+
+    /** <summary>Finds a command by its name, which says where its argument ends; null when none is known.</summary> */
+    private readonly Func<string, ExCommand?>? _find;
+
+    /** <summary>Whether the command found where its argument ends, and takes it as typed.</summary> */
+    private readonly bool _isAsTyped;
 
     /**
     * <summary>
@@ -72,25 +85,48 @@ internal sealed class ExLine
     * </summary>
     * <param name="text">The whole text, without the colon before it.</param>
     * <param name="from">Where the command starts.</param>
+    * <param name="find">Finds a command by its name; null when none is known.</param>
     */
-    private ExLine(string text, int from)
+    private ExLine(string text, int from, Func<string, ExCommand?>? find)
     {
         _text = text;
+        _find = find;
         int at = SkipBlanks(from, colons: true);
         Addresses = ReadAddresses(ref at);
         Start = at = SkipBlanks(at, colons: true);
 
-        // The name ends at the first character that is no letter, so :b2 is :b 2
-        while (at < text.Length && char.IsAsciiLetter(text[at]))
+        if (at < text.Length && Signs.Contains(text[at], StringComparison.Ordinal))
         {
-            at++;
+            // :>> is :> twice, but :&& is :& with an argument
+            while (at < text.Length && text[at] == text[Start] && (at == Start || text[at] is '<' or '>'))
+            {
+                at++;
+            }
+
+            Times = at - Start;
+            Name = text[Start..(Start + 1)];
+        }
+        else
+        {
+            // The name ends at the first character that is no letter, so :b2 is :b 2
+            while (at < text.Length && char.IsAsciiLetter(text[at]))
+            {
+                at++;
+            }
+
+            at = SubstituteWithFlags().IsMatch(text.AsSpan(Start, at - Start)) ? Start + 1 : at;
+            Name = text[Start..at];
         }
 
-        Name = text[Start..at];
-        HasBang = Name.Length > 0 && at < text.Length && text[at] == '!';
+        ExCommand? command = find?.Invoke(Name);
+        _isAsTyped = command?.FindEnd is not null;
+
+        // In :s!one!two! the ! is around the pattern
+        HasBang = Name.Length > 0 && at < text.Length && text[at] == '!' && !(_isAsTyped && !command!.TakesBang);
+        NameEnd = at;
         Argument = SkipBlanks(HasBang ? at + 1 : at, colons: false);
         bool isComment = Name.Length == 0 && Start < text.Length && text[Start] == '"';
-        End = isComment ? text.Length : EndFrom(Argument);
+        End = isComment ? text.Length : command?.FindEnd?.Invoke(text, Argument) ?? EndFrom(Argument);
         IsEmpty = isComment || Start == End;
     }
 
@@ -109,6 +145,12 @@ internal sealed class ExLine
     /** <summary>The name typed; empty for none.</summary> */
     public string Name { get; }
 
+    /** <summary>Where the name ends.</summary> */
+    public int NameEnd { get; }
+
+    /** <summary>How often a name that is a sign was typed.</summary> */
+    public int Times { get; } = 1;
+
     /** <summary>Whether ! is after the name.</summary> */
     public bool HasBang { get; }
 
@@ -125,19 +167,20 @@ internal sealed class ExLine
     public string Command => _text[Start..End].TrimEnd();
 
     /** <summary>The argument, as the command takes it.</summary> */
-    public string ArgumentText => Unescape(_text[Argument..End].TrimEnd());
+    public string ArgumentText => _isAsTyped ? _text[Argument..End] : Unescape(_text[Argument..End].TrimEnd());
 
     /**
     * <summary>
     * Reads the first command of a text.
     * </summary>
     * <param name="text">The text, without the colon before it.</param>
+    * <param name="find">Finds a command by its name, for where its argument ends; null when none is known.</param>
     * <returns>The command.</returns>
     */
-    public static ExLine Read(string text)
+    public static ExLine Read(string text, Func<string, ExCommand?>? find = null)
     {
         ArgumentNullException.ThrowIfNull(text);
-        return new ExLine(text, 0);
+        return new ExLine(text, 0, find);
     }
 
     /**
@@ -148,7 +191,7 @@ internal sealed class ExLine
     */
     public ExLine? ReadNext()
     {
-        return End < _text.Length ? new ExLine(_text, End + 1) : null;
+        return End < _text.Length ? new ExLine(_text, End + 1, _find) : null;
     }
 
     /**
@@ -191,6 +234,16 @@ internal sealed class ExLine
 
         return at;
     }
+
+    /**
+    * <summary>
+    * Finds :s with flags right after it, as in :sg, which is not the start of another name, such
+    * as :sil or :sign, that Vim has.
+    * </summary>
+    * <returns>The expression.</returns>
+    */
+    [GeneratedRegex("^s(c(?![sr])|g|i(?![mlg])|I|r(?!e))", RegexOptions.CultureInvariant)]
+    private static partial Regex SubstituteWithFlags();
 
     /**
     * <summary>
@@ -297,14 +350,14 @@ internal sealed class ExLine
             else if (first == '\\')
             {
                 char last = at + 1 < _text.Length ? _text[at + 1] : '\0';
-                if (last is not ('/' or '?'))
+                if (last is not ('/' or '?' or '&'))
                 {
-                    Error = last == '&' ? "No previous substitute pattern" : "Expected /, ? or & after \\";
+                    Error = "Expected /, ? or & after \\";
                     break;
                 }
 
                 at += 2;
-                parts.Add(new ExAddressPart(last == '/' ? ExAddressKind.Next : ExAddressKind.Previous));
+                parts.Add(new ExAddressPart(last == '/' ? ExAddressKind.Next : last == '?' ? ExAddressKind.Previous : ExAddressKind.Substituted));
             }
             else
             {

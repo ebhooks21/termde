@@ -193,6 +193,8 @@ public sealed class VimCommands(VimEngine engine, IWorkbench workbench, SettingC
         ("vim.undo", "Undo", InNormal, ["u"], () => engine.Undo(redo: false)),
         ("vim.redo", "Redo", InNormal, ["ctrl+r"], () => engine.Undo(redo: true)),
         ("vim.repeat", "Repeat Last Change", InNormal, ["."], engine.Repeat),
+        ("vim.substituteAgain", "Repeat Last Substitution", InNormal, ["&"], () => _ = engine.SubstituteAgainAsync(everywhere: false)),
+        ("vim.substituteAgainEverywhere", "Repeat Last Substitution in Whole File", InNormal, ["g &"], () => _ = engine.SubstituteAgainAsync(everywhere: true)),
     ];
 
     /** <inheritdoc/> */

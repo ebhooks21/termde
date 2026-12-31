@@ -53,7 +53,6 @@ public sealed class ExLineTests
     [InlineData("'", "Expected the name of a mark after '")]
     [InlineData("2,'", "Expected the name of a mark after '")]
     [InlineData("\\", "Expected /, ? or & after \\")]
-    [InlineData("\\&d", "No previous substitute pattern")]
     public void AWrongAddressSaysWhy(string text, string expected)
     {
         Assert.Equal(expected, ExLine.Read(text).Error);

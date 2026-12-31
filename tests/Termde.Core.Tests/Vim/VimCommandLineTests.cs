@@ -137,7 +137,7 @@ public sealed class VimCommandLineTests : IDisposable
     [Theory]
     [InlineData("nothing at all", "Not an editor command: nothing at all")]
     [InlineData("  :nothing ", "Not an editor command: nothing")]
-    [InlineData("s", "Not an editor command: s")]
+    [InlineData("sx", "Not an editor command: sx")]
     [InlineData("colo", "default")]
     [InlineData("col", "Not an editor command: col")]
     [InlineData("edits a", "Not an editor command: edits a")]
@@ -483,23 +483,23 @@ public sealed class VimCommandLineTests : IDisposable
     {
         _kit.Open("|one");
 
-        _kit.Press(":<Tab>");
-        Assert.Equal(":buffer", _kit.CommandLine);
-        Assert.Equal("[buffer] colorscheme edit set", _kit.Choices);
+        _kit.Press(":s<Tab>");
+        Assert.Equal(":set", _kit.CommandLine);
+        Assert.Equal("[set] substitute", _kit.Choices);
 
         _kit.Press("<Tab>");
-        Assert.Equal(":colorscheme", _kit.CommandLine);
-        Assert.Equal("buffer [colorscheme] edit set", _kit.Choices);
+        Assert.Equal(":substitute", _kit.CommandLine);
+        Assert.Equal("set [substitute]", _kit.Choices);
 
         _kit.Press("<S-Tab><S-Tab>");
-        Assert.Equal(":", _kit.CommandLine);
-        Assert.Equal("buffer colorscheme edit set", _kit.Choices);
+        Assert.Equal(":s", _kit.CommandLine);
+        Assert.Equal("set substitute", _kit.Choices);
 
         _kit.Press("<S-Tab>");
-        Assert.Equal(":set", _kit.CommandLine);
+        Assert.Equal(":substitute", _kit.CommandLine);
 
         _kit.Press("<Tab><Tab>x");
-        Assert.Equal(":bufferx", _kit.CommandLine);
+        Assert.Equal(":setx", _kit.CommandLine);
         Assert.Equal(string.Empty, _kit.Choices);
         Assert.Equal("NORMAL", _kit.ShownMode);
     }
@@ -510,7 +510,7 @@ public sealed class VimCommandLineTests : IDisposable
     {
         _kit.Open("|one");
 
-        _kit.Press(":c<Tab>");
+        _kit.Press(":col<Tab>");
         Assert.Equal(":colorscheme", _kit.CommandLine);
         Assert.Equal(string.Empty, _kit.Choices);
 

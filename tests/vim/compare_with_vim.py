@@ -13,6 +13,7 @@ Vim runs without the user's configuration, with 'autoindent' on and 'joinspaces'
 a temporary folder.
 """
 
+import concurrent.futures
 import json
 import pathlib
 import re
@@ -26,9 +27,12 @@ SUITE = pathlib.Path("tests/Termde.Core.Tests/Vim/VimCompatibilityTests.cs")
 # A case: three C# strings
 CASE = re.compile(r'\[InlineData\("((?:[^"\\]|\\.)*)", "((?:[^"\\]|\\.)*)", "((?:[^"\\]|\\.)*)"\)\]')
 
+# How many cases one Vim runs
+PART = 100
+
 # Runs each case in a buffer of its own, whose text undo cannot take away, and writes what is left
 SCRIPT = r"""
-set nocompatible encoding=utf-8 autoindent backspace=indent,eol,start whichwrap=b,s tabstop=4 shiftwidth=4 expandtab nojoinspaces noswapfile
+set nocompatible encoding=utf-8 autoindent backspace=indent,eol,start whichwrap=b,s tabstop=4 shiftwidth=4 expandtab nojoinspaces noswapfile nomore
 " An error ends a loop in a script, but not one in a function
 function Run()
 let results = []
@@ -68,9 +72,8 @@ def place(marked: str) -> tuple[list[str], int, int]:
     return marked.replace("|", "", 1).split("\n"), before.count("\n") + 1, len(before) - before.rfind("\n")
 
 
-def main() -> int:
-    """Runs the cases and prints the differences; returns the exit code."""
-    cases = [tuple(unescape(part) for part in match) for match in CASE.findall(SUITE.read_text(encoding="utf-8"))]
+def ask(cases: list[tuple[str, ...]]) -> list[dict]:
+    """Runs cases in a Vim, one after another, and returns the lines, the line, and the column each leaves."""
     with tempfile.TemporaryDirectory(prefix="termde-vim-") as folder:
         root = pathlib.Path(folder)
         asked = []
@@ -82,7 +85,17 @@ def main() -> int:
         (root / "cases.json").write_text(json.dumps(asked), encoding="utf-8")
         (root / "run.vim").write_text(SCRIPT, encoding="utf-8")
         subprocess.run(["vim", "-u", "NONE", "-i", "NONE", "-n", "--not-a-term", "-S", "run.vim"], cwd=root, timeout=60, check=False, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        results = json.loads((root / "results.json").read_text(encoding="utf-8"))
+        return json.loads((root / "results.json").read_text(encoding="utf-8"))
+
+
+def main() -> int:
+    """Runs the cases and prints the differences; returns the exit code."""
+    cases = [tuple(unescape(part) for part in match) for match in CASE.findall(SUITE.read_text(encoding="utf-8"))]
+
+    # Vim waits a moment after some of its messages, so several run at once
+    parts = [cases[start : start + PART] for start in range(0, len(cases), PART)]
+    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+        results = [result for part in pool.map(ask, parts) for result in part]
 
     different = 0
     for (text, keys, expected), result in zip(cases, results, strict=True):

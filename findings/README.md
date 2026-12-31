@@ -73,3 +73,4 @@ Errors and issues found during development, one file per finding, so they can be
 | [0062](0062-vim-comparison-ran-in-ex-mode.md) | The comparison with Vim ran in Ex mode, where lines mean something else | Resolved |
 | [0063](0063-checks-depended-on-the-machines-speed.md) | Two checks failed on a busy machine | Resolved |
 | [0064](0064-undo-groups-slowed-with-each-edit.md) | An undo group took longer with each edit | Resolved |
+| [0065](0065-vim-comparison-waited-for-a-key.md) | The comparison with Vim ended without results | Resolved |

@@ -1761,10 +1761,10 @@ if started(t, "Vim mode"):
     t.send(b"ugg")
     report("and one u takes back all of it", t.wait_for_screen(lambda s: "zzz" not in s.text()))
     t.wait_for_screen(lambda s: (s.cursor() or (0, 0))[1] == 2)
-    t.send(b":\t")
+    t.send(b":s\t")
     report(": takes a command under the status bar, and Tab completes it, with the choices in the status bar's row",
-           t.wait_for_screen(lambda s: s.line(23) == ":buffer" and s.line(22) == " buffer  colorscheme  edit  set" and (s.cursor() or (0, 0)) == (7, 23)))
-    report("where the one chosen stands out", t.wait_for_screen(lambda s: s.is_reversed(1, 22) != s.is_reversed(10, 22)))
+           t.wait_for_screen(lambda s: s.line(23) == ":set" and s.line(22) == " set  substitute" and (s.cursor() or (0, 0)) == (4, 23)))
+    report("where the one chosen stands out", t.wait_for_screen(lambda s: s.is_reversed(1, 22) != s.is_reversed(6, 22)))
     t.send(b"\x15nothing\r")
     report("what is no command is said", t.wait_for_screen(lambda s: "Not an editor command: nothing" in s.line(23) and s.line(22).lstrip().startswith("NORMAL")))
     t.send(b":colo default-d\t\r")

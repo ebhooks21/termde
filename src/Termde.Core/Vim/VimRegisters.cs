@@ -34,7 +34,7 @@ internal sealed class VimRegisters
     public const char PrimarySelection = '*';
 
     /** <summary>The unnamed register's own name.</summary> */
-    private const char Unnamed = '"';
+    public const char Unnamed = '"';
 
     /** <summary>What the registers hold; those that hold nothing are left out.</summary> */
     private readonly Dictionary<char, VimText> _texts = [];

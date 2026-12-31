@@ -20,7 +20,7 @@ public sealed class ExCommandTable
     internal const string InvalidRange = "Invalid range";
 
     /** <summary>The commands, by name.</summary> */
-    private readonly ExCommand[] _commands;
+    private ExCommand[] _commands = [];
 
     /**
     * <summary>
@@ -32,7 +32,19 @@ public sealed class ExCommandTable
     public ExCommandTable(IEnumerable<IExCommandContributor> contributors)
     {
         ArgumentNullException.ThrowIfNull(contributors);
-        _commands = [.. contributors.SelectMany(contributor => contributor.GetExCommands()).OrderBy(command => command.Name, StringComparer.Ordinal)];
+        Add(contributors.SelectMany(contributor => contributor.GetExCommands()));
+    }
+
+    /**
+    * <summary>
+    * Adds commands.
+    * </summary>
+    * <param name="commands">The commands.</param>
+    * <exception cref="InvalidOperationException">Two commands have the same name, or can be typed the same.</exception>
+    */
+    public void Add(IEnumerable<ExCommand> commands)
+    {
+        _commands = [.. _commands.Concat(commands).OrderBy(command => command.Name, StringComparer.OrdinalIgnoreCase)];
         for (int index = 0; index < _commands.Length; index++)
         {
             ExCommand command = _commands[index];
@@ -46,13 +58,25 @@ public sealed class ExCommandTable
 
     /**
     * <summary>
+    * Reads the first command of a text, which ends where the command it names says.
+    * </summary>
+    * <param name="text">The text, without the colon before it.</param>
+    * <returns>The command.</returns>
+    */
+    internal ExLine Read(string text)
+    {
+        return ExLine.Read(text, Find);
+    }
+
+    /**
+    * <summary>
     * Runs the command a line names, when all that was typed with it is something it takes.
     * </summary>
     * <param name="line">The line.</param>
-    * <param name="locate">Finds the lines typed before the command, or the cursor's, or says why it cannot. Only a command for lines asks.</param>
+    * <param name="locate">Finds the lines typed before a command, or the cursor's, or says why it cannot. Only a command for lines asks.</param>
     * <returns>What it says; null for nothing.</returns>
     */
-    internal Task<ExMessage?> RunAsync(ExLine line, Func<(ExRange Range, string? Error)> locate)
+    internal Task<ExMessage?> RunAsync(ExLine line, Func<ExLine, (ExRange Range, string? Error)> locate)
     {
         if (Find(line.Name) is not { } command)
         {
@@ -64,7 +88,7 @@ public sealed class ExCommandTable
             return Refuse($"No ! allowed: {command.Name}");
         }
 
-        ExCall call = new(line.ArgumentText) { HasBang = line.HasBang };
+        ExCall call = new(line.ArgumentText) { HasBang = line.HasBang, Times = line.Times };
         string? error = null;
         switch (command.Range)
         {
@@ -79,14 +103,20 @@ public sealed class ExCommandTable
                 call = call with { Number = number.Amount };
                 error = call.Argument.Length > 0 ? $"Trailing characters: {call.Argument}" : null;
                 break;
-            case ExRangeKind.Lines:
-                (ExRange range, error) = locate();
+            case ExRangeKind.Lines or ExRangeKind.File:
+                (ExRange range, error) = locate(line);
                 if (error is null)
                 {
+                    range = command.Range == ExRangeKind.File && !range.IsTyped ? range with { First = 1, Last = range.LineCount } : range;
                     (call, error) = Take(command, call, range);
                 }
 
                 break;
+        }
+
+        if (error is null && command.Argument == ExArgument.Line)
+        {
+            (call, error) = TakeLine(call, locate);
         }
 
         error ??= command.Argument switch
@@ -107,7 +137,7 @@ public sealed class ExCommandTable
     */
     public ExChoices Complete(string text)
     {
-        ExLine line = ExLine.Read(text);
+        ExLine line = Read(text);
         while (line.ReadNext() is { } next)
         {
             line = next;
@@ -118,9 +148,9 @@ public sealed class ExCommandTable
             return ExChoices.None;
         }
 
-        if (line.Start + line.Name.Length == text.Length)
+        if (line.NameEnd == text.Length)
         {
-            return ExChoices.Of(line.Start, _commands.Select(command => command.Name).Where(name => name.StartsWith(line.Name, StringComparison.Ordinal)));
+            return ExChoices.Of(line.Start, _commands.Select(command => command.Name).Where(name => char.IsAsciiLetter(name[0]) && name.StartsWith(line.Name, StringComparison.Ordinal)));
         }
 
         if (Find(line.Name)?.Complete is not { } complete)
@@ -173,6 +203,11 @@ public sealed class ExCommandTable
 
         // Line 0 is before the first, for the commands that put lines after one; for others it is the first
         range = range with { First = Math.Max(1, range.First), Last = Math.Max(1, range.Last) };
+        if (command.TakesRegister && call.Argument.Length > 0 && call.Argument[0] is var register and not VimRegisters.Unnamed && !char.IsAsciiDigit(register) && VimRegisters.CanWrite(register))
+        {
+            call = call with { Register = register, Argument = call.Argument[1..].TrimStart() };
+        }
+
         int digits = call.Argument.TakeWhile(char.IsAsciiDigit).Count();
         if (command.TakesCount && digits > 0)
         {
@@ -186,7 +221,40 @@ public sealed class ExCommandTable
             call = call with { Argument = call.Argument[digits..].TrimStart() };
         }
 
+        // What follows a quote is a comment, unless it can be an argument
+        call = command.Argument == ExArgument.None && call.Argument.StartsWith('"') ? call with { Argument = string.Empty } : call;
         return (call with { Range = range }, null);
+    }
+
+    /**
+    * <summary>
+    * Gives a command the line that is its argument.
+    * </summary>
+    * <param name="call">What was typed with it.</param>
+    * <param name="locate">Finds lines.</param>
+    * <returns>What was typed, with the line, or why it cannot be done.</returns>
+    */
+    private static (ExCall Call, string? Error) TakeLine(ExCall call, Func<ExLine, (ExRange Range, string? Error)> locate)
+    {
+        ExLine typed = ExLine.Read(call.Argument);
+        if (typed.Error is not null)
+        {
+            return (call, typed.Error);
+        }
+
+        if (typed.Addresses is not [{ Parts.Count: > 0 }, ..])
+        {
+            return (call, InvalidRange);
+        }
+
+        if (typed.Addresses.Count > 1 || !typed.IsEmpty)
+        {
+            return (call, $"Trailing characters: {call.Argument}");
+        }
+
+        (ExRange range, string? error) = locate(typed);
+        error ??= range.Last < 0 || range.Last > range.LineCount ? InvalidRange : null;
+        return (call with { Line = range.Last }, error);
     }
 
     /**
