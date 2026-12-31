@@ -169,7 +169,7 @@ The built-in items:
 |---|---|
 | File | New File, Open File, Open Folder ([workspaces.md](workspaces.md#opening-another-folder)); Save, Save As, Save All; Revert File, Reopen with Encoding, Save with Encoding, Change Line Ending (those on the file shown while the editor area shows an editor; [editor.md](editor.md#file-commands)); Close Tab (while a tab is open); Quit |
 | Edit | Undo, Redo; Cut, Copy, Paste; Select All, Toggle Selection Mode; Find, Replace, Find Next, Find Previous; Go to Line, Go to Bracket (while an editor has the focus; [editor.md](editor.md#editing), [Find and replace](editor.md#find-and-replace)); Settings ([configuration.md](configuration.md#the-settings-editor)), Colorscheme ([colorschemes.md](colorschemes.md)) |
-| View | Command Palette ([Command palette](#command-palette)); Explorer and Source Control, which do what a click on their icons does; Toggle Menu Bar, Toggle Icon Bar, Toggle Side Panel, Toggle Bottom Panel; Focus Next Region, Focus Previous Region; Next Tab, Previous Tab (while a tab is open) |
+| View | Command Palette ([Command palette](#command-palette)); Explorer and Source Control, which do what a click on their icons does; Problems, which shows the list of them in the bottom panel ([language-servers.md](language-servers.md#the-problems-they-find)); Toggle Menu Bar, Toggle Icon Bar, Toggle Side Panel, Toggle Bottom Panel; Focus Next Region, Focus Previous Region; Next Tab, Previous Tab (while a tab is open) |
 | Workspace | Open Recent Workspace; Initialize Workspace (in a plain folder), Open Workspace File (in a workspace); Trust Workspace, Stop Trusting Workspace (in a workspace, the one that changes its trust; [workspaces.md](workspaces.md#commands)) |
 | Help | Key Bindings |
 
@@ -414,6 +414,7 @@ For the view the editor area shows, the workbench makes these segments each time
 | `workbench.inputNote` | What else the way of editing says, such as `recording @a` in Vim mode, in `statusbar.pending-keys` | left, -199 | 150 |
 | `workbench.pendingInput` | What is typed so far of a Vim command, such as `2d`, in `statusbar.pending-keys` | right, 0 | as a message |
 | `workbench.file` | The file's path from the workspace folder; a file elsewhere by its whole path, with `~` for the home folder; an untitled buffer by its name (`Untitled-1`). Then `[RO]` (a lock with Nerd Font icons) while the file is read-only, and `●` while it has unsaved changes | left, -100 | 100, shortened from its start |
+| `workbench.diagnostic` | The problem at the cursor, or the worst on its line, with its sign ([language-servers.md](language-servers.md#the-problems-they-find)) | left, -50 | 60, kept whole, then shortened from its end |
 | `workbench.lines` | The cursor's line out of the lines and how far through them it is (`Ln 42/311 13%`); for a text view, the lines it shows (`3-24 of 140`, or `empty`) | right, 100 | 50 |
 | `workbench.cursor` | The cursor's line and column (`42:8`), the column counted in cells, as VS Code counts it ([editor.md](editor.md#what-an-editor-shows)) | right, 200 | 200 |
 | `workbench.indentation` | The indentation in effect: `Spaces: 4`, the size of a level of spaces, or `Tabs: 8`, the width of a tab, in `statusbar.indentation` ([file-types.md](file-types.md#the-status-bar-and-change-file-type)) | right, 240 | 30 |
@@ -428,6 +429,7 @@ And on events:
 | `workbench.message` | A message set with `ShowStatusMessage(text, duration)`. A sequence that was dropped, such as Ctrl+K followed by an unbound key, shows `ctrl+k x is not bound to a command` for five seconds | left, 0 | 300, kept whole, then shortened from its end |
 | `iconBar.selection` | The selected icon bar entry's title, while the icon bar has the focus | left, 0 | 300, kept whole, then shortened from its end |
 | `workspace.restricted` | `Restricted`, in `statusbar.restricted` (bold), while the workspace open is not trusted, from `WorkspaceTrustChanged` and `WorkspaceChanged` ([workspaces.md](workspaces.md#trust)) | left, -300 | 175 |
+| `problems.errors`, `problems.warnings` | How many errors and warnings there are in all files (`● 2`), in `text.error` and `text.warning`; nothing when there are none | right, 50 and 51 | 120 |
 
 The fields follow the buffer. Its name, its unsaved changes, its file on disk, its file's properties (read-only, encoding, line ending: `BufferChangeKind.PropertiesChanged`), and its file type (`BufferChangeKind.FileTypeChanged`) each publish a new snapshot when they change, as does a change to the settings the indentation comes from; a file made read-only or writable is found when the file watcher sees it, or when the terminal regains the focus ([buffers.md](buffers.md)).
 

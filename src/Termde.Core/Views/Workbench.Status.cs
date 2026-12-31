@@ -4,13 +4,14 @@
 * Purpose: The status bar part of the workbench: the segments features set, the key sequence
 * in progress, short messages, and the segments for the view the editor area shows (an
 * editor's mode, Selecting in selection mode; its file, marked when it has unsaved changes or
-* is read-only; its cursor's line out of the lines and as a percentage; its cursor's line and
+* is read-only; the problem at its cursor; its cursor's line out of the lines and as a percentage; its cursor's line and
 * column; the indentation in effect; its file type; and its encoding and line ending; or the
 * lines a text view shows), laid out in the status bar's row.
 */
 
 using System.Globalization;
 using Termde.Core.Buffers;
+using Termde.Core.Diagnostics;
 using Termde.Core.Editors;
 using Termde.Sdk.Keymaps;
 using Termde.Sdk.Keys;
@@ -62,6 +63,9 @@ public sealed partial class Workbench
     /** <summary>The status segment that shows the file's encoding and line ending.</summary> */
     public const string EncodingSegmentId = "workbench.encoding";
 
+    /** <summary>The status segment that shows the problem at the cursor.</summary> */
+    public const string DiagnosticSegmentId = "workbench.diagnostic";
+
     /** <summary>How long the message about a key sequence that is not bound stays.</summary> */
     public static readonly TimeSpan NotBoundMessageDuration = TimeSpan.FromSeconds(5);
 
@@ -82,6 +86,9 @@ public sealed partial class Workbench
 
     /** <summary>The order and priority of the file's path: first at the left; shortened from its start before other segments are left out.</summary> */
     private const int FileOrder = -100, FilePriority = 100;
+
+    /** <summary>The order and priority of the problem at the cursor: after the file's path, which it is shortened before; the segments of lower priority make room for the whole of it.</summary> */
+    private const int DiagnosticOrder = -50, DiagnosticPriority = 60;
 
     /** <summary>The order and priority of the cursor's line out of the lines: first of the workbench's at the right.</summary> */
     private const int LinesOrder = 100, LinesPriority = 50;
@@ -217,7 +224,7 @@ public sealed partial class Workbench
     /**
     * <summary>
     * Makes the segments for the view the editor area shows: for an editor, its file's path
-    * and markers, the cursor's line out of the lines and as a percentage, its line and
+    * and markers, the problem at the cursor, the cursor's line out of the lines and as a percentage, its line and
     * column (in cells, as editors count them), the indentation in effect, the file type, and
     * the encoding and line ending; for a text view, the lines it shows.
     * </summary>
@@ -277,6 +284,17 @@ public sealed partial class Workbench
             Priority = FilePriority,
             Truncation = StatusTruncation.Start,
         };
+
+        if (active.CurrentDiagnostic is { } diagnostic)
+        {
+            yield return new StatusSegment(DiagnosticSegmentId, $"{DiagnosticStyles.IconOf(diagnostic.Severity).Get(style)} {DiagnosticText.Line(diagnostic)}", StyleTokens.StatusBar, StatusAlignment.Left)
+            {
+                Order = DiagnosticOrder,
+                Priority = DiagnosticPriority,
+                Truncation = StatusTruncation.End,
+                KeepWhole = true,
+            };
+        }
 
         int line = editor.Cursor.Line + 1;
         int lines = Math.Max(1, editor.LineCount);

@@ -66,6 +66,12 @@ public sealed partial class LspClient : ILanguageServer, IAsyncDisposable
     /** <summary>The server's settings.</summary> */
     private JsonObject? _settings;
 
+    /** <summary>Takes the problems the server tells; null for nobody.</summary> */
+    private readonly Action<LspClient, JsonNode?>? _onDiagnostics;
+
+    /** <summary>Hears that the server wants the problems asked for again; null for nobody.</summary> */
+    private readonly Action<LspClient>? _onRefresh;
+
     /** <summary>Whether it was disposed of.</summary> */
     private int _disposed;
 
@@ -79,12 +85,16 @@ public sealed partial class LspClient : ILanguageServer, IAsyncDisposable
     * <param name="lastError">The last line of its standard error.</param>
     * <param name="notifications">Shows its messages for the user.</param>
     * <param name="logger">Records its messages and errors.</param>
+    * <param name="onDiagnostics">Takes the problems the server tells, as it sent them, on any thread; null to ignore them.</param>
+    * <param name="onRefresh">Hears that the server wants the problems asked for again, on any thread; null for nobody.</param>
     */
-    private LspClient(LanguageServerDefinition definition, string rootFolder, IRunningProcess process, LastLine lastError, INotificationService notifications, ILogger logger)
+    private LspClient(LanguageServerDefinition definition, string rootFolder, IRunningProcess process, LastLine lastError, INotificationService notifications, ILogger logger, Action<LspClient, JsonNode?>? onDiagnostics, Action<LspClient>? onRefresh)
     {
         Definition = definition;
         RootFolder = rootFolder;
         _settings = definition.Settings;
+        _onDiagnostics = onDiagnostics;
+        _onRefresh = onRefresh;
         _process = process;
         _lastError = lastError;
         _notifications = notifications;
@@ -129,12 +139,14 @@ public sealed partial class LspClient : ILanguageServer, IAsyncDisposable
     * <param name="starter">Starts the program.</param>
     * <param name="notifications">Shows its messages for the user.</param>
     * <param name="logger">Records its messages and errors.</param>
+    * <param name="onDiagnostics">Takes the problems the server tells, as it sent them, on any thread; null to ignore them.</param>
+    * <param name="onRefresh">Hears that the server wants the problems asked for again, on any thread; null for nobody.</param>
     * <returns>The client.</returns>
     * <exception cref="FileNotFoundException">The program is not installed.</exception>
     * <exception cref="DirectoryNotFoundException">The root folder does not exist.</exception>
     * <exception cref="System.ComponentModel.Win32Exception">The program cannot be run.</exception>
     */
-    public static LspClient Start(LanguageServerDefinition definition, string rootFolder, IProcessStarter starter, INotificationService notifications, ILogger logger)
+    public static LspClient Start(LanguageServerDefinition definition, string rootFolder, IProcessStarter starter, INotificationService notifications, ILogger logger, Action<LspClient, JsonNode?>? onDiagnostics = null, Action<LspClient>? onRefresh = null)
     {
         ArgumentNullException.ThrowIfNull(definition);
         ArgumentNullException.ThrowIfNull(starter);
@@ -151,7 +163,7 @@ public sealed partial class LspClient : ILanguageServer, IAsyncDisposable
             last.Text = string.IsNullOrWhiteSpace(line) ? last.Text : line.Trim();
             LogErrorLine(logger, definition.Id, line);
         });
-        return new LspClient(definition, rootFolder, process, last, notifications, logger);
+        return new LspClient(definition, rootFolder, process, last, notifications, logger, onDiagnostics, onRefresh);
     }
 
     /** <inheritdoc/> */
@@ -426,6 +438,8 @@ public sealed partial class LspClient : ILanguageServer, IAsyncDisposable
         handlers["workspace/configuration"] = (parameters, _) => Task.FromResult<JsonNode?>(FindSettings(parameters));
         handlers["workspace/workspaceFolders"] = (_, _) =>
             Task.FromResult(JsonSerializer.SerializeToNode<LspWorkspaceFolder[]>([new(DocumentUri.FromPath(RootFolder), Path.GetFileName(RootFolder))], LspJson.Options));
+        handlers["textDocument/publishDiagnostics"] = (parameters, _) => Take(() => _onDiagnostics?.Invoke(this, parameters));
+        handlers["workspace/diagnostic/refresh"] = (_, _) => Take(() => _onRefresh?.Invoke(this));
         handlers["window/logMessage"] = (parameters, _) => Take(() => Log(parameters));
         handlers["window/showMessage"] = (parameters, _) => Take(() => Show(parameters));
         handlers["window/showMessageRequest"] = (parameters, _) => Take(() => Show(parameters));

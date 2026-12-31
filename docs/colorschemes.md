@@ -81,6 +81,7 @@ A style in `[ui]` or `[syntax]` has any of these:
 |---|---|
 | `fg`, `bg` | The color of the text, and behind it |
 | `bold`, `dim`, `italic`, `underline`, `strikethrough` | `true` or `false` |
+| `underline-color` | The color of the underline, in terminals with exact colors; the text's when left out. A colorscheme can have seven different ones |
 | `reverse` | `true` or `false`: swaps the two colors |
 
 What a style leaves out comes from what it is drawn over: `"text.error" = { fg = "red" }` is red on whatever background it is on. `false` turns off what would come from there. A style takes the place of the one the colorscheme you extend has for the same name, whole: to change only its color, write its other keys again.

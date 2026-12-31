@@ -245,6 +245,7 @@ public sealed class ColorschemeCatalog
                 {
                     Foreground = Resolve(style.Foreground, palette, problems),
                     Background = Resolve(style.Background, palette, problems),
+                    UnderlineColor = Resolve(style.UnderlineColor, palette, problems),
                 };
             }
 

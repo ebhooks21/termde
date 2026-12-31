@@ -529,6 +529,34 @@ public sealed class WorkbenchRendererTests
         Assert.Equal(new Spectre.Tui.Position(12, 2), screen.Cursor);
     }
 
+    /** <summary>A mark is laid over the text's own style, and the selection's under it.</summary> */
+    [Fact]
+    public void MarksAreOverTheText()
+    {
+        Theme theme = Themes.CreateTheme("test", new Dictionary<string, ThemeStyle>());
+        EditorView editor = new("editor.1", "a.txt", 1, 0, 6,
+        [
+            new EditorRow(
+                StyledLine.Plain("    1 "),
+                new StyledLine(
+                [
+                    new StyledSpan("used", StyleTokens.Error) { Mark = StyleTokens.EditorDiagnosticUnnecessary },
+                    new StyledSpan("old", StyleTokens.EditorSelection) { Mark = StyleTokens.EditorDiagnosticDeprecated },
+                    new StyledSpan("rest", StyleTokens.Error),
+                ]),
+                StyleTokens.Default),
+        ],
+        new TextPosition(0, 0),
+        6);
+
+        CellTerminal screen = Draw(30, 6, View(active: editor, theme: theme));
+
+        Assert.Equal("    1 usedoldrest", screen.Row(1));
+        Assert.Equal(new Style(Color.Maroon, Color.Default, Decoration.Dim), screen.StyleAt(6, 1));
+        Assert.Equal(new Style(Color.Default, Color.Default, Decoration.Invert | Decoration.Strikethrough), screen.StyleAt(10, 1));
+        Assert.Equal(new Style(Color.Maroon, Color.Default, Decoration.None), screen.StyleAt(13, 1));
+    }
+
     /**
     * <summary>
     * The find bar is drawn where the core laid it out, over the editor's colors: a line with

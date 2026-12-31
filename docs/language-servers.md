@@ -1,5 +1,5 @@
 # Language servers
-A language server is a program that knows a language: it finds mistakes, completes names, and goes to definitions. termde talks to the servers installed on your system with the Language Server Protocol (LSP) 3.17. So far it starts them, keeps your files' text the same in them, and stops them. Showing what they find comes with the rest of Phase 9 of the [plan](../plan.md).
+A language server is a program that knows a language: it finds mistakes, completes names, and goes to definitions. termde talks to the servers installed on your system with the Language Server Protocol (LSP) 3.17. termde starts them, keeps your files' text the same in them, and shows the problems they find. Completion and navigation come with the rest of Phase 9 of the [plan](../plan.md).
 
 ## The languages built in
 Open a file of one of these languages, and its server starts if it is installed. There is nothing to configure.
@@ -28,6 +28,33 @@ The program must be in `PATH`: .NET puts its tools in `~/.dotnet/tools`, and Go 
     ```
 
 Each language is an extension, which a setting turns off with its server and commands: `extensions.cpp.enabled`, `extensions.csharp.enabled`, `extensions.go.enabled`, `extensions.python.enabled`, `extensions.rust.enabled`, and `extensions.typescript.enabled`. The language's colors, indentation, and file type stay.
+
+## The problems they find
+Problems show as you type, without a save, though some servers run a compiler that reads the saved file: rust-analyzer finds most errors only when you save.
+
+```
+     │ b.py ×  a.py ×
+     │    1 good = 1
+     │●   2   odd = 2; bad
+     │─ Problems ──────────────────────────────────
+     │▾ b.py (2)
+     │    ▲ 2:3  odd is not a name [demo]
+     │    ● 2:12  bad is not a name [demo]
+ b.py │ ● bad is not a name [demo]    ● 2 │ ▲ 1 │ 2:12
+```
+
+- **In the text:** a line in the problem's color under it. Code with no use, such as an import nothing uses, is dim, and deprecated names are struck through. The line has its color in terminals with exact colors (`COLORTERM=truecolor`); in others it has the text's.
+- **In the gutter:** the sign of the line's worst problem: `●` for an error, `▲` a warning, `■` information, and `·` a hint. With `workbench.icon-style = "ascii"` they are `E`, `W`, `I`, and `H`.
+- **In the status bar:** the problem at the cursor, or else the worst on its line, and how many errors and warnings there are in all files.
+- **In the Problems list,** in the bottom panel: every error, warning, and piece of information, by file. Hints are only in the text. Enter or a click goes to the place.
+
+| Command | Keys | What it does |
+|---|---|---|
+| `problems.show` | `ctrl+k m`, View > Problems, `:Problems` in Vim mode | Shows the list |
+| `problems.next`, `problems.previous` | `f8`, `shift+f8` | Goes to the next or previous problem, on through the other files and around |
+| `problems.showMessage` | `ctrl+k i` | Shows the whole message at the cursor, for those too long for the status bar |
+
+Most servers find problems only in the files that are open. Closing a file takes its problems away, and so does its server when it stops. The colors are theme tokens, `editor.diagnostic.*` ([themes.md](themes.md#tokens)).
 
 ## Adding a server
 A table in `config.toml` ([configuration.md](configuration.md)) adds a server:
@@ -80,7 +107,9 @@ One server runs for each project, in its root folder. That is the nearest folder
     - `LspClient` is one running server. Everything sent to it goes through one queue, which starts to move when the server has answered `initialize`. So a request always finds the text as it was when it was made, and a slow server never holds up typing. The texts are snapshots, turned into messages on the sending thread.
     - **Edits** are sent as they were made (`TextChangeSet`), or as the whole text to a server that asks for that. Edits made while others wait go in one message; more than 500 at once are sent as the whole text.
     - **Columns** count UTF-16 code units in termde. Servers may count bytes of UTF-8 instead; termde offers both, prefers its own, and `Positions` converts, both ways, with the text the place belongs to.
+    - **Problems** come in two ways. Some servers tell them (`textDocument/publishDiagnostics`), and others must be asked (`textDocument/diagnostic`): termde asks 250 ms after the last edit, one request at a time for each file, and again when the server says its answers are out of date. rust-analyzer does both, with different problems, so what was told and what was answered are kept apart. termde does not offer dynamic registration for them, as Roslyn's server would then split its problems over ten registrations. An answer about an older text is dropped.
     - `LspConnection` is the only class that uses [StreamJsonRpc](https://github.com/microsoft/vs-streamjsonrpc), for JSON-RPC and its framing. The messages are termde's own types, or JSON where a feature reads only a part. The OmniSharp client library was the other choice: it brings its own hosting, dependency injection, and types for the whole protocol.
+- **`IDiagnostics`** (`Termde.Sdk/Diagnostics`) takes the problems of a file from any feature, under an owner's name. `DiagnosticsService` in the core keeps them by file and owner, and moves them with the text as it is edited until new ones come. The build's (Phase 12) will go in the same list.
 - **`IProcessStarter`** (`Termde.Core/Platform/Processes`) starts programs termde keeps talking to, detached from the terminal as all others are.
 
-`tests/Termde.Lsp.Tests` plays a server that reads and writes the protocol's bytes itself, and `tests/Termde.Extensions.Languages.Tests` runs each built-in language's real server, when it is installed, on a project of two files. Left for later: telling servers of files changed on disk outside termde (`workspace/didChangeWatchedFiles`), which those that need it do themselves when a client does not.
+`tests/Termde.Lsp.Tests` plays a server that reads and writes the protocol's bytes itself, and `tests/Termde.Extensions.Languages.Tests` runs each built-in language's real server, when it is installed, on a project of two files, and on a file with a mistake that is then corrected. Left for later: telling servers of files changed on disk outside termde (`workspace/didChangeWatchedFiles`), which those that need it do themselves when a client does not.

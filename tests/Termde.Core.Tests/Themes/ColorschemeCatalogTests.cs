@@ -68,6 +68,7 @@ public sealed class ColorschemeCatalogTests : IDisposable
             [ui]
             "editor" = { fg = "white", bg = "paper" }
             "statusbar.mode" = { fg = "paper", bg = "blue", bold = true, reverse = false }
+            "editor.diagnostic.error" = { underline = true, underline-color = "blue" }
 
             [syntax]
             "keyword" = { fg = "blue", italic = true }
@@ -85,7 +86,8 @@ public sealed class ColorschemeCatalogTests : IDisposable
         Assert.True(scheme.IsUsable);
         Assert.False(scheme.IsBundled);
         Assert.Equal(("night", "Night", "~/config/colorschemes/night.toml"), (scheme.Name, scheme.Title, scheme.Location));
-        Assert.Equal(4, scheme.Styles.Count);
+        Assert.Equal(5, scheme.Styles.Count);
+        Assert.Equal(new ThemeStyle { Underline = true, UnderlineColor = blue }, scheme.Styles["editor.diagnostic.error"]);
         Assert.Equal(new ThemeStyle { Foreground = ThemeColor.White, Background = ThemeColor.Indexed(234) }, scheme.Styles["editor"]);
         Assert.Equal(new ThemeStyle { Foreground = ThemeColor.Indexed(234), Background = blue, Bold = true, Reverse = false }, scheme.Styles["statusbar.mode"]);
         Assert.Equal(new ThemeStyle { Foreground = blue, Italic = true }, scheme.Styles["syntax.keyword"]);

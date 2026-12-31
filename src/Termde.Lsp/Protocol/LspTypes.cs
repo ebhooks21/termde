@@ -113,6 +113,20 @@ public sealed record WorkspaceClientCapabilities
 
     /** <summary>That a server may ask to be told of new settings.</summary> */
     public DynamicRegistration DidChangeConfiguration { get; init; } = new(true);
+
+    /** <summary>That a server may have the problems of the open documents asked for again.</summary> */
+    public DiagnosticWorkspaceClientCapabilities Diagnostics { get; init; } = new();
+}
+
+/**
+* <summary>
+* What termde understands of problems in the workspace.
+* </summary>
+*/
+public sealed record DiagnosticWorkspaceClientCapabilities
+{
+    /** <summary>That a server may have them asked for again.</summary> */
+    public bool RefreshSupport { get; init; } = true;
 }
 
 /**
@@ -132,6 +146,41 @@ public sealed record TextDocumentClientCapabilities
 {
     /** <summary>What it tells of an open document.</summary> */
     public SynchronizationClientCapabilities Synchronization { get; init; } = new();
+
+    /** <summary>What it understands of the problems a server tells by itself.</summary> */
+    public PublishDiagnosticsClientCapabilities PublishDiagnostics { get; init; } = new();
+
+    /** <summary>That it asks for problems. Not dynamically: a server that may register for it does so once for each kind it finds, and one request for all would become ten.</summary> */
+    public DynamicRegistration Diagnostic { get; init; } = new(false);
+}
+
+/**
+* <summary>
+* What termde understands of the problems a server tells by itself.
+* </summary>
+*/
+public sealed record PublishDiagnosticsClientCapabilities
+{
+    /** <summary>That they may say which text they were found in.</summary> */
+    public bool VersionSupport { get; init; } = true;
+
+    /** <summary>What a problem may say of the code.</summary> */
+    public DiagnosticTagSupport TagSupport { get; init; } = new([DiagnosticTagSupport.Unnecessary, DiagnosticTagSupport.Deprecated]);
+}
+
+/**
+* <summary>
+* What a problem may say of the code, by the protocol's numbers.
+* </summary>
+* <param name="ValueSet">The numbers termde understands.</param>
+*/
+public sealed record DiagnosticTagSupport(IReadOnlyList<int> ValueSet)
+{
+    /** <summary>It has no use.</summary> */
+    public const int Unnecessary = 1;
+
+    /** <summary>It is deprecated.</summary> */
+    public const int Deprecated = 2;
 }
 
 /**

@@ -5,12 +5,16 @@
 * through the TerminalSession (so nothing is drawn after the terminal is given back), at the
 * terminal device's size, in the colors the terminal supports. It shows the text cursor
 * only after moving it, hides it while a frame is drawn, and sets its shape
-* (findings/0029).
+* (findings/0029). It also writes the colors of underlines, which Spectre.Tui does not know
+* (findings/0070).
 */
 
+using System.Collections.Immutable;
+using System.Text.RegularExpressions;
 using Spectre.Console;
 using Spectre.Tui;
 using Spectre.Tui.Ansi;
+using Termde.Sdk.Themes;
 using Termde.Sdk.Views;
 using Termde.Tui.Terminal;
 
@@ -23,7 +27,7 @@ namespace Termde.Tui.Rendering;
 * attached or detached.
 * </summary>
 */
-internal sealed class SessionTerminal : AnsiTerminal
+internal sealed partial class SessionTerminal : AnsiTerminal
 {
     /** <summary>Where the frames go.</summary> */
     private readonly TerminalSession _session;
@@ -42,6 +46,9 @@ internal sealed class SessionTerminal : AnsiTerminal
 
     /** <summary>The shape and blinking last written to the terminal; null when the terminal has its own.</summary> */
     private (CursorShape Shape, bool Blinking)? _writtenCursorStyle;
+
+    /** <summary>The underline colors by the numbers the frames' attributes stand for.</summary> */
+    private ImmutableArray<ThemeColor> _underlineColors = [];
 
     /**
     * <summary>
@@ -82,6 +89,21 @@ internal sealed class SessionTerminal : AnsiTerminal
     public void SetCursorStyle(CursorShape shape, bool blinking)
     {
         _cursorStyle = (shape, blinking);
+    }
+
+    /**
+    * <summary>
+    * Sets the colors that the numbers in the next frames' attributes stand for
+    * (<see cref="TuiTheme.UnderlineColors"/>).
+    * </summary>
+    * <param name="colors">The colors.</param>
+    * <returns>True when they changed: what was drawn with the old ones must be drawn again.</returns>
+    */
+    public bool SetUnderlineColors(ImmutableArray<ThemeColor> colors)
+    {
+        bool changed = !_underlineColors.AsSpan().SequenceEqual(colors.AsSpan());
+        _underlineColors = colors;
+        return changed;
     }
 
     /**
@@ -148,9 +170,35 @@ internal sealed class SessionTerminal : AnsiTerminal
             _writtenCursorStyle = style;
         }
 
-        _session.Write(prefix + buffer);
+        _session.Write(prefix + (_underlineColors.Length > 0 ? Attributes().Replace(buffer, ColorUnderline) : buffer));
         _cursorVisible = _cursorShown;
     }
+
+    /**
+    * <summary>
+    * Writes the underline's color in place of the attributes that stand for it, which must
+    * not reach the terminal: text would blink, or be hidden. Only terminals with exact colors
+    * are sent it, since some older ones take its numbers for other attributes; the others
+    * draw the underline in the text's color.
+    * </summary>
+    * <param name="written">A sequence that sets attributes.</param>
+    * <returns>What to write.</returns>
+    */
+    private string ColorUnderline(Match written)
+    {
+        (string kept, int number) = TuiTheme.SplitUnderlineColor(written.Groups[1].Value);
+        if (number == 0)
+        {
+            return written.Value;
+        }
+
+        string color = ColorSystem == ColorSystem.TrueColor && number <= _underlineColors.Length ? TerminalSequences.UnderlineColor(_underlineColors[number - 1]) : string.Empty;
+        return $"\e[{kept}m{color}";
+    }
+
+    /** <summary>Finds the sequences that set attributes, all of one digit, unlike those that set colors.</summary> */
+    [GeneratedRegex(@"\e\[([1-9](?:;[1-9])*)m", RegexOptions.CultureInvariant)]
+    private static partial Regex Attributes();
 
     /**
     * <summary>

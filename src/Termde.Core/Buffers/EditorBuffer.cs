@@ -6,6 +6,7 @@
 * type's language, and whether the file on disk still matches it.
 */
 
+using Termde.Core.Diagnostics;
 using Termde.Core.Files;
 using Termde.Core.FileTypes;
 using Termde.Core.Languages;
@@ -55,7 +56,7 @@ public sealed class EditorBuffer
         UntitledNumber = untitledNumber;
     }
 
-    /** <summary>Raised when lines' highlighting changed without an edit of them.</summary> */
+    /** <summary>Raised when lines' highlighting, or the problems marked in them, changed without an edit of them.</summary> */
     public event EventHandler<SyntaxLinesChanged>? HighlightingChanged;
 
     /** <summary>The buffer's number, from 1, never reused while termde runs (Vim's <c>:ls</c> and <c>:b N</c>).</summary> */
@@ -97,6 +98,9 @@ public sealed class EditorBuffer
     /** <summary>The configuration of the file type's language, which typing help follows; null when it has none.</summary> */
     public LanguageConfiguration? Language { get; internal set; }
 
+    /** <summary>The problems found in the text, in the order they are in it.</summary> */
+    public IReadOnlyList<BufferDiagnostic> Diagnostics { get; internal set; } = [];
+
     /** <summary>Whether the buffer was closed; its file is disposed.</summary> */
     public bool IsClosed { get; internal set; }
 
@@ -121,6 +125,21 @@ public sealed class EditorBuffer
     internal void RaiseHighlightingChanged(SyntaxLinesChanged lines)
     {
         HighlightingChanged?.Invoke(this, lines);
+    }
+
+    /**
+    * <summary>
+    * Replaces <see cref="Diagnostics"/> without an edit, and has the text drawn again.
+    * </summary>
+    * <param name="diagnostics">The problems, in the order they are in the text.</param>
+    */
+    internal void SetDiagnostics(IReadOnlyList<BufferDiagnostic> diagnostics)
+    {
+        if (Diagnostics.Count > 0 || diagnostics.Count > 0)
+        {
+            Diagnostics = diagnostics;
+            RaiseHighlightingChanged(new SyntaxLinesChanged(0, int.MaxValue));
+        }
     }
 
     /** <inheritdoc/> */

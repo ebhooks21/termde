@@ -13,6 +13,7 @@ using System.Buffers;
 using System.Globalization;
 using System.Text;
 using Termde.Core.Text;
+using Termde.Core.Views;
 using Termde.Sdk.Syntax;
 using Termde.Sdk.Text;
 using Termde.Sdk.Views;
@@ -71,8 +72,8 @@ public sealed partial class Editor
             selected.Sort((left, right) => left.Offset.CompareTo(right.Offset));
         }
 
-
         ISyntaxHighlighter? highlighter = CurrentHighlighter;
+        IconStyle icons = Buffer.Diagnostics.Count == 0 ? default : WorkbenchSettings.ParseIconStyle(_settings.GetValue(WorkbenchSettings.IconStyleSetting));
         List<EditorRow> rows = [];
         List<TextSpan>? brackets = null;
         for (; rows.Count < _height && line < text.LineCount; line++, row = 0)
@@ -88,6 +89,7 @@ public sealed partial class Editor
 
                 // After the first line in view is highlighted, so the kinds of text there are known
                 brackets ??= MarkedBrackets(text, options);
+                List<DiagnosticMark> problems = DiagnosticMarks(start, length);
                 bool lineBreakSelected = line < text.LineCount - 1 && IsSelected(selected, start + length);
                 for (; row < starts.Count && rows.Count < _height; row++)
                 {
@@ -95,8 +97,8 @@ public sealed partial class Editor
                     int limit = row + 1 < starts.Count ? starts[row + 1].Cell : int.MaxValue;
                     bool lastRow = row == starts.Count - 1;
                     rows.Add(new EditorRow(
-                        Gutter(line, row == 0, cursor.Line, options, digits),
-                        RowText(span, start, first, first + textWidth, limit, new RowMarks(selected, matched, brackets, syntax, lastRow && lineBreakSelected), options.TabSize),
+                        Gutter(line, row == 0, cursor.Line, options, digits, row == 0 ? Sign(line, start, length, icons) : EmptySigns),
+                        RowText(span, start, first, first + textWidth, limit, new RowMarks(selected, matched, brackets, syntax, problems, lastRow && lineBreakSelected), options.TabSize),
                         line == cursor.Line ? StyleTokens.EditorCurrentLine : StyleTokens.Default));
                 }
             }
@@ -210,7 +212,7 @@ public sealed partial class Editor
 
     /**
     * <summary>
-    * The gutter of a row: an empty sign column, then the line's number on its first row, in
+    * The gutter of a row: the sign column, then the line's number on its first row, in
     * the current line's token on the cursor's line.
     * </summary>
     * <param name="line">The row's line.</param>
@@ -218,19 +220,20 @@ public sealed partial class Editor
     * <param name="cursorLine">The cursor's line.</param>
     * <param name="options">The options in effect.</param>
     * <param name="digits">The digits the numbers take.</param>
+    * <param name="signs">The sign column.</param>
     * <returns>The gutter's cells.</returns>
     */
-    private static StyledLine Gutter(int line, bool firstRow, int cursorLine, EditorOptions options, int digits)
+    private static StyledLine Gutter(int line, bool firstRow, int cursorLine, EditorOptions options, int digits, StyledSpan signs)
     {
         if (options.LineNumbers == LineNumbers.Off)
         {
-            return new StyledLine([EmptySigns]);
+            return new StyledLine([signs]);
         }
 
         int number = options.LineNumbers == LineNumbers.Relative && line != cursorLine ? Math.Abs(line - cursorLine) : line + 1;
         string text = firstRow ? number.ToString(CultureInfo.InvariantCulture) : string.Empty;
         string token = line == cursorLine ? StyleTokens.EditorLineNumberCurrent : StyleTokens.EditorLineNumber;
-        return new StyledLine([EmptySigns, new StyledSpan(text.PadLeft(digits), token), NumberSeparator]);
+        return new StyledLine([signs, new StyledSpan(text.PadLeft(digits), token), NumberSeparator]);
     }
 
     /**
@@ -244,7 +247,7 @@ public sealed partial class Editor
     * <param name="first">The row's first cell.</param>
     * <param name="end">The cell after the row's last.</param>
     * <param name="limit">The next row's first cell; clusters from it on belong to that row.</param>
-    * <param name="marks">The selected text, the matches, the matching brackets, the line's highlighting, and whether the line break is selected and this is the line's last row.</param>
+    * <param name="marks">The selected text, the matches, the matching brackets, the line's highlighting, the problems in it, and whether the line break is selected and this is the line's last row.</param>
     * <param name="tabSize">The cells between tab stops.</param>
     * <returns>The row's text.</returns>
     */
@@ -252,7 +255,7 @@ public sealed partial class Editor
     {
         List<StyledSpan> spans = [];
         StringBuilder text = new();
-        string token = StyleTokens.Default;
+        (string Style, string Mark) token = (StyleTokens.Default, StyleTokens.Default);
         int lineWidth = 0;
         int syntax = 0;
         foreach (CellCluster cluster in TextCells.Enumerate(line, tabSize))
@@ -282,7 +285,7 @@ public sealed partial class Editor
                 : IsSelected(marks.Brackets, lineStart + cluster.Column) ? StyleTokens.EditorBracketMatch
                 : syntax < marks.Syntax.Count ? marks.Syntax[syntax].Style
                 : StyleTokens.Default;
-            Append(spans, text, ref token, clusterToken);
+            Append(spans, text, ref token, (clusterToken, MarkAt(marks.Problems, lineStart + cluster.Column, cluster.Length)));
             bool whole = from == cluster.Cell && to == cluster.Cell + cluster.Width;
             switch (cluster.Kind)
             {
@@ -301,7 +304,7 @@ public sealed partial class Editor
 
         if (marks.LineBreakSelected && lineWidth >= first && lineWidth < end)
         {
-            Append(spans, text, ref token, StyleTokens.EditorSelection);
+            Append(spans, text, ref token, (StyleTokens.EditorSelection, StyleTokens.Default));
             text.Append(' ');
         }
 
@@ -316,10 +319,10 @@ public sealed partial class Editor
     * </summary>
     * <param name="spans">The spans so far.</param>
     * <param name="text">The text gathered in the current token.</param>
-    * <param name="token">The current token.</param>
-    * <param name="next">The token of what comes next; null to end the row.</param>
+    * <param name="token">The current token, and that of the mark over it.</param>
+    * <param name="next">The tokens of what comes next; null to end the row.</param>
     */
-    private static void Append(List<StyledSpan> spans, StringBuilder text, ref string token, string? next)
+    private static void Append(List<StyledSpan> spans, StringBuilder text, ref (string Style, string Mark) token, (string Style, string Mark)? next)
     {
         if (next == token)
         {
@@ -328,11 +331,11 @@ public sealed partial class Editor
 
         if (text.Length > 0)
         {
-            spans.Add(new StyledSpan(text.ToString(), token));
+            spans.Add(new StyledSpan(text.ToString(), token.Style) { Mark = token.Mark });
             text.Clear();
         }
 
-        token = next ?? StyleTokens.Default;
+        token = next ?? (StyleTokens.Default, StyleTokens.Default);
     }
 
     /**
@@ -687,7 +690,8 @@ public sealed partial class Editor
     * <param name="Matched">A search's matches, sorted, drawn under the selections.</param>
     * <param name="Brackets">The matching brackets to mark, in order.</param>
     * <param name="Syntax">The line's highlighting; empty for none.</param>
+    * <param name="Problems">The marks of the problems in the line, the worst first, drawn over everything.</param>
     * <param name="LineBreakSelected">Whether the line break is selected and the row is its line's last.</param>
     */
-    private readonly record struct RowMarks(List<TextSpan> Selected, List<TextSpan> Matched, List<TextSpan> Brackets, IReadOnlyList<SyntaxSpan> Syntax, bool LineBreakSelected);
+    private readonly record struct RowMarks(List<TextSpan> Selected, List<TextSpan> Matched, List<TextSpan> Brackets, IReadOnlyList<SyntaxSpan> Syntax, List<DiagnosticMark> Problems, bool LineBreakSelected);
 }

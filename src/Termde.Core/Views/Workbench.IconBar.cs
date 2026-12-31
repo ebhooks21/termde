@@ -278,7 +278,7 @@ public sealed partial class Workbench
     * </summary>
     * <returns>The style.</returns>
     */
-    private IconStyle CurrentIconStyle()
+    public IconStyle CurrentIconStyle()
     {
         return WorkbenchSettings.ParseIconStyle(_settings.GetValue(WorkbenchSettings.IconStyleSetting));
     }

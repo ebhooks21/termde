@@ -291,6 +291,54 @@ public sealed class WorkbenchThemeTokens : IThemeTokenContributor
         "A warning, such as a key binding terminals cannot send.",
         new ThemeStyle { Foreground = ThemeColor.Yellow });
 
+    /** <summary>Something to know, such as the icon of a problem that is neither an error nor a warning.</summary> */
+    public static readonly ThemeToken TextInformation = new(
+        StyleTokens.Information,
+        "Something to know, such as the icon of a problem that is neither an error nor a warning.",
+        new ThemeStyle { Foreground = ThemeColor.Cyan });
+
+    /** <summary>What the marks over the text of problems have in common.</summary> */
+    public static readonly ThemeToken EditorDiagnostic = new(
+        StyleTokens.EditorDiagnostic,
+        "What the marks over the text of problems have in common. They are laid over the text's own style.",
+        ThemeStyle.Empty);
+
+    /** <summary>The mark over the text of an error, which keeps the text's colors.</summary> */
+    public static readonly ThemeToken EditorDiagnosticError = new(
+        StyleTokens.EditorDiagnosticError,
+        "The mark over the text of an error, which keeps the text's colors.",
+        new ThemeStyle { Underline = true, UnderlineColor = ThemeColor.Red });
+
+    /** <summary>The mark over the text of a warning.</summary> */
+    public static readonly ThemeToken EditorDiagnosticWarning = new(
+        StyleTokens.EditorDiagnosticWarning,
+        "The mark over the text of a warning.",
+        new ThemeStyle { Underline = true, UnderlineColor = ThemeColor.Yellow });
+
+    /** <summary>The mark over text there is something to know of.</summary> */
+    public static readonly ThemeToken EditorDiagnosticInformation = new(
+        StyleTokens.EditorDiagnosticInformation,
+        "The mark over text there is something to know of.",
+        new ThemeStyle { Underline = true, UnderlineColor = ThemeColor.Cyan });
+
+    /** <summary>The mark over the text of a suggestion.</summary> */
+    public static readonly ThemeToken EditorDiagnosticHint = new(
+        StyleTokens.EditorDiagnosticHint,
+        "The mark over the text of a suggestion.",
+        new ThemeStyle { Underline = true, UnderlineColor = ThemeColor.BrightBlack });
+
+    /** <summary>The mark over code that has no use, such as an import nothing uses.</summary> */
+    public static readonly ThemeToken EditorDiagnosticUnnecessary = new(
+        StyleTokens.EditorDiagnosticUnnecessary,
+        "The mark over code that has no use, such as an import nothing uses.",
+        new ThemeStyle { Dim = true });
+
+    /** <summary>The mark over the use of something deprecated.</summary> */
+    public static readonly ThemeToken EditorDiagnosticDeprecated = new(
+        StyleTokens.EditorDiagnosticDeprecated,
+        "The mark over the use of something deprecated.",
+        new ThemeStyle { Strikethrough = true });
+
     /** <summary>The status bar.</summary> */
     public static readonly ThemeToken StatusBar = new(
         StyleTokens.StatusBar,
@@ -424,8 +472,9 @@ public sealed class WorkbenchThemeTokens : IThemeTokenContributor
         [
             MenuBar, MenuBarMnemonic, Menu, MenuSelected, MenuDisabled, MenuKeys, IconBar, IconBarItem, IconBarItemActive, IconBarSelected, SidePanel, SidePanelTitle, BottomPanel, BottomPanelTitle, CommandLine, Border, BorderFocused,
             Editor, Tabs, TabsActive, TabsModified, TabsDiskChanged, EditorGutter, EditorLineNumber, EditorLineNumberCurrent, EditorCurrentLine, EditorSelection, EditorControlCharacter, EditorFindMatch, EditorBracketMatch,
+            EditorDiagnostic, EditorDiagnosticError, EditorDiagnosticWarning, EditorDiagnosticInformation, EditorDiagnosticHint, EditorDiagnosticUnnecessary, EditorDiagnosticDeprecated,
             Find, FindField, FindToggle, FindSelected,
-            Text, TextHeading, TextMuted, TextKeys, TextError, TextWarning,
+            Text, TextHeading, TextMuted, TextKeys, TextError, TextWarning, TextInformation,
             StatusBar, StatusBarPendingKeys, StatusBarMessage, StatusBarMode, StatusBarModeNormal, StatusBarModeInsert, StatusBarModeVisual, StatusBarModeReplace, StatusBarChoice, StatusBarFile, StatusBarPosition, StatusBarIndentation, StatusBarFileType, StatusBarEncoding,
             Notification, NotificationInfo, NotificationWarning, NotificationError,
             Dialog, DialogBorder, DialogSelected, DialogMatch,

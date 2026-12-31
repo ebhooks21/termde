@@ -103,13 +103,17 @@ KEYBOARD_POP = b"\x1b[<u"
 results = []
 state_dirs = []
 
+# A configuration without the language servers of the checks' files: those installed here would
+# mark their mistakes, which only the checks of language servers expect
+NO_SERVERS = "".join(f"[language-servers.{server}]\nenabled = false\n" for server in ("clangd", "pyright", "roslyn-language-server"))
+
 
 class Screen:
     """The characters on screen after some output, their colors and reverse video, and the cursor: text,
-    cursor positions, clears, colors and reverse video set by SGR, the cursor shown and hidden, and its shape (DECSCUSR).
+    cursor positions, clears, colors, reverse video, and underlines and their colors set by SGR, the cursor shown and hidden, and its shape (DECSCUSR).
     Control strings, such as OSC 52, are passed over, as terminals that do not use them pass over them."""
 
-    CSI = re.compile(r"\x1b\[([0-9;?<>=]*)([ -/]*)([@-~])")
+    CSI = re.compile(r"\x1b\[([0-9:;?<>=]*)([ -/]*)([@-~])")
     CONTROL_STRING = re.compile(r"\x1b[\]P_^X][^\x07\x1b]*(\x07|\x1b\\)")
 
     def __init__(self, cols, rows, output=b""):
@@ -117,6 +121,7 @@ class Screen:
         self.row = self.col = 0
         self.foreground = self.background = None
         self.reverse = False
+        self.underline = None
         self.cursor_visible = True
         self.cursor_style = 0
         self.clear()
@@ -127,16 +132,21 @@ class Screen:
         self.colors = [[None] * self.cols for _ in range(self.rows)]
         self.backgrounds = [[None] * self.cols for _ in range(self.rows)]
         self.reversed = [[False] * self.cols for _ in range(self.rows)]
+        self.underlines = [[None] * self.cols for _ in range(self.rows)]
 
     def select_graphic_rendition(self, params):
         """Follows the colors: a palette number, an (r, g, b) tuple, or None for the default."""
-        codes = [int(p) if p else 0 for p in params.split(";")]
+        for color in re.findall(r"58:5:(\d+)|58:2::(\d+):(\d+):(\d+)", params):
+            self.underline = int(color[0]) if color[0] else tuple(int(part) for part in color[1:])
+        codes = [int(p) if p else 0 for p in params.split(";") if ":" not in p]
         i = 0
         while i < len(codes):
             code = codes[i]
             if code == 0:
-                self.foreground = self.background = None
+                self.foreground = self.background = self.underline = None
                 self.reverse = False
+            elif code == 4:
+                self.underline = "text"
             elif code == 39:
                 self.foreground = None
             elif code == 49:
@@ -204,6 +214,7 @@ class Screen:
                     self.colors[self.row][self.col] = self.foreground
                     self.backgrounds[self.row][self.col] = self.background
                     self.reversed[self.row][self.col] = self.reverse
+                    self.underlines[self.row][self.col] = self.underline
                 self.col += 1
             i += 1
 
@@ -233,6 +244,10 @@ class Screen:
     def is_reversed(self, column, row):
         """Whether a cell is drawn in reverse video."""
         return self.reversed[row][column]
+
+    def underline_at(self, column, row):
+        """The color of the line under a cell: a palette number, an (r, g, b) tuple, "text" for the text's, or None without one."""
+        return self.underlines[row][column]
 
     def cursor(self):
         """Where the cursor is shown, as (column, row), or None while it is hidden."""
@@ -857,7 +872,7 @@ if started(t, "editing"):
     report("Ctrl+Q asks about the unsaved changes, and Don't Save exits with 0", quit_discarding(t))
 
 print("=== typing help ===")
-t = Termde(cols=80, rows=24, files={"h.c": ""})
+t = Termde(cols=80, rows=24, files={"h.c": ""}, config=NO_SERVERS)
 if started(t, "typing help"):
     TEXT = EDITOR + 6
     t.wait_for_screen(lambda s: s.part(1, EDITOR) == " h.c ×" and s.part(2, EDITOR) == "    1")
@@ -1166,7 +1181,7 @@ if started(t, "status bar"):
     report("Ctrl+Q asks about the unsaved changes, and Don't Save exits with 0", quit_discarding(t))
 
 print("=== file types ===")
-t = Termde(cols=100, rows=24, config='[files.associations]\n"*.tmpl" = "html"\n\n[file-types.python]\neditor.tab-size = 2\n',
+t = Termde(cols=100, rows=24, config=NO_SERVERS + '[files.associations]\n"*.tmpl" = "html"\n\n[file-types.python]\neditor.tab-size = 2\n',
            files={"page.tmpl": "<p>\n", "tool": "#!/usr/bin/env python3\nprint(1)\n", "Makefile": "all:\n\techo hi\n"})
 if started(t, "file types"):
     report("a Makefile is known by its name, and the status bar shows its file type and its tabs between the cursor and the encoding",
@@ -1194,7 +1209,7 @@ if started(t, "file types"):
 
 print("=== syntax highlighting ===")
 t = Termde(cols=100, rows=24,
-           files={"a.cs": "// note\nif (a) { b(\"c\"); }\n\n" + "int x = 1;\n" * 3000, "CMakeLists.txt": "set(A \"b\") # c\n"})
+           files={"a.cs": "// note\nif (a) { b(\"c\"); }\n\n" + "int x = 1;\n" * 3000, "CMakeLists.txt": "set(A \"b\") # c\n"}, config=NO_SERVERS)
 if started(t, "syntax highlighting"):
     TEXT = EDITOR + 6
     report("a CMake file is in colors: the string, the comment, and the plain text around them",
@@ -1221,7 +1236,7 @@ if started(t, "syntax highlighting"):
     report("Ctrl+Q exits with 0", t.wait_exit() == 0)
 
 print("=== typing help by language ===")
-t = Termde(cols=100, rows=24, files={"a.py": "x = 1\n", "CMakeLists.txt": "\n"})
+t = Termde(cols=100, rows=24, files={"a.py": "x = 1\n", "CMakeLists.txt": "\n"}, config=NO_SERVERS)
 if started(t, "typing by language"):
     TEXT = EDITOR + 6
     t.send(b"if(A)\rset(B)\rendif")
@@ -1280,9 +1295,9 @@ if started(t, "menu bar"):
     report("Enter runs the selected item, with the menu closed: the key bindings open in a tab",
            t.wait_for_screen(lambda s: s.part(1, EDITOR) == " a.txt ×  Key Bindings ×" and "ctrl+k ctrl+s" not in s.line(2)))
     t.send(mouse(0, 14, 0) + mouse(0, 14, 0, release=True))
-    # View's items start with Command Palette and a line, so Toggle Side Panel is on row 9
-    report("a click on a title opens its menu", t.wait_for_screen(lambda s: "│ Toggle Side Panel       ctrl+b     │" in s.line(9)))
-    t.send(mouse(0, 16, 9) + mouse(0, 16, 9, release=True))
+    # View's items start with Command Palette and a line, so Toggle Side Panel is on row 10
+    report("a click on a title opens its menu", t.wait_for_screen(lambda s: "│ Toggle Side Panel       ctrl+b     │" in s.line(10)))
+    t.send(mouse(0, 16, 10) + mouse(0, 16, 10, release=True))
     # The key bindings view lists the commands too, so the menu's border tells whether it is open
     report("a click on an item runs it, with the menu closed: Toggle Side Panel hides the side panel",
            t.wait_for_screen(lambda s: s.line(1) == "  ≡  │ a.txt ×  Key Bindings ×" and "│ Toggle Side Panel" not in s.text()))
@@ -1901,7 +1916,7 @@ def wait_received(t, condition):
     return False
 
 
-t = Termde(cols=110, rows=30, files={"a.py": "one\n"}, setup={"server.py": DEMO_SERVER}, config="""
+t = Termde(cols=110, rows=30, files={"a.py": "one\n"}, setup={"server.py": DEMO_SERVER}, config=NO_SERVERS + """
 [language-servers.demo]
 name = "Demo"
 command = "python3"
@@ -1930,11 +1945,106 @@ if started(t, "language servers"):
     t.send(b"\x1b[200~crash\x1b[201~")
     report("one that crashes is started again with the text as it is", wait_received(t, lambda m: m.count("didOpen") == 2)
            and received(t)[-1]["params"]["textDocument"]["text"] == "xcrashone\n")
-    t.write_config("[language-servers.demo]\nenabled = false\ncommand = \"python3\"\narguments = [\"server.py\"]\nlanguages = [\"python\"]\n")
+    t.write_config(NO_SERVERS + "[language-servers.demo]\nenabled = false\ncommand = \"python3\"\narguments = [\"server.py\"]\nlanguages = [\"python\"]\n")
     t.pump(1.0)
     report("Ctrl+Q asks about the unsaved changes, and Don't Save exits with 0", quit_discarding(t))
     left = subprocess.run(["pgrep", "-f", os.path.join(t.workspace, "server.py")], capture_output=True, text=True).stdout
     report("no server is left", left == "", left)
+
+print("=== language servers: problems ===")
+PROBLEM_SERVER = """
+import json, sys
+
+def send(message):
+    body = json.dumps(dict(message, jsonrpc="2.0")).encode()
+    sys.stdout.buffer.write(b"Content-Length: %d\\r\\n\\r\\n" % len(body) + body)
+    sys.stdout.buffer.flush()
+
+def check(uri, version, text):
+    found = []
+    for number, line in enumerate(text.split("\\n")):
+        for word, severity in (("bad", 1), ("odd", 2)):
+            if (at := line.find(word)) >= 0:
+                found.append({"range": {"start": {"line": number, "character": at}, "end": {"line": number, "character": at + 3}},
+                              "severity": severity, "message": f"{word} is not a name", "source": "demo"})
+    send({"method": "textDocument/publishDiagnostics", "params": {"uri": uri, "version": version, "diagnostics": found}})
+
+while True:
+    length = 0
+    while (line := sys.stdin.buffer.readline().strip()):
+        length = int(line.split(b":")[1]) if line.lower().startswith(b"content-length") else length
+    if not length:
+        break
+    message = json.loads(sys.stdin.buffer.read(length))
+    if message["method"] == "initialize":
+        send({"id": message["id"], "result": {"capabilities": {"textDocumentSync": 1}}})
+    elif message["method"].endswith("didOpen"):
+        check(message["params"]["textDocument"]["uri"], 1, message["params"]["textDocument"]["text"])
+    elif message["method"].endswith("didChange"):
+        check(message["params"]["textDocument"]["uri"], message["params"]["textDocument"]["version"], message["params"]["contentChanges"][-1]["text"])
+    elif message["method"] == "shutdown":
+        send({"id": message["id"], "result": None})
+    elif message["method"] == "exit":
+        sys.exit(0)
+"""
+
+
+def place_of(screen, text):
+    """The column and row where a text first is on screen; None when it is not."""
+    return next(((screen.line(row).index(text), row) for row in range(screen.rows) if text in screen.line(row)), None)
+
+
+def underline_of(screen, text):
+    place = place_of(screen, text)
+    return place and screen.underline_at(*place)
+
+
+PROBLEM_CONFIG = NO_SERVERS + """
+[workbench]
+colorscheme = "%s"
+
+[language-servers.demo]
+name = "Demo"
+command = "python3"
+arguments = ["server.py"]
+languages = ["python"]
+"""
+PROBLEM_FILES = {"a.py": "fine = 1\n" * 40 + "x = bad\n", "b.py": "good = 1\n  odd = 2\n"}
+t = Termde(cols=110, rows=30, files=PROBLEM_FILES, setup={"server.py": PROBLEM_SERVER}, config=PROBLEM_CONFIG % "default", env=TRUE_COLOR)
+if started(t, "problems"):
+    report("the status bar counts the errors and warnings of every file", t.wait_for_screen(lambda s: "\u25cf 1" in s.line(29) and "\u25b2 1" in s.line(29)))
+    s = t.screen()
+    report("a warning has a sign in the gutter and a yellow line under its text", s.line(place_of(s, "odd = 2")[1]).count("\u25b2") == 1 and underline_of(s, "odd = 2") == 3 and underline_of(s, "good") is None,
+           f"{underline_of(s, 'odd = 2')}")
+    t.send(b"\x1b[B")
+    report("the status bar says the problem on the cursor's line", t.wait_for_screen(lambda s: "\u25b2 odd is not a name [demo]" in s.line(29)))
+    t.send(b"\x1b[19~")
+    report("F8 goes on to it", t.wait_for_screen(lambda s: "2:3" in s.line(29)))
+    t.send(b"\x1b[19;2~")
+    report("Shift+F8 goes back to the error in the other file", t.wait_for_screen(lambda s: "\u25cf bad is not a name [demo]" in s.line(29) and "41:5" in s.line(29) and underline_of(s, "bad") == 1), t.screen().text())
+    t.send(b"\x0bm")
+    report("Ctrl+K M lists the problems by file", t.wait_for_screen(lambda s: "Problems" in s.text() and "41:5  bad is not a name" in s.text() and "2:3  odd is not a name" in s.text() and "b.py (1)" in s.text()))
+    t.send(b"\x1b[F\r")
+    report("Enter opens one where it is", t.wait_for_screen(lambda s: "2:3" in s.line(29) and underline_of(s, "odd = 2") == 3))
+    t.send(b"bad\r")
+    report("typing moves a problem, finds others, and the list follows", t.wait_for_screen(lambda s: "\u25cf 2" in s.line(29) and "b.py (2)" in s.text() and "2:3  bad is" in s.text() and "3:3  odd is" in s.text()), t.screen().text())
+    t.send(b"\x1a" * 4)
+    report("and they go with the text", t.wait_for_screen(lambda s: "\u25cf 1" in s.line(29) and "b.py (1)" in s.text()), t.screen().text())
+    t.send(b"\x0bi")
+    report("Ctrl+K I shows the whole message", t.wait_for_screen(lambda s: "Warning (demo)" in s.text() and "[ Close ]" in s.text()))
+    t.send(b"\r")
+    t.wait_for_screen(lambda s: "[ Close ]" not in s.text())
+    t.write_config(PROBLEM_CONFIG % "default-dark")
+    report("another colorscheme's color is under the text already on screen", t.wait_for_screen(lambda s: underline_of(s, "odd = 2") == (0xdf, 0xa0, 0x6e)), f"{underline_of(t.screen(), 'odd = 2')}")
+    report("no text blinks or hides in place of the colors", re.search(rb"\x1b\[(?:[0-9]+;)*(?:5|6|8)(?:;[0-9]+)*m", re.sub(rb"\x1b\[[34]8;[0-9;]*m", b"", bytes(t.output))) is None)
+    t.send(b"\x11")
+    report("Ctrl+Q exits with 0, every change undone", t.wait_exit() == 0)
+
+t = Termde(cols=110, rows=30, files=PROBLEM_FILES, setup={"server.py": PROBLEM_SERVER}, config=PROBLEM_CONFIG % "default", env={"COLORTERM": None, "NO_COLOR": None})
+if started(t, "problems with 256 colors"):
+    report("without exact colors the line is in the text's color", t.wait_for_screen(lambda s: underline_of(s, "odd = 2") == "text") and b"[58" not in bytes(t.output))
+    t.send(b"\x11")
+    report("Ctrl+Q exits with 0", t.wait_exit() == 0)
 
 if shutil.which("clangd"):
     print("=== language servers: C with clangd ===")

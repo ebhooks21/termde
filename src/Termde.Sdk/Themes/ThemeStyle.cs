@@ -38,6 +38,9 @@ public sealed record ThemeStyle
     /** <summary>Underlined, or null to keep what lies below.</summary> */
     public bool? Underline { get; init; }
 
+    /** <summary>The color of the underline, for terminals that color it apart from the text, or null to keep what lies below; it does nothing without <see cref="Underline"/>.</summary> */
+    public ThemeColor? UnderlineColor { get; init; }
+
     /** <summary>Struck through, or null to keep what lies below.</summary> */
     public bool? Strikethrough { get; init; }
 
@@ -66,6 +69,7 @@ public sealed record ThemeStyle
             Dim = Dim ?? below.Dim,
             Italic = Italic ?? below.Italic,
             Underline = Underline ?? below.Underline,
+            UnderlineColor = UnderlineColor ?? below.UnderlineColor,
             Strikethrough = Strikethrough ?? below.Strikethrough,
             Reverse = Reverse ?? below.Reverse,
         };
@@ -95,6 +99,11 @@ public sealed record ThemeStyle
         Add(parts, "dim", Dim);
         Add(parts, "italic", Italic);
         Add(parts, "underline", Underline);
+        if (UnderlineColor is { } underline)
+        {
+            parts.Add("underline-color=" + underline);
+        }
+
         Add(parts, "strikethrough", Strikethrough);
         Add(parts, "reverse", Reverse);
         return parts.Count == 0 ? "none" : string.Join(' ', parts);

@@ -153,6 +153,30 @@ public static class StyleTokens
     /** <summary>A warning.</summary> */
     public const string Warning = "text.warning";
 
+    /** <summary>Something to know, such as the icon of a problem that is neither an error nor a warning.</summary> */
+    public const string Information = "text.info";
+
+    /** <summary>What the marks over the text of problems have in common.</summary> */
+    public const string EditorDiagnostic = "editor.diagnostic";
+
+    /** <summary>The mark over the text of an error, laid over the text's own style.</summary> */
+    public const string EditorDiagnosticError = "editor.diagnostic.error";
+
+    /** <summary>The mark over the text of a warning.</summary> */
+    public const string EditorDiagnosticWarning = "editor.diagnostic.warning";
+
+    /** <summary>The mark over text there is something to know of.</summary> */
+    public const string EditorDiagnosticInformation = "editor.diagnostic.info";
+
+    /** <summary>The mark over the text of a suggestion.</summary> */
+    public const string EditorDiagnosticHint = "editor.diagnostic.hint";
+
+    /** <summary>The mark over code that has no use.</summary> */
+    public const string EditorDiagnosticUnnecessary = "editor.diagnostic.unnecessary";
+
+    /** <summary>The mark over the use of something deprecated.</summary> */
+    public const string EditorDiagnosticDeprecated = "editor.diagnostic.deprecated";
+
     /** <summary>A status bar segment in its usual style.</summary> */
     public const string StatusBar = "statusbar";
 

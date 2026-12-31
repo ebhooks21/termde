@@ -796,7 +796,7 @@ public sealed partial class Workbench
     * <summary>
     * Makes an item's row: its indent, its expansion mark (a space for an item that cannot
     * be expanded, so the labels line up), its icon when it has one in the style, and its
-    * label, cut to fit. The icon is drawn in the label's token.
+    * label, cut to fit.
     * </summary>
     * <param name="node">The item.</param>
     * <param name="style">The icon style.</param>
@@ -815,7 +815,7 @@ public sealed partial class Workbench
         List<StyledSpan> spans = [new StyledSpan(prefix, StyleTokens.Tree)];
         if (iconText.Length > 0)
         {
-            spans.Add(new StyledSpan(iconText, item.LabelToken));
+            spans.Add(new StyledSpan(iconText, item.IconToken ?? item.LabelToken));
         }
 
         if (label.Length > 0)

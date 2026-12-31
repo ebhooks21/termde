@@ -625,6 +625,12 @@ public sealed partial class TerminalFrontend : ITerminalDeviceListener, IDisposa
                 LogDrawingSize(size.Width, size.Height);
             }
 
+            if (_terminal!.SetUnderlineColors(TuiTheme.For(view.Theme).UnderlineColors))
+            {
+                // The renderer would leave cells whose attributes are the same but stand for another color now
+                _renderer = null;
+            }
+
             if (_renderer is null)
             {
                 // A new renderer compares the first frame with a blank screen, so the screen must be blank
