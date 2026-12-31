@@ -61,8 +61,15 @@ public sealed class LayeringTests
 
         // Frontends never depend on the application host
         { "Termde.Tui", ["Termde.Lsp", AppAssembly, ExtensionsFamily] },
+
         // Built-in extensions are written only against the contracts, as plugins are
+        { "Termde.Extensions.Cpp", ["Termde.Core", "Termde.Lsp", "Termde.Tui", AppAssembly, SpectreFamily] },
+        { "Termde.Extensions.CSharp", ["Termde.Core", "Termde.Lsp", "Termde.Tui", AppAssembly, SpectreFamily] },
         { "Termde.Extensions.FileFinder", ["Termde.Core", "Termde.Lsp", "Termde.Tui", AppAssembly, SpectreFamily] },
+        { "Termde.Extensions.Go", ["Termde.Core", "Termde.Lsp", "Termde.Tui", AppAssembly, SpectreFamily] },
+        { "Termde.Extensions.Python", ["Termde.Core", "Termde.Lsp", "Termde.Tui", AppAssembly, SpectreFamily] },
+        { "Termde.Extensions.Rust", ["Termde.Core", "Termde.Lsp", "Termde.Tui", AppAssembly, SpectreFamily] },
+        { "Termde.Extensions.TypeScript", ["Termde.Core", "Termde.Lsp", "Termde.Tui", AppAssembly, SpectreFamily] },
     };
 
     /**

@@ -1,0 +1,20 @@
+<!--
+Termde.Extensions.Languages.Tests.csproj
+Author: Eric Hooks, 2026
+Purpose: Tests for the built-in language extensions: what they contribute, their commands, and
+         each language server that is installed, run on a small project through the client.
+-->
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\extensions\Termde.Extensions.Cpp\Termde.Extensions.Cpp.csproj" />
+    <ProjectReference Include="..\..\extensions\Termde.Extensions.CSharp\Termde.Extensions.CSharp.csproj" />
+    <ProjectReference Include="..\..\extensions\Termde.Extensions.Go\Termde.Extensions.Go.csproj" />
+    <ProjectReference Include="..\..\extensions\Termde.Extensions.Python\Termde.Extensions.Python.csproj" />
+    <ProjectReference Include="..\..\extensions\Termde.Extensions.Rust\Termde.Extensions.Rust.csproj" />
+    <ProjectReference Include="..\..\extensions\Termde.Extensions.TypeScript\Termde.Extensions.TypeScript.csproj" />
+    <ProjectReference Include="..\..\src\Termde.Core\Termde.Core.csproj" />
+    <ProjectReference Include="..\..\src\Termde.Lsp\Termde.Lsp.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -8,6 +8,7 @@ Purpose: The language server client: the Language Server Protocol over a server'
 <Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Termde.Extensions.Languages.Tests" />
     <InternalsVisibleTo Include="Termde.Lsp.Tests" />
   </ItemGroup>
 
