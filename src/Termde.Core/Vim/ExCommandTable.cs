@@ -110,6 +110,11 @@ public sealed class ExCommandTable
                     range = command.Range == ExRangeKind.File && !range.IsTyped ? range with { First = 1, Last = range.LineCount } : range;
                     (call, error) = Take(command, call, range);
                 }
+                else if (!command.NeedsFile && line.Addresses.Count == 0)
+                {
+                    // The cursor's line is only missing when no file is shown
+                    error = null;
+                }
 
                 break;
         }

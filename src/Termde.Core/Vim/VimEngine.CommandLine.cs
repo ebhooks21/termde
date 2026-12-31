@@ -337,6 +337,32 @@ public sealed partial class VimEngine
 
     /**
     * <summary>
+    * Runs what a key of Normal mode stands for in the command line, such as :x for ZZ. After
+    * an operator it does nothing.
+    * </summary>
+    * <param name="line">Writes the line for the count typed; null for none.</param>
+    * <returns>A task that completes when it is done.</returns>
+    */
+    public Task RunLineAsync(Func<int?, string> line)
+    {
+        ArgumentNullException.ThrowIfNull(line);
+        string? command = null;
+        Command((_, count) =>
+        {
+            if (_input.Operator is null)
+            {
+                command = line(count);
+            }
+            else
+            {
+                Fail();
+            }
+        });
+        return command is null ? Task.CompletedTask : RunHeldAsync(command);
+    }
+
+    /**
+    * <summary>
     * Runs what was typed, one command after another until one cannot be done, and says what
     * they say.
     * </summary>

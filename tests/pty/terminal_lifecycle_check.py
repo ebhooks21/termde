@@ -1812,6 +1812,24 @@ if started(t, "Vim mode without a file"):
     t.send(b"\x11")
     report("Ctrl+Q exits with 0", t.wait_exit() == 0)
 
+print("=== Vim mode: quitting ===")
+t = Termde(cols=80, rows=24, config='keys.preset = "vim"\n', files={"a.txt": "one\n", "b.txt": "two\n"})
+if started(t, "Vim mode: quitting"):
+    t.wait_for_screen(lambda s: "two" in s.text() and "NORMAL" in s.line(22))
+    t.send(b"x:q\r")
+    report(":q refuses to lose changes", t.wait_for_screen(lambda s: s.line(23).startswith("No write since last change")))
+    t.send(b":wq\r")
+    report(":wq saves the file and closes only it, with another one open",
+           t.wait_for_screen(lambda s: "one" in s.text() and "b.txt" not in s.line(0) and "a.txt" in s.line(22)) and open(os.path.join(t.workspace, "b.txt")).read() == "wo\n")
+    t.send(b"xZZ")
+    report("ZZ saves the last one and exits with 0", t.wait_exit() == 0 and open(os.path.join(t.workspace, "a.txt")).read() == "ne\n")
+
+t = Termde(cols=80, rows=24, config='keys.preset = "vim"\n', files={"a.txt": "one\n", "b.txt": "two\n"})
+if started(t, "Vim mode: quitting all"):
+    t.wait_for_screen(lambda s: "two" in s.text() and "NORMAL" in s.line(22))
+    t.send(b"x:qa!\r")
+    report(":qa! exits with 0 with several open, and loses the changes", t.wait_exit() == 0 and open(os.path.join(t.workspace, "b.txt")).read() == "two\n")
+
 print("=== input: the kitty keyboard protocol ===")
 t = Termde(args=("--log-level", "debug"), config="""
 [[keys.bindings]]

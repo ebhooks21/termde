@@ -23,6 +23,7 @@ using Termde.Core.Views;
 using Termde.Core.Vim;
 using Termde.Sdk.Commands;
 using Termde.Sdk.Configuration;
+using Termde.Sdk.Events;
 using Termde.Sdk.Input;
 using Termde.Sdk.Keymaps;
 using Termde.Sdk.Keys;
@@ -111,7 +112,9 @@ internal sealed class VimTestKit : IDisposable
         _editorService = new EditorService(Buffers, Workbench, Notifications, actions);
         SettingChanger changer = new(Settings, _writer, _configuration, Notifications);
         ExSettingCommands commands = new(Workbench, Settings, changer, new ColorschemeCatalog(Path.Combine(_home, "config"), files, themes));
-        Commands = new ExCommandTable([new ExFileCommands(actions, Buffers, Workbench), commands]);
+        ExFileCommands fileCommands = new(actions, Buffers, Workbench);
+        Commands = new ExCommandTable([fileCommands, new ExQuitCommands(fileCommands, Buffers, Workbench, Events), commands]);
+        Events.Subscribe<QuitRequested>(_ => Quits++);
         Engine = new VimEngine(Workbench, Settings, Context, Events, player, Clipboards, Notifications, actions, files, Commands);
 
         object[] contributors =
@@ -169,6 +172,9 @@ internal sealed class VimTestKit : IDisposable
 
     /** <summary>The engine under test.</summary> */
     public VimEngine Engine { get; }
+
+    /** <summary>How often termde was asked to quit.</summary> */
+    public int Quits { get; private set; }
 
     /** <summary>The commands of the command line.</summary> */
     public ExCommandTable Commands { get; }
