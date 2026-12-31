@@ -25,6 +25,7 @@ using Termde.Core.Files;
 using Termde.Core.Keymaps;
 using Termde.Core.LanguageServers;
 using Termde.Core.Languages;
+using Termde.Core.Navigation;
 using Termde.Core.Notifications;
 using Termde.Core.Platform.Clipboard;
 using Termde.Core.Platform.Processes;
@@ -56,6 +57,7 @@ using Termde.Sdk.Extensions;
 using Termde.Sdk.FileTypes;
 using Termde.Sdk.Keymaps;
 using Termde.Sdk.LanguageServers;
+using Termde.Sdk.Navigation;
 using Termde.Sdk.Notifications;
 using Termde.Sdk.Themes;
 using Termde.Sdk.Threading;
@@ -319,6 +321,9 @@ internal static class TermdeHost
         services.AddSingleton<IPresetKeyBindingContributor>(services => services.GetRequiredService<FileCommands>());
         services.AddSingleton<IPresetKeyBindingContributor>(services => services.GetRequiredService<ExplorerFileCommands>());
 
+        // After Vim's, whose Escape and page keys mean the box of info while it is open, and before the completions', which close first
+        services.AddSingleton<IPresetKeyBindingContributor>(services => services.GetRequiredService<CodeCommands>());
+
         // After the editing's and Vim's, whose Tab, Enter, and Ctrl+N mean the list while it is open
         services.AddSingleton<IPresetKeyBindingContributor>(services => services.GetRequiredService<CompletionCommands>());
 
@@ -480,9 +485,11 @@ internal static class TermdeHost
     {
         services.AddSingleton<DiagnosticsService>();
         services.AddSingleton<IDiagnostics>(services => services.GetRequiredService<DiagnosticsService>());
+        services.AddSingleton<PlaceHistory>();
         services.AddSingleton<ProblemsList>();
         services.AddSingleton<ICommandContributor>(services => services.GetRequiredService<ProblemsList>());
         services.AddSingleton<IKeyBindingContributor>(services => services.GetRequiredService<ProblemsList>());
+        services.AddSingleton<IPresetKeyBindingContributor>(services => services.GetRequiredService<ProblemsList>());
         services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<ProblemsList>());
     }
 
@@ -512,6 +519,14 @@ internal static class TermdeHost
         services.AddSingleton<CompletionCommands>();
         services.AddSingleton<ICommandContributor>(services => services.GetRequiredService<CompletionCommands>());
         services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<CompletionCommands>());
+
+        services.AddSingleton<IWorkspaceEditor, WorkspaceEditor>();
+        services.AddSingleton<CodeNavigation>();
+        services.AddSingleton<CodeNotes>();
+        services.AddSingleton<CodeCommands>();
+        services.AddSingleton<ICommandContributor>(services => services.GetRequiredService<CodeCommands>());
+        services.AddSingleton<IKeyBindingContributor>(services => services.GetRequiredService<CodeCommands>());
+        services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<CodeCommands>());
     }
 
     /**

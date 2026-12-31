@@ -105,10 +105,10 @@ public sealed class WorkbenchMenuTests : IDisposable
     {
         MenuBarView bar = _workbench.Current.MenuBar;
         Assert.Equal(Menus.All.Select(menu => menu.Id), bar.Titles.Select(title => title.Id));
-        Assert.Equal(["File", "Edit", "View", "Workspace", "Build", "Run", "VCS", "Tools", "Help"], bar.Titles.Select(title => title.Title));
-        Assert.Equal([0, 6, 12, 18, 29, 36, 41, 46, 53], bar.Titles.Select(title => title.Column));
-        Assert.Equal([6, 6, 6, 11, 7, 5, 5, 7, 6], bar.Titles.Select(title => title.Width));
-        Assert.Equal([0, 0, 0, 0, 0, 0, 2, 0, 0], bar.Titles.Select(title => title.Mnemonic));
+        Assert.Equal(["File", "Edit", "View", "Workspace", "Code", "Build", "Run", "VCS", "Tools", "Help"], bar.Titles.Select(title => title.Title));
+        Assert.Equal([0, 6, 12, 18, 29, 35, 42, 47, 52, 59], bar.Titles.Select(title => title.Column));
+        Assert.Equal([6, 6, 6, 11, 6, 7, 5, 5, 7, 6], bar.Titles.Select(title => title.Width));
+        Assert.Equal([0, 0, 0, 0, 0, 0, 0, 2, 0, 0], bar.Titles.Select(title => title.Mnemonic));
         Assert.Null(bar.Menu);
         Assert.Equal(Menus.All.Count, Menus.All.Select(menu => char.ToLowerInvariant(menu.Mnemonic)).Distinct().Count());
 
@@ -173,7 +173,7 @@ public sealed class WorkbenchMenuTests : IDisposable
         Assert.True(_workbench.OpenMenu(Menus.Build));
         MenuView menu = OpenMenu();
         Assert.Equal([new MenuRowView(MenuRowKind.Item, Workbench.EmptyMenuText, string.Empty, false, false)], menu.Rows);
-        Assert.Equal(new CellRectangle(29, 1, 12, 3), menu.Bounds);
+        Assert.Equal(new CellRectangle(35, 1, 12, 3), menu.Bounds);
         Assert.False(_workbench.MoveMenuSelection(1));
         Assert.False(_workbench.ActivateMenuItem());
         Assert.Equal(Menus.Build, OpenMenuId());

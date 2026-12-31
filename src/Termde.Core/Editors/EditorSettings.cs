@@ -251,6 +251,24 @@ public sealed class EditorSettings : ISettingContributor
         PerFileType = true,
     };
 
+    /** <summary>Whether how a call is written shows while it is typed. VS Code's editor.parameterHints.enabled.</summary> */
+    public static readonly Setting<bool> AutoSignatures = new(
+        "editor.auto-parameters",
+        true,
+        "Whether the parameters of a call show while you type it, where a language server knows them; Ctrl+K S shows them at any time.")
+    {
+        PerFileType = true,
+    };
+
+    /** <summary>Whether files are laid out as they are saved. VS Code's editor.formatOnSave.</summary> */
+    public static readonly Setting<bool> FormatOnSave = new(
+        "editor.format-on-save",
+        false,
+        "Whether saving a file formats it first, where a language server can; it is saved as it is when that takes longer than 2 seconds.")
+    {
+        PerFileType = true,
+    };
+
     /** <summary>Whether text selected with the mouse goes to the primary selection, which a middle click pastes.</summary> */
     public static readonly Setting<bool> PrimarySelection = new(
         "editor.primary-selection",
@@ -261,7 +279,7 @@ public sealed class EditorSettings : ISettingContributor
     public static readonly IReadOnlySet<string> Keys = new HashSet<string>(StringComparer.Ordinal)
     {
         LineNumbersSetting.Key, SoftWrap.Key, ScrollOff.Key, TabSize.Key, CursorStyle.Key, CursorBlink.Key, InsertSpaces.Key, DetectIndentation.Key,
-        AutoIndentSetting.Key, AutoCloseBrackets.Key, AutoCloseQuotes.Key, MatchBrackets.Key, AutoComplete.Key, TabCompletes.Key, EnterCompletes.Key, PrimarySelection.Key,
+        AutoIndentSetting.Key, AutoCloseBrackets.Key, AutoCloseQuotes.Key, MatchBrackets.Key, AutoComplete.Key, TabCompletes.Key, EnterCompletes.Key, AutoSignatures.Key, FormatOnSave.Key, PrimarySelection.Key,
     };
 
     /**
@@ -328,6 +346,6 @@ public sealed class EditorSettings : ISettingContributor
     /** <inheritdoc/> */
     public IEnumerable<SettingDefinition> GetSettings()
     {
-        return [LineNumbersSetting, SoftWrap, ScrollOff, TabSize, CursorStyle, CursorBlink, InsertSpaces, DetectIndentation, AutoIndentSetting, AutoCloseBrackets, AutoCloseQuotes, MatchBrackets, AutoComplete, TabCompletes, EnterCompletes, PrimarySelection];
+        return [LineNumbersSetting, SoftWrap, ScrollOff, TabSize, CursorStyle, CursorBlink, InsertSpaces, DetectIndentation, AutoIndentSetting, AutoCloseBrackets, AutoCloseQuotes, MatchBrackets, AutoComplete, TabCompletes, EnterCompletes, AutoSignatures, FormatOnSave, PrimarySelection];
     }
 }

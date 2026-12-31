@@ -8,9 +8,10 @@
 
 using System.Globalization;
 using Termde.Core.Configuration;
-using Termde.Core.Editors;
 using Termde.Core.Files;
+using Termde.Core.Navigation;
 using Termde.Core.Views;
+using Termde.Core.Vim;
 using Termde.Sdk.Commands;
 using Termde.Sdk.Configuration;
 using Termde.Sdk.Diagnostics;
@@ -27,7 +28,7 @@ namespace Termde.Core.Diagnostics;
 * Lists the problems found, hints aside, by file. Used on the editor's loop.
 * </summary>
 */
-public sealed class ProblemsList : ITreeDataProvider, ICommandContributor, IKeyBindingContributor, IMenuContributor, IDisposable
+public sealed class ProblemsList : ITreeDataProvider, ICommandContributor, IKeyBindingContributor, IPresetKeyBindingContributor, IMenuContributor, IDisposable
 {
     /** <summary>The view's id.</summary> */
     public const string ViewId = "problems";
@@ -69,7 +70,7 @@ public sealed class ProblemsList : ITreeDataProvider, ICommandContributor, IKeyB
     private readonly Workbench _workbench;
 
     /** <summary>Opens files.</summary> */
-    private readonly FileActions _files;
+    private readonly PlaceHistory _places;
 
     /** <summary>Names files.</summary> */
     private readonly ConfigurationFiles _names;
@@ -92,19 +93,19 @@ public sealed class ProblemsList : ITreeDataProvider, ICommandContributor, IKeyB
     * </summary>
     * <param name="diagnostics">The problems.</param>
     * <param name="workbench">Shows the list.</param>
-    * <param name="files">Opens files.</param>
+    * <param name="places">Goes to problems.</param>
     * <param name="names">Names files.</param>
     * <param name="dialogs">Shows a whole message.</param>
     * <param name="events">Tells of changed settings, such as the icon style.</param>
     * <param name="loop">Where the list is used.</param>
     */
-    public ProblemsList(DiagnosticsService diagnostics, Workbench workbench, FileActions files, ConfigurationFiles names, IDialogService dialogs, IEventBus events, IEditorLoop loop)
+    public ProblemsList(DiagnosticsService diagnostics, Workbench workbench, PlaceHistory places, ConfigurationFiles names, IDialogService dialogs, IEventBus events, IEditorLoop loop)
     {
         ArgumentNullException.ThrowIfNull(diagnostics);
         ArgumentNullException.ThrowIfNull(events);
         _diagnostics = diagnostics;
         _workbench = workbench;
-        _files = files;
+        _places = places;
         _names = names;
         _dialogs = dialogs;
         _diagnostics.Changed += OnChanged;
@@ -140,6 +141,17 @@ public sealed class ProblemsList : ITreeDataProvider, ICommandContributor, IKeyB
         yield return new KeyBindingDefinition { Keys = "f8", Command = NextId };
         yield return new KeyBindingDefinition { Keys = "shift+f8", Command = PreviousId };
         yield return new KeyBindingDefinition { Keys = "ctrl+k i", Command = ShowMessageId };
+    }
+
+    /** <inheritdoc/> */
+    public IEnumerable<KeyBindingDefinition> GetKeyBindings(string preset)
+    {
+        if (preset == KeymapPresets.Vim)
+        {
+            const string InNormal = $"{Workbench.EditorTextFocusKey} && {VimContextKeys.State} == normal";
+            yield return new KeyBindingDefinition { Keys = "] d", Command = NextId, When = InNormal };
+            yield return new KeyBindingDefinition { Keys = "[ d", Command = PreviousId, When = InNormal };
+        }
     }
 
     /** <inheritdoc/> */
@@ -378,13 +390,7 @@ public sealed class ProblemsList : ITreeDataProvider, ICommandContributor, IKeyB
     */
     private bool GoTo(Problem problem)
     {
-        if (_files.Open(problem.Path) is not { } editor)
-        {
-            return false;
-        }
-
-        editor.GoTo(problem.Diagnostic.Range.Start);
-        return true;
+        return _places.GoTo(problem.Path, problem.Diagnostic.Range.Start);
     }
 
     /**

@@ -16,6 +16,7 @@ using Termde.Core.Editors;
 using Termde.Core.Events;
 using Termde.Core.Files;
 using Termde.Core.Keymaps;
+using Termde.Core.Navigation;
 using Termde.Core.Notifications;
 using Termde.Core.Themes;
 using Termde.Core.Views;
@@ -87,7 +88,7 @@ public sealed class ProblemsTests : IDisposable
         _files = new FileActions(_buffers, _workbench, _workbench, notifications, names, _loop);
         _diagnostics = new DiagnosticsService(_buffers, _loop);
         _diagnostics.Changed += (_, _) => _changes++;
-        _list = new ProblemsList(_diagnostics, _workbench, _files, names, _workbench, _events, _loop);
+        _list = new ProblemsList(_diagnostics, _workbench, new PlaceHistory(_files, _workbench), names, _workbench, _events, _loop);
         foreach (CommandDefinition command in _list.GetCommands().Concat(new TreeCommands(_workbench).GetCommands()))
         {
             registry.Register(command);

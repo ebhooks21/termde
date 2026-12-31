@@ -86,7 +86,7 @@ public sealed partial class Workbench : IDialogService
     private OpenDialog? _dialog;
 
     /** <summary>Whether a dialog is open.</summary> */
-    private bool IsDialogOpen => _dialog is not null;
+    public bool IsDialogOpen => _dialog is not null;
 
     /** <inheritdoc/> */
     public Task<string?> ConfirmAsync(Confirmation confirmation, CancellationToken cancellationToken = default)

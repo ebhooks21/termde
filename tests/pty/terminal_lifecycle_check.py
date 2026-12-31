@@ -431,7 +431,7 @@ SIDE_PANEL_BORDER = 35
 EDITOR = 36
 EDITOR_WIDTH = 80 - EDITOR
 BRIGHT_BLACK, CYAN, MAGENTA, BLUE, GREEN = 8, 6, 5, 4, 2
-MENU_TITLES = " File  Edit  View  Workspace  Build  Run  VCS  Tools  Help"
+MENU_TITLES = " File  Edit  View  Workspace  Code  Build  Run  VCS  Tools  Help"
 # The File menu as it opens from column 0, 36 columns wide
 FILE_MENU = ["┌──────────────────────────────────┐", "│ New File                  ctrl+n │", "│ Open File...              ctrl+o │",
              "│ Go to File...             ctrl+f │", "│ Open Folder...                   │", "├──────────────────────────────────┤", "│ Save                      ctrl+s │", "│ Save As...                       │",
@@ -1071,7 +1071,7 @@ if started(t, "settings editor"):
            t.wait_for_screen(lambda s: s.part(3, 10, 90).startswith("┌─ User Settings (") and "/termde/config.toml) ─" in s.part(3, 10, 90)
                              and s.at(57, 5) == "┬" and s.at(57, 26) == "┴"
                              and s.part(6, 12, 56).startswith("editor.auto-close-brackets  ") and s.part(6, 12, 56).endswith("  true")
-                             and s.part(21, 12, 56).startswith("editor.tab-size  ") and s.part(21, 12, 56).endswith("  • 8 (user)")
+                             and s.part(23, 12, 56).startswith("editor.tab-size  ") and s.part(23, 12, 56).endswith("  • 8 (user)")
                              and s.part(6, 59, 89).rstrip() == "editor.auto-close-brackets" and "Default: true" in s.part(15, 59, 89)))
     t.send(b"soft-wrap\r")
     # Line 1 wraps onto row 3, past the box's right side
@@ -1286,9 +1286,9 @@ if started(t, "menu bar"):
                                                                                      "│ Stop Trusting Workspace  │"]
                              and s.color(20, 2) != BRIGHT_BLACK and s.color(20, 4) != BRIGHT_BLACK
                              and all(s.color(20, r) == BRIGHT_BLACK for r in (5, 7, 8)) and "Undo" not in s.text()))
-    t.send(b"\x1b[C")  # right
+    t.send(b"\x1b[C\x1b[C")  # right, right
     report("a menu without items yet says so",
-           t.wait_for_screen(lambda s: s.part(2, 29, 41) == "│ No items │" and s.color(31, 2) == BRIGHT_BLACK and "Trust" not in s.text()))
+           t.wait_for_screen(lambda s: s.part(2, 35, 47) == "│ No items │" and s.color(37, 2) == BRIGHT_BLACK and "Trust" not in s.text()))
     t.send(b"\x1bh")  # alt+h
     report("Alt+H opens the Help menu, moved left to fit in the window",
            t.wait_for_screen(lambda s: s.part(2, 48) == "│ Key Bindings   ctrl+k ctrl+s │"))
@@ -1567,7 +1567,7 @@ if started(t, "command palette"):
     t.send(b"\x10")  # ctrl+p
     report("Ctrl+P opens the palette in the middle of the window, listing the commands that apply with their keys at the right",
            t.wait_for_screen(lambda s: "┌─ Command Palette ─" in s.text() and "> Type to find a command" in s.text()
-                             and row(s, "Editor: Copy" + " " * 38 + "ctrl+c")))
+                             and row(s, "Code: Find References" + " " * 26 + "shift+f12")))
     t.send(b"save")
     report("typing filters the commands by their letters, the best match first",
            t.wait_for_screen(lambda s: row(s, "File: Save" + " " * 40 + "ctrl+s") and row(s, "File: Save All")))

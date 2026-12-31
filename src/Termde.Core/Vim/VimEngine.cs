@@ -809,6 +809,7 @@ public sealed partial class VimEngine : IEditorInput, IDisposable
         {
             editor.Acting += OnActing;
             editor.EditedElsewhere += OnEditedElsewhere;
+            editor.Leaving += OnLeaving;
             _marks.Show(editor.Buffer);
             if (_player.IsPlaying || _runsLine)
             {
@@ -845,6 +846,7 @@ public sealed partial class VimEngine : IEditorInput, IDisposable
         {
             editor.Acting -= OnActing;
             editor.EditedElsewhere -= OnEditedElsewhere;
+            editor.Leaving -= OnLeaving;
             editor.IsCursorOnCharacter = false;
             _editor = null;
         }

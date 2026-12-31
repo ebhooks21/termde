@@ -150,11 +150,7 @@ public sealed partial class Workbench
         }
         else
         {
-            Editor editor = new(buffer, _settings);
-            CellRectangle content = _layout.Editor.Content;
-            editor.SetSize(content.Width, EditorRows(content));
-            editor.Changed += OnEditorChanged;
-            shown = new EditorOpenView(editor);
+            shown = new EditorOpenView(MakeEditor(buffer));
             if (placement == EditorPlacement.ActiveTab && views is [.., EditorOpenView replaced])
             {
                 // The new editor takes the tab's place first, so the editor area is never without one
@@ -173,6 +169,44 @@ public sealed partial class Workbench
         _find.HasFocus = false;
         Publish();
         return shown.Editor;
+    }
+
+    /**
+    * <summary>
+    * Gives a buffer an editor in a new tab, behind the editor on top, unless it has one.
+    * </summary>
+    * <param name="buffer">The buffer.</param>
+    * <returns>The buffer's editor.</returns>
+    */
+    public Editor AddEditor(EditorBuffer buffer)
+    {
+        ArgumentNullException.ThrowIfNull(buffer);
+        if (Editors.FirstOrDefault(editor => editor.Buffer == buffer) is { } open)
+        {
+            return open;
+        }
+
+        EditorOpenView added = new(MakeEditor(buffer));
+        _tabs.Add(added);
+        _views[WorkbenchRegion.Editor].Insert(0, added);
+        Publish();
+        return added.Editor;
+    }
+
+    /**
+    * <summary>
+    * Makes an editor as large as the editor area.
+    * </summary>
+    * <param name="buffer">What it edits.</param>
+    * <returns>The editor.</returns>
+    */
+    private Editor MakeEditor(EditorBuffer buffer)
+    {
+        Editor editor = new(buffer, _settings);
+        CellRectangle content = _layout.Editor.Content;
+        editor.SetSize(content.Width, EditorRows(content));
+        editor.Changed += OnEditorChanged;
+        return editor;
     }
 
     /**
