@@ -14,6 +14,7 @@ using Termde.Core.Buffers;
 using Termde.Core.Commands;
 using Termde.Core.Configuration;
 using Termde.Core.Context;
+using Termde.Core.Diagnostics;
 using Termde.Core.Editors;
 using Termde.Core.Events;
 using Termde.Core.Explorer;
@@ -47,6 +48,7 @@ using Termde.Sdk.Commands;
 using Termde.Lsp;
 using Termde.Sdk.Configuration;
 using Termde.Sdk.Context;
+using Termde.Sdk.Diagnostics;
 using Termde.Sdk.Events;
 using Termde.Sdk.Extensions;
 using Termde.Sdk.FileTypes;
@@ -125,6 +127,7 @@ internal static class TermdeHost
         AddConfiguration(builder.Services);
         AddWorkbench(builder.Services);
         AddBuffers(builder.Services);
+        AddDiagnostics(builder.Services);
         AddLanguageServers(builder.Services);
         AddEditors(builder.Services);
 
@@ -460,6 +463,22 @@ internal static class TermdeHost
         services.AddSingleton<TextMateGrammars>();
         services.AddSingleton<SyntaxService>();
         services.AddHostedService<SyntaxHighlighting>();
+    }
+
+    /**
+    * <summary>
+    * Registers the problems found in files, and the list of them.
+    * </summary>
+    * <param name="services">The services.</param>
+    */
+    private static void AddDiagnostics(IServiceCollection services)
+    {
+        services.AddSingleton<DiagnosticsService>();
+        services.AddSingleton<IDiagnostics>(services => services.GetRequiredService<DiagnosticsService>());
+        services.AddSingleton<ProblemsList>();
+        services.AddSingleton<ICommandContributor>(services => services.GetRequiredService<ProblemsList>());
+        services.AddSingleton<IKeyBindingContributor>(services => services.GetRequiredService<ProblemsList>());
+        services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<ProblemsList>());
     }
 
     /**

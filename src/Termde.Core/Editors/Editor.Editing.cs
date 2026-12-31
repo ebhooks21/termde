@@ -313,7 +313,20 @@ public sealed partial class Editor
         EditorOptions options = Options;
         ITextSnapshot text = Text;
         int start = text.GetLineStart(Math.Clamp(line, 0, text.LineCount - 1));
-        int offset = cell is int target ? TextMotions.MoveVertically(text, start, 0, Math.Max(0, target), options.TabSize).Offset : start;
+        MoveInView(cell is int target ? TextMotions.MoveVertically(text, start, 0, Math.Max(0, target), options.TabSize).Offset : start);
+    }
+
+    /**
+    * <summary>
+    * Puts a single cursor at an offset, and scrolls its line to the middle of the editor when
+    * it is out of view.
+    * </summary>
+    * <param name="offset">The offset.</param>
+    */
+    private void MoveInView(int offset)
+    {
+        ThrowIfDisposed();
+        EditorOptions options = Options;
         Update(() =>
         {
             MoveTo(SelectionSet.Caret(offset));

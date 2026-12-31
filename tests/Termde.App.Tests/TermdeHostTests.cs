@@ -243,7 +243,9 @@ public sealed class TermdeHostTests : IDisposable
             ctrl+k ctrl+s     keys.showBindings           Help: Show Key Bindings                                                                     default
             ctrl+k ctrl+t     colorscheme.choose          Preferences: Choose Colorscheme                                                             default
             ctrl+k down       layout.shrinkBottomPanel    View: Make Bottom Panel Shorter              bottomPanelVisible                             default
+            ctrl+k i          problems.showMessage        Problems: Show Whole Message                                                                default
             ctrl+k left       layout.shrinkSidePanel      View: Make Side Panel Narrower               sidePanelVisible                               default
+            ctrl+k m          problems.show               Problems: Show Problems                                                                     default
             ctrl+k p          file.copyPath               File: Copy Path                                                                             preset
             ctrl+k right      layout.growSidePanel        View: Make Side Panel Wider                  sidePanelVisible                               default
             ctrl+k up         layout.growBottomPanel      View: Make Bottom Panel Taller               bottomPanelVisible                             default
@@ -314,6 +316,7 @@ public sealed class TermdeHostTests : IDisposable
             f2                explorer.rename             Explorer: Rename...                          focusedTree == 'explorer' && treeHasSelection  default
             f3                find.next                   Find: Find Next                              editorTextFocus || findFocus                   preset
             f6                layout.focusNextRegion      View: Focus Next Region                                                                     default
+            f8                problems.next               Problems: Go to Next Problem                                                                default
             home              find.cursorStart            Find: Cursor to Start                        findFieldFocus                                 default
             home              dialog.cursorStart          Dialog: Cursor to Start                      dialogHasInput                                 default
             home              editor.cursorHome           Editor: Cursor Home                          editorTextFocus                                default
@@ -346,6 +349,7 @@ public sealed class TermdeHostTests : IDisposable
             shift+f10         menu.openContext            Menu: Open Context Menu                      treeFocus                                      default
             shift+f3          find.previous               Find: Find Previous                          editorTextFocus || findFocus                   preset
             shift+f6          layout.focusPreviousRegion  View: Focus Previous Region                                                                 default
+            shift+f8          problems.previous           Problems: Go to Previous Problem                                                            default
             shift+home        editor.cursorHome           Editor: Cursor Home { select = true }        editorTextFocus                                preset
             shift+left        editor.cursorLeft           Editor: Cursor Left { select = true }        editorTextFocus                                preset
             shift+pagedown    editor.cursorPageDown       Editor: Cursor Page Down { select = true }   editorTextFocus                                preset
@@ -438,9 +442,9 @@ public sealed class TermdeHostTests : IDisposable
 
         MenuRowView[] view = MenuRows(workbench, Menus.View);
         Assert.Equal(
-            ["Command Palette...", "", "Explorer", "Source Control", "", "Toggle Menu Bar", "Toggle Icon Bar", "Toggle Side Panel", "Toggle Bottom Panel", "Vim Mode", "", "Focus Next Region", "Focus Previous Region", "", "Next Tab", "Previous Tab"],
+            ["Command Palette...", "", "Explorer", "Source Control", "Problems", "", "Toggle Menu Bar", "Toggle Icon Bar", "Toggle Side Panel", "Toggle Bottom Panel", "Vim Mode", "", "Focus Next Region", "Focus Previous Region", "", "Next Tab", "Previous Tab"],
             view.Select(row => row.Title));
-        Assert.Equal(["ctrl+p", "", "", "", "", "", "", "ctrl+b", "ctrl+j", "", "", "f6", "shift+f6", "", "ctrl+right", "ctrl+left"], view.Select(row => row.Keys));
+        Assert.Equal(["ctrl+p", "", "", "", "ctrl+k m", "", "", "", "ctrl+b", "ctrl+j", "", "", "f6", "shift+f6", "", "ctrl+right", "ctrl+left"], view.Select(row => row.Keys));
 
         Assert.Equal(["Language Servers..."], MenuRows(workbench, Menus.Tools).Select(row => row.Title));
         MenuRowView[] help = MenuRows(workbench, Menus.Help);

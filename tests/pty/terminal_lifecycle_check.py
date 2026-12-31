@@ -1280,9 +1280,9 @@ if started(t, "menu bar"):
     report("Enter runs the selected item, with the menu closed: the key bindings open in a tab",
            t.wait_for_screen(lambda s: s.part(1, EDITOR) == " a.txt ×  Key Bindings ×" and "ctrl+k ctrl+s" not in s.line(2)))
     t.send(mouse(0, 14, 0) + mouse(0, 14, 0, release=True))
-    # View's items start with Command Palette and a line, so Toggle Side Panel is on row 9
-    report("a click on a title opens its menu", t.wait_for_screen(lambda s: "│ Toggle Side Panel       ctrl+b     │" in s.line(9)))
-    t.send(mouse(0, 16, 9) + mouse(0, 16, 9, release=True))
+    # View's items start with Command Palette and a line, so Toggle Side Panel is on row 10
+    report("a click on a title opens its menu", t.wait_for_screen(lambda s: "│ Toggle Side Panel       ctrl+b     │" in s.line(10)))
+    t.send(mouse(0, 16, 10) + mouse(0, 16, 10, release=True))
     # The key bindings view lists the commands too, so the menu's border tells whether it is open
     report("a click on an item runs it, with the menu closed: Toggle Side Panel hides the side panel",
            t.wait_for_screen(lambda s: s.line(1) == "  ≡  │ a.txt ×  Key Bindings ×" and "│ Toggle Side Panel" not in s.text()))

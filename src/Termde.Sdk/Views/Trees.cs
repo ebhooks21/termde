@@ -33,8 +33,11 @@ public sealed record TreeItem(string Id, string Label)
     /** <summary>The icon while the item is expanded, such as an open folder; <see cref="Icon"/> when null.</summary> */
     public Icon? ExpandedIcon { get; init; }
 
-    /** <summary>The token its label and icon are drawn in, such as a folder's.</summary> */
+    /** <summary>The token its label is drawn in, and its icon too without <see cref="IconToken"/>, such as a folder's.</summary> */
     public string LabelToken { get; init; } = StyleTokens.Tree;
+
+    /** <summary>The token its icon is drawn in, such as an error's; <see cref="LabelToken"/> when null.</summary> */
+    public string? IconToken { get; init; }
 }
 
 /**
