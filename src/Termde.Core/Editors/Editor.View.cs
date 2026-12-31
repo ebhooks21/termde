@@ -6,7 +6,7 @@
 * the line number); the text of each row in cells, with tabs as spaces, control characters
 * in their notation, characters cut by the edges as spaces, and the selections marked; and
 * where the cursor shows; with a search, its matches are marked too, and the rest of the text
-* is in the tokens its highlighter gives. Rows count from the top row, (TopLine, TopRow).
+* is in the tokens its highlighter and a language server give. Rows count from the top row, (TopLine, TopRow).
 */
 
 using System.Buffers;
@@ -86,6 +86,11 @@ public sealed partial class Editor
                 ReadOnlySpan<char> span = buffer.AsSpan(0, length);
                 List<RowStart> starts = RowStarts(span, options, textWidth);
                 IReadOnlyList<SyntaxSpan> syntax = highlighter?.GetLine(line) ?? [];
+                if (Buffer is { Semantics: { } semantics, SemanticStyles: { } styles } && ReferenceEquals(semantics.Text, text))
+                {
+                    syntax = semantics.Overlay(line, length, syntax, styles);
+                }
+
 
                 // After the first line in view is highlighted, so the kinds of text there are known
                 brackets ??= MarkedBrackets(text, options);

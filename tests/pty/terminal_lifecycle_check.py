@@ -1071,7 +1071,7 @@ if started(t, "settings editor"):
            t.wait_for_screen(lambda s: s.part(3, 10, 90).startswith("┌─ User Settings (") and "/termde/config.toml) ─" in s.part(3, 10, 90)
                              and s.at(57, 5) == "┬" and s.at(57, 26) == "┴"
                              and s.part(6, 12, 56).startswith("editor.auto-close-brackets  ") and s.part(6, 12, 56).endswith("  true")
-                             and s.part(23, 12, 56).startswith("editor.tab-size  ") and s.part(23, 12, 56).endswith("  • 8 (user)")
+                             and s.part(24, 12, 56).startswith("editor.tab-size  ") and s.part(24, 12, 56).endswith("  • 8 (user)")
                              and s.part(6, 59, 89).rstrip() == "editor.auto-close-brackets" and "Default: true" in s.part(15, 59, 89)))
     t.send(b"soft-wrap\r")
     # Line 1 wraps onto row 3, past the box's right side

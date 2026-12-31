@@ -10,6 +10,7 @@ using Termde.Core.Diagnostics;
 using Termde.Core.Files;
 using Termde.Core.FileTypes;
 using Termde.Core.Languages;
+using Termde.Core.Syntax;
 using Termde.Core.Text;
 using Termde.Sdk.FileTypes;
 using Termde.Sdk.Syntax;
@@ -94,6 +95,12 @@ public sealed class EditorBuffer
 
     /** <summary>What highlights the text; null while its file type has no grammar, or nothing highlights buffers.</summary> */
     public ISyntaxHighlighter? Highlighter { get; internal set; }
+
+    /** <summary>What the names in the text are, as a language server says, drawn over what <see cref="Highlighter"/> gives; null while nothing is known.</summary> */
+    public SemanticHighlight? Semantics { get; internal set; }
+
+    /** <summary>The styles <see cref="Semantics"/> are drawn in; null while there never were any.</summary> */
+    internal SyntaxStyles? SemanticStyles { get; set; }
 
     /** <summary>The configuration of the file type's language, which typing help follows; null when it has none.</summary> */
     public LanguageConfiguration? Language { get; internal set; }
