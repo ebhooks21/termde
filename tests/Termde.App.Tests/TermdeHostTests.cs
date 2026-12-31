@@ -442,6 +442,7 @@ public sealed class TermdeHostTests : IDisposable
             view.Select(row => row.Title));
         Assert.Equal(["ctrl+p", "", "", "", "", "", "", "ctrl+b", "ctrl+j", "", "", "f6", "shift+f6", "", "ctrl+right", "ctrl+left"], view.Select(row => row.Keys));
 
+        Assert.Equal(["Language Servers..."], MenuRows(workbench, Menus.Tools).Select(row => row.Title));
         MenuRowView[] help = MenuRows(workbench, Menus.Help);
         Assert.Equal(["Key Bindings"], help.Select(row => row.Title));
         Assert.Equal(["ctrl+k ctrl+s"], help.Select(row => row.Keys));
@@ -453,7 +454,7 @@ public sealed class TermdeHostTests : IDisposable
             workspace.Select(row => row.Title));
         Assert.Equal([true, false, true, false, false, false, false], workspace.Select(row => row.IsEnabled));
 
-        foreach (string empty in new[] { Menus.Build, Menus.Run, Menus.Vcs, Menus.Tools })
+        foreach (string empty in new[] { Menus.Build, Menus.Run, Menus.Vcs })
         {
             Assert.Equal([Workbench.EmptyMenuText], MenuRows(workbench, empty).Select(row => row.Title));
         }
