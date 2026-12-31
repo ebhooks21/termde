@@ -13,6 +13,7 @@ using Termde.Sdk.Configuration;
 using Termde.Sdk.Events;
 using Termde.Sdk.Extensions;
 using Termde.Sdk.Keymaps;
+using Termde.Sdk.LanguageServers;
 using Termde.Sdk.Views;
 
 namespace Termde.Core.Extensions;
@@ -32,13 +33,13 @@ public sealed record ExtensionsChanged(IReadOnlyList<string> Enabled);
 * <c>extensions.&lt;id&gt;.enabled</c>. It is the contributor of what they bring: their settings
 * and those settings, their default and preset key bindings while they are on (registered
 * after the built-in features' contributors, so an extension's binding wins over a built-in
-* one for the same keys in the same layer), and their menu items, which show while their
-* commands are registered. <see cref="Start"/> registers the commands of the extensions on;
+* one for the same keys in the same layer), their language servers while they are on, and
+* their menu items, which show while their commands are registered. <see cref="Start"/> registers the commands of the extensions on;
 * afterwards it follows <see cref="ConfigurationChanged"/>, published on the editor's loop or
 * at startup before the loop runs.
 * </summary>
 */
-public sealed partial class ExtensionHost : ISettingContributor, IKeyBindingContributor, IPresetKeyBindingContributor, IMenuContributor, IDisposable
+public sealed partial class ExtensionHost : ISettingContributor, IKeyBindingContributor, IPresetKeyBindingContributor, IMenuContributor, ILanguageServerContributor, IDisposable
 {
     /** <summary>The extensions, in the order they were registered.</summary> */
     private readonly IExtension[] _extensions;
@@ -186,6 +187,12 @@ public sealed partial class ExtensionHost : ISettingContributor, IKeyBindingCont
     {
         // Every extension's: the menus show an item only while its command is registered
         return _extensions.OfType<IMenuContributor>().SelectMany(contributor => contributor.GetMenuItems());
+    }
+
+    /** <inheritdoc/> */
+    public IEnumerable<LanguageServerDefinition> GetLanguageServers()
+    {
+        return Enabled().OfType<ILanguageServerContributor>().SelectMany(contributor => contributor.GetLanguageServers());
     }
 
     /** <inheritdoc/> */

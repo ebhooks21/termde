@@ -17,6 +17,7 @@ using Termde.Sdk.Commands;
 using Termde.Sdk.Configuration;
 using Termde.Sdk.Extensions;
 using Termde.Sdk.Keymaps;
+using Termde.Sdk.LanguageServers;
 using Termde.Sdk.Views;
 
 namespace Termde.Core.Tests.Extensions;
@@ -80,6 +81,7 @@ public sealed class ExtensionHostTests : IDisposable
         using ExtensionHost host = Host(Extension("sample", "sample.open"));
         Assert.False(host.IsEnabled("sample"));
         Assert.Empty(host.GetKeyBindings());
+        Assert.Empty(host.GetLanguageServers());
 
         host.Start();
         Fill(host);
@@ -120,6 +122,7 @@ public sealed class ExtensionHostTests : IDisposable
         Assert.Equal(["ctrl+f builtin.find", "ctrl+f other.run"], Bindings(KeymapLayer.Preset));
         Assert.Equal(["sample.open", "other.run"], host.GetMenuItems().Select(item => item.Command));
         Assert.Contains(key, host.GetSettings().Select(setting => setting.Key));
+        Assert.Equal(["other"], host.GetLanguageServers().Select(server => server.Id));
         Assert.Equal(["other"], _announced);
 
         SetEnabled(ExtensionHost.EnabledSetting(Extension("other")).Key, false);
@@ -290,7 +293,7 @@ public sealed class ExtensionHostTests : IDisposable
     * <param name="commands">Its commands' ids.</param>
     */
     private sealed class Sample(string id, params string[] commands)
-        : IExtension, ICommandContributor, IKeyBindingContributor, IPresetKeyBindingContributor, IMenuContributor, ISettingContributor
+        : IExtension, ICommandContributor, IKeyBindingContributor, IPresetKeyBindingContributor, IMenuContributor, ISettingContributor, ILanguageServerContributor
     {
         /** <summary>The log the commands' runs go in; set by the test.</summary> */
         public List<string>? Log { get; init; }
@@ -332,6 +335,12 @@ public sealed class ExtensionHostTests : IDisposable
         public IEnumerable<SettingDefinition> GetSettings()
         {
             yield return new Setting<bool>($"extensions.{id}.own", false, "A setting of its own.");
+        }
+
+        /** <inheritdoc/> */
+        public IEnumerable<LanguageServerDefinition> GetLanguageServers()
+        {
+            yield return new LanguageServerDefinition { Id = id, Name = "Sample", Command = id, Languages = ["c"] };
         }
     }
 }

@@ -11,6 +11,7 @@
 
 using Microsoft.Extensions.Logging;
 using Termde.Core.FileTypes;
+using Termde.Core.LanguageServers;
 using Termde.Sdk.Configuration;
 using Termde.Sdk.Events;
 using Termde.Sdk.Keymaps;
@@ -82,6 +83,9 @@ public sealed partial class ConfigurationService : IDisposable
     /** <summary>The file types, which take the files' associations and which they are checked against; null for none.</summary> */
     private readonly FileTypeRegistry? _fileTypes;
 
+    /** <summary>The language servers, which the files change and add to; null for none.</summary> */
+    private readonly LanguageServerRegistry? _languageServers;
+
     /**
     * <summary>
     * Creates the service; nothing is read until <see cref="Load"/>.
@@ -95,6 +99,7 @@ public sealed partial class ConfigurationService : IDisposable
     * <param name="time">Times the watcher's quiet period.</param>
     * <param name="logger">The log.</param>
     * <param name="fileTypes">The file types, which take the files' associations; null to leave associations out.</param>
+    * <param name="languageServers">The language servers, which the files change and add to; null to leave them out.</param>
     */
     public ConfigurationService(
         ConfigurationFiles files,
@@ -105,8 +110,10 @@ public sealed partial class ConfigurationService : IDisposable
         IEditorLoop loop,
         TimeProvider time,
         ILogger<ConfigurationService> logger,
-        FileTypeRegistry? fileTypes = null)
+        FileTypeRegistry? fileTypes = null,
+        LanguageServerRegistry? languageServers = null)
     {
+        _languageServers = languageServers;
         _fileTypes = fileTypes;
         _files = files;
         _settings = settings;
@@ -220,6 +227,11 @@ public sealed partial class ConfigurationService : IDisposable
         if (_fileTypes?.SetAssociations(ConfigurationLayer.Workspace, []) == true)
         {
             changed.Add(ConfigurationReader.AssociationsKey);
+        }
+
+        if (_languageServers?.SetLayer(ConfigurationLayer.Workspace, []) == true)
+        {
+            changed.Add(ConfigurationReader.LanguageServersKey);
         }
 
         _keymap.SetLayer(KeymapLayer.Workspace, []);
@@ -390,6 +402,16 @@ public sealed partial class ConfigurationService : IDisposable
                 {
                     changed = [.. changed, ConfigurationReader.AssociationsKey];
                 }
+
+                if (_languageServers?.SetLayer(state.Layer, contents.LanguageServers) == true)
+                {
+                    changed = [.. changed, ConfigurationReader.LanguageServersKey];
+                }
+
+                problems.AddRange((_languageServers?.GetIncomplete(state.Layer) ?? []).Select(server => new ConfigurationProblem(
+                    NotificationSeverity.Warning,
+                    server.Origin,
+                    $"termde knows no language server {server.Id}, or its extension is turned off. To add one, give it a command and languages.")));
 
                 _keymap.SetLayer(state.KeymapLayer, contents.Bindings);
                 state.HasApplied = true;

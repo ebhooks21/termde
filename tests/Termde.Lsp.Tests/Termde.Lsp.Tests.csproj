@@ -1,0 +1,24 @@
+<!--
+Termde.Lsp.Tests.csproj
+Author: Eric Hooks, 2026
+Purpose: Tests for the language server client: against a server the tests play themselves,
+         which reads and writes the protocol's bytes on its own, and against the real servers
+         that are installed.
+-->
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+  </ItemGroup>
+
+  <!-- The core tests' loop -->
+  <ItemGroup>
+    <Compile Include="..\Termde.Core.Tests\TestEditorLoop.cs" Link="TestEditorLoop.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Termde.Core\Termde.Core.csproj" />
+    <ProjectReference Include="..\..\src\Termde.Lsp\Termde.Lsp.csproj" />
+  </ItemGroup>
+
+</Project>

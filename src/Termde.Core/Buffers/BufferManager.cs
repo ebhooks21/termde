@@ -46,6 +46,9 @@ public enum BufferChangeKind
     /** <summary>It was saved under another path, or termde moved its file, so its name or folder changed.</summary> */
     PathChanged,
 
+    /** <summary>Its text was written to its file.</summary> */
+    Saved,
+
     /** <summary>It became modified, or stopped being modified.</summary> */
     ModifiedChanged,
 
@@ -304,6 +307,7 @@ public sealed partial class BufferManager : IDisposable
         await buffer.File.SaveAsync(overwrite, evenReadOnly, cancellationToken);
         LogSaved(buffer.Id, buffer.Path!);
         SetDiskState(buffer, DiskState.InSync);
+        Raise(buffer, BufferChangeKind.Saved);
         RaiseIfChanged(buffer, before);
 
         // A file named without an extension may have gained a #! line or a modeline
@@ -369,6 +373,7 @@ public sealed partial class BufferManager : IDisposable
             Raise(buffer, BufferChangeKind.PathChanged);
         }
 
+        Raise(buffer, BufferChangeKind.Saved);
         RaiseIfChanged(buffer, before);
         DetectFileType(buffer);
     }

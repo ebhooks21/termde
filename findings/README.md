@@ -75,3 +75,5 @@ Errors and issues found during development, one file per finding, so they can be
 | [0064](0064-undo-groups-slowed-with-each-edit.md) | An undo group took longer with each edit | Resolved |
 | [0065](0065-vim-comparison-waited-for-a-key.md) | The comparison with Vim ended without results | Resolved |
 | [0066](0066-menu-edits-lost-selected-characters.md) | Copy and Cut from a menu left out characters selected in Visual mode | Resolved |
+| [0067](0067-circular-services-hung-at-start.md) | termde hung as it started, with services that needed each other | Resolved |
+| [0068](0068-speed-test-beside-others.md) | A speed test failed now and then in the whole suite | Resolved |

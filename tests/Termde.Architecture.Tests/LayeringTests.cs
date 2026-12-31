@@ -51,15 +51,18 @@ public sealed class LayeringTests
     public static TheoryData<string, string[]> ForbiddenReferences => new()
     {
         // Contracts stand alone, so plugins can reference them without the rest of the editor
-        { "Termde.Sdk", ["Termde.Core", "Termde.Tui", AppAssembly, SpectreFamily, ExtensionsFamily] },
+        { "Termde.Sdk", ["Termde.Core", "Termde.Lsp", "Termde.Tui", AppAssembly, SpectreFamily, ExtensionsFamily] },
 
         // The core is headless: no frontend and no user interface library
-        { "Termde.Core", ["Termde.Tui", AppAssembly, SpectreFamily, ExtensionsFamily] },
+        { "Termde.Core", ["Termde.Lsp", "Termde.Tui", AppAssembly, SpectreFamily, ExtensionsFamily] },
+
+        // The language server client is headless too, and knows no language
+        { "Termde.Lsp", ["Termde.Tui", AppAssembly, SpectreFamily, ExtensionsFamily] },
 
         // Frontends never depend on the application host
-        { "Termde.Tui", [AppAssembly, ExtensionsFamily] },
+        { "Termde.Tui", ["Termde.Lsp", AppAssembly, ExtensionsFamily] },
         // Built-in extensions are written only against the contracts, as plugins are
-        { "Termde.Extensions.FileFinder", ["Termde.Core", "Termde.Tui", AppAssembly, SpectreFamily] },
+        { "Termde.Extensions.FileFinder", ["Termde.Core", "Termde.Lsp", "Termde.Tui", AppAssembly, SpectreFamily] },
     };
 
     /**

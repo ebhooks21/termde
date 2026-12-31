@@ -73,6 +73,7 @@ Linux only; Python 3.11 or later; no third-party packages. Run from the reposito
 import base64
 import fcntl
 import glob
+import json
 import os
 import re
 import select
@@ -1852,6 +1853,88 @@ if started(t, "Vim mode: quitting all"):
     t.wait_for_screen(lambda s: "two" in s.text() and "NORMAL" in s.line(22))
     t.send(b"x:qa!\r")
     report(":qa! exits with 0 with several open, and loses the changes", t.wait_exit() == 0 and open(os.path.join(t.workspace, "b.txt")).read() == "two\n")
+
+print("=== language servers ===")
+DEMO_SERVER = """
+import json, os, sys
+
+def send(message):
+    body = json.dumps(dict(message, jsonrpc="2.0")).encode()
+    sys.stdout.buffer.write(b"Content-Length: %d\\r\\n\\r\\n" % len(body) + body)
+    sys.stdout.buffer.flush()
+
+while True:
+    length = 0
+    while (line := sys.stdin.buffer.readline().strip()):
+        length = int(line.split(b":")[1]) if line.lower().startswith(b"content-length") else length
+    if not length:
+        break
+    message = json.loads(sys.stdin.buffer.read(length))
+    with open("received.log", "a") as log:
+        log.write(json.dumps(message) + "\\n")
+    if message["method"] == "initialize":
+        send({"id": message["id"], "result": {"capabilities": {"textDocumentSync": 2}}})
+        send({"method": "window/showMessage", "params": {"type": 2, "message": "demo server says hello"}})
+    elif message["method"] == "shutdown":
+        send({"id": message["id"], "result": None})
+    elif message["method"] == "exit":
+        sys.exit(0)
+    elif message["method"].endswith("didChange") and "crash" in json.dumps(message):
+        sys.exit(3)
+"""
+
+
+def received(t):
+    path = os.path.join(t.workspace, "received.log")
+    return [json.loads(line) for line in open(path)] if os.path.exists(path) else []
+
+
+def wait_received(t, condition):
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        t.pump(0.05)
+        try:
+            if condition([message["method"].split("/")[-1] for message in received(t)]):
+                return True
+        except ValueError:
+            pass  # A line is half written
+    return False
+
+
+t = Termde(cols=110, rows=30, files={"a.py": "one\n"}, setup={"server.py": DEMO_SERVER}, config="""
+[language-servers.demo]
+name = "Demo"
+command = "python3"
+arguments = ["server.py"]
+languages = ["python"]
+
+[language-servers.absent]
+name = "Absent"
+command = "termde-no-such-server"
+languages = ["python"]
+install-hint = "make it yourself"
+""")
+if started(t, "language servers"):
+    report("a server starts for a file of its language, and has it opened", wait_received(t, lambda m: m[:3] == ["initialize", "initialized", "didOpen"]))
+    report("its messages are shown", t.wait_for_screen(lambda s: "demo server says hello" in s.text()))
+    t.send(b"x")
+    report("typing reaches it", wait_received(t, lambda m: "didChange" in m))
+    t.send(b"\x10")
+    t.wait_for_screen(lambda s: "Type a command" in s.text() or "Command Palette" in s.text())
+    t.send(b"show language servers")
+    t.wait_for_screen(lambda s: "Show Language Servers" in s.text())
+    t.send(b"\r")
+    report("the list says how each stands and how to install it", t.wait_for_screen(lambda s: "running in" in s.text() and "to install it: make it yourself" in s.text()))
+    t.send(b"\x1b")
+    t.wait_for_screen(lambda s: "running in" not in s.text())
+    t.send(b"\x1b[200~crash\x1b[201~")
+    report("one that crashes is started again with the text as it is", wait_received(t, lambda m: m.count("didOpen") == 2)
+           and received(t)[-1]["params"]["textDocument"]["text"] == "xcrashone\n")
+    t.write_config("[language-servers.demo]\nenabled = false\ncommand = \"python3\"\narguments = [\"server.py\"]\nlanguages = [\"python\"]\n")
+    t.pump(1.0)
+    report("Ctrl+Q asks about the unsaved changes, and Don't Save exits with 0", quit_discarding(t))
+    left = subprocess.run(["pgrep", "-f", os.path.join(t.workspace, "server.py")], capture_output=True, text=True).stdout
+    report("no server is left", left == "", left)
 
 print("=== input: the kitty keyboard protocol ===")
 t = Termde(args=("--log-level", "debug"), config="""

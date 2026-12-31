@@ -21,6 +21,7 @@ using Termde.Core.Extensions;
 using Termde.Core.FileTypes;
 using Termde.Core.Files;
 using Termde.Core.Keymaps;
+using Termde.Core.LanguageServers;
 using Termde.Core.Languages;
 using Termde.Core.Notifications;
 using Termde.Core.Platform.Clipboard;
@@ -37,12 +38,14 @@ using Termde.Core.Workspaces;
 using Termde.Core;
 using Termde.Extensions.FileFinder;
 using Termde.Sdk.Commands;
+using Termde.Lsp;
 using Termde.Sdk.Configuration;
 using Termde.Sdk.Context;
 using Termde.Sdk.Events;
 using Termde.Sdk.Extensions;
 using Termde.Sdk.FileTypes;
 using Termde.Sdk.Keymaps;
+using Termde.Sdk.LanguageServers;
 using Termde.Sdk.Notifications;
 using Termde.Sdk.Themes;
 using Termde.Sdk.Threading;
@@ -116,6 +119,7 @@ internal static class TermdeHost
         AddConfiguration(builder.Services);
         AddWorkbench(builder.Services);
         AddBuffers(builder.Services);
+        AddLanguageServers(builder.Services);
         AddEditors(builder.Services);
 
         // The terminal frontend
@@ -142,7 +146,9 @@ internal static class TermdeHost
     private static void AddPlatformServices(IServiceCollection services)
     {
         services.AddSingleton<IExecutableLocator, PathExecutableLocator>();
-        services.AddSingleton<IProcessRunner, ProcessRunner>();
+        services.AddSingleton<ProcessRunner>();
+        services.AddSingleton<IProcessRunner>(services => services.GetRequiredService<ProcessRunner>());
+        services.AddSingleton<IProcessStarter>(services => services.GetRequiredService<ProcessRunner>());
         services.AddSingleton<IShell>(CreateShell);
         services.AddSingleton(services => CommandClipboard.Detect(
             Environment.GetEnvironmentVariable,
@@ -442,6 +448,26 @@ internal static class TermdeHost
         services.AddSingleton<TextMateGrammars>();
         services.AddSingleton<SyntaxService>();
         services.AddHostedService<SyntaxHighlighting>();
+    }
+
+    /**
+    * <summary>
+    * Registers the language servers: those known, from the extensions and the configuration,
+    * the service that runs them for the open files, and their commands.
+    * </summary>
+    * <param name="services">The services.</param>
+    */
+    private static void AddLanguageServers(IServiceCollection services)
+    {
+        services.AddSingleton<ILanguageServerContributor>(services => services.GetRequiredService<ExtensionHost>());
+        services.AddSingleton(services => new LanguageServerRegistry(services.GetServices<ILanguageServerContributor>, services.GetRequiredService<IEventBus>()));
+        services.AddSingleton<LanguageServerService>();
+        services.AddSingleton<LanguageServerCommands>();
+        services.AddSingleton<ICommandContributor>(services => services.GetRequiredService<LanguageServerCommands>());
+        services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<LanguageServerCommands>());
+
+        // Before FileOpening opens any file
+        services.AddHostedService<LanguageServerRunning>();
     }
 
     /**
