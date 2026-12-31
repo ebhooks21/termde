@@ -1,0 +1,58 @@
+# Language servers
+A language server is a program that knows a language: it finds mistakes, completes names, and goes to definitions. termde talks to the servers installed on your system with the Language Server Protocol (LSP) 3.17. So far it starts them, keeps your files' text the same in them, and stops them. Showing what they find comes with the rest of Phase 9 of the [plan](../plan.md), as do the servers termde knows from the start; until then you add your own.
+
+## Adding a server
+A table in `config.toml` ([configuration.md](configuration.md)) adds a server:
+
+```toml
+[language-servers.clangd]
+command = "clangd"
+languages = ["c", "cpp"]
+```
+
+Open a C file, and `clangd` starts. The table's name is the server's id: lowercase words joined by `-`.
+
+| Field | What it is |
+|---|---|
+| `command` | The program: a name found in `PATH`, or a path. Needed for a server of your own |
+| `languages` | The ids of the [file types](file-types.md) it serves. Needed for a server of your own |
+| `arguments` | Its arguments, such as `["--stdio"]`. It must speak on its standard input and output |
+| `enabled` | `false` turns the server off |
+| `name` | What it is called in termde; its id if not given |
+| `environment` | Environment variables for it: `{ RUST_LOG = "info" }` |
+| `root-markers` | Files in the root folder of a project, such as `["*.sln", ".git"]` ([below](#which-folder-a-server-gets)) |
+| `initialization-options` | A table the server gets as it starts, as its documentation says |
+| `settings` | A table of its settings, by the names its documentation gives: `settings.rust-analyzer.check.command = "clippy"` |
+| `install-hint` | How to install it, shown while it is not found |
+
+For a server termde knows already, a table changes only what it gives: `command = "/opt/llvm/bin/clangd"` alone points termde at another build. `environment`, `settings`, and `initialization-options` are added to those below, table by table. A [workspace](workspaces.md)'s `.termde/settings.toml` changes the user's in the same way, once you trust it.
+
+Changes apply when the file is saved. New settings are told to the server while it runs; a new command, argument, environment, or option starts it again. A mistake is reported with its line, as for every setting.
+
+## Seeing how they stand
+**Tools > Language Servers** (`:LanguageServers` in [Vim mode](vim-mode.md)) lists the servers: which run and in which folder, which are not installed and how to install them, which are turned off, and why one stopped. Enter starts the selected one again. **Restart the File's Language Servers** in the command palette (`:LanguageServers restart`) does so for the file shown.
+
+- A server that is **not installed** is never an error: its files have syntax highlighting only. termde looks for it again each time one of its files is opened.
+- One that **crashes** is started again after 1 second, then 2, 4, and 8. After five crashes, with less than three minutes between a start and a crash, termde says so and leaves it stopped until you start it.
+- One that **never ran** is not tried again: termde shows the last line it wrote about why.
+- **Large files** (`files.large-file-size`) and files without a name are not given to servers.
+
+What a server says goes to the log file with `--log-level debug`; its warnings and errors for you are shown as notifications.
+
+**Trust.** In a workspace you have not trusted, no server starts, since many run code of the project to understand it, such as its build scripts. A plain folder has nothing to trust, so servers start there: be as careful with a folder from someone else as when you build it.
+
+## Which folder a server gets
+One server runs for each project, in its root folder. That is the nearest folder above the file with the first of the `root-markers` that is found at all: with `["*.sln", "*.csproj"]`, the solution's folder wins over a project's nearer one. In a workspace's folder the search stops at that folder, which is the root when no marker is found. A file outside, such as a library's header, goes to a server that runs already, if it is in no project of its own.
+
+## How it works
+- **`Termde.Sdk/LanguageServers`** has the contract: `LanguageServerDefinition`, which `ILanguageServerContributor` provides. An extension that implements it has its servers known while it is on. A definition can bring `Handlers` for requests and notifications only its server sends, which get an `ILanguageServer` to send others with.
+- **`LanguageServerRegistry`** (`Termde.Core/LanguageServers`) puts the layers together: contributed, the user's, and the workspace's. `ConfigurationReader` reads the tables.
+- **`Termde.Lsp`** is the client. It knows no language.
+    - `LanguageServerService` follows the open buffers and the registry on the editor's loop, and holds one session for each server and root folder, through its starts and crashes.
+    - `LspClient` is one running server. Everything sent to it goes through one queue, which starts to move when the server has answered `initialize`. So a request always finds the text as it was when it was made, and a slow server never holds up typing. The texts are snapshots, turned into messages on the sending thread.
+    - **Edits** are sent as they were made (`TextChangeSet`), or as the whole text to a server that asks for that. Edits made while others wait go in one message; more than 500 at once are sent as the whole text.
+    - **Columns** count UTF-16 code units in termde. Servers may count bytes of UTF-8 instead; termde offers both, prefers its own, and `Positions` converts, both ways, with the text the place belongs to.
+    - `LspConnection` is the only class that uses [StreamJsonRpc](https://github.com/microsoft/vs-streamjsonrpc), for JSON-RPC and its framing. The messages are termde's own types, or JSON where a feature reads only a part. The OmniSharp client library was the other choice: it brings its own hosting, dependency injection, and types for the whole protocol.
+- **`IProcessStarter`** (`Termde.Core/Platform/Processes`) starts programs termde keeps talking to, detached from the terminal as all others are.
+
+`tests/Termde.Lsp.Tests` plays a server that reads and writes the protocol's bytes itself, and also runs `clangd`, `typescript-language-server`, and `rust-analyzer` when they are installed. Left for later: telling servers of files changed on disk outside termde (`workspace/didChangeWatchedFiles`), which those that need it do themselves when a client does not.

@@ -71,6 +71,8 @@ The editor settings that shape how a file is edited (`editor.line-numbers`, `edi
 editor.insert-spaces = false
 ```
 
+Language servers are added, changed, and turned off in tables of their own, `[language-servers.<id>]` ([language-servers.md](language-servers.md)).
+
 ## The settings editor
 Edit > Settings (`settings.open`, `Preferences: Open Settings` in the command palette) lists every setting, termde's own and those extensions contribute, in a large box over the workbench, and changes them in the files without touching anything else in them. It has no default key: VS Code's Ctrl+, reaches termde only through the kitty keyboard protocol. Any key can be bound to it:
 
