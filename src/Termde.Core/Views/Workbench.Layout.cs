@@ -179,6 +179,11 @@ public sealed partial class Workbench
             return;
         }
 
+        if (mouse.Action == MouseAction.Press && PressCompletion(mouse))
+        {
+            return;
+        }
+
         switch (mouse.Action)
         {
             case MouseAction.Press when mouse.Button == MouseButton.Left:

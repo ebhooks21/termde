@@ -8,6 +8,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
+using Termde.Sdk.Completion;
 
 namespace Termde.Lsp.Protocol;
 
@@ -152,7 +153,95 @@ public sealed record TextDocumentClientCapabilities
 
     /** <summary>That it asks for problems. Not dynamically: a server that may register for it does so once for each kind it finds, and one request for all would become ten.</summary> */
     public DynamicRegistration Diagnostic { get; init; } = new(false);
+
+    /** <summary>What it understands of completions.</summary> */
+    public CompletionClientCapabilities Completion { get; init; } = new();
 }
+
+/**
+* <summary>
+* What termde understands of completions.
+* </summary>
+*/
+public sealed record CompletionClientCapabilities
+{
+    /** <summary>What it understands of each.</summary> */
+    public CompletionItemClientCapabilities CompletionItem { get; init; } = new();
+
+    /** <summary>The kinds it knows.</summary> */
+    public CompletionItemKindSupport CompletionItemKind { get; init; } = new([.. Enum.GetValues<CompletionItemKind>()]);
+
+    /** <summary>What a list may say once for all its items.</summary> */
+    public CompletionListClientCapabilities CompletionList { get; init; } = new(["editRange", "insertTextFormat", "data"]);
+
+    /** <summary>That it says what asked for them.</summary> */
+    public bool ContextSupport { get; init; } = true;
+}
+
+/**
+* <summary>
+* What termde understands of a completion.
+* </summary>
+*/
+public sealed record CompletionItemClientCapabilities
+{
+    /** <summary>The protocol's name for documentation in Markdown.</summary> */
+    public const string Markdown = "markdown";
+
+    /** <summary>Whether its text may have places to fill in.</summary> */
+    public bool SnippetSupport { get; init; }
+
+    /** <summary>How its documentation may be written, the preferred first.</summary> */
+    public IReadOnlyList<string> DocumentationFormat { get; init; } = [Markdown, "plaintext"];
+
+    /** <summary>What it may say of itself.</summary> */
+    public CompletionItemTagSupport TagSupport { get; init; } = new([CompletionItemTagSupport.Deprecated]);
+
+    /** <summary>That it may be the one to select first.</summary> */
+    public bool PreselectSupport { get; init; } = true;
+
+    /** <summary>That more may be written beside its name.</summary> */
+    public bool LabelDetailsSupport { get; init; } = true;
+
+    /** <summary>What may be told once it is asked for: servers leave out imports when they may not tell them so.</summary> */
+    public CompletionResolveSupport ResolveSupport { get; init; } = new(["documentation", "detail", "additionalTextEdits"]);
+}
+
+/**
+* <summary>
+* What a completion may say of itself, by the protocol's numbers.
+* </summary>
+* <param name="ValueSet">The numbers termde understands.</param>
+*/
+public sealed record CompletionItemTagSupport(IReadOnlyList<int> ValueSet)
+{
+    /** <summary>It is deprecated.</summary> */
+    public const int Deprecated = 1;
+}
+
+/**
+* <summary>
+* The kinds of completions, by the protocol's numbers.
+* </summary>
+* <param name="ValueSet">The kinds termde knows.</param>
+*/
+public sealed record CompletionItemKindSupport(IReadOnlyList<CompletionItemKind> ValueSet);
+
+/**
+* <summary>
+* What may be told of a completion once it is asked for.
+* </summary>
+* <param name="Properties">The names of its properties.</param>
+*/
+public sealed record CompletionResolveSupport(IReadOnlyList<string> Properties);
+
+/**
+* <summary>
+* What a list may say once for all its items.
+* </summary>
+* <param name="ItemDefaults">The names of the properties.</param>
+*/
+public sealed record CompletionListClientCapabilities(IReadOnlyList<string> ItemDefaults);
 
 /**
 * <summary>

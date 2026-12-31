@@ -69,6 +69,11 @@ internal static class WorkbenchRenderer
 
         List<Rectangle> boxes = RenderNotifications(context, theme, ToRectangle(layout.Editor.Bounds), view.Notifications);
 
+        if (view.Completion is { } completion)
+        {
+            RenderCompletion(context, theme, completion);
+        }
+
         // The open menu is over the regions, and the open dialog over everything
         if (view.MenuBar.Menu is { } menu)
         {
@@ -172,6 +177,69 @@ internal static class WorkbenchRenderer
                 context.SetString(menu.KeysColumn, row, item.Keys, theme.Get(keysToken, layer, StyleTokens.Menu), box.Right - 1 - menu.KeysColumn);
             }
         }
+    }
+
+    /**
+    * <summary>
+    * Draws the list of completions: its box, covering what is behind it, the whole row of the
+    * selected one in its style, and in the bottom border which one it is when not all are in
+    * view; and beside it the box with what there is to read about that one.
+    * </summary>
+    * <param name="context">The frame.</param>
+    * <param name="theme">The theme.</param>
+    * <param name="completion">The list, laid out.</param>
+    */
+    private static void RenderCompletion(RenderContext context, TuiTheme theme, CompletionView completion)
+    {
+        CellRectangle box = completion.Bounds;
+        Style border = theme.Get(StyleTokens.Border, StyleTokens.Completion);
+        RenderCompletionBox(context, theme, box, border);
+        for (int index = 0; index < completion.Rows.Count; index++)
+        {
+            CompletionRowView row = completion.Rows[index];
+            string layer = row.IsSelected ? StyleTokens.CompletionSelected : StyleTokens.Default;
+            context.SetLine(box.X + 1, box.Y + 1 + index, theme.ToTextLine(row.Text, layer, StyleTokens.Completion), box.Width - 2);
+            if (row.IsSelected && completion.Count > completion.Rows.Count)
+            {
+                string place = $" {completion.First + index + 1}/{completion.Count} ";
+                if (place.Length <= box.Width - 2)
+                {
+                    context.SetString(box.Right - 1 - place.Length, box.Bottom - 1, place, border, place.Length);
+                }
+            }
+        }
+
+        if (completion.Details is { } details)
+        {
+            RenderCompletionBox(context, theme, details.Bounds, border);
+            for (int index = 0; index < details.Lines.Count; index++)
+            {
+                context.SetLine(details.Bounds.X + 2, details.Bounds.Y + 1 + index, theme.ToTextLine(details.Lines[index], StyleTokens.Completion), details.Bounds.Width - 4);
+            }
+        }
+    }
+
+    /**
+    * <summary>
+    * Draws an empty box of the completions.
+    * </summary>
+    * <param name="context">The frame.</param>
+    * <param name="theme">The theme.</param>
+    * <param name="box">The box.</param>
+    * <param name="border">The border's style.</param>
+    */
+    private static void RenderCompletionBox(RenderContext context, TuiTheme theme, CellRectangle box, Style border)
+    {
+        Fill(context, box, theme.Get(StyleTokens.Completion));
+        string line = new('─', Math.Max(0, box.Width - 2));
+        context.SetString(box.X, box.Y, $"┌{line}┐", border, box.Width);
+        for (int row = box.Y + 1; row < box.Bottom - 1; row++)
+        {
+            context.SetString(box.X, row, "│", border, 1);
+            context.SetString(box.Right - 1, row, "│", border, 1);
+        }
+
+        context.SetString(box.X, box.Bottom - 1, $"└{line}┘", border, box.Width);
     }
 
     /**

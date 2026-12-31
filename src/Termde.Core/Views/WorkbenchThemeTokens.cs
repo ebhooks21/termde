@@ -465,6 +465,24 @@ public sealed class WorkbenchThemeTokens : IThemeTokenContributor
         "The selected item of a tree view, the whole row, while its panel does not have the focus, such as the active file the Explorer shows while you type in it.",
         new ThemeStyle { Reverse = false, Bold = true });
 
+    /** <summary>The list of completions, and the box beside it.</summary> */
+    public static readonly ThemeToken Completion = new(
+        StyleTokens.Completion,
+        "The list of completions and the box with the selected one's documentation, under the border (in the border's style) and the rows and lines drawn in them.",
+        ThemeStyle.Empty);
+
+    /** <summary>The selected completion.</summary> */
+    public static readonly ThemeToken CompletionSelected = new(
+        StyleTokens.CompletionSelected,
+        "The selected completion, the whole row.",
+        new ThemeStyle { Reverse = true });
+
+    /** <summary>The characters of a completion that what is typed matches.</summary> */
+    public static readonly ThemeToken CompletionMatch = new(
+        StyleTokens.CompletionMatch,
+        "The characters of a completion that what is typed matches.",
+        new ThemeStyle { Foreground = ThemeColor.Cyan, Bold = true });
+
     /** <inheritdoc/> */
     public IEnumerable<ThemeToken> GetTokens()
     {
@@ -477,6 +495,7 @@ public sealed class WorkbenchThemeTokens : IThemeTokenContributor
             Text, TextHeading, TextMuted, TextKeys, TextError, TextWarning, TextInformation,
             StatusBar, StatusBarPendingKeys, StatusBarMessage, StatusBarMode, StatusBarModeNormal, StatusBarModeInsert, StatusBarModeVisual, StatusBarModeReplace, StatusBarChoice, StatusBarFile, StatusBarPosition, StatusBarIndentation, StatusBarFileType, StatusBarEncoding,
             Notification, NotificationInfo, NotificationWarning, NotificationError,
+            Completion, CompletionSelected, CompletionMatch,
             Dialog, DialogBorder, DialogSelected, DialogMatch,
             Tree, TreeSelected, TreeSelectedInactive,
         ];

@@ -10,6 +10,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 using Termde.Core.Buffers;
 using Termde.Core.Commands;
+using Termde.Core.Completion;
 using Termde.Core.Configuration;
 using Termde.Core.Context;
 using Termde.Core.Editors;
@@ -22,6 +23,7 @@ using Termde.Core.Themes;
 using Termde.Core.Views;
 using Termde.Core.Vim;
 using Termde.Sdk.Commands;
+using Termde.Sdk.Completion;
 using Termde.Sdk.Configuration;
 using Termde.Sdk.Events;
 using Termde.Sdk.Input;
@@ -71,6 +73,9 @@ internal sealed class VimTestKit : IDisposable
     /** <summary>Closes the editors of closed files, and knows which file was used last.</summary> */
     private readonly EditorService _editorService;
 
+    /** <summary>Completes what is typed.</summary> */
+    private readonly CompletionService _completion;
+
     /** <summary>Fills the preset's bindings.</summary> */
     private readonly PresetLayer _preset;
 
@@ -80,8 +85,9 @@ internal sealed class VimTestKit : IDisposable
     * </summary>
     * <param name="isOn">Whether Vim mode is on.</param>
     * <param name="clipboard">The clipboard; null for one that keeps the text in memory.</param>
+    * <param name="provider">What completes the files; null for nothing.</param>
     */
-    public VimTestKit(bool isOn = true, IClipboard? clipboard = null)
+    public VimTestKit(bool isOn = true, IClipboard? clipboard = null, ICompletionProvider? provider = null)
     {
         Clipboards = new Clipboards(clipboard ?? new InMemoryClipboard(), new InMemoryClipboard());
         Context = new ContextKeys(Events);
@@ -95,7 +101,7 @@ internal sealed class VimTestKit : IDisposable
             Settings.Register(setting);
         }
 
-        FakeTimeProvider time = new();
+        FakeTimeProvider time = Time;
         CommandRegistry registry = Registry;
         KeyPlayer player = new(Loop);
         Notifications = new NotificationService(Events, time, NullLogger<NotificationService>.Instance);
@@ -114,6 +120,7 @@ internal sealed class VimTestKit : IDisposable
         ExSettingCommands commands = new(Workbench, Settings, changer, new ColorschemeCatalog(Path.Combine(_home, "config"), files, themes));
         ExFileCommands fileCommands = new(actions, Buffers, Workbench);
         Commands = new ExCommandTable([fileCommands, new ExQuitCommands(fileCommands, Buffers, Workbench, Events), commands], new ExIdeCommands(registry, Dispatcher, Context, Events, Workbench));
+        _completion = new CompletionService(provider is null ? [] : [provider], Workbench, Context, player, Loop, time, NullLogger<CompletionService>.Instance);
         Events.Subscribe<QuitRequested>(_ => Quits++);
         Engine = new VimEngine(Workbench, Settings, Context, Events, player, Clipboards, Notifications, actions, files, Commands);
 
@@ -124,6 +131,7 @@ internal sealed class VimTestKit : IDisposable
             new TabCommands(Workbench),
             new VimCommands(Engine, Workbench, changer),
             new FindCommands(Workbench),
+            new CompletionCommands(_completion, Workbench),
             new FileCommands(Workbench, actions, Workbench),
             new ClipboardCommands(Workbench, Clipboards),
             new LayoutCommands(Workbench),
@@ -141,6 +149,9 @@ internal sealed class VimTestKit : IDisposable
         Workbench.SetWindowSize(80, 24);
         SetOn(isOn);
     }
+
+    /** <summary>The time, which only the test moves.</summary> */
+    public FakeTimeProvider Time { get; } = new();
 
     /** <summary>The loop.</summary> */
     public TestEditorLoop Loop { get; } = new();
@@ -376,6 +387,7 @@ internal sealed class VimTestKit : IDisposable
     {
         _preset.Dispose();
         Engine.Dispose();
+        _completion.Dispose();
         _editorService.Dispose();
         _writer.Dispose();
         _configuration.Dispose();

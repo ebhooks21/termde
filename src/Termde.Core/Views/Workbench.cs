@@ -500,6 +500,7 @@ public sealed partial class Workbench : IWorkbench, IDisposable
         UpdateContextKeys();
         _events.Publish(new WorkbenchChanged(view.Version));
         RaiseActiveEditorChanged();
+        TellCompletionClosed();
     }
 
     /**
@@ -571,7 +572,8 @@ public sealed partial class Workbench : IWorkbench, IDisposable
             _themes.Current,
             dialog is null ? BuildCursor() : dialogCursor,
             dialog,
-            commandLine);
+            commandLine,
+            BuildCompletion());
     }
 
     /**

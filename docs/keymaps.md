@@ -33,6 +33,8 @@ The setting `keys.preset` chooses the bindings of the `Preset` layer: `standard`
 
 `f8`, `shift+f8`, `ctrl+k m`, and `ctrl+k i` go through the problems language servers find, in either preset ([language-servers.md](language-servers.md#the-problems-they-find)).
 
+`ctrl+space` shows what can complete the text at the cursor, and Tab does right after a word, in either preset; while the list is open, it has the arrows, Tab, Enter, and Escape ([language-servers.md](language-servers.md#completing-what-you-type)).
+
 Both bind `f3`, `shift+f3`, `ctrl+s`, `ctrl+k p`, and `ctrl+v` in text fields. The standard preset binds:
 
 | Keys | What they do |

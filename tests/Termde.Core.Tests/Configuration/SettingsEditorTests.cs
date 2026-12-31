@@ -150,7 +150,7 @@ public sealed class SettingsEditorTests : IDisposable
 
         Assert.Equal($"{SettingsEditor.UserTitle} (~/.config/termde/config.toml)", Dialog().Title);
         Assert.Equal("Type to find a setting", Dialog().Field!.Text);
-        Assert.Equal(["editor.auto-close-brackets", "editor.auto-close-quotes", "editor.auto-indent"], Keys().Take(3));
+        Assert.Equal(["editor.auto-close-brackets", "editor.auto-close-quotes", "editor.auto-complete"], Keys().Take(3));
         Assert.Equal(_settings.Definitions.Count, ItemCount());
         Assert.Equal(("editor.tab-size", "• 8 (user)"), Find("tab-size"));
         Assert.Equal(("editor.soft-wrap", "false (user)"), Find("soft-wrap"));

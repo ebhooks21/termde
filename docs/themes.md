@@ -41,6 +41,9 @@ The workbench's tokens, with how the default theme draws them:
 | `editor.diagnostic.hint` | The mark over the text of a suggestion | underlined in `bright-black` |
 | `editor.diagnostic.unnecessary` | The mark over code that has no use, such as an import nothing uses | dim |
 | `editor.diagnostic.deprecated` | The mark over the use of something deprecated | struck through |
+| `completion` | The list of completions and the box beside it: their text and background, under the border (in `border`) and the rows and lines drawn in them. Icons are in the colors of the code (`syntax.*`), and deprecated names in `editor.diagnostic.deprecated` | nothing of its own: the terminal's colors |
+| `completion.selected` | The selected completion, the whole row | reverse |
+| `completion.match` | The characters of a completion that what is typed matches | `cyan`, bold |
 | `editor.find-match` | A match of the find bar's query or of Vim mode's last search. The one selected, or shown while a search is typed, is drawn as selected text | `black` on `yellow` |
 | `editor.find` | The find bar at the foot of the editor area: its background, labels, and status, under its line (in `border`), fields, and buttons | nothing of its own: the editor's style |
 | `editor.find.field` | The cells of the find bar's query and replacement, under their text (selected text in `editor.selection`) | underlined |

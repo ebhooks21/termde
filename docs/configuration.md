@@ -47,6 +47,9 @@ keys.sequence-timeout = 500
 | `editor.auto-close-brackets` | `true` or `false` | `true` | Whether typing `(`, `[`, or `{` adds the closing bracket, and goes around selected text |
 | `editor.auto-close-quotes` | `true` or `false` | `true` | Whether typing a quote adds the one that ends it (not right after a letter or digit), and goes around selected text |
 | `editor.match-brackets` | `true` or `false` | `true` | Whether the bracket next to the cursor and the one it goes with are marked ([syntax-highlighting.md](syntax-highlighting.md#matching-brackets)) |
+| `editor.auto-complete` | `true` or `false` | `true` | Whether completions show while you type, where a language server has some; Ctrl+Space shows them at any time ([language-servers.md](language-servers.md#completing-what-you-type)) |
+| `editor.tab-completes` | `true` or `false` | `true` | Whether Tab right after a word, or a `.` before a member's name, shows completions where a language server has some; elsewhere it indents |
+| `editor.enter-completes` | `true` or `false` | `true` | Whether Enter puts the selected completion in the text while they show, as Tab does |
 | `editor.primary-selection` | `true` or `false` | `true` | Whether text selected with the mouse goes to the primary selection, and a middle click pastes it, as in other X11 and Wayland programs ([editor.md](editor.md#the-clipboard)) |
 | `editor.cursor-style` | text: `bar`, `block`, or `underline` | `"bar"` | The text cursor's shape |
 | `editor.cursor-blink` | `true` or `false` | `true` | Whether the text cursor blinks |

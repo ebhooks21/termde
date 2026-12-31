@@ -182,6 +182,36 @@ public sealed class WorkbenchRendererTests
         Assert.Equal(Color.Grey, unfocused.StyleAt(5, 3).Foreground);
     }
 
+    /** <summary>The list of completions covers the text, with the selected row in its style and its place in the border, and the box beside it.</summary> */
+    [Fact]
+    public void CompletionsAreDrawn()
+    {
+        CompletionView completion = new(
+            new CellRectangle(3, 2, 14, 4),
+            [
+                new CompletionRowView(new StyledLine([new StyledSpan(" f "), new StyledSpan("ab", StyleTokens.CompletionMatch), new StyledSpan("s      ")]), IsSelected: false),
+                new CompletionRowView(StyledLine.Plain(" f absolute "), IsSelected: true),
+            ],
+            First: 4,
+            Count: 9,
+            new CompletionDetailsView(new CellRectangle(17, 2, 10, 3), [StyledLine.Plain("Good")]));
+        WorkbenchView view = View(hints: [.. Enumerable.Range(0, 8).Select(_ => StyledLine.Plain(new string('#', 40)))]) with { Completion = completion };
+
+        CellTerminal screen = Draw(40, 10, view);
+
+        Assert.Equal(
+            [
+                "┌────────────┐┌────────┐",
+                "│ f abs      ││ Good   │",
+                "│ f absolute │└────────┘",
+            ],
+            Enumerable.Range(2, 3).Select(row => screen.Row(row).PadRight(40).Substring(3, 24)));
+        Assert.Equal("└────── 6/9 ─┘"[..7], screen.Row(5).PadRight(40).Substring(3, 7));
+        Assert.Contains(" 6/9 ┘", screen.Row(5), StringComparison.Ordinal);
+        Assert.Equal(new Style(Color.Teal, Color.Default, Decoration.Bold), screen.StyleAt(7, 3));
+        Assert.All(Enumerable.Range(4, 12), column => Assert.Equal(new Style(Color.Default, Color.Default, Decoration.Invert), screen.StyleAt(column, 4)));
+    }
+
     /**
     * <summary>
     * The menu bar draws the menus' titles where the core put them, over the bar's style with

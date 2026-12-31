@@ -169,8 +169,17 @@ public sealed class LspClientTests : IAsyncDisposable
         JsonNode?[] all = await Task.WhenAll(answers);
 
         Assert.Equal(Enumerable.Range(0, 50), all.Select(answer => answer!["asked"]!.GetValue<int>()));
-        Assert.Equal(["textDocument/didChange", "test/ask", "textDocument/didChange", "test/ask"], Server.Methods.Where(method => method is "textDocument/didChange" or "test/ask").Take(4));
-        Assert.Equal(50, Server.Of("textDocument/didChange").Length);
+
+        // Two edits may go in one message or in two, as fast as the client takes them
+        int edits = 0;
+        foreach (JsonObject message in Server.Received)
+        {
+            edits += (message["params"]?["contentChanges"] as JsonArray)?.Count ?? 0;
+            if (message["method"]?.ToString() == "test/ask")
+            {
+                Assert.Equal((message["params"]!["n"]!.GetValue<int>() + 1) * 2, edits);
+            }
+        }
     }
 
     /** <summary>A document is saved with its text when the server asks for it, and closed.</summary> */

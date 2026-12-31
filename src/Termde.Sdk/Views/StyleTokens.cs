@@ -177,6 +177,15 @@ public static class StyleTokens
     /** <summary>The mark over the use of something deprecated.</summary> */
     public const string EditorDiagnosticDeprecated = "editor.diagnostic.deprecated";
 
+    /** <summary>The list of completions, and the box beside it.</summary> */
+    public const string Completion = "completion";
+
+    /** <summary>The selected completion, the whole row.</summary> */
+    public const string CompletionSelected = "completion.selected";
+
+    /** <summary>The characters of a completion that what is typed matches.</summary> */
+    public const string CompletionMatch = "completion.match";
+
     /** <summary>A status bar segment in its usual style.</summary> */
     public const string StatusBar = "statusbar";
 

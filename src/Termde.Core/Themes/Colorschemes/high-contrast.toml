@@ -42,6 +42,7 @@ magenta = "#ffa8ff"
 # The rows selected in lists keep their own colors, so an underline marks them as well as the background
 "menu.selected" = { fg = "bright", bg = "selection", bold = true, underline = true }
 "dialog.selected" = { fg = "bright", bg = "selection", bold = true, underline = true }
+"completion.selected" = { fg = "bright", bg = "selection", bold = true, underline = true }
 "iconbar.selected" = { fg = "bright", bg = "selection", bold = true, underline = true }
 "tree.selected" = { fg = "bright", bg = "selection", bold = true, underline = true }
 "tree.selected.inactive" = { fg = "bright", bg = "#262626", bold = true }

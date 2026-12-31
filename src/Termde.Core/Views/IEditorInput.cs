@@ -26,6 +26,9 @@ public sealed record EditorInputView(string Text, string Style, string Pending, 
     /** <summary>What else it says beside the mode, such as that keys are recorded; empty for nothing.</summary> */
     public string Note { get; init; } = string.Empty;
 
+    /** <summary>Whether keys type text now, so what is typed can be completed.</summary> */
+    public bool IsTyping { get; init; }
+
     /** <summary>The line it asks for in the command line, such as what to search for; null for none.</summary> */
     public EditorInputLine? Line { get; init; }
 

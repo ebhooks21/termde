@@ -25,9 +25,11 @@ using Termde.Core.Themes;
 using Termde.Core.Views;
 using Termde.Lsp.Protocol;
 using Termde.Sdk.Commands;
+using Termde.Sdk.Completion;
 using Termde.Sdk.Configuration;
 using Termde.Sdk.Diagnostics;
 using Termde.Sdk.LanguageServers;
+using Termde.Sdk.Text;
 using Termde.Sdk.Workspaces;
 
 namespace Termde.Lsp.Tests;
@@ -614,6 +616,46 @@ public sealed class LanguageServerServiceTests : IAsyncDisposable
     private void Configure(params LanguageServerConfiguration[] servers)
     {
         _loop.Run(() => _registry.SetLayer(ConfigurationLayer.User, servers));
+    }
+
+    /** <summary>A server that can complete is asked with the text as it is, and again for the rest of an item, with its list's data.</summary> */
+    [Fact]
+    public async Task AServerCompletes()
+    {
+        _starter.Initialize!["capabilities"]!["completionProvider"] = JsonNode.Parse("""{ "triggerCharacters": [".", "::"], "resolveProvider": true }""");
+        _starter.OnStarted = server =>
+        {
+            server.Answers["textDocument/completion"] = _ => JsonNode.Parse("""{ "isIncomplete": true, "itemDefaults": { "data": { "id": 5 } }, "items": [{ "label": "abs" }] }""");
+            server.Answers["completionItem/resolve"] = _ => JsonNode.Parse("""{ "label": "abs", "documentation": "Good", "additionalTextEdits": [{ "range": { "start": { "line": 0, "character": 0 }, "end": { "line": 0, "character": 0 } }, "newText": "import\n" }] }""");
+        };
+        EditorBuffer buffer = Open("a.py", "x\ny");
+
+        // Asked while it starts, it must not count as one that cannot complete for good
+        _ = _service.GetTriggers(buffer.Path!);
+        WaitFor(LanguageServerState.Running);
+        Assert.Equal(['.'], _service.GetTriggers(buffer.Path!)!);
+        Assert.Null(_service.GetTriggers(Path.Combine(_folder, "b.py")));
+
+        _loop.Run(() => buffer.Text.Insert(3, "."));
+        CompletionAnswer answer = await _service.CompleteAsync(new CompletionRequest(buffer.Path!, buffer.Text.Current, 4, '.'), TestContext.Current.CancellationToken);
+        Assert.True(answer.IsIncomplete);
+        CompletionItem item = Assert.Single(answer.Items);
+        Assert.True(item.HasMore);
+        Assert.Equal(["textDocument/didChange", "textDocument/completion"], _starter.Servers[0].Methods.TakeLast(2));
+        JsonNode asked = _starter.Servers[0].Of("textDocument/completion")[0]!;
+        Assert.Equal("""{"line":1,"character":2}""", asked["position"]!.ToJsonString());
+        Assert.Equal("""{"triggerKind":2,"triggerCharacter":"."}""", asked["context"]!.ToJsonString());
+
+        item = await _service.ResolveAsync(item, TestContext.Current.CancellationToken);
+        Assert.Equal("""{"label":"abs","data":{"id":5}}""", _starter.Servers[0].Of("completionItem/resolve")[0]!.ToJsonString());
+        Assert.Equal(("Good", false), (item.Documentation, item.HasMore));
+        Assert.Equal(TextEdit.Insert(0, "import\n"), Assert.Single(item.OtherEdits));
+
+        // Another's trigger, and a server that is gone
+        Assert.Empty((await _service.CompleteAsync(new CompletionRequest(buffer.Path!, buffer.Text.Current, 4, '('), TestContext.Current.CancellationToken)).Items);
+        _starter.Servers[0].Exit(1);
+        WaitFor(LanguageServerState.Waiting);
+        Assert.Null(_service.GetTriggers(buffer.Path!));
     }
 
     /**

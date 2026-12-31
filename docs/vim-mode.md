@@ -94,6 +94,8 @@ Ctrl+W and Ctrl+U stop once where typing started. At a line's start they join it
 
 **Completing** takes the words that start as what is typed: Ctrl+N those after the cursor first, and Ctrl+P those before it. Again, either goes to the next word or back, and after the last to what was typed; the command line says which one it is. After the words of this file come those of the others open. Ctrl+E puts back what was typed, and Ctrl+Y or any other key keeps the word. `vim.ignore-case` makes it find words in any case.
 
+While a language server's list of completions is open, Ctrl+N and Ctrl+P go through that list instead, Ctrl+Y or Enter puts the selected one in, and Ctrl+E closes it ([language-servers.md](language-servers.md#completing-what-you-type)). `.` types a completion again, without its import. A macro records the keys, not the completion: nothing opens by itself while it plays, so type the whole word in one you record.
+
 What was typed before a command run with Ctrl+O, the command, and what is typed after it are steps of their own to undo. A command that starts typing itself, such as `o`, ends in Normal mode as always.
 
 Ctrl+P opens the command palette only outside these modes, so press Escape or Ctrl+O before it.
@@ -318,7 +320,7 @@ The conditions are `vimMode` (it is on), `vimState` (from the table above, or `c
 - `>` and `<` move lines by the editor's indentation settings (`editor.tab-size`, `editor.insert-spaces`, and what the file is found to use), in place of `shiftwidth`.
 - Text typed after Ctrl+W or Ctrl+U went back past where typing started is all deleted by the next Ctrl+U. Vim still stops where typing started first.
 - `.` types what Ctrl+R typed. Vim reads the register again after Ctrl+R Ctrl+O and for `-`.
-- Ctrl+N and Ctrl+P show no list of the words. A list comes with the completion of Phase 9. Ctrl+X, Ctrl+T, Ctrl+D, Ctrl+K, and Ctrl+V are not there in Insert mode, nor Ctrl+R Ctrl+P.
+- Ctrl+N and Ctrl+P show no list of the words; the list language servers fill is one of its own. Ctrl+X, Ctrl+T, Ctrl+D, Ctrl+K, and Ctrl+V are not there in Insert mode, nor Ctrl+R Ctrl+P.
 - `.` after `p` or `P` over a selection puts the text again. Vim's only deletes as much again.
 - `r` and Enter over a selection breaks the line at each character, where Vim writes a control character.
 - An unknown sequence after an operator, such as `dgx`, drops the operator, but its last key still does what it does alone. A character that names no text object, as in `dix`, drops the command whole, as in Vim.
