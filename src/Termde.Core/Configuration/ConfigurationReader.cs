@@ -7,17 +7,19 @@
 */
 
 using System.Globalization;
+using Termde.Core.FileTypes;
+using Termde.Core.LanguageServers;
+using Termde.Sdk.Commands;
+using Termde.Sdk.Configuration;
+using Termde.Sdk.FileTypes;
+using Termde.Sdk.Keymaps;
+using Termde.Sdk.LanguageServers;
+using Termde.Sdk.Notifications;
 using Tomlyn;
 using Tomlyn.Model;
 using Tomlyn.Parsing;
 using Tomlyn.Serialization;
 using Tomlyn.Syntax;
-using Termde.Core.FileTypes;
-using Termde.Sdk.Commands;
-using Termde.Sdk.Configuration;
-using Termde.Sdk.FileTypes;
-using Termde.Sdk.Keymaps;
-using Termde.Sdk.Notifications;
 
 namespace Termde.Core.Configuration;
 
@@ -72,13 +74,17 @@ public sealed record ConfigurationFileContents(
 
     /** <summary>The file associations of <c>[files.associations]</c>, in the order of the file.</summary> */
     public IReadOnlyList<FileAssociation> Associations { get; init; } = [];
+
+    /** <summary>What the file says of language servers, in <c>[language-servers.&lt;id&gt;]</c>, in its order.</summary> */
+    public IReadOnlyList<LanguageServerConfiguration> LanguageServers { get; init; } = [];
 }
 
 /**
 * <summary>
 * Reads configuration files. The file is checked as TOML first (syntax, keys defined twice),
 * then each key: a registered setting, the key bindings (keys.bindings), the file associations
-* (files.associations), the settings for file types (file-types), or a table of them.
+* (files.associations), the settings for file types (file-types), the language servers
+* (language-servers), or a table of them.
 * </summary>
 */
 public static class ConfigurationReader
@@ -91,6 +97,9 @@ public static class ConfigurationReader
 
     /** <summary>The key of the table of settings for file types, one table for each type's id.</summary> */
     public const string FileTypesKey = "file-types";
+
+    /** <summary>The key of the table of language servers, one table for each server's id.</summary> */
+    public const string LanguageServersKey = "language-servers";
 
     /** <summary>The fields of a key binding.</summary> */
     private static readonly string[] BindingFields = ["keys", "command", "when", "args"];
@@ -123,6 +132,7 @@ public static class ConfigurationReader
         {
             FileTypeValues = reader.FileTypeValues.ToDictionary(type => type.Key, type => (IReadOnlyDictionary<string, object>)type.Value, StringComparer.Ordinal),
             Associations = reader.Associations,
+            LanguageServers = reader.LanguageServers,
         };
     }
 
@@ -293,6 +303,9 @@ public static class ConfigurationReader
         /** <summary>The file associations read.</summary> */
         public List<FileAssociation> Associations { get; } = [];
 
+        /** <summary>The language servers read.</summary> */
+        public List<LanguageServerConfiguration> LanguageServers { get; } = [];
+
         /** <summary>The key bindings read.</summary> */
         public List<KeyBindingDefinition> Bindings { get; } = [];
 
@@ -313,7 +326,7 @@ public static class ConfigurationReader
                 string key = prefix.Length == 0 ? entry.Key : $"{prefix}.{entry.Key}";
                 string shown = fileType is null ? key : $"{FileTypesKey}.{fileType}.{key}";
                 string where = At(LineOf(table, entry.Key));
-                if (fileType is not null && key is BindingsKey or AssociationsKey or FileTypesKey)
+                if (fileType is not null && key is BindingsKey or AssociationsKey or FileTypesKey or LanguageServersKey)
                 {
                     Add(NotificationSeverity.Warning, where, $"{key} cannot be set for a file type, so {shown} is ignored; set it outside [{FileTypesKey}.{fileType}].");
                 }
@@ -328,6 +341,10 @@ public static class ConfigurationReader
                 else if (key == FileTypesKey)
                 {
                     ReadFileTypes(entry.Value, where);
+                }
+                else if (key == LanguageServersKey)
+                {
+                    ReadLanguageServers(entry.Value, where);
                 }
                 else if (settings.TryGetDefinition(key, out SettingDefinition? setting))
                 {
@@ -352,7 +369,7 @@ public static class ConfigurationReader
                 else
                 {
                     IEnumerable<string> known = fileType is null
-                        ? settings.Definitions.Select(definition => definition.Key).Append(BindingsKey).Append(AssociationsKey)
+                        ? settings.Definitions.Select(definition => definition.Key).Append(BindingsKey).Append(AssociationsKey).Append(LanguageServersKey)
                         : settings.Definitions.Where(definition => definition.PerFileType).Select(definition => definition.Key);
                     string? closest = FindClosest(key, known);
                     Add(NotificationSeverity.Warning, where, closest is null ? $"There is no setting {key}." : $"There is no setting {key}; did you mean {closest}?");
@@ -425,6 +442,46 @@ public static class ConfigurationReader
                 {
                     WarnIfUnknown(entry.Key, at, "its settings wait for a file type with that id");
                     ReadTable(settingsTable, string.Empty, entry.Key);
+                }
+            }
+        }
+
+        /**
+        * <summary>
+        * Reads the language servers: a table for each server's id.
+        * </summary>
+        * <param name="value">The table of tables.</param>
+        * <param name="where">Where the table is.</param>
+        */
+        private void ReadLanguageServers(object value, string where)
+        {
+            if (value is not TomlTable table)
+            {
+                Add(NotificationSeverity.Error, where, $"{LanguageServersKey} must hold a table for each language server, such as [{LanguageServersKey}.clangd], not {Describe(value)}.");
+                return;
+            }
+
+            foreach (KeyValuePair<string, object> entry in table)
+            {
+                string at = At(LineOf(table, entry.Key));
+                if (!LanguageServerDefinition.IsValidId(entry.Key))
+                {
+                    Add(NotificationSeverity.Error, at, $"'{entry.Key}' cannot be a language server's id, such as clangd or rust-analyzer, so [{LanguageServersKey}.{entry.Key}] was ignored.");
+                }
+                else if (entry.Value is not TomlTable server)
+                {
+                    Add(NotificationSeverity.Error, at, $"{LanguageServersKey}.{entry.Key} must be a table, such as [{LanguageServersKey}.{entry.Key}] with enabled = false below it, not {Describe(entry.Value)}.");
+                }
+                else
+                {
+                    LanguageServerConfiguration configuration = new LanguageServerTableReader(server, entry.Key, (isError, field, message) =>
+                        Add(isError ? NotificationSeverity.Error : NotificationSeverity.Warning, At(LineOf(server, field)), message)).Read(at);
+                    foreach (string language in configuration.Languages ?? [])
+                    {
+                        WarnIfUnknown(language, At(LineOf(server, LanguageServerTableReader.LanguagesField)), "the server waits for files of a type with that id");
+                    }
+
+                    LanguageServers.Add(configuration);
                 }
             }
         }

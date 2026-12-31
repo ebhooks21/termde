@@ -15,11 +15,12 @@ namespace Termde.Sdk.Extensions;
 * contracts as well: <see cref="Commands.ICommandContributor"/> for its commands,
 * <see cref="Keymaps.IKeyBindingContributor"/> and
 * <see cref="Keymaps.IPresetKeyBindingContributor"/> for its key bindings,
-* <see cref="Views.IMenuContributor"/> for its menu items, and
+* <see cref="Views.IMenuContributor"/> for its menu items,
+* <see cref="LanguageServers.ILanguageServerContributor"/> for language servers, and
 * <see cref="Configuration.ISettingContributor"/> for settings of its own. It is registered
 * as an extension only, not as those contributors: termde adds what it brings while the
-* setting <c>extensions.&lt;id&gt;.enabled</c> is true (the default), and takes its commands
-* and key bindings away while it is false, at once, without a restart. Its menu items show
+* setting <c>extensions.&lt;id&gt;.enabled</c> is true (the default), and takes its commands,
+* key bindings, and language servers away while it is false, at once, without a restart. Its menu items show
 * while its commands are registered, and its settings stay, so it can be turned on again.
 * </summary>
 */
