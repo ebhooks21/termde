@@ -109,7 +109,9 @@ internal sealed partial class ExLine
         else
         {
             // The name ends at the first character that is no letter, so :b2 is :b 2
-            while (at < text.Length && char.IsAsciiLetter(text[at]))
+            // A digit after a command of Vim's is a number, as in :b2, but one in a name with a capital letter belongs to it
+            int name = at;
+            while (at < text.Length && (char.IsAsciiLetter(text[at]) || (at > name && char.IsAsciiLetterUpper(text[name]) && char.IsAsciiDigit(text[at]))))
             {
                 at++;
             }

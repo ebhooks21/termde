@@ -141,7 +141,7 @@ public sealed class VimCommandLineTests : IDisposable
     [InlineData("colo", "default")]
     [InlineData("col", "Not an editor command: col")]
     [InlineData("edits a", "Not an editor command: edits a")]
-    [InlineData("Edit a", "Not an editor command: Edit a")]
+    [InlineData("Quit a", "Not an editor command: Quit a")]
     [InlineData("!ls", "Not an editor command: !ls")]
     [InlineData("e", "")]
     [InlineData("undo! x", "No ! allowed: undo")]

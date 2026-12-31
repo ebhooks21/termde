@@ -214,6 +214,7 @@ internal static class TermdeHost
         services.AddSingleton<IExCommandContributor>(services => services.GetRequiredService<ExFileCommands>());
         services.AddSingleton<IExCommandContributor, ExQuitCommands>();
         services.AddSingleton<IExCommandContributor, ExSettingCommands>();
+        services.AddSingleton<ExIdeCommands>();
         services.AddSingleton<ExCommandTable>();
         services.AddSingleton<VimEngine>();
         services.AddSingleton<VimCommands>();
