@@ -1,5 +1,5 @@
 # Language servers
-A language server is a program that knows a language: it finds mistakes, completes names, and goes to definitions. termde talks to the servers installed on your system with the Language Server Protocol (LSP) 3.17. termde starts them, keeps your files' text the same in them, shows the problems they find, and completes what you type. Navigation comes with the rest of Phase 9 of the [plan](../plan.md).
+A language server is a program that knows a language: it finds mistakes, completes names, and goes to definitions. termde talks to the servers installed on your system with the Language Server Protocol (LSP) 3.17. termde starts them, keeps your files' text the same in them, shows the problems they find, completes what you type, and finds the way around your code.
 
 ## The languages built in
 Open a file of one of these languages, and its server starts if it is installed. There is nothing to configure.
@@ -51,7 +51,7 @@ Problems show as you type, without a save, though some servers run a compiler th
 | Command | Keys | What it does |
 |---|---|---|
 | `problems.show` | `ctrl+k m`, View > Problems, `:Problems` in Vim mode | Shows the list |
-| `problems.next`, `problems.previous` | `f8`, `shift+f8` | Goes to the next or previous problem, on through the other files and around |
+| `problems.next`, `problems.previous` | `f8`, `shift+f8`; in Vim mode also `] d`, `[ d` | Goes to the next or previous problem, on through the other files and around |
 | `problems.showMessage` | `ctrl+k i` | Shows the whole message at the cursor, for those too long for the status bar |
 
 Most servers find problems only in the files that are open. Closing a file takes its problems away, and so does its server when it stops. The colors are theme tokens, `editor.diagnostic.*` ([themes.md](themes.md#tokens)).
@@ -81,6 +81,43 @@ Type on to narrow it: the letters may be anywhere in the name, as `sb` in `Strin
 Three settings change this, for a [file type](file-types.md) too: `editor.auto-complete` (`false`: only on request), `editor.tab-completes` (`false`: Tab only indents while the list is closed), and `editor.enter-completes` (`false`: Enter always starts a new line). The keys are bindings like any other: the commands are `completion.show`, `completion.accept`, `completion.close`, `completion.next`, `completion.previous`, `completion.nextPage`, and `completion.previousPage`, with the conditions `completionOpen`, `completionTakesEnter`, and `completionAtWord` ([workbench.md](workbench.md#context-keys)).
 
 Nothing opens by itself in comments and strings, except after a character the server asks for, such as the `/` of a path. A file without a running server has no list. Code to fill in (snippets) is put in as plain text, and the members C# offers after `override` put in only their names.
+
+## Finding your way and changing code
+With the cursor on a name:
+
+| Keys | In Vim mode also | What they do |
+|---|---|---|
+| `ctrl+k h` | `K` | Show what it is: its declaration and documentation, and the problem there. `pagedown` and `pageup` scroll it, in Vim mode also `ctrl+f` and `ctrl+b`; Escape or moving the cursor closes it |
+| `f12` | `g d` | Go to its definition |
+| | `g D` | Go to its declaration, such as in a C header |
+| | `g y` | Go to the definition of its type |
+| `ctrl+f12` | | Go to its implementation |
+| `shift+f12` | `g r` | List where it is used, with the code around the one selected; Enter goes there |
+| `ctrl+k b`, `ctrl+k n` | `ctrl+o`, `ctrl+i` | Go back to where you were, and forward again |
+| `f2` | | Rename it wherever it is used |
+| `ctrl+k a` | | List code actions: fixes for the problem there, then refactorings, then what applies to the whole file, such as sorting the imports |
+| `ctrl+k o` | `g O` | List what the file declares, starting at what the cursor is in |
+| `ctrl+k f` | | Format the file, or only what is selected |
+| `ctrl+k s` | | Show the parameters of the call the cursor is in; again shows the next overload |
+
+All of them are in the **Code** menu too. Where more than one place is found, they are listed as references are. A command that no server of the file knows says so in the status bar: Pyright, for one, does not format, and only some servers know declarations apart from definitions.
+
+**The parameters of a call** show over it as you type its `(` or `,`, with the one you are at marked. `editor.auto-parameters = false` leaves them to `ctrl+k s`.
+
+**Renaming** changes every file at once, or none if one of them cannot be changed. A file that was not open gets a tab behind the one shown. Nothing is saved: look at the changes, then File > Save All. Each file has one step to undo.
+
+**Formatting** uses the file's indentation and the server's own settings, such as a `.clang-format`. `editor.format-on-save = true` does it at every save, for a [file type](file-types.md) if you like:
+
+```toml
+[file-types.go.editor]
+format-on-save = true
+```
+
+If the server fails or takes longer than two seconds, the file is saved as it is, and the status bar says so.
+
+A server may not create, move, or delete files: an action that would is refused with a message, and changes nothing.
+
+The commands are `code.showInfo`, `code.showParameters`, `code.goToDefinition`, `code.goToDeclaration`, `code.goToTypeDefinition`, `code.goToImplementation`, `code.findReferences`, `code.goBack`, `code.goForward`, `code.rename`, `code.showActions`, `code.showOutline`, `code.format`, `code.closeInfo`, `code.infoPageDown`, and `code.infoPageUp`, for [keys of your own](keymaps.md).
 
 ## Adding a server
 A table in `config.toml` ([configuration.md](configuration.md)) adds a server:
@@ -140,7 +177,12 @@ One server runs for each project, in its root folder. That is the nearest folder
     - Items are ordered by how well they match (`CompletionFilter`), then as the server orders them. Each is matched against the text it takes the place of, which for TypeScript's members includes the dot.
     - Documentation and imports are asked for (`completionItem/resolve`) once an item stays selected for 80 ms, or when it is accepted. `Editor.Complete` and `Editor.EditElsewhere` change the text as one undo step.
     - `Workbench` lays the list out (`CompletionView`), and closes it when the editor no longer takes text.
+- **`ICodeNavigator`** (`Termde.Sdk/Navigation`) answers questions about a place in the code, and `LanguageServerService` is one. `Supports` says what the servers of a file can do, so a command can say at once that none can.
+    - `CodeNavigation` in the core has the commands that go somewhere, list, or change; `CodeNotes` has the box by the cursor, which `Workbench` lays out (`NoteView`). An answer that comes after the cursor moved or the text changed is dropped.
+    - `PlaceHistory` keeps the places left, for going back. In Vim mode going somewhere is also a jump. Its places do not move with edits.
+    - `IWorkspaceEditor` changes files for whoever asks. It works out every change before it makes the first, and refuses them all when one is for a text that was edited since.
+    - Some servers leave a code action's changes to a second request (`codeAction/resolve`), or do it themselves: termde sends the action's command (`workspace/executeCommand`), and the server sends the changes (`workspace/applyEdit`). Only commands the server says it knows are offered. C#'s server groups actions its own way, which the definition's `NestedActions` reads.
 - **`IDiagnostics`** (`Termde.Sdk/Diagnostics`) takes the problems of a file from any feature, under an owner's name. `DiagnosticsService` in the core keeps them by file and owner, and moves them with the text as it is edited until new ones come. The build's (Phase 12) will go in the same list.
 - **`IProcessStarter`** (`Termde.Core/Platform/Processes`) starts programs termde keeps talking to, detached from the terminal as all others are.
 
-`tests/Termde.Lsp.Tests` plays a server that reads and writes the protocol's bytes itself, and `tests/Termde.Extensions.Languages.Tests` runs each built-in language's real server, when it is installed, on a project of two files, on a file with a mistake that is then corrected, and on one with a member and an import to complete. Left for later: telling servers of files changed on disk outside termde (`workspace/didChangeWatchedFiles`), which those that need it do themselves when a client does not.
+`tests/Termde.Lsp.Tests` plays a server that reads and writes the protocol's bytes itself, and `tests/Termde.Extensions.Languages.Tests` runs each built-in language's real server, when it is installed, on a project of two files, on a file with a mistake that is then corrected, on one with a member and an import to complete, and on one with a function to find, rename, format, and fix. Left for later: telling servers of files changed on disk outside termde (`workspace/didChangeWatchedFiles`), which those that need it do themselves when a client does not.

@@ -324,6 +324,7 @@ The conditions are `vimMode` (it is on), `vimState` (from the table above, or `c
 - `.` after `p` or `P` over a selection puts the text again. Vim's only deletes as much again.
 - `r` and Enter over a selection breaks the line at each character, where Vim writes a control character.
 - An unknown sequence after an operator, such as `dgx`, drops the operator, but its last key still does what it does alone. A character that names no text object, as in `dix`, drops the command whole, as in Vim.
+- `K` shows what a language server knows of the name rather than a man page, `gd` and `gD` ask it for the definition and declaration rather than searching the file, and `gr` lists references, where Vim's types over the text by columns ([language-servers.md](language-servers.md#finding-your-way-and-changing-code)).
 - `gU0` and `g~0` at a line's start change nothing. Vim changes the first character.
 - The command line has the commands [above](#the-command-line). Names with a capital letter are termde's own commands, as there is no `:command` to make some. `:normal` is not there. After an operator (`d:`) it does nothing.
 - `:w` creates the folders missing on the way to a file. It does not write to a program (`:w !cmd`) or add to a file (`:w >>`).

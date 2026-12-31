@@ -81,3 +81,4 @@ Errors and issues found during development, one file per finding, so they can be
 | [0070](0070-no-underline-color-in-spectre.md) | Spectre.Tui has no color for underlines | Resolved |
 | [0071](0071-starting-server-counted-as-unable.md) | A server asked while it started never completed | Resolved |
 | [0072](0072-test-counted-messages-of-edits.md) | A test counted on two edits going in one message | Resolved |
+| [0073](0073-outline-waited-for-nothing.md) | The outline waited for files it did not have to read | Resolved |
