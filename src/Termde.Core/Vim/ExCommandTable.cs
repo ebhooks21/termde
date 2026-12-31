@@ -22,16 +22,21 @@ public sealed class ExCommandTable
     /** <summary>The commands, by name.</summary> */
     private ExCommand[] _commands = [];
 
+    /** <summary>The commands of termde, which have capital letters; null for none.</summary> */
+    private readonly ExIdeCommands? _ide;
+
     /**
     * <summary>
     * Collects the commands.
     * </summary>
     * <param name="contributors">Who contributes them.</param>
+    * <param name="ide">The commands of termde, for names with a capital letter; null for none.</param>
     * <exception cref="InvalidOperationException">Two commands have the same name, or can be typed the same.</exception>
     */
-    public ExCommandTable(IEnumerable<IExCommandContributor> contributors)
+    public ExCommandTable(IEnumerable<IExCommandContributor> contributors, ExIdeCommands? ide = null)
     {
         ArgumentNullException.ThrowIfNull(contributors);
+        _ide = ide;
         Add(contributors.SelectMany(contributor => contributor.GetExCommands()));
     }
 
@@ -155,7 +160,7 @@ public sealed class ExCommandTable
 
         if (line.NameEnd == text.Length)
         {
-            return ExChoices.Of(line.Start, _commands.Select(command => command.Name).Where(name => char.IsAsciiLetter(name[0]) && name.StartsWith(line.Name, StringComparison.Ordinal)));
+            return ExChoices.Of(line.Start, _commands.Select(command => command.Name).Concat(_ide?.GetNames() ?? []).Where(name => char.IsAsciiLetter(name[0]) && name.StartsWith(line.Name, StringComparison.Ordinal)));
         }
 
         if (Find(line.Name)?.Complete is not { } complete)
@@ -283,6 +288,6 @@ public sealed class ExCommandTable
     */
     private ExCommand? Find(string typed)
     {
-        return typed.Length == 0 ? null : Array.Find(_commands, command => command.IsNamed(typed));
+        return typed.Length == 0 ? null : Array.Find(_commands, command => command.IsNamed(typed)) ?? _ide?.Find(typed);
     }
 }

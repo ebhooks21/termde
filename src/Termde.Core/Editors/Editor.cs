@@ -588,11 +588,19 @@ public sealed partial class Editor : IDisposable
         {
             change();
         }
-        finally
+        catch
         {
             _updating--;
+            throw;
         }
 
+        EndUpdate();
+    }
+
+    /** <summary>Ends a change begun by counting <see cref="_updating"/> up, raising <see cref="Changed"/> after the outermost if anything changed.</summary> */
+    private void EndUpdate()
+    {
+        _updating--;
         if (_updating == 0 && _changedMeanwhile)
         {
             _changedMeanwhile = false;

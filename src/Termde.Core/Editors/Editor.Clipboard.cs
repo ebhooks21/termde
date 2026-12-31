@@ -23,7 +23,8 @@ public sealed partial class Editor
     * <summary>
     * Gets the text to copy: the selected text, the selections joined by line breaks in the
     * order of the text; without any selected text, each cursor's line, whole, with its line
-    * break. Ends selection mode and keeps the selections, as nano does with its mark.
+    * break. Ends selection mode and keeps the selections, as nano does with its mark; a Visual
+    * selection stays one.
     * </summary>
     * <param name="wholeLines">True when the text is the cursors' whole lines.</param>
     * <returns>The text.</returns>
@@ -31,9 +32,12 @@ public sealed partial class Editor
     public string Copy(out bool wholeLines)
     {
         ThrowIfDisposed();
-        CoverSelections();
-        StopSelecting();
-        return Copied(Text, out wholeLines);
+        if (!IsVisual)
+        {
+            StopSelecting();
+        }
+
+        return Copied(Text, CoveredSelections.Selections, out wholeLines);
     }
 
     /**
@@ -48,13 +52,30 @@ public sealed partial class Editor
     public string Cut(out bool wholeLines)
     {
         ThrowIfDisposed();
-        CoverSelections();
         ITextSnapshot text = Text;
-        string copied = Copied(text, out wholeLines);
+        string copied = Copied(text, CoveredSelections.Selections, out wholeLines);
+        bool isLines = wholeLines;
+        Update(() =>
+        {
+            CoverSelections();
+            Delete(text, isLines);
+        });
+        return copied;
+    }
+
+    /**
+    * <summary>
+    * Deletes the text cut.
+    * </summary>
+    * <param name="text">The text it is in.</param>
+    * <param name="wholeLines">True to delete the cursors' lines, false for the selected text.</param>
+    */
+    private void Delete(ITextSnapshot text, bool wholeLines)
+    {
         if (!wholeLines)
         {
             Replace((_, selection) => selection.Start == selection.End ? null : new TextEdit(selection.Start, selection.End - selection.Start, string.Empty), mergeKey: null);
-            return copied;
+            return;
         }
 
         // Each run of neighboring lines goes as one edit, with the line break after it, or at
@@ -94,7 +115,6 @@ public sealed partial class Editor
         }
 
         Apply(edits, [.. lines.Select(line => (int?)cursorAfter[line])], mergeKey: null);
-        return copied;
     }
 
     /**
@@ -116,7 +136,7 @@ public sealed partial class Editor
             return;
         }
 
-        Act(wholeLines ? EditorActionKind.PasteLines : EditorActionKind.Paste, text);
+        using ActionChange change = Act(wholeLines ? EditorActionKind.PasteLines : EditorActionKind.Paste, text);
         string pasted = text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
         IReadOnlyList<Selection> selections = Selections.Selections;
         if (wholeLines && selections.All(selection => selection.Start == selection.End))
@@ -153,12 +173,12 @@ public sealed partial class Editor
     * Gets the text to copy, as described for <see cref="Copy"/>.
     * </summary>
     * <param name="text">The text.</param>
+    * <param name="selections">What is selected in it.</param>
     * <param name="wholeLines">True when the text is the cursors' whole lines.</param>
     * <returns>The text to copy.</returns>
     */
-    private string Copied(ITextSnapshot text, out bool wholeLines)
+    private static string Copied(ITextSnapshot text, IReadOnlyList<Selection> selections, out bool wholeLines)
     {
-        IReadOnlyList<Selection> selections = Selections.Selections;
         wholeLines = selections.All(selection => selection.Start == selection.End);
         if (!wholeLines)
         {

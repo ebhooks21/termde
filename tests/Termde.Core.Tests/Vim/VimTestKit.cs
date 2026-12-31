@@ -96,7 +96,7 @@ internal sealed class VimTestKit : IDisposable
         }
 
         FakeTimeProvider time = new();
-        CommandRegistry registry = new();
+        CommandRegistry registry = Registry;
         KeyPlayer player = new(Loop);
         Notifications = new NotificationService(Events, time, NullLogger<NotificationService>.Instance);
         Keymap = new Keymap(registry, Events, NullLogger<Keymap>.Instance);
@@ -113,7 +113,7 @@ internal sealed class VimTestKit : IDisposable
         SettingChanger changer = new(Settings, _writer, _configuration, Notifications);
         ExSettingCommands commands = new(Workbench, Settings, changer, new ColorschemeCatalog(Path.Combine(_home, "config"), files, themes));
         ExFileCommands fileCommands = new(actions, Buffers, Workbench);
-        Commands = new ExCommandTable([fileCommands, new ExQuitCommands(fileCommands, Buffers, Workbench, Events), commands]);
+        Commands = new ExCommandTable([fileCommands, new ExQuitCommands(fileCommands, Buffers, Workbench, Events), commands], new ExIdeCommands(registry, Dispatcher, Context, Events, Workbench));
         Events.Subscribe<QuitRequested>(_ => Quits++);
         Engine = new VimEngine(Workbench, Settings, Context, Events, player, Clipboards, Notifications, actions, files, Commands);
 
@@ -124,6 +124,11 @@ internal sealed class VimTestKit : IDisposable
             new TabCommands(Workbench),
             new VimCommands(Engine, Workbench, changer),
             new FindCommands(Workbench),
+            new FileCommands(Workbench, actions, Workbench),
+            new ClipboardCommands(Workbench, Clipboards),
+            new LayoutCommands(Workbench),
+            new MenuCommands(Workbench),
+            new DialogCommands(Workbench),
         ];
         foreach (CommandDefinition command in contributors.OfType<ICommandContributor>().SelectMany(contributor => contributor.GetCommands()))
         {
@@ -160,6 +165,9 @@ internal sealed class VimTestKit : IDisposable
 
     /** <summary>Runs commands.</summary> */
     public CommandDispatcher Dispatcher { get; }
+
+    /** <summary>The registered commands.</summary> */
+    public CommandRegistry Registry { get; } = new();
 
     /** <summary>Presses keys.</summary> */
     public KeyInput Keys { get; }

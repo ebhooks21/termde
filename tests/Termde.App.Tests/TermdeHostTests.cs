@@ -29,6 +29,7 @@ using Termde.Core.Syntax;
 using Termde.Core.Themes;
 using Termde.Core.Threading;
 using Termde.Core.Views;
+using Termde.Core.Vim;
 using Termde.Core.Workspaces;
 using Termde.Sdk.Commands;
 using Termde.Sdk.Configuration;
@@ -123,6 +124,49 @@ public sealed class TermdeHostTests : IDisposable
         Assert.Contains(registry.Commands, command => command.Id == ApplicationCommands.QuitId);
         Assert.True(result.Succeeded);
         Assert.Equal(1, quitRequests);
+    }
+
+    /**
+    * <summary>
+    * Every command of the running application, and so every item of its menus, can be run
+    * from Vim's command line: one that applies is among the completions, and any other is
+    * found and says that it does not apply.
+    * </summary>
+    * <returns>A task that completes when the test is done.</returns>
+    */
+    [Fact]
+    public async Task EveryCommandIsOnVimsCommandLine()
+    {
+        using IHost host = BuildHost(new CommandLineOptions(), logProvider: null);
+        IServiceProvider services = host.Services;
+        foreach (IHostedService hostedService in services.GetServices<IHostedService>())
+        {
+            await hostedService.StartAsync(TestContext.Current.CancellationToken);
+        }
+
+        ExCommandTable table = services.GetRequiredService<ExCommandTable>();
+        IReadOnlyList<CommandDefinition> commands = services.GetRequiredService<ICommandRegistry>().Commands;
+        ICommandDispatcher dispatcher = services.GetRequiredService<ICommandDispatcher>();
+        Assert.All(
+            services.GetServices<IMenuContributor>().SelectMany(contributor => contributor.GetMenuItems()),
+            item => Assert.Contains(commands, command => command.Id == item.Command));
+        foreach (CommandDefinition command in commands)
+        {
+            int dot = command.Id.IndexOf('.', StringComparison.Ordinal);
+            string group = char.ToUpperInvariant(command.Id[0]) + command.Id[1..dot];
+            string name = command.Id[(dot + 1)..];
+            if (dispatcher.IsEnabled(command.Id))
+            {
+                Assert.Contains(table.Complete(group).Choices, choice => choice.Text == group);
+                Assert.Contains(table.Complete($"{group} {name}").Choices, choice => choice.Text == name);
+                continue;
+            }
+
+            // One that needs arguments says so first, when they are missing
+            string arguments = string.Concat(command.Parameters.Where(parameter => parameter.IsRequired).Select(_ => " 1"));
+            ExMessage? message = await table.RunAsync(table.Read($"{group} {name}{arguments}"), _ => (default, "No file"));
+            Assert.Equal($"{command.DisplayName} is not available here.", message?.Text);
+        }
     }
 
     /**

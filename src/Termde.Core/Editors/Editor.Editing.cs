@@ -49,7 +49,7 @@ public sealed partial class Editor
             return;
         }
 
-        Act(EditorActionKind.Type, text);
+        using ActionChange change = Act(EditorActionKind.Type, text);
         int start = Selections.Primary.Start;
         if (IsBlank(text[0]) && start > 0 && !IsBlank(Text[start - 1]))
         {
@@ -77,7 +77,7 @@ public sealed partial class Editor
         ThrowIfDisposed();
         if (text.Length > 0)
         {
-            Act(EditorActionKind.InsertText, text);
+            using ActionChange change = Act(EditorActionKind.InsertText, text);
             Replace((_, selection) => new TextEdit(selection.Start, selection.End - selection.Start, text), mergeKey: null);
         }
     }
@@ -91,7 +91,7 @@ public sealed partial class Editor
     public void NewLine()
     {
         ThrowIfDisposed();
-        Act(EditorActionKind.NewLine);
+        using ActionChange change = Act(EditorActionKind.NewLine);
         EditorOptions options = Options;
         ITextSnapshot text = Text;
         List<TextEdit> edits = [];
@@ -126,7 +126,7 @@ public sealed partial class Editor
     public void DeleteLeft()
     {
         ThrowIfDisposed();
-        Act(EditorActionKind.DeleteLeft);
+        using ActionChange change = Act(EditorActionKind.DeleteLeft);
         EditorOptions options = Options;
         Replace(
             (text, selection) =>
@@ -156,7 +156,7 @@ public sealed partial class Editor
     public void DeleteRight()
     {
         ThrowIfDisposed();
-        Act(EditorActionKind.DeleteRight);
+        using ActionChange change = Act(EditorActionKind.DeleteRight);
         Replace(
             (text, selection) =>
             {
@@ -182,7 +182,7 @@ public sealed partial class Editor
     public void Indent()
     {
         ThrowIfDisposed();
-        Act(EditorActionKind.Indent);
+        using ActionChange change = Act(EditorActionKind.Indent);
         EditorOptions options = Options;
         ITextSnapshot text = Text;
         string level = options.InsertSpaces ? new string(' ', options.IndentSize) : "\t";
@@ -223,7 +223,7 @@ public sealed partial class Editor
     public void Outdent()
     {
         ThrowIfDisposed();
-        Act(EditorActionKind.Outdent);
+        using ActionChange change = Act(EditorActionKind.Outdent);
         EditorOptions options = Options;
         ITextSnapshot text = Text;
         HashSet<int> lines = [];
