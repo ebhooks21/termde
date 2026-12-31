@@ -126,6 +126,7 @@ public sealed record AreaView(ContentView? ActiveView, IReadOnlyList<StyledLine>
 * <param name="Dialog">The open dialog, laid out, drawn over everything; null when none is open.</param>
 * <param name="CommandLine">What the command line says or has typed in it, from its first cell; null for nothing.</param>
 * <param name="Completion">The open list of completions, laid out, drawn over the regions; null when none is open.</param>
+* <param name="Note">The open box of text by the cursor, laid out, drawn over the regions; null when none is open.</param>
 */
 public sealed record WorkbenchView(
     long Version,
@@ -142,7 +143,8 @@ public sealed record WorkbenchView(
     CursorView? Cursor = null,
     DialogView? Dialog = null,
     StyledLine? CommandLine = null,
-    CompletionView? Completion = null)
+    CompletionView? Completion = null,
+    NoteView? Note = null)
 {
     /**
     * <summary>

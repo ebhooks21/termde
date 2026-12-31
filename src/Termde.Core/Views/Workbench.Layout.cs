@@ -179,7 +179,7 @@ public sealed partial class Workbench
             return;
         }
 
-        if (mouse.Action == MouseAction.Press && PressCompletion(mouse))
+        if (mouse.Action == MouseAction.Press && (PressCompletion(mouse) || PressNote(mouse)))
         {
             return;
         }

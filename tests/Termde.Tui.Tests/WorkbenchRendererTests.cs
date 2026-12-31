@@ -212,6 +212,19 @@ public sealed class WorkbenchRendererTests
         Assert.All(Enumerable.Range(4, 12), column => Assert.Equal(new Style(Color.Default, Color.Default, Decoration.Invert), screen.StyleAt(column, 4)));
     }
 
+    /** <summary>The box of text by the cursor is drawn over the regions, its last line in view and how many there are in its border.</summary> */
+    [Fact]
+    public void ANoteIsDrawn()
+    {
+        NoteView note = new(new CellRectangle(3, 2, 14, 4), [new StyledLine([new StyledSpan("f("), new StyledSpan("int a", StyleTokens.CompletionMatch), new StyledSpan(")")]), StyledLine.Plain("Good")], First: 1, Count: 5);
+        WorkbenchView view = View(hints: [.. Enumerable.Range(0, 8).Select(_ => StyledLine.Plain(new string('#', 40)))]) with { Note = note };
+
+        CellTerminal screen = Draw(40, 10, view);
+
+        Assert.Equal(["┌────────────┐", "│ f(int a)   │", "│ Good       │", "└─────── 3/5 ┘"], Enumerable.Range(2, 4).Select(row => screen.Row(row).PadRight(40).Substring(3, 14)));
+        Assert.Equal(new Style(Color.Teal, Color.Default, Decoration.Bold), screen.StyleAt(7, 3));
+    }
+
     /**
     * <summary>
     * The menu bar draws the menus' titles where the core put them, over the bar's style with

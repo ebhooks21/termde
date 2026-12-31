@@ -501,6 +501,7 @@ public sealed partial class Workbench : IWorkbench, IDisposable
         _events.Publish(new WorkbenchChanged(view.Version));
         RaiseActiveEditorChanged();
         TellCompletionClosed();
+        TellNoteClosed();
     }
 
     /**
@@ -558,6 +559,7 @@ public sealed partial class Workbench : IWorkbench, IDisposable
         AreaView editor = BuildArea(WorkbenchRegion.Editor);
         (DialogView? dialog, CursorView? dialogCursor) = BuildDialog();
         StyledLine? commandLine = BuildCommandLine();
+        CompletionView? completion = BuildCompletion();
         return new WorkbenchView(
             version,
             _focus,
@@ -573,7 +575,8 @@ public sealed partial class Workbench : IWorkbench, IDisposable
             dialog is null ? BuildCursor() : dialogCursor,
             dialog,
             commandLine,
-            BuildCompletion());
+            completion,
+            BuildNote(completion));
     }
 
     /**
