@@ -2,7 +2,7 @@
 * LanguageServerServiceTests.cs
 * Author: Eric Hooks, 2026
 * Purpose: Tests for the service that runs language servers: which files get which, the files'
-* changes, crashes, changed definitions, trust, and the shutdown.
+* changes, crashes, changed definitions, trust, and the shutdown; and the problems they find.
 */
 
 using System.Text.Json.Nodes;
@@ -12,6 +12,7 @@ using Termde.Core.Buffers;
 using Termde.Core.Commands;
 using Termde.Core.Configuration;
 using Termde.Core.Context;
+using Termde.Core.Diagnostics;
 using Termde.Core.Editors;
 using Termde.Core.Events;
 using Termde.Core.Files;
@@ -25,6 +26,7 @@ using Termde.Core.Views;
 using Termde.Lsp.Protocol;
 using Termde.Sdk.Commands;
 using Termde.Sdk.Configuration;
+using Termde.Sdk.Diagnostics;
 using Termde.Sdk.LanguageServers;
 using Termde.Sdk.Workspaces;
 
@@ -64,6 +66,9 @@ public sealed class LanguageServerServiceTests : IAsyncDisposable
     /** <summary>The open files.</summary> */
     private readonly BufferManager _buffers;
 
+    /** <summary>The problems found.</summary> */
+    private readonly DiagnosticsService _diagnostics;
+
     /** <summary>The servers known.</summary> */
     private readonly LanguageServerRegistry _registry;
 
@@ -81,6 +86,7 @@ public sealed class LanguageServerServiceTests : IAsyncDisposable
 
         _notifications = new NotificationService(_events, TimeProvider.System, NullLogger<NotificationService>.Instance);
         _buffers = new BufferManager(_settings, _notifications, _events, _loop, _time, NullLogger<BufferManager>.Instance);
+        _diagnostics = new DiagnosticsService(_buffers, _loop);
         _registry = new LanguageServerRegistry(
             () => [new Contributor([
                 new LanguageServerDefinition { Id = "snake", Name = "Snake", Languages = ["python"], Command = "snake", RootMarkers = ["py.toml"], InstallHint = "charm it" },
@@ -95,6 +101,7 @@ public sealed class LanguageServerServiceTests : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         await _service.DisposeAsync();
+        _diagnostics.Dispose();
         _buffers.Dispose();
         _registry.Dispose();
         Directory.Delete(_folder, recursive: true);
@@ -333,6 +340,176 @@ public sealed class LanguageServerServiceTests : IAsyncDisposable
         Assert.Equal("Sea does not run: sea was not found. Tools > Language Servers says more.", Assert.Throws<CommandException>(() => servers.GetShownFile("sea")).Message);
     }
 
+    /** <summary>The problems a server tells are shown, those of an older text are not, and they go when it takes them back or stops.</summary> */
+    [Fact]
+    public async Task ToldProblemsAreTaken()
+    {
+        EditorBuffer buffer = Open("a b.py", "é😀 x\n");
+        WaitFor(LanguageServerState.Running);
+        await Tell("a b.py", 1, Problem(0, 4, 5, "one", 2));
+        Until(() => buffer.Diagnostics.Count == 1);
+        Diagnostic found = buffer.Diagnostics[0].Diagnostic;
+        Assert.Equal((DiagnosticSeverity.Warning, "one", "7", "Snake", 4), (found.Severity, found.Message, found.Code, found.Source, found.Range.Start.Column));
+
+        _loop.Run(() => buffer.Text.Insert(0, "y"));
+        await Tell("a b.py", 1, Problem(0, 0, 1, "old", 1));
+        await Tell("a b.py", 2, Problem(0, 5, 6, "new", 1));
+        await Tell("other.py", null, Problem(3, 0, 1, "closed", 1));
+        Until(() => _diagnostics.Files.Count == 2);
+        Assert.Equal("new", Assert.Single(buffer.Diagnostics).Diagnostic.Message);
+
+        await Tell("a b.py", 2);
+        Until(() => buffer.Diagnostics.Count == 0);
+        _starter.Servers[0].Exit(1);
+        Until(() => _diagnostics.Files.Count == 0);
+        WaitFor(LanguageServerState.Waiting);
+    }
+
+    /** <summary>What cannot be read of what a server tells is left out.</summary> */
+    [Fact]
+    public async Task MalformedProblemsAreLeftOut()
+    {
+        EditorBuffer buffer = Open("a.py", "abc");
+        WaitFor(LanguageServerState.Running);
+        await _starter.Servers[0].NotifyAsync("textDocument/publishDiagnostics", new JsonObject { ["uri"] = 3 });
+        await _starter.Servers[0].NotifyAsync("textDocument/publishDiagnostics", new JsonObject { ["uri"] = "untitled:1", ["diagnostics"] = new JsonArray(Problem(0, 0, 1, "x", 1)) });
+        await Tell("a.py", null, null, 3, new JsonObject { ["message"] = "nowhere" }, new JsonObject { ["message"] = "odd", ["range"] = new JsonObject { ["start"] = 1 } }, Problem(-5, -5, 90, "clamped", 9));
+
+        Until(() => buffer.Diagnostics.Count > 0);
+        Diagnostic found = Assert.Single(buffer.Diagnostics).Diagnostic;
+        Assert.Equal(("clamped", DiagnosticSeverity.Error, 0), (found.Message, found.Severity, found.Range.Start.Line));
+    }
+
+    /** <summary>A server that is asked is so when a file opens, once typing pauses, for the files that depend on it too, and when it says so; and what it says goes when the file closes.</summary> */
+    [Fact]
+    public void AServerIsAsked()
+    {
+        int answers = 0;
+        Asked(depends: true, parameters => parameters!["previousResultId"]?.ToString() == "same"
+            ? new JsonObject { ["kind"] = "unchanged", ["resultId"] = "same" }
+            : new JsonObject { ["kind"] = "full", ["resultId"] = "same", ["items"] = new JsonArray(Problem(0, 0, 1, $"answer {Interlocked.Increment(ref answers)}", 1)) });
+        EditorBuffer first = Open("a.py", "a");
+        EditorBuffer second = Open("b.py", "b");
+        Until(() => first.Diagnostics.Count == 1 && second.Diagnostics.Count == 1);
+        Assert.Equal(["a.py", "b.py"], AskedFor());
+        Assert.Equal("py", _starter.Servers[0].Of("textDocument/diagnostic")[0]!["identifier"]!.ToString());
+
+        _loop.Run(() => second.Text.Insert(1, "c"));
+        _time.Advance(LanguageServerService.DiagnosticsDelay / 2);
+        _loop.Run(() => second.Text.Insert(1, "d"));
+        _time.Advance(LanguageServerService.DiagnosticsDelay * 0.9);
+        _loop.Run(() => { });
+        Assert.Equal(2, AskedFor().Length);
+        _time.Advance(LanguageServerService.DiagnosticsDelay);
+        Until(() => AskedFor().Length == 4);
+        Assert.Equal(["b.py", "a.py"], AskedFor()[2..]);
+        Assert.Equal(["textDocument/didChange", "textDocument/diagnostic"], _starter.Servers[0].Methods.SkipLast(1).TakeLast(2));
+        Assert.Single(first.Diagnostics);
+
+        _loop.Run(() => _ = _starter.Servers[0].RequestAsync("workspace/diagnostic/refresh"));
+        Until(() => AskedFor().Length == 6);
+
+        _loop.Run(() => _buffers.Close(first));
+        Assert.Equal([Path.Combine(_folder, "b.py")], _diagnostics.Files);
+        _loop.Run(() => _registry.SetLayer(ConfigurationLayer.User, [new LanguageServerConfiguration("snake", "config.toml") { IsEnabled = false }]));
+        Assert.Empty(_diagnostics.Files);
+    }
+
+    /** <summary>A server that is not ready is asked again after a while, a few times, and then only after an edit.</summary> */
+    [Fact]
+    public void AnUnreadyServerIsAskedAgain()
+    {
+        Asked(depends: false, _ => new JsonObject { ["error"] = new JsonObject { ["code"] = -32802, ["message"] = "not now" } });
+        EditorBuffer buffer = Open("a.py", "a");
+        Until(() => AskedFor().Length == 1);
+        for (int tried = 1; tried <= LanguageServerService.DiagnosticsRetries; tried++)
+        {
+            Until(() =>
+            {
+                _time.Advance(TimeSpan.FromSeconds(10));
+                return AskedFor().Length > tried;
+            });
+        }
+
+        for (int round = 0; round < 20; round++)
+        {
+            Thread.Sleep(2);
+            _loop.Run(() => { });
+            _time.Advance(TimeSpan.FromSeconds(10));
+        }
+
+        Assert.Equal(1 + LanguageServerService.DiagnosticsRetries, AskedFor().Length);
+        _loop.Run(() => buffer.Text.Insert(0, "b"));
+        _time.Advance(LanguageServerService.DiagnosticsDelay);
+        Until(() => AskedFor().Length == 2 + LanguageServerService.DiagnosticsRetries);
+    }
+
+    /** <summary>A problem deleted with its text comes back when the edit is undone, though the server would say that nothing changed since it was last asked.</summary> */
+    [Fact]
+    public void AProblemComesBackWithItsText()
+    {
+        Asked(depends: false, parameters => parameters!["previousResultId"] is not null
+            ? new JsonObject { ["kind"] = "unchanged", ["resultId"] = "same" }
+            : new JsonObject { ["kind"] = "full", ["resultId"] = "same", ["items"] = new JsonArray(Problem(0, 0, 3, "bad", 1)) });
+        EditorBuffer buffer = Open("a.py", "bad");
+        Until(() => buffer.Diagnostics.Count == 1);
+
+        _loop.Run(() => buffer.Text.Delete(0, 3));
+        Assert.Empty(buffer.Diagnostics);
+        _loop.Run(() => buffer.Text.Insert(0, "bad"));
+        _time.Advance(LanguageServerService.DiagnosticsDelay);
+        Until(() => buffer.Diagnostics.Count == 1);
+    }
+
+    /** <summary>An edit does not take back what a server is asked about a file that has nothing to do with it.</summary> */
+    [Fact]
+    public void AnEditLeavesTheQuestionOfAnotherFile()
+    {
+        using ManualResetEventSlim edited = new();
+        Asked(depends: false, _ =>
+        {
+            edited.Wait(TimeSpan.FromSeconds(10));
+            return new JsonObject { ["kind"] = "full", ["items"] = new JsonArray(Problem(0, 0, 1, "bad", 1)) };
+        });
+        EditorBuffer first = Open("a.py", "a");
+        Until(() => AskedFor().Length == 1);
+        EditorBuffer second = Open("b.py", "b");
+        _loop.Run(() => second.Text.Insert(0, "c"));
+        edited.Set();
+        Until(() => first.Diagnostics.Count == 1);
+        _time.Advance(LanguageServerService.DiagnosticsDelay);
+        Until(() => second.Diagnostics.Count == 1);
+        Assert.Equal(["a.py", "b.py"], AskedFor());
+    }
+
+    /** <summary>An answer about a text that was edited since is not taken.</summary> */
+    [Fact]
+    public void AnAnswerOfAnOldTextIsNotTaken()
+    {
+        using ManualResetEventSlim edited = new();
+        int asked = 0;
+        Asked(depends: false, _ =>
+        {
+            bool isFirst = Interlocked.Increment(ref asked) == 1;
+            if (isFirst)
+            {
+                edited.Wait(TimeSpan.FromSeconds(10));
+            }
+
+            return new JsonObject { ["kind"] = "full", ["items"] = new JsonArray(Problem(0, 0, 1, isFirst ? "old" : "new", 1)) };
+        });
+        EditorBuffer buffer = Open("a.py", "a");
+        Until(() => Volatile.Read(ref asked) == 1);
+        List<string> seen = [];
+        _diagnostics.Changed += (_, _) => seen.AddRange(buffer.Diagnostics.Select(problem => problem.Diagnostic.Message));
+        _loop.Run(() => buffer.Text.Insert(0, "b"));
+        edited.Set();
+        _time.Advance(LanguageServerService.DiagnosticsDelay);
+
+        Until(() => seen.Count > 0);
+        Assert.Equal(["new"], seen);
+    }
+
     /** <summary>Every server is shut down when termde exits, also one that waits for its next start.</summary> */
     [Fact]
     public async Task AllAreShutDown()
@@ -362,7 +539,70 @@ public sealed class LanguageServerServiceTests : IAsyncDisposable
     */
     private LanguageServerService Create(IExecutableLocator locator, IProcessStarter starter)
     {
-        return new LanguageServerService(_registry, _buffers, _workspace, locator, starter, _notifications, _events, _loop, _time, NullLogger<LanguageServerService>.Instance);
+        return new LanguageServerService(_registry, _buffers, _workspace, locator, starter, _diagnostics, _notifications, _events, _loop, _time, NullLogger<LanguageServerService>.Instance);
+    }
+
+    /**
+    * <summary>
+    * Has the servers started from now on asked for problems.
+    * </summary>
+    * <param name="depends">Whether the files depend on one another.</param>
+    * <param name="answer">What they answer.</param>
+    */
+    private void Asked(bool depends, Func<JsonNode?, JsonNode?> answer)
+    {
+        _starter.Initialize!["capabilities"]!["diagnosticProvider"] = new JsonObject { ["identifier"] = "py", ["interFileDependencies"] = depends, ["workspaceDiagnostics"] = false };
+        _starter.OnStarted = server => server.Answers["textDocument/diagnostic"] = answer;
+    }
+
+    /** <summary>The files the first server was asked for the problems of, in order.</summary> */
+    private string[] AskedFor()
+    {
+        return [.. _starter.Servers[0].Of("textDocument/diagnostic").Select(sent => Path.GetFileName(DocumentUri.ToPath(sent!["textDocument"]!["uri"]!.ToString())!))];
+    }
+
+    /**
+    * <summary>
+    * Has the first server tell the problems of a file.
+    * </summary>
+    * <param name="name">The file's name.</param>
+    * <param name="version">The number of the text they are of; null to leave it out.</param>
+    * <param name="problems">The problems.</param>
+    * <returns>A task that completes when it has.</returns>
+    */
+    private Task Tell(string name, int? version, params JsonNode?[] problems)
+    {
+        // Written as some servers do: with a character left as it is that termde escapes
+        string uri = $"file://{Path.Combine(_folder, name)}";
+        JsonObject told = new() { ["uri"] = uri, ["diagnostics"] = new JsonArray(problems) };
+        if (version is not null)
+        {
+            told["version"] = version;
+        }
+
+        return _starter.Servers[0].NotifyAsync("textDocument/publishDiagnostics", told);
+    }
+
+    /**
+    * <summary>
+    * A problem as a server writes it.
+    * </summary>
+    * <param name="line">Its line.</param>
+    * <param name="start">The column it starts at.</param>
+    * <param name="end">The column after its last.</param>
+    * <param name="message">What it says.</param>
+    * <param name="severity">The protocol's number for how bad it is.</param>
+    * <returns>The problem.</returns>
+    */
+    private static JsonObject Problem(int line, int start, int end, string message, int severity)
+    {
+        return new JsonObject
+        {
+            ["range"] = new JsonObject { ["start"] = new JsonObject { ["line"] = line, ["character"] = start }, ["end"] = new JsonObject { ["line"] = line, ["character"] = end } },
+            ["message"] = message,
+            ["severity"] = severity,
+            ["code"] = 7,
+        };
     }
 
     /**

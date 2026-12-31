@@ -3,7 +3,7 @@
 * Author: Eric Hooks, 2026
 * Purpose: Runs the language servers the open files need: starts each for a file's project,
 * keeps the files' text the same in it, starts it again when it crashes, and stops it when it
-* is turned off or termde exits.
+* is turned off or termde exits. What they find wrong is in LanguageServerService.Diagnostics.cs.
 */
 
 using System.ComponentModel;
@@ -13,6 +13,7 @@ using Termde.Core.Buffers;
 using Termde.Core.LanguageServers;
 using Termde.Core.Platform.Processes;
 using Termde.Lsp.Protocol;
+using Termde.Sdk.Diagnostics;
 using Termde.Sdk.Events;
 using Termde.Sdk.LanguageServers;
 using Termde.Sdk.Notifications;
@@ -89,6 +90,9 @@ public sealed partial class LanguageServerService : IAsyncDisposable
     /** <summary>Starts them.</summary> */
     private readonly IProcessStarter _starter;
 
+    /** <summary>Takes the problems the servers find.</summary> */
+    private readonly IDiagnostics _diagnostics;
+
     /** <summary>Tells of servers that fail.</summary> */
     private readonly INotificationService _notifications;
 
@@ -128,6 +132,7 @@ public sealed partial class LanguageServerService : IAsyncDisposable
     * <param name="workspace">The folders, and whether they are trusted.</param>
     * <param name="locator">Finds the servers' programs.</param>
     * <param name="starter">Starts them.</param>
+    * <param name="diagnostics">Takes the problems the servers find.</param>
     * <param name="notifications">Tells of servers that fail.</param>
     * <param name="events">Tells of the workspace's changes.</param>
     * <param name="loop">Where everything is done.</param>
@@ -140,6 +145,7 @@ public sealed partial class LanguageServerService : IAsyncDisposable
         IWorkspace workspace,
         IExecutableLocator locator,
         IProcessStarter starter,
+        IDiagnostics diagnostics,
         INotificationService notifications,
         IEventBus events,
         IEditorLoop loop,
@@ -154,6 +160,7 @@ public sealed partial class LanguageServerService : IAsyncDisposable
         _workspace = workspace;
         _locator = locator;
         _starter = starter;
+        _diagnostics = diagnostics;
         _notifications = notifications;
         _loop = loop;
         _time = time;
@@ -274,6 +281,7 @@ public sealed partial class LanguageServerService : IAsyncDisposable
                 foreach (Session session in document.Sessions)
                 {
                     session.Client?.SaveDocument(document.Uri, change.Buffer.Text.Current);
+                    AskForDiagnostics(session, document, TimeSpan.Zero);
                 }
 
                 break;
@@ -371,7 +379,7 @@ public sealed partial class LanguageServerService : IAsyncDisposable
 
         if (document is null)
         {
-            document = new Document(buffer, uri, buffer.FileType.Id);
+            document = new Document(this, buffer, uri, buffer.FileType.Id);
             _documents.Add(buffer, document);
             buffer.Text.Changed += document.OnEdited;
         }
@@ -381,6 +389,7 @@ public sealed partial class LanguageServerService : IAsyncDisposable
         {
             document.Sessions.Remove(session);
             session.Client?.CloseDocument(document.Uri);
+            ForgetDiagnostics(session, document);
         }
 
         foreach (Session session in sessions.Except(document.Sessions).ToArray())
@@ -389,6 +398,7 @@ public sealed partial class LanguageServerService : IAsyncDisposable
             if (session.Client is { } client)
             {
                 client.OpenDocument(document.Uri, document.LanguageId, buffer.Text.Current);
+                AskForDiagnostics(session, document, TimeSpan.Zero);
             }
             else if (session.State is null or LanguageServerState.NotInstalled)
             {
@@ -412,6 +422,7 @@ public sealed partial class LanguageServerService : IAsyncDisposable
             foreach (Session session in document.Sessions)
             {
                 session.Client?.CloseDocument(document.Uri);
+                ForgetDiagnostics(session, document);
             }
         }
     }
@@ -467,7 +478,7 @@ public sealed partial class LanguageServerService : IAsyncDisposable
         LspClient client;
         try
         {
-            client = LspClient.Start(definition, session.RootFolder, _starter, _notifications, _logger);
+            client = LspClient.Start(definition, session.RootFolder, _starter, _notifications, _logger, OnDiagnostics, OnRefresh);
         }
         catch (Exception exception) when (exception is IOException or Win32Exception or UnauthorizedAccessException)
         {
@@ -503,6 +514,8 @@ public sealed partial class LanguageServerService : IAsyncDisposable
             {
                 session.HasRun = true;
                 session.Set(LanguageServerState.Running);
+                session.ReadDiagnosticOptions(client.Capabilities["diagnosticProvider"]);
+                AskForAllDiagnostics(session);
             });
         }
         catch (LanguageServerException exception)
@@ -619,6 +632,7 @@ public sealed partial class LanguageServerService : IAsyncDisposable
     private void Stop(Session session)
     {
         session.StopTimer();
+        ForgetDiagnostics(session);
         if (session.Client is { } client)
         {
             session.Client = null;
@@ -658,17 +672,21 @@ public sealed partial class LanguageServerService : IAsyncDisposable
     * <summary>
     * An open file that has servers.
     * </summary>
+    * <param name="service">What runs them.</param>
     * <param name="buffer">Its buffer.</param>
     * <param name="uri">Its address.</param>
     * <param name="languageId">Its language.</param>
     */
-    private sealed class Document(EditorBuffer buffer, string uri, string languageId)
+    private sealed class Document(LanguageServerService service, EditorBuffer buffer, string uri, string languageId)
     {
         /** <summary>Its buffer.</summary> */
         public EditorBuffer Buffer { get; } = buffer;
 
         /** <summary>Its address.</summary> */
         public string Uri { get; } = uri;
+
+        /** <summary>Its path, which its buffer may have left since.</summary> */
+        public string Path { get; } = buffer.Path!;
 
         /** <summary>Its language.</summary> */
         public string LanguageId { get; } = languageId;
@@ -688,6 +706,7 @@ public sealed partial class LanguageServerService : IAsyncDisposable
             foreach (Session session in Sessions)
             {
                 session.Client?.ChangeDocument(Uri, edit);
+                service.AskForDiagnostics(session, this, DiagnosticsDelay);
             }
         }
     }
@@ -699,7 +718,7 @@ public sealed partial class LanguageServerService : IAsyncDisposable
     * <param name="definition">What describes it.</param>
     * <param name="rootFolder">The project's root folder.</param>
     */
-    private sealed class Session(LanguageServerDefinition definition, string rootFolder)
+    private sealed partial class Session(LanguageServerDefinition definition, string rootFolder)
     {
         /** <summary>What describes it.</summary> */
         public LanguageServerDefinition Definition { get; set; } = definition;

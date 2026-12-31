@@ -169,6 +169,19 @@ public sealed partial class LspClient
 
     /**
     * <summary>
+    * Whether what a server says of a document is of the text it has now.
+    * </summary>
+    * <param name="uri">The document's address.</param>
+    * <param name="version">The number of the text it speaks of; null when it does not say, which is taken as the text now.</param>
+    * <returns>True when it is, or the document is not open.</returns>
+    */
+    public bool IsCurrent(string uri, int? version)
+    {
+        return version is null || !_versions.TryGetValue(uri, out int last) || last == version;
+    }
+
+    /**
+    * <summary>
     * Sends the edits of a batch, which takes no more from now on.
     * </summary>
     * <param name="batch">The batch.</param>

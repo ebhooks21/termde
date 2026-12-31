@@ -30,20 +30,8 @@ namespace Termde.Extensions.Languages.Tests;
 * Tests for the real language servers; those not installed are skipped.
 * </summary>
 */
-public sealed class RealServerTests : IDisposable
+public sealed class RealServerTests : RealServerProject
 {
-    /** <summary>How long a server may take to know its project.</summary> */
-    private static readonly TimeSpan Limit = TimeSpan.FromSeconds(60);
-
-    /** <summary>The project's folder.</summary> */
-    private readonly string _folder = Directory.CreateTempSubdirectory("termde-lang-").FullName;
-
-    /** <inheritdoc/> */
-    public void Dispose()
-    {
-        Directory.Delete(_folder, recursive: true);
-    }
-
     /**
     * <summary>
     * A server finds the definition of a name in the project's other file. The file asked
@@ -74,9 +62,9 @@ public sealed class RealServerTests : IDisposable
         string path = Write(shown);
         string text = shown[(shown.IndexOf('\n', StringComparison.Ordinal) + 1)..];
 
-        Assert.Equal(_folder, ProjectRoot.Find(path, definition.RootMarkers, []));
+        Assert.Equal(ProjectFolder, ProjectRoot.Find(path, definition.RootMarkers, []));
         NotificationService notifications = new(new EventBus(NullLogger<EventBus>.Instance), TimeProvider.System, NullLogger<NotificationService>.Instance);
-        await using LspClient client = LspClient.Start(definition, _folder, runner, notifications, NullLogger.Instance);
+        await using LspClient client = LspClient.Start(definition, ProjectFolder, runner, notifications, NullLogger.Instance);
         try
         {
             await client.Ready.WaitAsync(Limit, cancel);
@@ -121,31 +109,5 @@ public sealed class RealServerTests : IDisposable
         Assert.Equal(0, await client.Ended);
     }
 
-    /**
-    * <summary>
-    * Lists the servers of the extensions.
-    * </summary>
-    * <returns>The definitions.</returns>
-    */
-    private static IEnumerable<LanguageServerDefinition> Definitions()
-    {
-        ILanguageServerContributor[] extensions = [new CppExtension(null!, null!), new CSharpExtension(), new GoExtension(), new PythonExtension(), new RustExtension(null!, null!), new TypeScriptExtension()];
-        return extensions.SelectMany(extension => extension.GetLanguageServers());
-    }
 
-    /**
-    * <summary>
-    * Writes a file of the project, without the mark for the edit.
-    * </summary>
-    * <param name="file">Its path in the project, a line break, and its text.</param>
-    * <returns>Its full path.</returns>
-    */
-    private string Write(string file)
-    {
-        int end = file.IndexOf('\n', StringComparison.Ordinal);
-        string path = Path.Combine(_folder, file[..end]);
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        File.WriteAllText(path, file[(end + 1)..].Replace("$", string.Empty, StringComparison.Ordinal));
-        return path;
-    }
 }
