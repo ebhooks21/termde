@@ -36,7 +36,13 @@ using Termde.Core.Views;
 using Termde.Core.Vim;
 using Termde.Core.Workspaces;
 using Termde.Core;
+using Termde.Extensions.Cpp;
+using Termde.Extensions.CSharp;
 using Termde.Extensions.FileFinder;
+using Termde.Extensions.Go;
+using Termde.Extensions.Python;
+using Termde.Extensions.Rust;
+using Termde.Extensions.TypeScript;
 using Termde.Sdk.Commands;
 using Termde.Lsp;
 using Termde.Sdk.Configuration;
@@ -242,6 +248,12 @@ internal static class TermdeHost
     {
         // termde's built-in extensions, registered as extensions only: the host adds what they bring while they are on
         services.AddSingleton<IExtension, FileFinderExtension>();
+        services.AddSingleton<IExtension, CppExtension>();
+        services.AddSingleton<IExtension, CSharpExtension>();
+        services.AddSingleton<IExtension, GoExtension>();
+        services.AddSingleton<IExtension, PythonExtension>();
+        services.AddSingleton<IExtension, RustExtension>();
+        services.AddSingleton<IExtension, TypeScriptExtension>();
 
         services.AddSingleton<ExtensionHost>();
         services.AddSingleton<ISettingContributor>(services => services.GetRequiredService<ExtensionHost>());
@@ -462,6 +474,7 @@ internal static class TermdeHost
         services.AddSingleton<ILanguageServerContributor>(services => services.GetRequiredService<ExtensionHost>());
         services.AddSingleton(services => new LanguageServerRegistry(services.GetServices<ILanguageServerContributor>, services.GetRequiredService<IEventBus>()));
         services.AddSingleton<LanguageServerService>();
+        services.AddSingleton<ILanguageServers, ShownLanguageServers>();
         services.AddSingleton<LanguageServerCommands>();
         services.AddSingleton<ICommandContributor>(services => services.GetRequiredService<LanguageServerCommands>());
         services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<LanguageServerCommands>());

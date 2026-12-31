@@ -22,7 +22,13 @@ Purpose: The termde executable: the entry point that wires the core, the fronten
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\extensions\Termde.Extensions.Cpp\Termde.Extensions.Cpp.csproj" />
+    <ProjectReference Include="..\..\extensions\Termde.Extensions.CSharp\Termde.Extensions.CSharp.csproj" />
     <ProjectReference Include="..\..\extensions\Termde.Extensions.FileFinder\Termde.Extensions.FileFinder.csproj" />
+    <ProjectReference Include="..\..\extensions\Termde.Extensions.Go\Termde.Extensions.Go.csproj" />
+    <ProjectReference Include="..\..\extensions\Termde.Extensions.Python\Termde.Extensions.Python.csproj" />
+    <ProjectReference Include="..\..\extensions\Termde.Extensions.Rust\Termde.Extensions.Rust.csproj" />
+    <ProjectReference Include="..\..\extensions\Termde.Extensions.TypeScript\Termde.Extensions.TypeScript.csproj" />
     <ProjectReference Include="..\Termde.Core\Termde.Core.csproj" />
     <ProjectReference Include="..\Termde.Lsp\Termde.Lsp.csproj" />
     <ProjectReference Include="..\Termde.Sdk\Termde.Sdk.csproj" />

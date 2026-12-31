@@ -1936,6 +1936,19 @@ if started(t, "language servers"):
     left = subprocess.run(["pgrep", "-f", os.path.join(t.workspace, "server.py")], capture_output=True, text=True).stdout
     report("no server is left", left == "", left)
 
+if shutil.which("clangd"):
+    print("=== language servers: C with clangd ===")
+    t = Termde(cols=110, rows=30, files={"lib.c": "int lib(void) { return 1; }\n"}, setup={"lib.h": "int lib(void);\n"})
+    if started(t, "C"):
+        t.send(b"\x10")
+        t.wait_for_screen(lambda s: "Command Palette" in s.text() or "Type a command" in s.text())
+        t.send(b"switch between header")
+        t.wait_for_screen(lambda s: "Switch Between Header and Source" in s.text())
+        t.send(b"\r")
+        report("clangd, known without any configuration, opens a source's header", t.wait_for_screen(lambda s: "int lib(void);" in s.text() and "return 1" not in s.text(), timeout=20))
+        t.send(b"\x11")
+        report("Ctrl+Q exits with 0", t.wait_exit() == 0)
+
 print("=== input: the kitty keyboard protocol ===")
 t = Termde(args=("--log-level", "debug"), config="""
 [[keys.bindings]]

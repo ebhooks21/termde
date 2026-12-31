@@ -77,10 +77,8 @@ internal sealed class LspConnection : IDisposable
     {
         try
         {
-            JsonElement? answer = parameters is null
-                ? await _rpc.InvokeWithCancellationAsync<JsonElement?>(method, arguments: null, cancellationToken).ConfigureAwait(false)
-                : await _rpc.InvokeWithParameterObjectAsync<JsonElement?>(method, parameters, cancellationToken).ConfigureAwait(false);
-            return ToNode(answer);
+            // For null this leaves params out; StreamJsonRpc's other calls send [], which strict servers refuse (findings/0069)
+            return ToNode(await _rpc.InvokeWithParameterObjectAsync<JsonElement?>(method, parameters, cancellationToken).ConfigureAwait(false));
         }
         catch (RemoteRpcException exception)
         {
@@ -105,8 +103,7 @@ internal sealed class LspConnection : IDisposable
     {
         try
         {
-            Task sent = parameters is null ? _rpc.NotifyAsync(method) : _rpc.NotifyWithParameterObjectAsync(method, parameters);
-            await sent.ConfigureAwait(false);
+            await _rpc.NotifyWithParameterObjectAsync(method, parameters).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is ObjectDisposedException or IOException or ConnectionLostException)
         {

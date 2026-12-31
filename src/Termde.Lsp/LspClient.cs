@@ -213,7 +213,15 @@ public sealed partial class LspClient : ILanguageServer, IAsyncDisposable
             using CancellationTokenSource limit = new(StopLimit);
             try
             {
-                await RequestAsync("shutdown", null, limit.Token).ConfigureAwait(false);
+                try
+                {
+                    await RequestAsync("shutdown", null, limit.Token).ConfigureAwait(false);
+                }
+                catch (LanguageServerException exception) when (exception.Code != LanguageServerException.NotRunning)
+                {
+                    LogDidNotShutDown(Definition.Id);
+                }
+
                 Notify("exit");
                 await _process.Exited.WaitAsync(limit.Token).ConfigureAwait(false);
             }

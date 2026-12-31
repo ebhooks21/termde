@@ -5,6 +5,7 @@
 */
 
 using System.Text.Json.Nodes;
+using Termde.Sdk.Commands;
 
 namespace Termde.Sdk.LanguageServers;
 
@@ -61,10 +62,11 @@ public interface ILanguageServer
 
 /**
 * <summary>
-* A request to a language server that failed.
+* A request to a language server that failed. In a command it needs no catching: the user is
+* shown its message.
 * </summary>
 */
-public sealed class LanguageServerException : Exception
+public sealed class LanguageServerException : CommandException
 {
     /** <summary>The code of a request sent to a server that is not running, which no server uses.</summary> */
     public const int NotRunning = 0;

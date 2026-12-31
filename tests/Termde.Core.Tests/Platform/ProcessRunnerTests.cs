@@ -6,6 +6,7 @@
 * that stop the whole process tree, and running without a controlling terminal.
 */
 
+using System.Diagnostics;
 using System.Globalization;
 using Microsoft.Extensions.Logging.Abstractions;
 using Termde.Core.Platform.Processes;
@@ -94,7 +95,15 @@ public sealed class ProcessRunnerTests
         await process.DisposeAsync();
 
         Assert.True(process.Exited.IsCompleted);
-        Assert.False(Directory.Exists($"/proc/{child}") && !File.ReadAllText($"/proc/{child}/stat").Contains(" Z ", StringComparison.Ordinal));
+
+        // The child is killed with it, but may be gone some milliseconds after it
+        long stopped = Stopwatch.GetTimestamp();
+        while (IsRunning(child))
+        {
+            Assert.True(Stopwatch.GetElapsedTime(stopped) < Quick, "What the program started still runs.");
+            await Task.Delay(1, TestContext.Current.CancellationToken);
+        }
+
         Assert.Throws<FileNotFoundException>(() => _runner.Start(new ProcessRequest { FileName = "termde-no-such-program" }, _ => { }));
         Assert.Throws<DirectoryNotFoundException>(() => _runner.Start(new ProcessRequest { FileName = "sh", WorkingDirectory = "/no/such/folder" }, _ => { }));
     }
@@ -423,5 +432,25 @@ public sealed class ProcessRunnerTests
         }
 
         return false;
+    }
+
+    /**
+    * <summary>
+    * Whether a process runs, which one that has ended and waits for its parent does not.
+    * </summary>
+    * <param name="id">The process.</param>
+    * <returns>True while it runs.</returns>
+    */
+    private static bool IsRunning(int id)
+    {
+        try
+        {
+            return !File.ReadAllText($"/proc/{id}/stat").Contains(" Z ", StringComparison.Ordinal);
+        }
+        catch (IOException)
+        {
+            // It is gone, perhaps while it was read
+            return false;
+        }
     }
 }

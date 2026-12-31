@@ -211,7 +211,7 @@ public sealed class LspClientTests : IAsyncDisposable
 
         Assert.Equal((-32801, "content modified"), (refused.Code, refused.Message));
         Assert.Null(await client.RequestAsync("test/nothing", null, TestContext.Current.CancellationToken));
-        Assert.All(Server.Received.Where(message => message["method"]?.ToString() == "test/nothing"), message => Assert.True(message["params"] is null or JsonArray { Count: 0 }));
+        Assert.All(Server.Received.Where(message => message["method"]?.ToString() == "test/nothing"), message => Assert.False(message.ContainsKey("params")));
     }
 
     /** <summary>A request taken back is taken back in the server too.</summary> */

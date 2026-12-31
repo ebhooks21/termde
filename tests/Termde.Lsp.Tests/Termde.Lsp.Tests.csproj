@@ -2,8 +2,7 @@
 Termde.Lsp.Tests.csproj
 Author: Eric Hooks, 2026
 Purpose: Tests for the language server client: against a server the tests play themselves,
-         which reads and writes the protocol's bytes on its own, and against the real servers
-         that are installed.
+         which reads and writes the protocol's bytes on its own.
 -->
 <Project Sdk="Microsoft.NET.Sdk">
 

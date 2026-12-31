@@ -1,16 +1,44 @@
 # Language servers
-A language server is a program that knows a language: it finds mistakes, completes names, and goes to definitions. termde talks to the servers installed on your system with the Language Server Protocol (LSP) 3.17. So far it starts them, keeps your files' text the same in them, and stops them. Showing what they find comes with the rest of Phase 9 of the [plan](../plan.md), as do the servers termde knows from the start; until then you add your own.
+A language server is a program that knows a language: it finds mistakes, completes names, and goes to definitions. termde talks to the servers installed on your system with the Language Server Protocol (LSP) 3.17. So far it starts them, keeps your files' text the same in them, and stops them. Showing what they find comes with the rest of Phase 9 of the [plan](../plan.md).
+
+## The languages built in
+Open a file of one of these languages, and its server starts if it is installed. There is nothing to configure.
+
+| Language | Server (its id) | To install it |
+|---|---|---|
+| C and C++ | clangd (`clangd`) | Your system's package: `clangd`, `clang`, or `clang-tools` |
+| C# | Microsoft's Roslyn server (`roslyn-language-server`) | `dotnet tool install --global roslyn-language-server --prerelease` |
+| Go | gopls (`gopls`) | `go install golang.org/x/tools/gopls@latest` |
+| Python | Pyright (`pyright`) | `npm install --global pyright` |
+| Rust | rust-analyzer (`rust-analyzer`) | `rustup component add rust-analyzer` |
+| TypeScript and JavaScript | typescript-language-server (`typescript-language-server`) | `npm install --global typescript-language-server typescript` |
+
+The program must be in `PATH`: .NET puts its tools in `~/.dotnet/tools`, and Go in `~/go/bin`. termde never installs anything itself.
+
+- **C and C++:** clangd learns how your files are compiled from a `compile_commands.json`, which CMake writes with `-DCMAKE_EXPORT_COMPILE_COMMANDS=ON`, or from a `compile_flags.txt`. **Switch Between Header and Source** in the command palette (`:Cpp switchHeaderSource`) opens the other file of the pair.
+- **Python:** Pyright uses the `python` in `PATH`. Start termde with your virtual environment active, or name it in `pyproject.toml` or `pyrightconfig.json` (`venvPath` and `venv`).
+- **Rust:** **Open Cargo.toml** (`:Rust openCargoToml`) opens that of the crate the file is in, and **Reload the Cargo Workspace** (`:Rust reloadWorkspace`) has the server read the project again.
+- **C#:** csharp-ls works too, in place of Roslyn's. Its newest version needs the newest .NET SDK. To use it:
+
+    ```toml
+    [language-servers.roslyn-language-server]
+    name = "csharp-ls"
+    command = "csharp-ls"
+    arguments = []
+    ```
+
+Each language is an extension, which a setting turns off with its server and commands: `extensions.cpp.enabled`, `extensions.csharp.enabled`, `extensions.go.enabled`, `extensions.python.enabled`, `extensions.rust.enabled`, and `extensions.typescript.enabled`. The language's colors, indentation, and file type stay.
 
 ## Adding a server
 A table in `config.toml` ([configuration.md](configuration.md)) adds a server:
 
 ```toml
-[language-servers.clangd]
-command = "clangd"
-languages = ["c", "cpp"]
+[language-servers.lua]
+command = "lua-language-server"
+languages = ["lua"]
 ```
 
-Open a C file, and `clangd` starts. The table's name is the server's id: lowercase words joined by `-`.
+Open a Lua file, and the server starts. The table's name is the server's id: lowercase words joined by `-`.
 
 | Field | What it is |
 |---|---|
@@ -34,7 +62,7 @@ Changes apply when the file is saved. New settings are told to the server while 
 
 - A server that is **not installed** is never an error: its files have syntax highlighting only. termde looks for it again each time one of its files is opened.
 - One that **crashes** is started again after 1 second, then 2, 4, and 8. After five crashes, with less than three minutes between a start and a crash, termde says so and leaves it stopped until you start it.
-- One that **never ran** is not tried again: termde shows the last line it wrote about why.
+- One that **never ran** is not tried again: termde shows the last line it wrote about why, and how to install it. `rust-analyzer` does this when only rustup is installed: rustup puts a program of that name in `PATH` before the component is there.
 - **Large files** (`files.large-file-size`) and files without a name are not given to servers.
 
 What a server says goes to the log file with `--log-level debug`; its warnings and errors for you are shown as notifications.
@@ -45,7 +73,7 @@ What a server says goes to the log file with `--log-level debug`; its warnings a
 One server runs for each project, in its root folder. That is the nearest folder above the file with the first of the `root-markers` that is found at all: with `["*.sln", "*.csproj"]`, the solution's folder wins over a project's nearer one. In a workspace's folder the search stops at that folder, which is the root when no marker is found. A file outside, such as a library's header, goes to a server that runs already, if it is in no project of its own.
 
 ## How it works
-- **`Termde.Sdk/LanguageServers`** has the contract: `LanguageServerDefinition`, which `ILanguageServerContributor` provides. An extension that implements it has its servers known while it is on. A definition can bring `Handlers` for requests and notifications only its server sends, which get an `ILanguageServer` to send others with.
+- **`Termde.Sdk/LanguageServers`** has the contract: `LanguageServerDefinition`, which `ILanguageServerContributor` provides. An extension that implements it has its servers known while it is on. Each language built in is one, in a project of its own under `extensions/` that refers only to the SDK. Its commands find the server of the file shown with `ILanguageServers`. A definition can bring `Handlers` for requests and notifications only its server sends, which get an `ILanguageServer` to send others with.
 - **`LanguageServerRegistry`** (`Termde.Core/LanguageServers`) puts the layers together: contributed, the user's, and the workspace's. `ConfigurationReader` reads the tables.
 - **`Termde.Lsp`** is the client. It knows no language.
     - `LanguageServerService` follows the open buffers and the registry on the editor's loop, and holds one session for each server and root folder, through its starts and crashes.
@@ -55,4 +83,4 @@ One server runs for each project, in its root folder. That is the nearest folder
     - `LspConnection` is the only class that uses [StreamJsonRpc](https://github.com/microsoft/vs-streamjsonrpc), for JSON-RPC and its framing. The messages are termde's own types, or JSON where a feature reads only a part. The OmniSharp client library was the other choice: it brings its own hosting, dependency injection, and types for the whole protocol.
 - **`IProcessStarter`** (`Termde.Core/Platform/Processes`) starts programs termde keeps talking to, detached from the terminal as all others are.
 
-`tests/Termde.Lsp.Tests` plays a server that reads and writes the protocol's bytes itself, and also runs `clangd`, `typescript-language-server`, and `rust-analyzer` when they are installed. Left for later: telling servers of files changed on disk outside termde (`workspace/didChangeWatchedFiles`), which those that need it do themselves when a client does not.
+`tests/Termde.Lsp.Tests` plays a server that reads and writes the protocol's bytes itself, and `tests/Termde.Extensions.Languages.Tests` runs each built-in language's real server, when it is installed, on a project of two files. Left for later: telling servers of files changed on disk outside termde (`workspace/didChangeWatchedFiles`), which those that need it do themselves when a client does not.
