@@ -31,6 +31,8 @@ A built-in feature provides its default bindings through an `IKeyBindingContribu
 ## Presets
 The setting `keys.preset` chooses the bindings of the `Preset` layer: `standard`, the default, for conventional editing keys, or `vim` for Vim mode ([vim-mode.md](vim-mode.md) has its keys and its conditions, such as `vimState == insert`). A built-in feature gives its bindings for each preset through an `IPresetKeyBindingContributor` (`Termde.Sdk/Keymaps`, with the names in `KeymapPresets`), and `PresetLayer` (`Termde.Core/Keymaps`) fills the layer with every contributor's bindings for the preset chosen: when the host starts, right after the default layer (which `DefaultLayer` fills), and again whenever the setting changes in a configuration file. An extension's bindings come after the built-in features' in each layer, so they win over them for the same keys, and both layers are filled again when an extension is turned on or off, so its bindings come and go with it ([file-finder.md](file-finder.md#built-as-an-extension)). The user's own bindings stay above it.
 
+`f8`, `shift+f8`, `ctrl+k m`, and `ctrl+k i` go through the problems language servers find, in either preset ([language-servers.md](language-servers.md#the-problems-they-find)).
+
 Both bind `f3`, `shift+f3`, `ctrl+s`, `ctrl+k p`, and `ctrl+v` in text fields. The standard preset binds:
 
 | Keys | What they do |
