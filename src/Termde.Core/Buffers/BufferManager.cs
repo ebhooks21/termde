@@ -287,6 +287,7 @@ public sealed partial class BufferManager : IDisposable
     * </summary>
     * <param name="buffer">The buffer.</param>
     * <param name="overwrite">Whether to save over changes made on disk since it was read or saved.</param>
+    * <param name="evenReadOnly">Whether to replace the file when it is read-only, which it stays.</param>
     * <param name="cancellationToken">Stops waiting for an earlier save.</param>
     * <returns>A task that completes when the file is saved.</returns>
     * <exception cref="InvalidOperationException">The buffer is untitled; save it with <see cref="SaveAsAsync"/>.</exception>
@@ -295,12 +296,12 @@ public sealed partial class BufferManager : IDisposable
     * <exception cref="UnauthorizedAccessException">The file is read-only.</exception>
     * <exception cref="IOException">The file cannot be written.</exception>
     */
-    public async Task SaveAsync(EditorBuffer buffer, bool overwrite = false, CancellationToken cancellationToken = default)
+    public async Task SaveAsync(EditorBuffer buffer, bool overwrite = false, bool evenReadOnly = false, CancellationToken cancellationToken = default)
     {
         CheckOpen(buffer);
         FileProperties before = FileProperties.Of(buffer);
         FollowSaveSettings(buffer);
-        await buffer.File.SaveAsync(overwrite, cancellationToken);
+        await buffer.File.SaveAsync(overwrite, evenReadOnly, cancellationToken);
         LogSaved(buffer.Id, buffer.Path!);
         SetDiskState(buffer, DiskState.InSync);
         RaiseIfChanged(buffer, before);

@@ -66,7 +66,8 @@ One save runs at a time; a second waits for the first. `HoldAsync()` takes the s
 - The contents go to a temporary file beside the old one (`.name.termde-1a2b3c4d.tmp`), flushed to the disk, which then replaces the old file in one rename. A crash, a full disk, or a failed write leaves the old file as it was, and the temporary file is deleted.
 - The replacement keeps the file's permissions, and on Linux its owner and group.
 - A symbolic link is followed: the file it leads to is replaced, and the link stays a link.
-- A read-only file is refused with `UnauthorizedAccessException`, even when its folder could be written, because a rename needs only the folder's permission (`findings/0025`).
+- A read-only file is refused with `UnauthorizedAccessException`, even when its folder could be written, because a rename needs only the folder's permission (`findings/0025`). `SaveAsync(evenReadOnly: true)`, as Vim's `:w!` does, replaces it all the same, and it stays read-only.
+- `WriteCopyAsync` writes the text, or some of its lines, to another file with the same encoding and line endings; the file and its state stay as they are.
 - The file is written in place instead when:
   - it has other hard links, which a replacement would part from it;
   - its owner cannot be kept, as when saving another user's file you may write;

@@ -296,7 +296,7 @@ public sealed class TextFileTests : IDisposable
         Assert.Equal("a.txt changed on disk since it was opened or saved; reload it, or save again to overwrite the changes.", exception.Message);
         Assert.Equal("someone else's", File.ReadAllText(path));
 
-        await file.SaveAsync(overwrite: true, TestContext.Current.CancellationToken);
+        await file.SaveAsync(overwrite: true, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal("mine", File.ReadAllText(path));
         Assert.Equal(DiskChange.None, file.CheckDisk());
     }
