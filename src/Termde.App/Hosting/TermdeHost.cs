@@ -142,7 +142,9 @@ internal static class TermdeHost
     private static void AddPlatformServices(IServiceCollection services)
     {
         services.AddSingleton<IExecutableLocator, PathExecutableLocator>();
-        services.AddSingleton<IProcessRunner, ProcessRunner>();
+        services.AddSingleton<ProcessRunner>();
+        services.AddSingleton<IProcessRunner>(services => services.GetRequiredService<ProcessRunner>());
+        services.AddSingleton<IProcessStarter>(services => services.GetRequiredService<ProcessRunner>());
         services.AddSingleton<IShell>(CreateShell);
         services.AddSingleton(services => CommandClipboard.Detect(
             Environment.GetEnvironmentVariable,

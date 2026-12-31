@@ -255,7 +255,7 @@ public sealed class BufferManagerTests : IDisposable
         await _manager.SaveAsync(buffer, cancellationToken: TestContext.Current.CancellationToken);
         _manager.Close(buffer);
 
-        Assert.Equal(["1 Opened", "1 ModifiedChanged", "1 ModifiedChanged", "1 ModifiedChanged", "1 ModifiedChanged", "1 Closed"], _changes);
+        Assert.Equal(["1 Opened", "1 ModifiedChanged", "1 ModifiedChanged", "1 ModifiedChanged", "1 ModifiedChanged", "1 Saved", "1 Closed"], _changes);
     }
 
     /**
@@ -305,7 +305,7 @@ public sealed class BufferManagerTests : IDisposable
 
         Assert.Equal("first.txt", untitled.Name);
         Assert.Same(untitled, _manager.Find(first));
-        Assert.Equal(["1 ModifiedChanged", "1 PathChanged"], _changes);
+        Assert.Equal(["1 ModifiedChanged", "1 PathChanged", "1 Saved"], _changes);
 
         string second = Path.Combine(_folder, "second.txt");
         await _manager.SaveAsAsync(untitled, second, cancel);

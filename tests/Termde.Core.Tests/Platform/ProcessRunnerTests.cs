@@ -54,6 +54,53 @@ public sealed class ProcessRunnerTests
 
     /**
     * <summary>
+    * A program that runs on is written to and read from, its standard error comes in lines,
+    * and it ends by itself when its input does.
+    * </summary>
+    * <returns>A task that completes when the test is done.</returns>
+    */
+    [Fact]
+    public async Task AProgramIsTalkedTo()
+    {
+        TaskCompletionSource<string> error = new();
+        ProcessRequest request = new() { FileName = "sh", Arguments = ["-c", "echo ready >&2; cat; exit 4"], WorkingDirectory = "/" };
+        await using IRunningProcess process = _runner.Start(request, error.SetResult);
+        byte[] answer = new byte[3];
+        await process.Input.WriteAsync("abc"u8.ToArray(), TestContext.Current.CancellationToken);
+        await process.Input.FlushAsync(TestContext.Current.CancellationToken);
+        await process.Output.ReadExactlyAsync(answer, TestContext.Current.CancellationToken);
+
+        Assert.Equal("abc"u8.ToArray(), answer);
+        Assert.Equal("ready", await error.Task.WaitAsync(Quick, TestContext.Current.CancellationToken));
+        Assert.False(process.Exited.IsCompleted);
+
+        process.Input.Close();
+        Assert.Equal(4, await process.Exited.WaitAsync(Quick, TestContext.Current.CancellationToken));
+    }
+
+    /**
+    * <summary>
+    * Disposing of a program stops it, with what it started; one that cannot start says so.
+    * </summary>
+    * <returns>A task that completes when the test is done.</returns>
+    */
+    [Fact]
+    public async Task ADisposedProgramIsStopped()
+    {
+        IRunningProcess process = _runner.Start(new ProcessRequest { FileName = "sh", Arguments = ["-c", "sleep 60 & echo $!; wait"] }, _ => { });
+        using StreamReader reader = new(process.Output);
+        int child = int.Parse((await reader.ReadLineAsync(TestContext.Current.CancellationToken))!, CultureInfo.InvariantCulture);
+
+        await process.DisposeAsync();
+
+        Assert.True(process.Exited.IsCompleted);
+        Assert.False(Directory.Exists($"/proc/{child}") && !File.ReadAllText($"/proc/{child}/stat").Contains(" Z ", StringComparison.Ordinal));
+        Assert.Throws<FileNotFoundException>(() => _runner.Start(new ProcessRequest { FileName = "termde-no-such-program" }, _ => { }));
+        Assert.Throws<DirectoryNotFoundException>(() => _runner.Start(new ProcessRequest { FileName = "sh", WorkingDirectory = "/no/such/folder" }, _ => { }));
+    }
+
+    /**
+    * <summary>
     * Standard input receives the given text, and a megabyte passes through cat without a
     * deadlock between writing input and reading output.
     * </summary>

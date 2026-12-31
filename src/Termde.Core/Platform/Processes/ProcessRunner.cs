@@ -3,7 +3,8 @@
 * Author: Eric Hooks, 2026
 * Purpose: Runs external programs for termde with .NET's Process class: output captured or
 * streamed line by line, standard input written or closed, cancellation and timeouts that
-* stop the whole process tree, and (on Linux) no controlling terminal for the program.
+* stop the whole process tree, and (on Linux) no controlling terminal for the program. Also
+* starts programs termde keeps talking to.
 */
 
 using System.ComponentModel;
@@ -16,7 +17,7 @@ namespace Termde.Core.Platform.Processes;
 
 /**
 * <summary>
-* <see cref="IProcessRunner"/> built on <see cref="Process"/>.
+* <see cref="IProcessRunner"/> and <see cref="IProcessStarter"/> built on <see cref="Process"/>.
 * <para>
 * On Linux every program is started through setsid(1), which gives it a session of its own
 * without a controlling terminal. Without that, a program could still open /dev/tty
@@ -28,7 +29,7 @@ namespace Termde.Core.Platform.Processes;
 * </para>
 * </summary>
 */
-public sealed partial class ProcessRunner : IProcessRunner
+public sealed partial class ProcessRunner : IProcessRunner, IProcessStarter
 {
     /**
     * <summary>
@@ -81,6 +82,42 @@ public sealed partial class ProcessRunner : IProcessRunner
         return RunCoreAsync(request, onOutput, cancellationToken);
     }
 
+    /** <inheritdoc/> */
+    public IRunningProcess Start(ProcessRequest request, Action<string> onErrorLine)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(onErrorLine);
+        Process process = new() { StartInfo = CreateStartInfo(request, Locate(request)) };
+        try
+        {
+            process.Start();
+        }
+        catch
+        {
+            process.Dispose();
+            throw;
+        }
+
+        LogStarted(request, process.Id);
+        return new RunningProcess(this, process, request, onErrorLine);
+    }
+
+    /**
+    * <summary>
+    * Finds a request's program, and checks its working directory.
+    * </summary>
+    * <param name="request">What to run.</param>
+    * <returns>The program's full path.</returns>
+    */
+    private string Locate(ProcessRequest request)
+    {
+        string program = _locator.Find(request.FileName)
+            ?? throw new FileNotFoundException($"Program not found: {request.FileName}", request.FileName);
+        return request.WorkingDirectory is null || Directory.Exists(request.WorkingDirectory)
+            ? program
+            : throw new DirectoryNotFoundException($"Working directory not found: {request.WorkingDirectory}");
+    }
+
     /**
     * <summary>
     * Runs a program: starts it, feeds its input, reads its output (capturing it, or
@@ -97,13 +134,7 @@ public sealed partial class ProcessRunner : IProcessRunner
         ArgumentNullException.ThrowIfNull(request);
         cancellationToken.ThrowIfCancellationRequested();
 
-        string program = _locator.Find(request.FileName)
-            ?? throw new FileNotFoundException($"Program not found: {request.FileName}", request.FileName);
-        if (request.WorkingDirectory is not null && !Directory.Exists(request.WorkingDirectory))
-        {
-            throw new DirectoryNotFoundException($"Working directory not found: {request.WorkingDirectory}");
-        }
-
+        string program = Locate(request);
         using Process process = new() { StartInfo = CreateStartInfo(request, program) };
         using CancellationTokenSource timeout = new();
         using CancellationTokenSource stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
@@ -434,6 +465,126 @@ public sealed partial class ProcessRunner : IProcessRunner
     /** <summary>Logs that setsid is missing.</summary> */
     [LoggerMessage(Level = LogLevel.Warning, Message = "setsid was not found: external programs keep termde's controlling terminal and could draw on the screen")]
     private partial void LogNoSetsid();
+
+    /**
+    * <summary>
+    * A program that runs on, whose standard error is read in the background.
+    * </summary>
+    */
+    private sealed class RunningProcess : IRunningProcess
+    {
+        /** <summary>Stops it and logs.</summary> */
+        private readonly ProcessRunner _runner;
+
+        /** <summary>The process.</summary> */
+        private readonly Process _process;
+
+        /** <summary>What was run, for the log.</summary> */
+        private readonly ProcessRequest _request;
+
+        /** <summary>Completes when its standard error has ended.</summary> */
+        private readonly Task _errors;
+
+        /** <summary>Whether it was disposed of.</summary> */
+        private int _disposed;
+
+        /**
+        * <summary>
+        * Follows a started program.
+        * </summary>
+        * <param name="runner">Stops it and logs.</param>
+        * <param name="process">The process.</param>
+        * <param name="request">What was run.</param>
+        * <param name="onErrorLine">Takes each line of its standard error.</param>
+        */
+        public RunningProcess(ProcessRunner runner, Process process, ProcessRequest request, Action<string> onErrorLine)
+        {
+            _runner = runner;
+            _process = process;
+            _request = request;
+            Id = process.Id;
+            Input = process.StandardInput.BaseStream;
+            Output = process.StandardOutput.BaseStream;
+            _errors = ReadErrorsAsync(process.StandardError, onErrorLine);
+            Exited = WaitAsync();
+        }
+
+        /** <inheritdoc/> */
+        public int Id { get; }
+
+        /** <inheritdoc/> */
+        public Stream Input { get; }
+
+        /** <inheritdoc/> */
+        public Stream Output { get; }
+
+        /** <inheritdoc/> */
+        public Task<int> Exited { get; }
+
+        /** <inheritdoc/> */
+        public async ValueTask DisposeAsync()
+        {
+            if (Interlocked.Exchange(ref _disposed, 1) != 0)
+            {
+                return;
+            }
+
+            if (!Exited.IsCompleted)
+            {
+                await _runner.StopAsync(_process, _request).ConfigureAwait(false);
+            }
+
+            // Something it started may hold its error output open
+            await Task.WhenAny(_errors, Task.Delay(OutputDrainTimeout)).ConfigureAwait(false);
+            _process.Dispose();
+        }
+
+        /**
+        * <summary>
+        * Waits for the exit.
+        * </summary>
+        * <returns>The exit code; -1 when the program was given up on.</returns>
+        */
+        private async Task<int> WaitAsync()
+        {
+            long started = Stopwatch.GetTimestamp();
+            try
+            {
+                await _process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
+                int code = _process.ExitCode;
+                _runner.LogExited(_request, code, Stopwatch.GetElapsedTime(started));
+                return code;
+            }
+            catch (InvalidOperationException)
+            {
+                // It did not exit after being stopped, and was disposed of
+                return -1;
+            }
+        }
+
+        /**
+        * <summary>
+        * Reads the standard error to its end.
+        * </summary>
+        * <param name="reader">The standard error.</param>
+        * <param name="onErrorLine">Takes each line.</param>
+        * <returns>A task that completes at its end.</returns>
+        */
+        private static async Task ReadErrorsAsync(StreamReader reader, Action<string> onErrorLine)
+        {
+            try
+            {
+                while (await reader.ReadLineAsync().ConfigureAwait(false) is { } line)
+                {
+                    onErrorLine(line);
+                }
+            }
+            catch (Exception exception) when (exception is IOException or ObjectDisposedException)
+            {
+                // The program was stopped and disposed of
+            }
+        }
+    }
 
     /**
     * <summary>
