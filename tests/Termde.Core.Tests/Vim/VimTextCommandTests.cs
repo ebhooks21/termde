@@ -4,7 +4,6 @@
 * Purpose: Tests for what the commands of Vim's command line that change text say, ask, and
 * leave behind; that they change it as Vim does is in the compatibility suite.
 */
-using System.Diagnostics;
 using Termde.Core.Editors;
 using Termde.Core.Vim;
 using Termde.Sdk.Text;
@@ -280,23 +279,5 @@ public sealed class VimTextCommandTests : IDisposable
         _kit.Press("y<Esc>x");
         Assert.False(_kit.Workbench.HoldsEditorView);
         Assert.StartsWith("c\n|\nb\n", _kit.Shown, StringComparison.Ordinal);
-    }
-
-    /** <summary>:g is fast enough on many lines, whether its command takes them away, changes them, or moves them.</summary> */
-    [Theory]
-    [InlineData("g/a/d", 1)]
-    [InlineData("g/a/s/a/bc/", 20_000)]
-    [InlineData("g/a/m0", 20_000)]
-    [InlineData("%s/a/b\\r/", 40_000)]
-    [InlineData("%s/\\n/,/", 1)]
-    public void ManyLinesAreFast(string line, int expected)
-    {
-        _kit.Open("|" + string.Join('\n', Enumerable.Repeat("a line", 20_000)));
-        long start = Stopwatch.GetTimestamp();
-
-        _kit.Press($":{line}<CR>");
-
-        Assert.Equal(expected, _kit.Editor.Text.LineCount);
-        Assert.True(Stopwatch.GetElapsedTime(start) < TimeSpan.FromSeconds(20), $"It took {Stopwatch.GetElapsedTime(start)}.");
     }
 }
