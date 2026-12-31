@@ -47,6 +47,7 @@ using Termde.Extensions.Rust;
 using Termde.Extensions.TypeScript;
 using Termde.Lsp;
 using Termde.Sdk.Commands;
+using Termde.Sdk.Completion;
 using Termde.Sdk.Configuration;
 using Termde.Sdk.Context;
 using Termde.Sdk.Diagnostics;
@@ -506,6 +507,7 @@ internal static class TermdeHost
         // Before FileOpening opens any file
         services.AddHostedService<LanguageServerRunning>();
 
+        services.AddSingleton<ICompletionProvider>(services => services.GetRequiredService<LanguageServerService>());
         services.AddSingleton<CompletionService>();
         services.AddSingleton<CompletionCommands>();
         services.AddSingleton<ICommandContributor>(services => services.GetRequiredService<CompletionCommands>());

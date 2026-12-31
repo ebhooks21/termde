@@ -2047,6 +2047,80 @@ if started(t, "problems with 256 colors"):
     t.send(b"\x11")
     report("Ctrl+Q exits with 0", t.wait_exit() == 0)
 
+print("=== language servers: completion ===")
+COMPLETION_SERVER = """
+import json, sys
+
+NAMES = ["absolute", "append", "appendline"] + [f"name{number}" for number in range(20)]
+
+def send(message):
+    body = json.dumps(dict(message, jsonrpc="2.0")).encode()
+    sys.stdout.buffer.write(b"Content-Length: %d\\r\\n\\r\\n" % len(body) + body)
+    sys.stdout.buffer.flush()
+
+while True:
+    length = 0
+    while (line := sys.stdin.buffer.readline().strip()):
+        length = int(line.split(b":")[1]) if line.lower().startswith(b"content-length") else length
+    if not length:
+        break
+    message = json.loads(sys.stdin.buffer.read(length))
+    if message["method"] == "initialize":
+        send({"id": message["id"], "result": {"capabilities": {"textDocumentSync": 1, "completionProvider": {"triggerCharacters": ["."], "resolveProvider": True}}}})
+    elif message["method"] == "textDocument/completion":
+        send({"id": message["id"], "result": [{"label": name, "kind": 3, "labelDetails": {"detail": "()", "description": "demo"}} for name in NAMES]})
+    elif message["method"] == "completionItem/resolve":
+        start = {"line": 0, "character": 0}
+        send({"id": message["id"], "result": dict(message["params"], detail="def " + message["params"]["label"], documentation={"kind": "markdown", "value": "It is **good**."},
+                                                  additionalTextEdits=[{"range": {"start": start, "end": start}, "newText": "import demo\\n"}])})
+    elif message["method"] == "shutdown":
+        send({"id": message["id"], "result": None})
+    elif message["method"] == "exit":
+        sys.exit(0)
+"""
+
+
+def completion_ready(t):
+    """Whether the server answers: it starts with the file, and nothing on screen says when it is ready."""
+    for _ in range(50):
+        t.send(b"\x00")
+        if t.wait_for_screen(lambda s: "absolute()" in s.text(), timeout=0.3):
+            return True
+    return False
+
+
+# Vim's command line is under the status bar
+for name, keys, leave, undo, bar in (("the standard keys", "standard", b"\x1b", b"\x1a", 29), ("Vim's keys", "vim", b"\x05", b"u", 28)):
+    t = Termde(cols=110, rows=30, files={"a.py": "\n"}, setup={"server.py": COMPLETION_SERVER}, config=PROBLEM_CONFIG % "default" + f"\n[keys]\npreset = \"{keys}\"\n", env=TRUE_COLOR)
+    if started(t, f"completion with {name}"):
+        if keys == "vim":
+            t.send(b"i")
+        report(f"Ctrl+Space lists what the server has ({name})", completion_ready(t), t.screen().text())
+        report("with which of how many it is", t.wait_for_screen(lambda s: "1/23" in s.text()))
+        t.send(leave)
+        report("its key closes the list and types nothing", t.wait_for_screen(lambda s: "absolute()" not in s.text() and "1:1" in s.line(bar)), t.screen().text())
+        t.send(b"ap")
+        report("typing opens it with what matches, under the word", t.wait_for_screen(lambda s: "append()" in s.text() and "appendline()" in s.text() and "absolute()" not in s.text()
+                                                                                      and place_of(s, "append()")[0] == place_of(s, "ap")[0]), t.screen().text())
+        report("and beside it what there is to read", t.wait_for_screen(lambda s: "def append" in s.text() and "It is good." in s.text()), t.screen().text())
+        t.send(b"\x1b[B")
+        t.wait_for_screen(lambda s: "def appendline" in s.text())
+        t.send(b"\r")
+        report("Down and Enter put another in, with its import", t.wait_for_screen(lambda s: "import demo" in s.text() and "appendline" in s.text() and "appendline()" not in s.text() and "2:11" in s.line(bar)), t.screen().text())
+        t.send(b"\r")
+        report("Enter without the list breaks the line", t.wait_for_screen(lambda s: "3:1" in s.line(bar)))
+        t.send(b"name1")
+        t.wait_for_screen(lambda s: "name1()" in s.text())
+        t.send(b"\t")
+        report("Tab accepts at once, and the import follows", t.wait_for_screen(lambda s: s.text().count("import demo") == 2 and "4:6" in s.line(bar)), t.screen().text())
+        if keys == "vim":
+            t.send(b"\x1b")
+            t.wait_for_screen(lambda s: "NORMAL" in s.line(bar))
+        t.send(undo)
+        report("one undo takes both back", t.wait_for_screen(lambda s: s.text().count("import demo") == (1 if keys == "standard" else 0)), t.screen().text())
+        t.send(b":q!\r" if keys == "vim" else b"\x1a" * 6 + b"\x11")
+        report("and termde exits with 0", t.wait_exit() == 0, t.screen().text())
+
 if shutil.which("clangd"):
     print("=== language servers: C with clangd ===")
     t = Termde(cols=110, rows=30, files={"lib.c": "int lib(void) { return 1; }\n"}, setup={"lib.h": "int lib(void);\n"})

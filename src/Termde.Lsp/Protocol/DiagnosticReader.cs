@@ -81,12 +81,12 @@ public static class DiagnosticReader
 
     /**
     * <summary>
-    * Reads where a problem is.
+    * Reads where something is.
     * </summary>
     * <param name="value">The protocol's range.</param>
     * <returns>The range; null when it is none.</returns>
     */
-    private static LspRange? ReadRange(JsonNode? value)
+    internal static LspRange? ReadRange(JsonNode? value)
     {
         return value is JsonObject range && ReadPosition(range["start"]) is { } start && ReadPosition(range["end"]) is { } end ? new LspRange(start, end) : null;
     }
