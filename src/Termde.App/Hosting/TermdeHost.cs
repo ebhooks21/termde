@@ -59,6 +59,7 @@ using Termde.Sdk.Keymaps;
 using Termde.Sdk.LanguageServers;
 using Termde.Sdk.Navigation;
 using Termde.Sdk.Notifications;
+using Termde.Sdk.Syntax;
 using Termde.Sdk.Themes;
 using Termde.Sdk.Threading;
 using Termde.Sdk.Views;
@@ -472,6 +473,8 @@ internal static class TermdeHost
         // Highlights the buffers from the start, before any editor follows one
         services.AddSingleton<TextMateGrammars>();
         services.AddSingleton<SyntaxService>();
+        services.AddSingleton<SemanticTokensService>();
+        services.AddSingleton<ISemanticTokens>(services => services.GetRequiredService<SemanticTokensService>());
         services.AddHostedService<SyntaxHighlighting>();
     }
 

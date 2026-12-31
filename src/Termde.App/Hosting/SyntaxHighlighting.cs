@@ -11,20 +11,21 @@ namespace Termde.App.Hosting;
 
 /**
 * <summary>
-* Makes the <see cref="SyntaxService"/> when the host starts, so it follows the buffers from
-* the first, before their editors do; the container disposes it when the host stops.
+* Makes the <see cref="SyntaxService"/> and the <see cref="SemanticTokensService"/> when the host starts, so they follow the buffers from
+* the first, before their editors do; the container disposes them when the host stops.
 * </summary>
-* <param name="syntax">The service, made with this one.</param>
+* <param name="syntax">Colors code as its grammar says, made with this one.</param>
+* <param name="semantics">Colors names as language servers say, made with this one.</param>
 */
-internal sealed class SyntaxHighlighting(SyntaxService syntax) : IHostedService
+internal sealed class SyntaxHighlighting(SyntaxService syntax, SemanticTokensService semantics) : IHostedService
 {
-    /** <summary>The service, kept so the container makes it with this one.</summary> */
-    private readonly SyntaxService _syntax = syntax;
+    /** <summary>The services, kept so the container makes them with this one.</summary> */
+    private readonly object[] _services = [syntax, semantics];
 
     /** <inheritdoc/> */
     public Task StartAsync(CancellationToken cancellationToken)
     {
-        GC.KeepAlive(_syntax);
+        GC.KeepAlive(_services);
         return Task.CompletedTask;
     }
 

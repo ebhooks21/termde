@@ -4,7 +4,8 @@
 * Purpose: Runs the language servers the open files need: starts each for a file's project,
 * keeps the files' text the same in it, starts it again when it crashes, and stops it when it
 * is turned off or termde exits. What they find wrong, complete, and know of the
-* code is in LanguageServerService.Diagnostics.cs, .Completion.cs, and .Navigation.cs.
+* code is in LanguageServerService.Diagnostics.cs, .Completion.cs, .Navigation.cs, and
+* .SemanticTokens.cs.
 */
 
 using System.ComponentModel;
@@ -18,6 +19,7 @@ using Termde.Sdk.Diagnostics;
 using Termde.Sdk.Events;
 using Termde.Sdk.LanguageServers;
 using Termde.Sdk.Navigation;
+using Termde.Sdk.Syntax;
 using Termde.Sdk.Notifications;
 using Termde.Sdk.Text;
 using Termde.Sdk.Threading;
@@ -95,6 +97,9 @@ public sealed partial class LanguageServerService : IAsyncDisposable
     /** <summary>Takes the problems the servers find.</summary> */
     private readonly IDiagnostics _diagnostics;
 
+    /** <summary>Takes what the names in the files are.</summary> */
+    private readonly ISemanticTokens _tokens;
+
     /** <summary>Changes files, as servers ask.</summary> */
     private readonly IWorkspaceEditor _editor;
 
@@ -138,6 +143,7 @@ public sealed partial class LanguageServerService : IAsyncDisposable
     * <param name="locator">Finds the servers' programs.</param>
     * <param name="starter">Starts them.</param>
     * <param name="diagnostics">Takes the problems the servers find.</param>
+    * <param name="tokens">Takes what the names in the files are.</param>
     * <param name="editor">Changes files, as servers ask.</param>
     * <param name="notifications">Tells of servers that fail.</param>
     * <param name="events">Tells of the workspace's changes.</param>
@@ -152,6 +158,7 @@ public sealed partial class LanguageServerService : IAsyncDisposable
         IExecutableLocator locator,
         IProcessStarter starter,
         IDiagnostics diagnostics,
+        ISemanticTokens tokens,
         IWorkspaceEditor editor,
         INotificationService notifications,
         IEventBus events,
@@ -168,6 +175,7 @@ public sealed partial class LanguageServerService : IAsyncDisposable
         _locator = locator;
         _starter = starter;
         _diagnostics = diagnostics;
+        _tokens = tokens;
         _editor = editor;
         _notifications = notifications;
         _loop = loop;
@@ -175,6 +183,7 @@ public sealed partial class LanguageServerService : IAsyncDisposable
         _logger = logger;
         _subscriptions = [events.Subscribe<WorkspaceChanged>(_ => FollowAll()), events.Subscribe<WorkspaceTrustChanged>(_ => FollowAll())];
         _registry.Changed += OnServersChanged;
+        _tokens.WantedChanged += OnTokensWanted;
         _buffers.Changed += OnBufferChanged;
     }
 
@@ -240,6 +249,7 @@ public sealed partial class LanguageServerService : IAsyncDisposable
 
         _disposed = true;
         _registry.Changed -= OnServersChanged;
+        _tokens.WantedChanged -= OnTokensWanted;
         _buffers.Changed -= OnBufferChanged;
         foreach (IDisposable subscription in _subscriptions)
         {
@@ -283,6 +293,10 @@ public sealed partial class LanguageServerService : IAsyncDisposable
 
             case BufferChangeKind.Closed:
                 Forget(change.Buffer);
+                AskForShownTokens();
+                break;
+            case BufferChangeKind.Activated:
+                AskForShownTokens();
                 break;
 
             case BufferChangeKind.Saved when _documents.TryGetValue(change.Buffer, out Document? document):
@@ -398,6 +412,7 @@ public sealed partial class LanguageServerService : IAsyncDisposable
             document.Sessions.Remove(session);
             session.Client?.CloseDocument(document.Uri);
             ForgetDiagnostics(session, document);
+            ForgetTokens(session, document);
         }
 
         foreach (Session session in sessions.Except(document.Sessions).ToArray())
@@ -407,6 +422,7 @@ public sealed partial class LanguageServerService : IAsyncDisposable
             {
                 client.OpenDocument(document.Uri, document.LanguageId, buffer.Text.Current);
                 AskForDiagnostics(session, document, TimeSpan.Zero);
+                AskForTokens(session, TimeSpan.Zero);
             }
             else if (session.State is null or LanguageServerState.NotInstalled)
             {
@@ -431,6 +447,7 @@ public sealed partial class LanguageServerService : IAsyncDisposable
             {
                 session.Client?.CloseDocument(document.Uri);
                 ForgetDiagnostics(session, document);
+                ForgetTokens(session, document);
             }
         }
     }
@@ -486,7 +503,7 @@ public sealed partial class LanguageServerService : IAsyncDisposable
         LspClient client;
         try
         {
-            client = LspClient.Start(definition, session.RootFolder, _starter, _notifications, _logger, OnDiagnostics, OnRefresh, OnApplyEditAsync);
+            client = LspClient.Start(definition, session.RootFolder, _starter, _notifications, _logger, OnDiagnostics, OnRefresh, OnApplyEditAsync, OnTokensRefresh);
         }
         catch (Exception exception) when (exception is IOException or Win32Exception or UnauthorizedAccessException)
         {
@@ -524,6 +541,8 @@ public sealed partial class LanguageServerService : IAsyncDisposable
                 session.Set(LanguageServerState.Running);
                 session.ReadDiagnosticOptions(client.Capabilities["diagnosticProvider"]);
                 AskForAllDiagnostics(session);
+                session.ReadTokenOptions(client.Capabilities["semanticTokensProvider"]);
+                AskForTokens(session, TimeSpan.Zero);
             });
         }
         catch (LanguageServerException exception)
@@ -641,6 +660,7 @@ public sealed partial class LanguageServerService : IAsyncDisposable
     {
         session.StopTimer();
         ForgetDiagnostics(session);
+        ForgetTokens(session);
         if (session.Client is { } client)
         {
             session.Client = null;
@@ -715,6 +735,7 @@ public sealed partial class LanguageServerService : IAsyncDisposable
             {
                 session.Client?.ChangeDocument(Uri, edit);
                 service.AskForDiagnostics(session, this, DiagnosticsDelay);
+                service.AskForTokens(session, SemanticTokensDelay);
             }
         }
     }

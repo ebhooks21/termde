@@ -20,6 +20,7 @@ using Termde.Core.Keymaps;
 using Termde.Core.LanguageServers;
 using Termde.Core.Notifications;
 using Termde.Core.Platform.Processes;
+using Termde.Core.Syntax;
 using Termde.Core.Tests;
 using Termde.Core.Themes;
 using Termde.Core.Views;
@@ -30,7 +31,9 @@ using Termde.Sdk.Configuration;
 using Termde.Sdk.Diagnostics;
 using Termde.Sdk.LanguageServers;
 using Termde.Sdk.Navigation;
+using Termde.Sdk.Syntax;
 using Termde.Sdk.Text;
+using Termde.Sdk.Themes;
 using Termde.Sdk.Workspaces;
 
 namespace Termde.Lsp.Tests;
@@ -72,6 +75,9 @@ public sealed class LanguageServerServiceTests : IAsyncDisposable
     /** <summary>The problems found.</summary> */
     private readonly DiagnosticsService _diagnostics;
 
+    /** <summary>What the names in the files are.</summary> */
+    private readonly SemanticTokensService _tokens;
+
     /** <summary>The servers known.</summary> */
     private readonly LanguageServerRegistry _registry;
 
@@ -90,6 +96,7 @@ public sealed class LanguageServerServiceTests : IAsyncDisposable
         _notifications = new NotificationService(_events, TimeProvider.System, NullLogger<NotificationService>.Instance);
         _buffers = new BufferManager(_settings, _notifications, _events, _loop, _time, NullLogger<BufferManager>.Instance);
         _diagnostics = new DiagnosticsService(_buffers, _loop);
+        _tokens = new SemanticTokensService(_buffers, _settings, new ThemeService([new SyntaxThemeTokens()], _events), _events);
         _registry = new LanguageServerRegistry(
             () => [new Contributor([
                 new LanguageServerDefinition { Id = "snake", Name = "Snake", Languages = ["python"], Command = "snake", RootMarkers = ["py.toml"], InstallHint = "charm it" },
@@ -105,6 +112,7 @@ public sealed class LanguageServerServiceTests : IAsyncDisposable
     {
         await _service.DisposeAsync();
         _diagnostics.Dispose();
+        _tokens.Dispose();
         _buffers.Dispose();
         _registry.Dispose();
         Directory.Delete(_folder, recursive: true);
@@ -542,7 +550,7 @@ public sealed class LanguageServerServiceTests : IAsyncDisposable
     */
     private LanguageServerService Create(IExecutableLocator locator, IProcessStarter starter)
     {
-        return new LanguageServerService(_registry, _buffers, _workspace, locator, starter, _diagnostics, new PlainWorkspaceEditor(_buffers), _notifications, _events, _loop, _time, NullLogger<LanguageServerService>.Instance);
+        return new LanguageServerService(_registry, _buffers, _workspace, locator, starter, _diagnostics, _tokens, new PlainWorkspaceEditor(_buffers), _notifications, _events, _loop, _time, NullLogger<LanguageServerService>.Instance);
     }
 
     /**
@@ -776,6 +784,87 @@ public sealed class LanguageServerServiceTests : IAsyncDisposable
             Until(() => asked.IsCompleted);
             return (await asked)["result"];
         }
+    }
+
+    /** <summary>The names of the file shown are asked for as it opens, once typing pauses, when the server knows more, and when another file is shown; never of one not shown.</summary> */
+    [Fact]
+    public void TheNamesShownAreColored()
+    {
+        Can("""{ "semanticTokensProvider": { "legend": { "tokenTypes": ["keyword", "class", "function"], "tokenModifiers": [] }, "full": { "delta": true }, "range": true } }""");
+        _starter.OnStarted = server => server.Answers["textDocument/semanticTokens/full"] = _ => JsonNode.Parse("""{ "data": [0, 0, 1, 1, 0, 0, 2, 1, 0, 0, 1, 0, 1, 2, 0] }""");
+        Open("b.py", "f f\nf");
+        EditorBuffer buffer = Open("a.py", "a a\na");
+        Until(() => buffer.Semantics is not null);
+        Assert.Equal("[class:a] a\n[function:a]", Names(buffer));
+        Assert.Equal(["a.py"], AskedForNames());
+
+        _loop.Run(() => buffer.Text.Insert(1, "b"));
+        _loop.Run(() => buffer.Text.Insert(2, "c"));
+        Assert.Equal("[class:abc] a\n[function:a]", Names(buffer));
+        Assert.Single(AskedForNames());
+        _time.Advance(LanguageServerService.SemanticTokensDelay);
+        Until(() => AskedForNames().Length == 2 && Names(buffer) == "[class:a]bc a\n[function:a]");
+
+        _loop.Run(() => _ = _starter.Servers[0].RequestAsync("workspace/semanticTokens/refresh"));
+        Until(() => AskedForNames().Length == 3);
+        _loop.Run(() => _buffers.Activate(_buffers.Find(Path.Combine(_folder, "b.py"))!));
+        Until(() => AskedForNames() is [.., "b.py"]);
+
+        // Closing the file shown shows the one before
+        _loop.Run(() => _buffers.Close(_buffers.Find(Path.Combine(_folder, "b.py"))!));
+        Until(() => AskedForNames() is [.., "b.py", "a.py"]);
+        Until(() => buffer.Semantics is not null);
+
+        _starter.Servers[0].Exit(1);
+        Until(() => buffer.Semantics is null);
+    }
+
+    /** <summary>A server that gives only ranges is asked for one that is all of the file, one that is busy is asked again, and none is while the setting is off.</summary> */
+    [Fact]
+    public void ABusyServerIsAskedAgain()
+    {
+        Can("""{ "semanticTokensProvider": { "legend": { "tokenTypes": ["class"], "tokenModifiers": [] }, "full": false, "range": true } }""");
+        int asked = 0;
+        _starter.OnStarted = server => server.Answers["textDocument/semanticTokens/range"] = _ =>
+            JsonNode.Parse(Interlocked.Increment(ref asked) == 1 ? """{ "error": { "code": -32801, "message": "modified" } }""" : """{ "data": [0, 0, 1, 0, 0] }""");
+        _settings.SetLayer(ConfigurationLayer.User, new Dictionary<string, object> { [EditorSettings.SemanticColors.Key] = false });
+        EditorBuffer buffer = Open("a.py", "a\nbc");
+        WaitFor(LanguageServerState.Running);
+        _loop.Run(() => { });
+        Assert.Empty(_starter.Servers[0].Of("textDocument/semanticTokens/range"));
+
+        _settings.SetLayer(ConfigurationLayer.User, new Dictionary<string, object>());
+        _loop.Run(() => _events.Publish(new ConfigurationChanged([EditorSettings.SemanticColors.Key])));
+        Until(() =>
+        {
+            _time.Advance(LanguageServerService.SemanticTokensDelay);
+            return buffer.Semantics is not null;
+        });
+        Assert.Equal(2, Volatile.Read(ref asked));
+        Assert.Equal("""{"start":{"line":0,"character":0},"end":{"line":1,"character":2}}""", _starter.Servers[0].Of("textDocument/semanticTokens/range")[0]!["range"]!.ToJsonString());
+    }
+
+    /**
+    * <summary>
+    * Writes a file with its names marked.
+    * </summary>
+    * <param name="buffer">The file.</param>
+    * <returns>Its text, each name in brackets with what it is.</returns>
+    */
+    private static string Names(EditorBuffer buffer)
+    {
+        Theme theme = new("marks", new Dictionary<string, ThemeStyle> { ["syntax.entity.name.type"] = new() { Bold = true }, ["syntax.entity.name.function"] = new() { Bold = true } });
+        SyntaxStyles styles = new(theme);
+        return string.Join('\n', buffer.Text.Current.GetText().Split('\n').Select((line, index) => string.Concat(
+            (buffer.Semantics!.Overlay(index, line.Length, [], styles) is { Count: > 0 } spans ? spans : [new SyntaxSpan(0, line.Length, string.Empty, SyntaxKind.Other)])
+                .Select(span => (span.Style.Split('.')[^1] switch { "type" => "class:", string other => other + (other.Length > 0 ? ":" : string.Empty) }, line.Substring(span.Start, span.Length)))
+                .Select(piece => piece.Item1.Length > 0 ? $"[{piece.Item1}{piece.Item2}]" : piece.Item2))));
+    }
+
+    /** <summary>The files the first server was asked for the names of, in order.</summary> */
+    private string[] AskedForNames()
+    {
+        return [.. _starter.Servers[0].Of("textDocument/semanticTokens/full").Select(sent => Path.GetFileName(DocumentUri.ToPath(sent!["textDocument"]!["uri"]!.ToString())!))];
     }
 
     /**

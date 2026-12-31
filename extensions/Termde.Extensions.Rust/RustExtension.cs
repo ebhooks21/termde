@@ -59,6 +59,16 @@ public sealed class RustExtension(ILanguageServers servers, IFileOpener opener) 
             // Cargo.lock is where a work space of several crates has its root, so they share a server
             RootMarkers = ["rust-project.json", "Cargo.lock", "Cargo.toml"],
             InstallHint = "rustup component add rust-analyzer",
+            TokenScopes = new Dictionary<string, string>
+            {
+                ["builtinType"] = "entity.name.type",
+                ["const"] = "constant.other",
+                ["constParameter"] = "constant.other",
+                ["derive"] = "entity.name.type",
+                ["procMacro"] = "entity.name.function.macro",
+                ["typeAlias"] = "entity.name.type",
+                ["union"] = "entity.name.type.union",
+            },
         };
     }
 

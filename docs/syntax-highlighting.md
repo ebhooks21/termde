@@ -69,5 +69,8 @@ The contract is in `Termde.Sdk.Syntax`. An `ISyntaxHighlighter` highlights one b
 
 TextMateSharp 3 runs the grammars' regular expressions with GregsEx, a managed library, so there is no native one to ship for each platform. On the build machine, C# is tokenized at about 18,000 to 44,000 lines a second, and Markdown at about 16,000 once its expressions are compiled.
 
+## Names, as a language server knows them
+A language server's colors for names are drawn over these, by the same scopes ([language-servers.md](language-servers.md#the-colors-of-names)). They take the place of the grammar's color only: what is a string or a comment, for typing help and matching brackets, is still the grammar's to say.
+
 ## What comes later
-Colorschemes set the syntax colors ([colorschemes.md](colorschemes.md#code-syntax)). Left for later: typing help for a language inside another, such as a script in HTML, which has the colors but follows the file's configuration; folding and word patterns; packages read again while termde runs; and grammars for git's messages and Kotlin. Phase 9's language servers add semantic tokens over these colors.
+Colorschemes set the syntax colors ([colorschemes.md](colorschemes.md#code-syntax)). Left for later: typing help for a language inside another, such as a script in HTML, which has the colors but follows the file's configuration; folding and word patterns; packages read again while termde runs; and grammars for git's messages and Kotlin.

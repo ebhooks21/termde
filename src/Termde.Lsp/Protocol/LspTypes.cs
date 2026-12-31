@@ -126,6 +126,9 @@ public sealed record WorkspaceClientCapabilities
 
     /** <summary>That a server may have the problems of the open documents asked for again.</summary> */
     public DiagnosticWorkspaceClientCapabilities Diagnostics { get; init; } = new();
+
+    /** <summary>Semantic tokens of the whole project: the server may say that they are out of date.</summary> */
+    public DiagnosticWorkspaceClientCapabilities SemanticTokens { get; init; } = new();
 }
 
 /**
@@ -213,7 +216,49 @@ public sealed record TextDocumentClientCapabilities
 
     /** <summary>What it understands of what a document declares.</summary> */
     public DocumentSymbolClientCapabilities DocumentSymbol { get; init; } = new(true);
+
+    /** <summary>What the names in a document are.</summary> */
+    public SemanticTokensClientCapabilities SemanticTokens { get; init; } = new();
 }
+
+/**
+* <summary>
+* What termde does with semantic tokens.
+* </summary>
+*/
+public sealed record SemanticTokensClientCapabilities
+{
+    /** <summary>What it asks for.</summary> */
+    public SemanticTokensRequests Requests { get; init; } = new(Range: true, Full: true);
+
+    /** <summary>The types it knows.</summary> */
+    public IReadOnlyList<string> TokenTypes { get; init; } =
+    [
+        "namespace", "type", "class", "enum", "interface", "struct", "typeParameter", "parameter", "variable", "property", "enumMember", "event",
+        "function", "method", "macro", "keyword", "modifier", "comment", "string", "number", "regexp", "operator", "decorator", "label",
+    ];
+
+    /** <summary>The modifiers it knows.</summary> */
+    public IReadOnlyList<string> TokenModifiers { get; init; } = ["declaration", "definition", "readonly", "static", "deprecated", "abstract", "async", "modification", "documentation", "defaultLibrary"];
+
+    /** <summary>How they are written: each after the one before.</summary> */
+    public IReadOnlyList<string> Formats { get; init; } = ["relative"];
+
+    /** <summary>Whether they add to the colors of a grammar, so a server may leave out what one knows.</summary> */
+    public bool AugmentsSyntaxTokens { get; init; } = true;
+
+    /** <summary>Whether the server may give a request up.</summary> */
+    public bool ServerCancelSupport { get; init; } = true;
+}
+
+/**
+* <summary>
+* What termde asks for semantic tokens of.
+* </summary>
+* <param name="Range">Whether of a part of a document.</param>
+* <param name="Full">Whether of a whole one.</param>
+*/
+public sealed record SemanticTokensRequests(bool Range, bool Full);
 
 /**
 * <summary>

@@ -50,6 +50,9 @@ public sealed class CppExtension(ILanguageServers servers, IFileOpener opener) :
             // clangd finds compile_commands.json for each file itself, in a build folder too
             RootMarkers = [".clangd", "compile_flags.txt", "compile_commands.json", ".git"],
             InstallHint = "install your system's clangd package (in some named clang or clang-tools), or see https://clangd.llvm.org/installation",
+
+            // Its comments are the code an #if leaves out
+            TokenScopes = new Dictionary<string, string> { ["comment"] = "comment.block.preprocessor", ["concept"] = "entity.name.type.concept" },
         };
     }
 

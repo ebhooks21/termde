@@ -92,7 +92,7 @@ The names are theme tokens, and [themes.md](themes.md#tokens) lists them all wit
 A part drawn over another keeps that one's background unless it sets its own: line numbers are on the gutter's, and the mark of a changed file on its tab's.
 
 ### Code: `[syntax]`
-The names are the starts of TextMate scopes, the names VS Code's themes use too: `"keyword"` colors every keyword, and `"keyword.control"` those such as `if` and `return`. The longest start wins, and the innermost scope that has a style. [themes.md](themes.md#syntax-tokens) lists those the bundled colorschemes set, but any scope a grammar gives can be used, such as `"variable.parameter"`, `"punctuation"`, or `"entity.name.function.python"`.
+The names are the starts of TextMate scopes, the names VS Code's themes use too: `"keyword"` colors every keyword, and `"keyword.control"` those such as `if` and `return`. The longest start wins, and the innermost scope that has a style. [themes.md](themes.md#syntax-tokens) lists those the bundled colorschemes set, but any scope a grammar gives can be used, such as `"variable.parameter"`, `"punctuation"`, or `"entity.name.function.python"`. Names that a [language server](language-servers.md#the-colors-of-names) knows take their colors from here as well.
 
 ### The integrated terminal: `[ansi]`
 `black`, `red`, `green`, `yellow`, `blue`, `magenta`, `cyan`, and `white`, and the same with `bright-` before them. They are kept for the integrated terminal, which comes in a later version.

@@ -1,5 +1,5 @@
 # Language servers
-A language server is a program that knows a language: it finds mistakes, completes names, and goes to definitions. termde talks to the servers installed on your system with the Language Server Protocol (LSP) 3.17. termde starts them, keeps your files' text the same in them, shows the problems they find, completes what you type, and finds the way around your code.
+A language server is a program that knows a language: it finds mistakes, completes names, and goes to definitions. termde talks to the servers installed on your system with the Language Server Protocol (LSP) 3.17. termde starts them, keeps your files' text the same in them, shows the problems they find, completes what you type, finds the way around your code, and colors names as what they are.
 
 ## The languages built in
 Open a file of one of these languages, and its server starts if it is installed. There is nothing to configure.
@@ -119,6 +119,38 @@ A server may not create, move, or delete files: an action that would is refused 
 
 The commands are `code.showInfo`, `code.showParameters`, `code.goToDefinition`, `code.goToDeclaration`, `code.goToTypeDefinition`, `code.goToImplementation`, `code.findReferences`, `code.goBack`, `code.goForward`, `code.rename`, `code.showActions`, `code.showOutline`, `code.format`, `code.closeInfo`, `code.infoPageDown`, and `code.infoPageUp`, for [keys of your own](keymaps.md).
 
+## The colors of names
+A grammar colors a file by how it is written, so it often cannot tell a type from a variable, or a constant from either. A server knows. Names get the colors of what the server says they are: types, functions, constants, and enum members in your code look the same wherever they are used. In C, C++, and C#, code that an `#if` leaves out is drawn as a comment.
+
+- The grammar's colors are there at once, and the server's are drawn over them when it has read the project. Without a server that gives them, the grammar's stay: Pyright gives none.
+- Only names are colored this way. Keywords, strings, numbers, and comments keep the grammar's colors, which tell more of them apart.
+- The colors are your [colorscheme](colorschemes.md#code-syntax)'s, by the same names as the grammar's. A name the colorscheme has no color for keeps what the grammar gave it. The bundled ones leave variables, parameters, and properties plain; color them with their scopes:
+
+```toml
+[syntax]
+"variable.parameter" = "#e0af68"
+"variable.other.property" = "#7dcfff"
+```
+
+| What a name is | Its scope |
+|---|---|
+| Namespace | `entity.name.namespace`, `entity.name.type.namespace` |
+| Type, class, struct, interface, enum, type parameter | `entity.name.type`, and `.class`, `.struct`, `.interface`, `.enum`, `.parameter` after it |
+| Function, method | `entity.name.function`, `entity.name.function.member` |
+| Macro, decorator | `entity.name.function.preprocessor`, `entity.name.decorator` |
+| A type or function of the language's own library | `support.type`, `support.class`, `support.function` |
+| Variable, one that never changes | `variable.other.readwrite`, `variable.other.constant` |
+| Parameter, property, event | `variable.parameter`, `variable.other.property`, `variable.other.event` |
+| Enum member | `variable.other.enummember`, else `constant` |
+| Label | `entity.name.label` |
+
+`editor.semantic-colors = false` turns this off, for a [file type](file-types.md) if you like:
+
+```toml
+[file-types.cpp]
+editor.semantic-colors = false
+```
+
 ## Adding a server
 A table in `config.toml` ([configuration.md](configuration.md)) adds a server:
 
@@ -182,7 +214,11 @@ One server runs for each project, in its root folder. That is the nearest folder
     - `PlaceHistory` keeps the places left, for going back. In Vim mode going somewhere is also a jump. Its places do not move with edits.
     - `IWorkspaceEditor` changes files for whoever asks. It works out every change before it makes the first, and refuses them all when one is for a text that was edited since.
     - Some servers leave a code action's changes to a second request (`codeAction/resolve`), or do it themselves: termde sends the action's command (`workspace/executeCommand`), and the server sends the changes (`workspace/applyEdit`). Only commands the server says it knows are offered. C#'s server groups actions its own way, which the definition's `NestedActions` reads.
+- **`ISemanticTokens`** (`Termde.Sdk/Syntax`) takes what the names in a file are, as TextMate scopes, under an owner's name.
+    - `SemanticTokensService` in the core gives each buffer its `SemanticHighlight`, which moves the names with every edit until new ones come: one typed on stays whole, and one cut in two is dropped. `Editor.View.cs` draws them over the grammar's spans.
+    - Only the file shown is asked about: when it is shown, 250 ms after the last edit, and when the server says it knows more (`workspace/semanticTokens/refresh`), as most do once they have read the project. The whole file is asked for each time, not what changed since. An answer for an older text is dropped.
+    - `SemanticLegend` reads the server's numbers. The scopes of types only one server has, such as Roslyn's `recordClass`, are in its definition's `TokenScopes`.
 - **`IDiagnostics`** (`Termde.Sdk/Diagnostics`) takes the problems of a file from any feature, under an owner's name. `DiagnosticsService` in the core keeps them by file and owner, and moves them with the text as it is edited until new ones come. The build's (Phase 12) will go in the same list.
 - **`IProcessStarter`** (`Termde.Core/Platform/Processes`) starts programs termde keeps talking to, detached from the terminal as all others are.
 
-`tests/Termde.Lsp.Tests` plays a server that reads and writes the protocol's bytes itself, and `tests/Termde.Extensions.Languages.Tests` runs each built-in language's real server, when it is installed, on a project of two files, on a file with a mistake that is then corrected, on one with a member and an import to complete, and on one with a function to find, rename, format, and fix. Left for later: telling servers of files changed on disk outside termde (`workspace/didChangeWatchedFiles`), which those that need it do themselves when a client does not.
+`tests/Termde.Lsp.Tests` plays a server that reads and writes the protocol's bytes itself, and `tests/Termde.Extensions.Languages.Tests` runs each built-in language's real server, when it is installed, on a project of two files, on a file with a mistake that is then corrected, on one with a member and an import to complete, on one with a function to find, rename, format, and fix, and on one with names to color. Left for later: telling servers of files changed on disk outside termde (`workspace/didChangeWatchedFiles`), which those that need it do themselves when a client does not.
