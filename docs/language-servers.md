@@ -1,5 +1,5 @@
 # Language servers
-A language server is a program that knows a language: it finds mistakes, completes names, and goes to definitions. termde talks to the servers installed on your system with the Language Server Protocol (LSP) 3.17. termde starts them, keeps your files' text the same in them, and shows the problems they find. Completion and navigation come with the rest of Phase 9 of the [plan](../plan.md).
+A language server is a program that knows a language: it finds mistakes, completes names, and goes to definitions. termde talks to the servers installed on your system with the Language Server Protocol (LSP) 3.17. termde starts them, keeps your files' text the same in them, shows the problems they find, and completes what you type. Navigation comes with the rest of Phase 9 of the [plan](../plan.md).
 
 ## The languages built in
 Open a file of one of these languages, and its server starts if it is installed. There is nothing to configure.
@@ -56,6 +56,32 @@ Problems show as you type, without a save, though some servers run a compiler th
 
 Most servers find problems only in the files that are open. Closing a file takes its problems away, and so does its server when it stops. The colors are theme tokens, `editor.diagnostic.*` ([themes.md](themes.md#tokens)).
 
+## Completing what you type
+A list of what can come next opens as you type a word, or a character such as the `.` before a member's name:
+
+```
+     │    4 text.Appe
+     │         ┌───────────────────────────┐┌──────────────────────────────┐
+     │         │ ƒ Append                  ││ StringBuilder Append(...)    │
+     │         │ ƒ AppendFormat            ││                              │
+     │         │ ƒ AppendLine              ││ Appends a copy of the text.  │
+     │         └───────────────────────────┘└──────────────────────────────┘
+```
+
+Type on to narrow it: the letters may be anywhere in the name, as `sb` in `StringBuilder`, but the first must start one of its words. The box beside the list has the declaration and documentation of the selected item. Its import or `#include` is added with it, a moment later if the server takes long to say which, and one undo takes both back. With several cursors, each one after the same text gets the item.
+
+| Keys | What they do |
+|---|---|
+| `ctrl+space` | Show the list, at any place |
+| `tab` right after a word, a `.`, a `::`, or a `->` | Show the list; elsewhere Tab indents |
+| `down`, `up`, `pagedown`, `pageup`, the wheel | Go through it; in Vim mode also `ctrl+n` and `ctrl+p` |
+| `tab`, `enter`, a click | Put the selected item in the text; in Vim mode also `ctrl+y`. Enter starts a new line when the word is whole already |
+| `escape` | Close it until the next word; in Vim mode `ctrl+e`, as Escape goes to Normal mode |
+
+Three settings change this, for a [file type](file-types.md) too: `editor.auto-complete` (`false`: only on request), `editor.tab-completes` (`false`: Tab only indents while the list is closed), and `editor.enter-completes` (`false`: Enter always starts a new line). The keys are bindings like any other: the commands are `completion.show`, `completion.accept`, `completion.close`, `completion.next`, `completion.previous`, `completion.nextPage`, and `completion.previousPage`, with the conditions `completionOpen`, `completionTakesEnter`, and `completionAtWord` ([workbench.md](workbench.md#context-keys)).
+
+Nothing opens by itself in comments and strings, except after a character the server asks for, such as the `/` of a path. A file without a running server has no list. Code to fill in (snippets) is put in as plain text, and the members C# offers after `override` put in only their names.
+
 ## Adding a server
 A table in `config.toml` ([configuration.md](configuration.md)) adds a server:
 
@@ -109,7 +135,12 @@ One server runs for each project, in its root folder. That is the nearest folder
     - **Columns** count UTF-16 code units in termde. Servers may count bytes of UTF-8 instead; termde offers both, prefers its own, and `Positions` converts, both ways, with the text the place belongs to.
     - **Problems** come in two ways. Some servers tell them (`textDocument/publishDiagnostics`), and others must be asked (`textDocument/diagnostic`): termde asks 250 ms after the last edit, one request at a time for each file, and again when the server says its answers are out of date. rust-analyzer does both, with different problems, so what was told and what was answered are kept apart. termde does not offer dynamic registration for them, as Roslyn's server would then split its problems over ten registrations. An answer about an older text is dropped.
     - `LspConnection` is the only class that uses [StreamJsonRpc](https://github.com/microsoft/vs-streamjsonrpc), for JSON-RPC and its framing. The messages are termde's own types, or JSON where a feature reads only a part. The OmniSharp client library was the other choice: it brings its own hosting, dependency injection, and types for the whole protocol.
+- **`ICompletionProvider`** (`Termde.Sdk/Completion`) finds completions; `LanguageServerService` is one, and asks every server of the file.
+    - `CompletionService` in the core holds a `CompletionSession` for the word being typed. What was typed since a request moves the answer's places (`EditsSince`), so a server slower than the typing is still of use. One request is out at a time. A list the server calls incomplete is asked for again after more is typed, and the old one stays meanwhile, filtered.
+    - Items are ordered by how well they match (`CompletionFilter`), then as the server orders them. Each is matched against the text it takes the place of, which for TypeScript's members includes the dot.
+    - Documentation and imports are asked for (`completionItem/resolve`) once an item stays selected for 80 ms, or when it is accepted. `Editor.Complete` and `Editor.EditElsewhere` change the text as one undo step.
+    - `Workbench` lays the list out (`CompletionView`), and closes it when the editor no longer takes text.
 - **`IDiagnostics`** (`Termde.Sdk/Diagnostics`) takes the problems of a file from any feature, under an owner's name. `DiagnosticsService` in the core keeps them by file and owner, and moves them with the text as it is edited until new ones come. The build's (Phase 12) will go in the same list.
 - **`IProcessStarter`** (`Termde.Core/Platform/Processes`) starts programs termde keeps talking to, detached from the terminal as all others are.
 
-`tests/Termde.Lsp.Tests` plays a server that reads and writes the protocol's bytes itself, and `tests/Termde.Extensions.Languages.Tests` runs each built-in language's real server, when it is installed, on a project of two files, and on a file with a mistake that is then corrected. Left for later: telling servers of files changed on disk outside termde (`workspace/didChangeWatchedFiles`), which those that need it do themselves when a client does not.
+`tests/Termde.Lsp.Tests` plays a server that reads and writes the protocol's bytes itself, and `tests/Termde.Extensions.Languages.Tests` runs each built-in language's real server, when it is installed, on a project of two files, on a file with a mistake that is then corrected, and on one with a member and an import to complete. Left for later: telling servers of files changed on disk outside termde (`workspace/didChangeWatchedFiles`), which those that need it do themselves when a client does not.

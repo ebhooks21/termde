@@ -17,6 +17,7 @@ The workbench is what termde shows: the regions of the window (the menu bar, ico
 | `Notifications` | The notifications on screen, newest last |
 | `Theme` | The theme to draw it in; a new theme makes a new snapshot |
 | `CommandLine` | What the command line says or has typed in it, styled, while Vim mode shows it; null for nothing |
+| `Completion` | The open list of completions, laid out in cells: its box, the rows in view, and the box with what there is to read about the selected one ([language-servers.md](language-servers.md#completing-what-you-type)); null while none is open |
 | `Cursor` | Where the text cursor shows, in the window's cells, its shape, and whether it blinks; null while it is hidden, as it is unless the editor area has the focus and shows an editor's cursor ([editor.md](editor.md#the-cursor)), or a dialog with a text field is open, whose field has it; while the keyboard is in the find bar, it is in the bar's field, as a blinking bar, or on its toggle or button |
 | `Dialog` | The open dialog, laid out in cells: its kind, box, and title, its message's lines, its text field, the items of a pick list shown, the buttons, and the rows of the lines across it (see [Dialogs](#dialogs)); null while none is open |
 
@@ -389,6 +390,9 @@ The glyphs follow `workbench.icon-style`:
 | `focusedTree` | not true or false but the id of that tree view, such as `explorer`; empty when there is none |
 | `treeHasSelection` | an item is selected in that tree view |
 | `editorTextFocus` | the editor area has the focus and shows an editor on top, and the keyboard is not in the find bar ([editor.md](editor.md#moving-the-cursor)) |
+| `completionOpen` | the list of completions is open |
+| `completionTakesEnter` | it is, and Enter puts the selected one in the text rather than starting a line |
+| `completionAtWord` | it is not, and Tab would open it: the cursor is right after a word, a `.`, a `::`, or a `->` in code that a running language server completes |
 | `findOpen` | the find bar is open over the editor on top of the editor area ([editor.md](editor.md#find-and-replace)) |
 | `findFocus` | the keyboard is in the find bar: the editor area has the focus, and no menu or dialog is open |
 | `findPart` | the part of the find bar the keyboard is on, while it is: `query`, `matchCase`, `wholeWord`, `regex`, `replacement`, `replace`, or `replaceAll` |

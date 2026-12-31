@@ -123,7 +123,7 @@ As in VS Code, typing gets help with indentation and with pairs of brackets and 
 2. with `editor.detect-indentation` on (the default), how the file is already indented, found when it is read: tabs when more of its indented lines start with a tab than with spaces; for spaces, the step between neighboring lines that comes up most (2, 4, 6, 8, 3, 5, or 7, and 2 rather than 4 when steps of 2 are at least half as common). Only the first 10,000 lines are read, and a single space (the middle of a `/** */` comment) does not count, so a file without indented lines tells nothing;
 3. the settings `editor.insert-spaces` and `editor.tab-size`.
 
-Tab, Shift+Tab, Enter, and a closing bracket all indent this way, so a Makefile indented with tabs keeps getting tabs.
+Tab indents except right after a word a language server can complete ([language-servers.md](language-servers.md#completing-what-you-type)). Tab, Shift+Tab, Enter, and a closing bracket all indent this way, so a Makefile indented with tabs keeps getting tabs.
 
 **Enter**, with `editor.auto-indent` set to `full` (the default):
 
@@ -227,6 +227,9 @@ A click in the text places a single cursor before the character clicked (on a ta
 | `editor.auto-close-brackets` | `true` or `false` | `true` | Whether an opening bracket adds its closing one, and goes around selected text |
 | `editor.auto-close-quotes` | `true` or `false` | `true` | Whether a quote adds the one that ends it, and goes around selected text |
 | `editor.match-brackets` | `true` or `false` | `true` | Whether the bracket next to the cursor and its match are marked |
+| `editor.auto-complete` | `true` or `false` | `true` | Whether completions show while you type, where a language server has some; Ctrl+Space shows them at any time ([language-servers.md](language-servers.md#completing-what-you-type)) |
+| `editor.tab-completes` | `true` or `false` | `true` | Whether Tab right after a word, or a `.` before a member's name, shows completions where a language server has some; elsewhere it indents |
+| `editor.enter-completes` | `true` or `false` | `true` | Whether Enter puts the selected completion in the text while they show, as Tab does |
 | `editor.primary-selection` | `true` or `false` | `true` | Whether text selected with the mouse goes to the primary selection, and a middle click pastes it |
 | `editor.cursor-style` | text: `bar`, `block`, or `underline` | `"bar"` | The text cursor's shape |
 | `editor.cursor-blink` | `true` or `false` | `true` | Whether the text cursor blinks |
