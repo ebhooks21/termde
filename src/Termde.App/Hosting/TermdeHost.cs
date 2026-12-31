@@ -210,7 +210,8 @@ internal static class TermdeHost
         services.AddSingleton<SettingsEditor>();
         services.AddSingleton<ICommandContributor>(services => services.GetRequiredService<SettingsEditor>());
         services.AddSingleton<ICommandContributor>(services => services.GetRequiredService<ColorschemePicker>());
-        services.AddSingleton<IExCommandContributor, ExCommands>();
+        services.AddSingleton<IExCommandContributor, ExFileCommands>();
+        services.AddSingleton<IExCommandContributor, ExSettingCommands>();
         services.AddSingleton<ExCommandTable>();
         services.AddSingleton<VimEngine>();
         services.AddSingleton<VimCommands>();

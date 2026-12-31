@@ -12,7 +12,7 @@ namespace Termde.Core.Tests.Vim;
 
 /**
 * <summary>
-* Tests for the command line part of <see cref="VimEngine"/>, and for <see cref="ExCommands"/>.
+* Tests for the command line part of <see cref="VimEngine"/>, and for <see cref="ExFileCommands"/> and <see cref="ExSettingCommands"/>.
 * </summary>
 */
 public sealed class VimCommandLineTests : IDisposable
@@ -143,8 +143,8 @@ public sealed class VimCommandLineTests : IDisposable
     [InlineData("edits a", "Not an editor command: edits a")]
     [InlineData("Edit a", "Not an editor command: Edit a")]
     [InlineData("!ls", "Not an editor command: !ls")]
-    [InlineData("e", "Argument required")]
-    [InlineData("e! x", "No ! allowed: edit")]
+    [InlineData("e", "")]
+    [InlineData("undo! x", "No ! allowed: undo")]
     [InlineData("se", "Argument required")]
     public void WhatACommandSays(string line, string expected)
     {
@@ -214,7 +214,7 @@ public sealed class VimCommandLineTests : IDisposable
         _kit.Press("@:");
         Assert.Equal(string.Empty, _kit.CommandLine);
 
-        Enter("set vim.smart-case!");
+        _kit.Enter("set vim.smart-case!");
         Assert.True(_kit.Settings.GetValue(VimSettings.SmartCase));
         _kit.Press("@:");
         _kit.Loop.Until(() => !_kit.Settings.GetValue(VimSettings.SmartCase));
@@ -484,22 +484,22 @@ public sealed class VimCommandLineTests : IDisposable
         _kit.Open("|one");
 
         _kit.Press(":s<Tab>");
-        Assert.Equal(":set", _kit.CommandLine);
-        Assert.Equal("[set] substitute", _kit.Choices);
+        Assert.Equal(":saveas", _kit.CommandLine);
+        Assert.Equal("[saveas] set substitute", _kit.Choices);
 
         _kit.Press("<Tab>");
-        Assert.Equal(":substitute", _kit.CommandLine);
-        Assert.Equal("set [substitute]", _kit.Choices);
+        Assert.Equal(":set", _kit.CommandLine);
+        Assert.Equal("saveas [set] substitute", _kit.Choices);
 
         _kit.Press("<S-Tab><S-Tab>");
         Assert.Equal(":s", _kit.CommandLine);
-        Assert.Equal("set substitute", _kit.Choices);
+        Assert.Equal("saveas set substitute", _kit.Choices);
 
         _kit.Press("<S-Tab>");
         Assert.Equal(":substitute", _kit.CommandLine);
 
         _kit.Press("<Tab><Tab>x");
-        Assert.Equal(":setx", _kit.CommandLine);
+        Assert.Equal(":saveasx", _kit.CommandLine);
         Assert.Equal(string.Empty, _kit.Choices);
         Assert.Equal("NORMAL", _kit.ShownMode);
     }
@@ -612,15 +612,73 @@ public sealed class VimCommandLineTests : IDisposable
         _kit.ReadSettings();
         _kit.Open("|one");
 
-        Assert.Equal("editor.tab-size=4", Enter("set editor.tab-size"));
-        Assert.Equal(string.Empty, Enter("set editor.tab-size=8 vim.ignore-case"));
+        Assert.Equal("editor.tab-size=4", _kit.Enter("set editor.tab-size"));
+        Assert.Equal(string.Empty, _kit.Enter("set editor.tab-size=8 vim.ignore-case"));
         Assert.Contains("editor.tab-size = 8", File.ReadAllText(_kit.SettingsFile), StringComparison.Ordinal);
-        Assert.Equal("editor.tab-size=8  vim.ignore-case", Enter("set editor.tab-size? vim.ignore-case?"));
-        Assert.Equal(string.Empty, Enter("set novim.ignore-case editor.tab-size&"));
-        Assert.Equal("editor.tab-size=4  novim.ignore-case", Enter("se editor.tab-size vim.ignore-case?"));
+        Assert.Equal("editor.tab-size=8  vim.ignore-case", _kit.Enter("set editor.tab-size? vim.ignore-case?"));
+        Assert.Equal(string.Empty, _kit.Enter("set novim.ignore-case editor.tab-size&"));
+        Assert.Equal("editor.tab-size=4  novim.ignore-case", _kit.Enter("se editor.tab-size vim.ignore-case?"));
         Assert.DoesNotContain("tab-size", File.ReadAllText(_kit.SettingsFile), StringComparison.Ordinal);
-        Assert.Equal(string.Empty, Enter("set vim.smart-case=true editor.line-numbers:relative"));
-        Assert.Equal("vim.smart-case  editor.line-numbers=relative", Enter("set vim.smart-case? editor.line-numbers"));
+        Assert.Equal(string.Empty, _kit.Enter("set vim.smart-case=true editor.line-numbers:relative"));
+        Assert.Equal("vim.smart-case  editor.line-numbers=relative", _kit.Enter("set vim.smart-case? editor.line-numbers"));
+    }
+
+    /** <summary>Vim's names for options work too, long and short, and change the setting each is.</summary> */
+    [Theory]
+    [InlineData("ts=2 sw?", "shiftwidth=2", "editor.tab-size=2")]
+    [InlineData("tabstop=8 tabstop& ts", "tabstop=4", "editor.tab-size=4")]
+    [InlineData("noet et?", "noexpandtab", "noeditor.insert-spaces")]
+    [InlineData("invet et?", "noexpandtab", "noeditor.insert-spaces")]
+    [InlineData("nonu nu? rnu?", "nonumber  norelativenumber", "editor.line-numbers=off")]
+    [InlineData("rnu nu? rnu?", "number  relativenumber", "editor.line-numbers=relative")]
+    [InlineData("rnu nornu nu? rnu?", "number  norelativenumber", "editor.line-numbers=absolute")]
+    [InlineData("nonu rnu! rnu!", "", "editor.line-numbers=absolute")]
+    [InlineData("nu! nu?", "nonumber", "editor.line-numbers=off")]
+    [InlineData("noai ai?", "noautoindent", "editor.auto-indent=none")]
+    [InlineData("noai ai", "", "editor.auto-indent=full")]
+    [InlineData("so=5 so", "scrolloff=5", "editor.scroll-off=5")]
+    [InlineData("wrap wrap?", "wrap", "editor.soft-wrap")]
+    [InlineData("invwrap ic scs! nohls", "", "editor.soft-wrap")]
+    [InlineData("nowrap ts=x", "tabstop must be a whole number", "noeditor.soft-wrap")]
+    [InlineData("nots", "Unknown setting: nots", "editor.tab-size=4")]
+    [InlineData("nu=x", "number must be absolute, relative, or off", "editor.line-numbers=absolute")]
+    [InlineData("list", "Unknown setting: list", "editor.tab-size=4")]
+    public void OptionsOfVimAreSettings(string argument, string said, string setting)
+    {
+        _kit.ReadSettings();
+        _kit.Open("|one");
+
+        Assert.Equal(said, _kit.Enter($"set {argument}"));
+
+        string key = setting.Split('=')[0];
+        Assert.Equal(setting, _kit.Enter($"set {(key.StartsWith("noeditor", StringComparison.Ordinal) ? key[2..] : key)}?"));
+    }
+
+    /** <summary>A file that is indented otherwise keeps its own tab size, and :set says so.</summary> */
+    [Fact]
+    public void AFilesOwnIndentationWins()
+    {
+        _kit.ReadSettings();
+        _kit.Open("|a\n\tb\n\tc\n\td");
+
+        Assert.Equal(string.Empty, _kit.Enter("set noet"));
+        Assert.Equal("This file keeps tabs, by its own indentation or .editorconfig", _kit.Enter("set et"));
+    }
+
+    /** <summary>Vim's names are completed before the settings' keys.</summary> */
+    [Fact]
+    public void OptionsOfVimAreCompleted()
+    {
+        _kit.Open("|one");
+
+        _kit.Press(":set nu<Tab>");
+        Assert.Equal(":set number", _kit.CommandLine);
+
+        _kit.Press("<C-u>set nonu<Tab>");
+        Assert.Equal(":set nonumber", _kit.CommandLine);
+
+        _kit.Press("<C-u>set wrap=<Tab>");
+        Assert.Equal(":set wrap=true", _kit.CommandLine);
     }
 
     /** <summary>What :set cannot do is said, and nothing after it is done.</summary> */
@@ -637,7 +695,7 @@ public sealed class VimCommandLineTests : IDisposable
         _kit.ReadSettings();
         _kit.Open("|one");
 
-        Assert.Equal(expected, Enter($"set {argument} vim.ignore-case"));
+        Assert.Equal(expected, _kit.Enter($"set {argument} vim.ignore-case"));
         Assert.False(_kit.Settings.GetValue(VimSettings.IgnoreCase));
     }
 
@@ -672,27 +730,9 @@ public sealed class VimCommandLineTests : IDisposable
         _kit.Press(":colo d<Tab><Tab>");
         Assert.Equal("default [default-dark] default-light dusk", _kit.Choices);
         _kit.Press("<Esc>");
-        Assert.Equal(string.Empty, Enter("colo default-dark"));
-        Assert.Equal("default-dark", Enter("colorscheme"));
-        Assert.Equal("Cannot find colorscheme zz", Enter("colorscheme zz"));
-    }
-
-    /** <summary>
-    * Runs a command, and waits until it is done.
-    * </summary>
-    * <param name="line">The command.</param>
-    * <returns>What the command line says then.</returns>
-    */
-    private string Enter(string line)
-    {
-        _kit.Press(":" + line);
-
-        // Typed keys wait until the command before is done
-        _kit.Loop.Until(() => _kit.CommandLine == ":" + line);
-        Task done = Task.CompletedTask;
-        _kit.Loop.Run(() => done = _kit.Engine.AcceptLineAsync());
-        _kit.Loop.Until(() => done.IsCompleted);
-        return _kit.CommandLine;
+        Assert.Equal(string.Empty, _kit.Enter("colo default-dark"));
+        Assert.Equal("default-dark", _kit.Enter("colorscheme"));
+        Assert.Equal("Cannot find colorscheme zz", _kit.Enter("colorscheme zz"));
     }
 
     /** <summary>
