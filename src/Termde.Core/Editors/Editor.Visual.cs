@@ -291,14 +291,34 @@ public sealed partial class Editor
     /**
     * <summary>
     * Starts something the user does: an edit is made on the text Visual selections cover, and
-    * is reported.
+    * is reported. Both are one change with the edit, up to the end of what is returned: who
+    * follows the editor, as Vim mode does, must not see the covered text selected before it
+    * is edited, and change the selection again.
     * </summary>
     * <param name="kind">What is done.</param>
     * <param name="text">The text typed or pasted.</param>
+    * <returns>The change, to dispose of when it is done.</returns>
     */
-    private void Act(EditorActionKind kind, string text = "")
+    private ActionChange Act(EditorActionKind kind, string text = "")
     {
+        _updating++;
         CoverSelections();
         Acting?.Invoke(this, new EditorAction(kind, text));
+        return new ActionChange(this);
+    }
+
+    /**
+    * <summary>
+    * Something the user does, which is one change until it is disposed of.
+    * </summary>
+    * <param name="editor">The editor.</param>
+    */
+    private readonly ref struct ActionChange(Editor editor)
+    {
+        /** <summary>Ends the change.</summary> */
+        public void Dispose()
+        {
+            editor.EndUpdate();
+        }
     }
 }

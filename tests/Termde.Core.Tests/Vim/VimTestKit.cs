@@ -124,6 +124,7 @@ internal sealed class VimTestKit : IDisposable
             new TabCommands(Workbench),
             new VimCommands(Engine, Workbench, changer),
             new FindCommands(Workbench),
+            new ClipboardCommands(Workbench, Clipboards),
         ];
         foreach (CommandDefinition command in contributors.OfType<ICommandContributor>().SelectMany(contributor => contributor.GetCommands()))
         {
