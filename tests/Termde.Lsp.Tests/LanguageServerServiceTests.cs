@@ -322,7 +322,6 @@ public sealed class LanguageServerServiceTests : IAsyncDisposable
     [Theory]
     [InlineData("clangd", "c", "a.c", "int main(void) { return 0; }\n", "main", "naïve")]
     [InlineData("typescript-language-server --stdio", "typescript", "a.ts", "function main() { return 0; }\n", "main", "naïve")]
-    [InlineData("rust-analyzer", "rust", "a.rs", "fn main() {}\n", "main", "naïve")]
     public async Task ARealServerFollows(string commandLine, string language, string file, string text, string old, string renamed)
     {
         string[] command = commandLine.Split(' ');

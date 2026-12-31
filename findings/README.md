@@ -77,3 +77,4 @@ Errors and issues found during development, one file per finding, so they can be
 | [0066](0066-menu-edits-lost-selected-characters.md) | Copy and Cut from a menu left out characters selected in Visual mode | Resolved |
 | [0067](0067-circular-services-hung-at-start.md) | termde hung as it started, with services that needed each other | Resolved |
 | [0068](0068-speed-test-beside-others.md) | A speed test failed now and then in the whole suite | Resolved |
+| [0069](0069-empty-parameters-refused.md) | rust-analyzer was killed on exit, as it refused to shut down | Resolved |
