@@ -99,6 +99,9 @@ public sealed partial class VimEngine
     /** <summary>The command last typed, which @: runs again; null before the first.</summary> */
     private string? _lastCommand;
 
+    /** <summary>Whether what was typed is being run, whose changes undo takes back together.</summary> */
+    private bool _runsLine;
+
     /** <summary>What the command line says; null for nothing.</summary> */
     private StyledLine? _message;
 
@@ -154,9 +157,7 @@ public sealed partial class VimEngine
                 }
 
                 DropLine();
-                Task run = RunAsync(text);
-                _player.HoldUntil(run);
-                return run;
+                return RunHeldAsync(text);
             default:
                 return Task.CompletedTask;
         }
@@ -345,40 +346,73 @@ public sealed partial class VimEngine
     private async Task RunAsync(string text)
     {
         // Enter on the lines a selection starts the command line with leaves the cursor, as in Vim
-        ExLine? line = text.TrimEnd() == SelectedLines ? null : ExLine.Read(text);
-        for (; line is not null; line = line.ReadNext())
+        if (text.TrimEnd() == SelectedLines)
         {
-            ExMessage? message;
-            try
-            {
-                message = line.Error is { } error ? ExMessage.Error(error)
-                    : line.IsEmpty ? GoTo(line)
-                    : await _commands.RunAsync(line, () => Locate(line));
-            }
-            catch
-            {
-                // Reported by what ran the command; a macro must not go on after it
-                Fail();
-                throw;
-            }
+            return;
+        }
 
-            if (message is null)
-            {
-                continue;
-            }
+        _runsLine = true;
+        if (_editor is { } editor)
+        {
+            BeginPlaying(editor);
+        }
 
-            if (IsOn)
-            {
-                Say(message.Text, message.IsError ? StyleTokens.Error : StyleTokens.Default);
-                _workbench.RefreshEditorInput();
-            }
-
-            if (message.IsError)
+        try
+        {
+            if (await RunEachAsync(_commands.Read(text)) is not null)
             {
                 Fail();
-                return;
             }
         }
+        catch
+        {
+            // Reported by what ran the command; a macro must not go on after it
+            Fail();
+            throw;
+        }
+        finally
+        {
+            _runsLine = false;
+            if (!_player.IsPlaying)
+            {
+                EndPlaying();
+            }
+
+            // All of it is one jump
+            Act(shown => _marks.EndJump(PlaceOf(shown)));
+        }
+    }
+
+    /**
+    * <summary>
+    * Runs commands, one after another until one cannot be done, and says what they say.
+    * </summary>
+    * <param name="first">The first command; those after it follow it.</param>
+    * <returns>Why one could not be done; null when all were.</returns>
+    */
+    private async Task<ExMessage?> RunEachAsync(ExLine first)
+    {
+        for (ExLine? line = first; line is not null; line = line.ReadNext())
+        {
+            ExMessage? message = line.Error is { } error ? ExMessage.Error(error)
+                : line.IsEmpty ? GoTo(line)
+                : await _commands.RunAsync(line, Locate);
+            if (message is not null && IsOn)
+            {
+                Say(message.Text, message.IsError ? StyleTokens.Error : StyleTokens.Default);
+                if (!_isGlobal)
+                {
+                    _workbench.RefreshEditorInput();
+                }
+            }
+
+            if (message is { IsError: true })
+            {
+                return message;
+            }
+        }
+
+        return null;
     }
 
     /**

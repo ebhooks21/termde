@@ -21,6 +21,9 @@ public sealed partial class VimEngine
     /** <summary>The lines last selected, which the command line starts with over a selection.</summary> */
     private const string SelectedLines = "'<,'>";
 
+    /** <summary>What a command for lines says when there are none.</summary> */
+    private const string NoFileOpen = "No file open";
+
     /**
     * <summary>
     * Goes to the last of the lines typed without a command, or the nearest there is. It is
@@ -49,7 +52,7 @@ public sealed partial class VimEngine
         {
             if (isPrinted)
             {
-                _marks.AddJump(PlaceOf(editor));
+                AddJump(editor);
             }
 
             int start = editor.Text.GetLineStart(Math.Clamp(range.Last, 1, editor.Text.LineCount) - 1);
@@ -72,7 +75,7 @@ public sealed partial class VimEngine
         Settle();
         if (_editor is not { } editor)
         {
-            return (default, "No file open");
+            return (default, NoFileOpen);
         }
 
         ITextSnapshot text = editor.Text;
@@ -85,7 +88,7 @@ public sealed partial class VimEngine
             last = cursor;
             foreach (ExAddressPart part in address.Parts)
             {
-                if (part.Kind is ExAddressKind.Next or ExAddressKind.Previous)
+                if (part.Kind is ExAddressKind.Next or ExAddressKind.Previous or ExAddressKind.Substituted)
                 {
                     // From line 0 a search finds the first line too, but only as the cursor's; otherwise 0 is no line
                     (int? found, string? error) = FindLine(part, text, last > 0 ? last : cursor);
@@ -157,9 +160,10 @@ public sealed partial class VimEngine
     private (int? Line, string? Error) FindLine(ExAddressPart part, ITextSnapshot text, long from)
     {
         bool backward = part.Kind == ExAddressKind.Previous;
-        if ((part.Search is { } typed ? Complete(typed) : _search) is not { } search)
+        bool isSubstituted = part.Kind == ExAddressKind.Substituted;
+        if ((part.Search is { } typed ? Complete(typed) : isSubstituted ? _substituteSearch : _search) is not { } search)
         {
-            return (null, "No previous search pattern");
+            return (null, isSubstituted ? "No previous substitute pattern" : NoPattern);
         }
 
         int further = 0;

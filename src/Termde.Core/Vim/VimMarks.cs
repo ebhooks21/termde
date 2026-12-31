@@ -158,6 +158,9 @@ internal sealed class VimFileMarks(EditorBuffer buffer)
     /** <summary>The last Visual selection that ended; null for none.</summary> */
     public VimSelected? Selected { get; set; }
 
+    /** <summary>The marks set by name, but for those of the last change.</summary> */
+    public IEnumerable<(char Name, VimPlace Place)> Named => _marks.Where(mark => mark.Key is not ('[' or ']' or '.')).Select(mark => (mark.Key, mark.Value));
+
     /** <summary>Whether an undo or a redo is changing the text, which brings back the marks of the lines it does.</summary> */
     public bool IsRestoring { get; set; }
 
@@ -400,9 +403,10 @@ internal sealed class VimMarks
                 foreach (TextChange change in changes.Changes)
                 {
                     // The start of the last jump goes with its line; jumps go on from where it was
-                    if (!place.Follow(change, changes.Before) && place == _lastJump)
+                    if (!place.Follow(change, changes.Before))
                     {
-                        _lastJump = new VimPlace(buffer, -1, 0);
+                        _lastJump = place == _lastJump ? new VimPlace(buffer, -1, 0) : _lastJump;
+                        _jumpBefore = place == _jumpBefore ? new VimPlace(buffer, -1, 0) : _jumpBefore;
                     }
                 }
             }
@@ -493,6 +497,40 @@ internal sealed class VimMarks
 
     /**
     * <summary>
+    * Moves whole lines with every mark in them, which otherwise would be gone with the lines.
+    * </summary>
+    * <param name="buffer">The file.</param>
+    * <param name="first">The first line.</param>
+    * <param name="last">The last line.</param>
+    * <param name="by">How many lines on they go; negative for back.</param>
+    * <param name="move">Moves the text.</param>
+    */
+    public void MoveLines(EditorBuffer buffer, int first, int last, int by, Action move)
+    {
+        ArgumentNullException.ThrowIfNull(move);
+        VimFileMarks marks = Of(buffer);
+        (char Name, VimPlace Place)[] named = [.. marks.Named.Where(mark => mark.Place.Line >= first && mark.Place.Line <= last).Select(mark => (mark.Name, new VimPlace(buffer, mark.Place.Line + by, mark.Place.Column)))];
+        (VimPlace Place, int Line, int Column)[] others = [.. _jumps.Concat(_anywhere.Values).Append(_lastJump).Append(_jumpBefore).OfType<VimPlace>()
+            .Where(place => place.Buffer == buffer && place.Line >= first && place.Line <= last)
+            .Distinct()
+            .Select(place => (place, place.Line + by, place.Column))];
+        (VimPlace? lastJump, VimPlace? jumpBefore) = (_lastJump, _jumpBefore);
+        move();
+        foreach ((char name, VimPlace place) in named)
+        {
+            marks.Set(name, place);
+        }
+
+        foreach ((VimPlace place, int line, int column) in others)
+        {
+            (place.Line, place.Column) = (line, column);
+            _lastJump = place == lastJump ? place : _lastJump;
+            _jumpBefore = place == jumpBefore ? place : _jumpBefore;
+        }
+    }
+
+    /**
+    * <summary>
     * Ends a command: a jump that went nowhere is not what two quotes go back to.
     * </summary>
     * <param name="cursor">Where it ended.</param>
@@ -500,7 +538,7 @@ internal sealed class VimMarks
     public void EndJump(VimPlace cursor)
     {
         ArgumentNullException.ThrowIfNull(cursor);
-        if (_hasJumped && _lastJump is { } last && last.Buffer == cursor.Buffer && (last.Line, last.Column) == (cursor.Line, cursor.Column))
+        if (_hasJumped && _lastJump is { } last && last.Buffer == cursor.Buffer && _jumpBefore is not { Line: < 0 } && (last.Line < 0 || (last.Line, last.Column) == (cursor.Line, cursor.Column)))
         {
             _lastJump = _jumpBefore;
         }

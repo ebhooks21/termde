@@ -32,6 +32,9 @@ internal sealed class VimPattern
     /** <summary>The most matches marked at once.</summary> */
     private const int MostMarked = 20_000;
 
+    /** <summary>What a pattern has, besides those for line breaks, when it may look back over one or ask for the text's edges.</summary> */
+    private static readonly string[] LooksFurther = ["@<", "%"];
+
     /** <summary>What going back looks through first, in UTF-16 code units; each time it finds nothing, four times as much.</summary> */
     private const int FirstBlock = 4096;
 
@@ -84,6 +87,26 @@ internal sealed class VimPattern
     /** <summary>What is wrong with the pattern; null when it is valid.</summary> */
     public string? Error { get; }
 
+    /** <summary>Whether a match is sure to look at one line only, so a line's text is enough to find it.</summary> */
+    public bool StaysInLine => !MatchesBreaks && !LooksFurther.Any(Text.Contains);
+
+    /** <summary>Whether a match may have a line break in it.</summary> */
+    public bool MatchesBreaks => Text.Contains(@"\n", StringComparison.Ordinal) || Text.Contains(@"\_", StringComparison.Ordinal);
+
+    /**
+    * <summary>
+    * Finds the next match from a place on.
+    * </summary>
+    * <param name="text">The text.</param>
+    * <param name="from">The place.</param>
+    * <returns>The match with its groups, and the text it is, from \zs to \ze; null for none.</returns>
+    * <exception cref="RegexMatchTimeoutException">It took too long.</exception>
+    */
+    public (Match Match, TextSpan Span)? Find(string text, int from)
+    {
+        return _regex is { } regex && from <= text.Length && regex.Match(text, from) is { Success: true } match ? (match, SpanOf(match)) : null;
+    }
+
     /**
     * <summary>
     * Finds matches from a line on.
@@ -110,9 +133,9 @@ internal sealed class VimPattern
                 yield break;
             }
 
-            int start = Mark(match, VimPatternReader.StartGroup) ?? match.Index;
-            int end = Math.Max(start, Mark(match, VimPatternReader.EndGroup) ?? match.Index + match.Length);
-            yield return TextSpan.FromBounds(start, end);
+            TextSpan span = SpanOf(match);
+            (int start, int end) = (span.Offset, span.End);
+            yield return span;
 
             // Each may be fast, and all of them slow
             if (Stopwatch.GetElapsedTime(started) > regex.MatchTimeout)
@@ -201,6 +224,19 @@ internal sealed class VimPattern
             _quick = null;
             return [];
         }
+    }
+
+    /**
+    * <summary>
+    * The text a match is: without what comes before \zs and after \ze.
+    * </summary>
+    * <param name="match">The match.</param>
+    * <returns>The text.</returns>
+    */
+    private static TextSpan SpanOf(Match match)
+    {
+        int start = Mark(match, VimPatternReader.StartGroup) ?? match.Index;
+        return TextSpan.FromBounds(start, Math.Max(start, Mark(match, VimPatternReader.EndGroup) ?? match.Index + match.Length));
     }
 
     /**

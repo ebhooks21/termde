@@ -86,6 +86,49 @@ public sealed class UndoHistoryTests
         }
     }
 
+    /** <summary>A group of many edits all over the text is undone and redone as one, and is no step when they came back to the text it started with.</summary> */
+    [Theory]
+    [InlineData(3)]
+    [InlineData(70)]
+    [InlineData(3000)]
+    public void AGroupMayHaveManyEdits(int edits)
+    {
+        string text = new('-', 5000);
+        TextBuffer buffer = TextBuffer.FromText(text);
+        using UndoHistory history = new(buffer);
+        Random random = new(edits);
+
+        history.BeginGroup();
+        for (int edit = 0; edit < edits; edit++)
+        {
+            int offset = random.Next(buffer.Current.Length - 2);
+            buffer.Replace(offset, random.Next(3), new string('x', random.Next(1, 4)));
+        }
+
+        history.EndGroup();
+        string changed = buffer.Current.GetText();
+        Assert.Equal(1, history.UndoCount);
+        history.Undo();
+        Assert.Equal(text, buffer.Current.GetText());
+        history.Redo();
+        Assert.Equal(changed, buffer.Current.GetText());
+        history.Undo();
+
+        history.BeginGroup();
+        for (int edit = 0; edit < edits; edit++)
+        {
+            buffer.Replace(edit, 1, "x");
+        }
+
+        for (int edit = 0; edit < edits; edit++)
+        {
+            buffer.Replace(edit, 1, "-");
+        }
+
+        history.EndGroup();
+        Assert.Equal((0, false), (history.UndoCount, history.IsModified));
+    }
+
     /**
     * <summary>
     * A save and an undo in an open group work: undo can return to the saved text, and an

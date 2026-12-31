@@ -102,14 +102,14 @@ public sealed class ExCommandTableTests
     {
         ExLine read = ExLine.Read(line);
 
-        Assert.Equal(expected, (await _table.RunAsync(read, () => (new ExRange(first, last, 9, read.Addresses.Count > 0), null)))?.Text);
+        Assert.Equal(expected, (await _table.RunAsync(read, _ => (new ExRange(first, last, 9, read.Addresses.Count > 0), null)))?.Text);
     }
 
     /** <summary>Lines that cannot be found are why the command does not run.</summary> */
     [Fact]
     public async Task LinesNotFoundAreSaid()
     {
-        Assert.Equal(ExMessage.Error("No such line"), await _table.RunAsync(ExLine.Read("'al"), () => (default, "No such line")));
+        Assert.Equal(ExMessage.Error("No such line"), await _table.RunAsync(ExLine.Read("'al"), _ => (default, "No such line")));
     }
 
     /** <summary>A command that takes a number gets it from before its name, instead of an argument.</summary> */
@@ -145,7 +145,7 @@ public sealed class ExCommandTableTests
     */
     private Task<ExMessage?> RunAsync(string line)
     {
-        return _table.RunAsync(ExLine.Read(line), () => throw new InvalidOperationException("No lines are asked for."));
+        return _table.RunAsync(ExLine.Read(line), _ => throw new InvalidOperationException("No lines are asked for."));
     }
 
     /**

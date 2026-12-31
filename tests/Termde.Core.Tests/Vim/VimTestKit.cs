@@ -67,6 +67,9 @@ internal sealed class VimTestKit : IDisposable
     /** <summary>Writes them.</summary> */
     private readonly ConfigurationWriter _writer;
 
+    /** <summary>Closes the editors of closed files, and knows which file was used last.</summary> */
+    private readonly EditorService _editorService;
+
     /** <summary>Fills the preset's bindings.</summary> */
     private readonly PresetLayer _preset;
 
@@ -105,9 +108,10 @@ internal sealed class VimTestKit : IDisposable
         _configuration = new ConfigurationService(files, Settings, Keymap, Notifications, Events, Loop, TimeProvider.System, NullLogger<ConfigurationService>.Instance);
         _writer = new ConfigurationWriter(_configuration, NullLogger<ConfigurationWriter>.Instance);
         FileActions actions = new(Buffers, Workbench, Workbench, Notifications, files, Loop);
+        _editorService = new EditorService(Buffers, Workbench, Notifications, actions);
         SettingChanger changer = new(Settings, _writer, _configuration, Notifications);
-        ExCommands commands = new(actions, Buffers, Workbench, Settings, changer, new ColorschemeCatalog(Path.Combine(_home, "config"), files, themes));
-        Commands = new ExCommandTable([commands]);
+        ExSettingCommands commands = new(Workbench, Settings, changer, new ColorschemeCatalog(Path.Combine(_home, "config"), files, themes));
+        Commands = new ExCommandTable([new ExFileCommands(actions, Buffers, Workbench), commands]);
         Engine = new VimEngine(Workbench, Settings, Context, Events, player, Clipboards, Notifications, actions, files, Commands);
 
         object[] contributors =
@@ -335,11 +339,30 @@ internal sealed class VimTestKit : IDisposable
         Set(KeymapSettings.Preset, isOn ? KeymapPresets.Vim : KeymapPresets.Standard);
     }
 
+    /** <summary>
+    * Runs a command, and waits until it is done.
+    * </summary>
+    * <param name="line">The command.</param>
+    * <returns>What the command line says then.</returns>
+    */
+    public string Enter(string line)
+    {
+        Press(":" + line);
+
+        // Typed keys wait until the command before is done
+        Loop.Until(() => CommandLine == ":" + line);
+        Task done = Task.CompletedTask;
+        Loop.Run(() => done = Engine.AcceptLineAsync());
+        Loop.Until(() => done.IsCompleted);
+        return CommandLine;
+    }
+
     /** <inheritdoc/> */
     public void Dispose()
     {
         _preset.Dispose();
         Engine.Dispose();
+        _editorService.Dispose();
         _writer.Dispose();
         _configuration.Dispose();
         Buffers.Dispose();

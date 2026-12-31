@@ -67,6 +67,33 @@ public sealed partial class Workbench
     /** <summary>The editor the editor area shows: its view on top, when that is an editor; null otherwise.</summary> */
     public Editor? ActiveEditor => _views[WorkbenchRegion.Editor] is [.., EditorOpenView top] ? top.Editor : null;
 
+    /** <summary>Whether what the editor shows is held as <see cref="HoldsEditorView"/> says.</summary> */
+    private bool _holdsEditorView;
+
+    /** <summary>Whether something changed in the editor while it was held.</summary> */
+    private bool _isEditorViewOld;
+
+    /**
+    * <summary>
+    * Whether changes in the editor and its mode are shown only once this is false again, as
+    * for a command that makes thousands of them one after another: a snapshot of the window
+    * for each would take longer than the changes. Anything else is still shown at once.
+    * </summary>
+    */
+    public bool HoldsEditorView
+    {
+        get => _holdsEditorView;
+        set
+        {
+            _holdsEditorView = value;
+            if (!value && _isEditorViewOld)
+            {
+                _isEditorViewOld = false;
+                Publish();
+            }
+        }
+    }
+
     /** <summary>The way of editing that takes keys before the editor types them, such as Vim's modes; null for typing. Setting it shows its mode.</summary> */
     public IEditorInput? EditorInput
     {
@@ -291,7 +318,7 @@ public sealed partial class Workbench
     {
         if (!_quiet && sender == ActiveEditor)
         {
-            Publish();
+            RefreshEditorInput();
         }
     }
 
@@ -302,6 +329,12 @@ public sealed partial class Workbench
     */
     public void RefreshEditorInput()
     {
+        if (_holdsEditorView)
+        {
+            _isEditorViewOld = true;
+            return;
+        }
+
         Publish();
     }
 

@@ -74,6 +74,9 @@ public enum ExRangeKind
 
     /** <summary>The lines it works on; without any, the cursor's.</summary> */
     Lines,
+
+    /** <summary>The lines it works on; without any, all of them.</summary> */
+    File,
 }
 
 /** <summary>Whether a command takes an argument.</summary> */
@@ -87,6 +90,9 @@ public enum ExArgument
 
     /** <summary>It needs one.</summary> */
     Required,
+
+    /** <summary>It needs a line, typed as the lines before a command are, which may be 0 for before the first.</summary> */
+    Line,
 }
 
 /**
@@ -116,6 +122,15 @@ public sealed record ExCall(string Argument)
 
     /** <summary>The lines it is for, when it takes any.</summary> */
     public ExRange Range { get; init; }
+
+    /** <summary>The register typed after the name, for a command that takes one; null for none.</summary> */
+    public char? Register { get; init; }
+
+    /** <summary>The line that is its argument, from 1, or 0 for before the first, when it takes one.</summary> */
+    public int Line { get; init; }
+
+    /** <summary>How often a name that is a sign was typed, such as 2 for "&gt;&gt;".</summary> */
+    public int Times { get; init; } = 1;
 }
 
 /**
@@ -142,8 +157,21 @@ public sealed record ExCommand
     /** <summary>Whether a number after the name is how many lines it is for, from the last one typed before it.</summary> */
     public bool TakesCount { get; init; }
 
-    /** <summary>Whether it takes an argument, other than the count.</summary> */
+    /** <summary>Whether a register may follow the name, before the count.</summary> */
+    public bool TakesRegister { get; init; }
+
+    /** <summary>Whether it takes an argument, other than the register and the count.</summary> */
     public ExArgument Argument { get; init; }
+
+    /**
+    * <summary>
+    * Finds where the argument ends, for a command to which not every | is the start of the next
+    * one, such as in a pattern: from what was typed and the argument's start, to its end. The
+    * argument then is as typed, blanks at its end and backslashes before a | included. Null for
+    * a command that ends at the first | without a backslash.
+    * </summary>
+    */
+    public Func<string, int, int>? FindEnd { get; init; }
 
     /** <summary>What it does with what was typed. Its result is what it says; null for nothing.</summary> */
     public required Func<ExCall, Task<ExMessage?>> Run { get; init; }

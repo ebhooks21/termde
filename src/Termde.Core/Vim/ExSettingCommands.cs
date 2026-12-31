@@ -1,33 +1,29 @@
 /**
-* ExCommands.cs
+* ExSettingCommands.cs
 * Author: Eric Hooks, 2026
-* Purpose: The first commands of Vim mode's command line, one for each thing its completion
-* knows: :edit for files, :buffer for open ones, :set for settings, and :colorscheme.
+* Purpose: The commands of Vim mode's command line for settings: :set, which knows termde's
+* settings and Vim's options for them, and :colorscheme.
 */
 using System.Globalization;
 using System.Text;
-using Termde.Core.Buffers;
 using Termde.Core.Configuration;
 using Termde.Core.Editors;
 using Termde.Core.Themes;
 using Termde.Core.Views;
 using Termde.Sdk.Configuration;
-using Termde.Sdk.Views;
 
 namespace Termde.Core.Vim;
 
 /**
 * <summary>
-* Contributes :edit, :buffer, :set, and :colorscheme.
+* Contributes :set and :colorscheme.
 * </summary>
-* <param name="files">Opens files.</param>
-* <param name="buffers">The open files.</param>
-* <param name="workbench">Shows them.</param>
+* <param name="workbench">Shows the file whose settings may be its own.</param>
 * <param name="settings">The settings.</param>
 * <param name="changer">Writes them.</param>
 * <param name="colorschemes">Names the colorschemes.</param>
 */
-public sealed class ExCommands(FileActions files, BufferManager buffers, Workbench workbench, Settings settings, SettingChanger changer, ColorschemeCatalog colorschemes) : IExCommandContributor
+public sealed class ExSettingCommands(Workbench workbench, Settings settings, SettingChanger changer, ColorschemeCatalog colorschemes) : IExCommandContributor
 {
     /** <summary>What messages about settings that could not be written come from.</summary> */
     private const string MessageSource = "Vim";
@@ -35,116 +31,13 @@ public sealed class ExCommands(FileActions files, BufferManager buffers, Workben
     /** <inheritdoc/> */
     public IEnumerable<ExCommand> GetExCommands()
     {
-        yield return new ExCommand { Name = "edit", Shortest = 1, Argument = ExArgument.Required, Run = call => Task.FromResult(Edit(call.Argument)), Complete = CompletePath };
-        // Vim's ! leaves unsaved changes behind, which stay in the open file here anyway
-        yield return new ExCommand { Name = "buffer", Shortest = 1, Range = ExRangeKind.Number, TakesBang = true, Run = call => Task.FromResult(ShowBuffer(call.Number?.ToString(CultureInfo.InvariantCulture) ?? call.Argument)), Complete = CompleteBuffer };
         yield return new ExCommand { Name = "set", Shortest = 2, Argument = ExArgument.Required, Run = call => SetAsync(call.Argument), Complete = CompleteSetting };
         yield return new ExCommand { Name = "colorscheme", Shortest = 4, Run = call => SetColorschemeAsync(call.Argument), Complete = CompleteColorscheme };
     }
 
     /**
     * <summary>
-    * Opens a file in the tab on top, as Vim does in its window; the one it showed stays open.
-    * </summary>
-    * <param name="argument">The path, whose blanks may have a backslash before them, as Vim wants it.</param>
-    * <returns>What to say.</returns>
-    */
-    private ExMessage? Edit(string argument)
-    {
-        string path = files.Resolve(argument.Replace("\\ ", " ", StringComparison.Ordinal));
-        if (Directory.Exists(path))
-        {
-            return ExMessage.Error($"{files.Display(path)} is a folder");
-        }
-
-        // Why it did not open is said by a notification, or asked, for a file that looks binary
-        return files.Open(path, EditorPlacement.ActiveTab) is null ? ExMessage.Error($"Not opened: {files.Display(path)}") : null;
-    }
-
-    /**
-    * <summary>
-    * Completes a path from the workspace folder, "~", or "/".
-    * </summary>
-    * <param name="argument">What is typed of it.</param>
-    * <returns>The files and folders that start so.</returns>
-    */
-    private ExChoices CompletePath(string argument)
-    {
-        // A folder is listed anew each time, so the completion knows files made since
-        PickListItems<string> entries = new PathCompletion(files.Resolve).ItemsFor(argument.Replace("\\ ", " ", StringComparison.Ordinal));
-        string folder = argument[..(argument.LastIndexOf('/') + 1)];
-        return new ExChoices(0, [.. entries.Items.Where(item => item.Title.StartsWith(entries.Filter, StringComparison.Ordinal)).Select(item => new ExChoice(folder + item.Title, item.Title))]);
-    }
-
-    /**
-    * <summary>
-    * Shows an open file by its number, its name, or a part of its name that no other has.
-    * Without an argument, the file shown stays.
-    * </summary>
-    * <param name="argument">The number or name.</param>
-    * <returns>What to say.</returns>
-    */
-    private ExMessage? ShowBuffer(string argument)
-    {
-        if (argument.Length == 0)
-        {
-            return null;
-        }
-
-        EditorBuffer? found;
-        if (argument.All(char.IsAsciiDigit))
-        {
-            if (!int.TryParse(argument, CultureInfo.InvariantCulture, out int id) || !buffers.TryGet(id, out found))
-            {
-                return ExMessage.Error($"Buffer {argument} does not exist");
-            }
-        }
-        else
-        {
-            found = buffers.Buffers.FirstOrDefault(buffer => NameOf(buffer) == argument);
-            if (found is null)
-            {
-                EditorBuffer[] matching = [.. buffers.Buffers.Where(buffer => NameOf(buffer).Contains(argument, StringComparison.Ordinal))];
-                if (matching.Length != 1)
-                {
-                    return ExMessage.Error(matching.Length == 0 ? $"No matching buffer for {argument}" : $"More than one match for {argument}");
-                }
-
-                found = matching[0];
-            }
-        }
-
-        workbench.ShowBuffer(found, EditorPlacement.ActiveTab);
-        return null;
-    }
-
-    /**
-    * <summary>
-    * Completes the name of an open file from any part of it.
-    * </summary>
-    * <param name="argument">The part typed.</param>
-    * <returns>The names that have it.</returns>
-    */
-    private ExChoices CompleteBuffer(string argument)
-    {
-        return ExChoices.Of(0, buffers.Buffers.Select(NameOf).Where(name => name.Contains(argument, StringComparison.Ordinal)));
-    }
-
-    /**
-    * <summary>
-    * How an open file is named: its path from the workspace folder, or Untitled and a number.
-    * </summary>
-    * <param name="buffer">The file.</param>
-    * <returns>The name.</returns>
-    */
-    private string NameOf(EditorBuffer buffer)
-    {
-        return buffer.Path is { } path ? files.Display(path) : buffer.Name;
-    }
-
-    /**
-    * <summary>
-    * Shows or changes settings by their keys, one after another, until one cannot be: a
+    * Shows or changes settings, by their keys or by Vim's names, one after another, until one cannot be: a
     * setting that is on or off as <c>key</c>, <c>nokey</c>, or <c>key!</c> for the other;
     * another as <c>key=value</c>; <c>key?</c> shows it, and <c>key&amp;</c> puts its default
     * back. Changes are written where the settings editor writes them.
@@ -167,13 +60,42 @@ public sealed class ExCommands(FileActions files, BufferManager buffers, Workben
             {
                 shown.Add(said.Text);
             }
-            else if (setting is not null && value is not null && !await changer.ChangeAsync(setting, value, MessageSource, CancellationToken.None))
+            else if (setting is not null && value is not null)
             {
-                return ExMessage.Error($"Not changed: {setting.Key}");
+                if (!await changer.ChangeAsync(setting, value, MessageSource, CancellationToken.None))
+                {
+                    return ExMessage.Error($"Not changed: {setting.Key}");
+                }
+
+                if (Kept(setting, value) is { } kept)
+                {
+                    shown.Add(kept);
+                }
             }
         }
 
         return shown.Count > 0 ? new ExMessage(string.Join("  ", shown)) : null;
+    }
+
+    /**
+    * <summary>
+    * Says that the file shown keeps an indentation of its own, which otherwise would look as
+    * if nothing had changed.
+    * </summary>
+    * <param name="setting">The setting changed.</param>
+    * <param name="value">Its value.</param>
+    * <returns>What to say; null when the file follows it.</returns>
+    */
+    private string? Kept(SettingDefinition setting, object value)
+    {
+        if (workbench.ActiveEditor?.Options is not { } options)
+        {
+            return null;
+        }
+
+        return setting == EditorSettings.TabSize && !value.Equals((long)options.TabSize) ? $"This file keeps {options.TabSize}, by its own indentation or .editorconfig"
+            : setting == EditorSettings.InsertSpaces && !value.Equals(options.InsertSpaces) ? $"This file keeps {(options.InsertSpaces ? "spaces" : "tabs")}, by its own indentation or .editorconfig"
+            : null;
     }
 
     /**
@@ -186,41 +108,85 @@ public sealed class ExCommands(FileActions files, BufferManager buffers, Workben
     private (ExMessage? Said, object? Value, SettingDefinition? Setting) ReadSetting(string word)
     {
         int end = word.IndexOfAny(['=', ':', '?', '!', '&']);
-        string key = end < 0 ? word : word[..end];
+        string typed = end < 0 ? word : word[..end];
         char mark = end < 0 ? '\0' : word[end];
         string rest = end < 0 ? string.Empty : word[(end + 1)..];
-        bool isOff = false;
-        if (!settings.TryGetDefinition(key, out SettingDefinition? setting))
+        string? prefix = null;
+        if (Find(typed) is not { } found)
         {
-            isOff = key.StartsWith("no", StringComparison.Ordinal) && settings.TryGetDefinition(key[2..], out setting) && setting.DefaultValue is bool;
-            if (!isOff || setting is null)
+            // Vim's invwrap is wrap!
+            prefix = typed.StartsWith("no", StringComparison.Ordinal) ? "no" : typed.StartsWith("inv", StringComparison.Ordinal) ? "inv" : null;
+            if (prefix is null || Find(typed[prefix.Length..]) is not { Default: bool } named)
             {
-                return (ExMessage.Error($"Unknown setting: {key}"), null, null);
+                return (ExMessage.Error($"Unknown setting: {typed}"), null, null);
             }
+
+            found = named;
         }
 
-        object current = Current(setting);
+        SettingDefinition setting = found.Setting;
+        object held = Current(setting);
+        object current = found.Read(held);
         bool isValue = mark is '=' or ':';
-        if ((isOff && end >= 0) || (!isValue && rest.Length > 0) || (mark == '!' && current is not bool))
+        if ((prefix is not null && end >= 0) || (!isValue && rest.Length > 0) || (mark == '!' && current is not bool))
         {
             return (ExMessage.Error($"Invalid argument: {word}"), null, null);
         }
 
         if (mark == '?' || (mark == '\0' && current is not bool))
         {
-            return (new ExMessage(Describe(setting, current)), null, null);
+            return (new ExMessage(Describe(found.Name, current)), null, null);
         }
 
         object value = mark switch
         {
             '&' => setting.DefaultValue,
-            '!' => !(bool)current,
-            '\0' => !isOff,
-            _ => ReadValue(setting, rest),
+            '!' => found.Write(held, !(bool)current),
+            '\0' => found.Write(held, prefix switch { "no" => false, "inv" => !(bool)current, _ => true }),
+            _ => found.Write(held, ReadValue(found.Default, rest)),
         };
         return setting.TryConvert(value, out object converted, out string problem)
             ? (null, converted, setting)
-            : (ExMessage.Error($"{setting.Key} {problem}"), null, null);
+            : (ExMessage.Error($"{found.Name} {problem}"), null, null);
+    }
+
+    /**
+    * <summary>
+    * What a name after :set is for.
+    * </summary>
+    * <param name="Name">The name: a setting's key, or that of an option of Vim.</param>
+    * <param name="Setting">The setting.</param>
+    * <param name="Default">The value it has by default, by that name.</param>
+    * <param name="Read">The value by that name for one of the setting's.</param>
+    * <param name="Write">The setting's value for one by that name, from its value now.</param>
+    */
+    private sealed record Named(string Name, SettingDefinition Setting, object Default, Func<object, object> Read, Func<object, object, object> Write);
+
+    /**
+    * <summary>
+    * Finds what a name is for.
+    * </summary>
+    * <param name="name">A setting's key, or an option of Vim.</param>
+    * <returns>What it is for; null for nothing.</returns>
+    */
+    private Named? Find(string name)
+    {
+        if (settings.TryGetDefinition(name, out SettingDefinition? setting))
+        {
+            return new Named(name, setting, setting.DefaultValue, value => value, (_, value) => value);
+        }
+
+        if (VimOptions.Find(name) is not { } option)
+        {
+            return null;
+        }
+
+        object Read(object value)
+        {
+            return option.Read is { } read ? read(value) : value;
+        }
+
+        return new Named(option.Name, option.Setting, Read(option.Setting.DefaultValue), Read, (held, value) => option.Write is { } write && value is bool isOn ? write(held, isOn) : value);
     }
 
     /**
@@ -228,13 +194,13 @@ public sealed class ExCommands(FileActions files, BufferManager buffers, Workben
     * Reads a value as the kind a setting has; one that is not of that kind stays text, which
     * the setting then refuses.
     * </summary>
-    * <param name="setting">The setting.</param>
+    * <param name="kind">A value of the setting.</param>
     * <param name="text">The value typed.</param>
     * <returns>The value.</returns>
     */
-    private static object ReadValue(SettingDefinition setting, string text)
+    private static object ReadValue(object kind, string text)
     {
-        return setting.DefaultValue switch
+        return kind switch
         {
             bool when text is "true" or "false" => text == "true",
             long when long.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long number) => number,
@@ -258,13 +224,13 @@ public sealed class ExCommands(FileActions files, BufferManager buffers, Workben
     * <summary>
     * Shows a setting's value as Vim does: the key alone or after "no", or the key and value.
     * </summary>
-    * <param name="setting">The setting.</param>
+    * <param name="name">Its name.</param>
     * <param name="value">Its value.</param>
     * <returns>The text.</returns>
     */
-    private static string Describe(SettingDefinition setting, object value)
+    private static string Describe(string name, object value)
     {
-        return value is bool isOn ? (isOn ? string.Empty : "no") + setting.Key : $"{setting.Key}={Write(value)}";
+        return value is bool isOn ? (isOn ? string.Empty : "no") + name : $"{name}={Write(value)}";
     }
 
     /**
@@ -299,18 +265,18 @@ public sealed class ExCommands(FileActions files, BufferManager buffers, Workben
         int equals = word.IndexOf('=', StringComparison.Ordinal);
         if (equals < 0)
         {
-            IEnumerable<string> keys = settings.Definitions.Select(setting => setting.Key);
-            IEnumerable<string> off = word.StartsWith("no", StringComparison.Ordinal) ? settings.Definitions.Where(setting => setting.DefaultValue is bool).Select(setting => "no" + setting.Key) : [];
+            string[] keys = [.. VimOptions.All.Select(option => option.Name), .. settings.Definitions.Select(setting => setting.Key)];
+            IEnumerable<string> off = word.StartsWith("no", StringComparison.Ordinal) ? keys.Where(key => Find(key) is { Default: bool }).Select(key => "no" + key) : [];
             return ExChoices.Of(start, keys.Concat(off).Where(key => key.StartsWith(word, StringComparison.Ordinal)));
         }
 
-        if (!settings.TryGetDefinition(word[..equals], out SettingDefinition? named))
+        if (Find(word[..equals]) is not { } named)
         {
             return ExChoices.None;
         }
 
         string typed = word[(equals + 1)..];
-        IEnumerable<object> values = named.DefaultValue is bool ? [true, false] : named.AllowedValues.Count > 0 ? named.AllowedValues : typed.Length == 0 ? [Current(named)] : [];
+        IEnumerable<object> values = named.Default is bool ? [true, false] : named.Setting.AllowedValues.Count > 0 ? named.Setting.AllowedValues : typed.Length == 0 ? [Current(named.Setting)] : [];
         return ExChoices.Of(start + equals + 1, values.Select(value => Write(value).Replace(" ", "\\ ", StringComparison.Ordinal)).Where(value => value.StartsWith(typed, StringComparison.Ordinal)));
     }
 

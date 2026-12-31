@@ -159,6 +159,7 @@ public sealed class TextFile : IDisposable
     * with the text written, even if editing went on meanwhile. One save runs at a time.
     * </summary>
     * <param name="overwrite">Whether to save over changes made on disk since the file was read or saved.</param>
+    * <param name="evenReadOnly">Whether to replace the file when it is read-only, which it stays.</param>
     * <param name="cancellationToken">Stops waiting for an earlier save; a write under way finishes.</param>
     * <returns>A task that completes when the file is saved.</returns>
     * <exception cref="InvalidOperationException">The file has no path; save it with <see cref="SaveAsAsync"/>.</exception>
@@ -167,12 +168,12 @@ public sealed class TextFile : IDisposable
     * <exception cref="UnauthorizedAccessException">The file is read-only, or its folder cannot be written.</exception>
     * <exception cref="IOException">The file cannot be written.</exception>
     */
-    public Task SaveAsync(bool overwrite = false, CancellationToken cancellationToken = default)
+    public Task SaveAsync(bool overwrite = false, bool evenReadOnly = false, CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         return Path is null
             ? throw new InvalidOperationException("The file has no path yet; save it with SaveAsAsync.")
-            : SaveAsync(newPath: null, overwrite, cancellationToken);
+            : SaveAsync(newPath: null, overwrite, evenReadOnly, cancellationToken);
     }
 
     /**
@@ -191,7 +192,40 @@ public sealed class TextFile : IDisposable
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
         ObjectDisposedException.ThrowIf(_disposed, this);
-        return SaveAsync(IOPath.GetFullPath(path), overwrite: true, cancellationToken);
+        return SaveAsync(IOPath.GetFullPath(path), overwrite: true, evenReadOnly: false, cancellationToken);
+    }
+
+    /**
+    * <summary>
+    * Writes lines of the text to another file, which this one has nothing to do with after
+    * that. They are written as they are, in this file's encoding and with its line endings;
+    * when they are not all of the text, the last one ends with a line break too.
+    * </summary>
+    * <param name="path">The other file; one that is there is replaced: ask before calling.</param>
+    * <param name="firstLine">The first line, from 0.</param>
+    * <param name="lastLine">The last line.</param>
+    * <param name="evenReadOnly">Whether to replace it when it is read-only.</param>
+    * <returns>A task that completes when the file is written.</returns>
+    * <exception cref="UnencodableTextException">The encoding cannot hold a character; nothing was written.</exception>
+    * <exception cref="UnauthorizedAccessException">The other file is read-only, or its folder cannot be written.</exception>
+    * <exception cref="IOException">The other file cannot be written.</exception>
+    */
+    public Task WriteCopyAsync(string path, int firstLine, int lastLine, bool evenReadOnly = false)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(path);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        (TextSnapshot text, FileEncoding encoding, LineEnding lineEnding) = (Buffer.Current, Encoding, Buffer.LineEnding);
+        return Task.Run(() =>
+        {
+            if (firstLine > 0 || lastLine < text.LineCount - 1)
+            {
+                int start = text.GetLineStart(firstLine);
+                text = TextBuffer.FromText(text.GetText(start, text.GetLineStart(lastLine) + text.GetLineLength(lastLine) - start) + "\n").Current;
+            }
+
+            TextFileWriter.CheckEncodable(text, encoding);
+            SafeFileWriter.Write(path, stream => TextFileWriter.Write(stream, text, encoding, lineEnding), evenReadOnly);
+        });
     }
 
     /**
@@ -446,10 +480,11 @@ public sealed class TextFile : IDisposable
     * </summary>
     * <param name="newPath">The new full path, whose .editorconfig then applies; null for the file's own.</param>
     * <param name="overwrite">Whether to save over changes made on disk.</param>
+    * <param name="evenReadOnly">Whether to replace the file when it is read-only.</param>
     * <param name="cancellationToken">Stops waiting for an earlier save.</param>
     * <returns>A task that completes when the file is saved.</returns>
     */
-    private async Task SaveAsync(string? newPath, bool overwrite, CancellationToken cancellationToken)
+    private async Task SaveAsync(string? newPath, bool overwrite, bool evenReadOnly, CancellationToken cancellationToken)
     {
         await _saving.WaitAsync(cancellationToken);
         try
@@ -479,7 +514,7 @@ public sealed class TextFile : IDisposable
                 () =>
                 {
                     TextFileWriter.CheckEncodable(snapshot, encoding);
-                    SafeFileWriter.Write(path, stream => TextFileWriter.Write(stream, snapshot, encoding, lineEnding));
+                    SafeFileWriter.Write(path, stream => TextFileWriter.Write(stream, snapshot, encoding, lineEnding), evenReadOnly);
                     return FileStamp.Read(path);
                 },
                 CancellationToken.None);
@@ -490,7 +525,7 @@ public sealed class TextFile : IDisposable
             EditorConfig = editorConfig;
             Encoding = encoding;
             Buffer.LineEnding = lineEnding;
-            IsReadOnly = false;
+            IsReadOnly = evenReadOnly && SafeFileWriter.IsReadOnly(SafeFileWriter.ResolveTarget(path));
         }
         finally
         {

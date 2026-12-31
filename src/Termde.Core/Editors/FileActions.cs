@@ -206,7 +206,7 @@ public sealed class FileActions : IFileOpener
         {
             try
             {
-                await _buffers.SaveAsync(buffer, overwrite, cancellationToken);
+                await _buffers.SaveAsync(buffer, overwrite, cancellationToken: cancellationToken);
                 return true;
             }
             catch (FileChangedOnDiskException)

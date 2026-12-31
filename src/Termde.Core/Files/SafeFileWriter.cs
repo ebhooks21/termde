@@ -27,10 +27,11 @@ internal static class SafeFileWriter
     * </summary>
     * <param name="path">The file, or a symbolic link to it.</param>
     * <param name="write">Writes the contents.</param>
+    * <param name="evenReadOnly">Whether to replace a read-only file, which stays read-only, when the user may write its folder.</param>
     * <exception cref="IOException">The file cannot be written.</exception>
     * <exception cref="UnauthorizedAccessException">The user may not write the file.</exception>
     */
-    public static void Write(string path, Action<Stream> write)
+    public static void Write(string path, Action<Stream> write, bool evenReadOnly = false)
     {
         string target = ResolveTarget(path);
         bool exists = File.Exists(target);
@@ -41,7 +42,7 @@ internal static class SafeFileWriter
             Directory.CreateDirectory(folder);
         }
 
-        if (exists && IsReadOnly(target))
+        if (exists && !evenReadOnly && IsReadOnly(target))
         {
             throw new UnauthorizedAccessException($"{path} is read-only.");
         }

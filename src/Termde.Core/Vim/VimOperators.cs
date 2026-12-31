@@ -58,14 +58,20 @@ public static class VimOperators
     /** <summary>Copies the text.</summary> */
     public static readonly VimOperator Yank = new("vim.yank", "Yank (Copy)", "y", (_, _, _) => { }) { Changes = false, Keeps = true };
 
+    /** <summary>Indents the lines.</summary> */
+    public static readonly VimOperator Indent = new("vim.indent", "Indent Lines", ">", (editor, range, times) => Shift(editor, range, times));
+
+    /** <summary>Indents the lines less.</summary> */
+    public static readonly VimOperator Outdent = new("vim.outdent", "Outdent Lines", "<", (editor, range, times) => Shift(editor, range, -times));
+
     /** <summary>Every operator.</summary> */
     public static IReadOnlyList<VimOperator> All { get; } =
     [
         Delete,
         Change,
         Yank,
-        new VimOperator("vim.indent", "Indent Lines", ">", (editor, range, times) => Shift(editor, range, times)),
-        new VimOperator("vim.outdent", "Outdent Lines", "<", (editor, range, times) => Shift(editor, range, -times)),
+        Indent,
+        Outdent,
         new VimOperator("vim.reindent", "Reindent Lines", "=", (editor, range, _) => EditLines(editor, range, editor.ReindentLines(range.FirstLine, range.LastLine))),
         new VimOperator("vim.lowercase", "Make Lowercase", "g u", (editor, range, _) => Recase(editor, range, VimCase.Lower)) { VisualKeys = ["u"] },
         new VimOperator("vim.uppercase", "Make Uppercase", "g U", (editor, range, _) => Recase(editor, range, VimCase.Upper)) { VisualKeys = ["U"] },
