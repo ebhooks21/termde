@@ -220,6 +220,7 @@ A click in the text places a single cursor before the character clicked (on a ta
 | `editor.line-numbers` | text: `absolute`, `relative`, or `off` | `"absolute"` | How the gutter numbers lines |
 | `editor.soft-wrap` | `true` or `false` | `false` | Whether long lines wrap onto more rows instead of the editor scrolling sideways |
 | `editor.scroll-off` | whole number, 0 to 100 | `5` | The rows kept above and below the cursor when the keyboard moves it; at most half the editor's height counts |
+| `editor.semantic-colors` | `true` or `false` | `true` | Whether names are colored as what a language server says they are, over the grammar's colors ([language-servers.md](language-servers.md#the-colors-of-names)) |
 | `editor.tab-size` | whole number, 1 to 32 | `4` | How many cells apart tab stops are, and how many spaces a level of indentation is; a file's `.editorconfig` `tab_width`, or `indent_size`, wins, and for the level, the file's own indentation |
 | `editor.insert-spaces` | `true` or `false` | `true` | Whether Tab and Enter indent with spaces rather than tab characters; a file's `.editorconfig` `indent_style`, or its own indentation, wins |
 | `editor.detect-indentation` | `true` or `false` | `true` | Whether a file's own indentation wins over the two settings above ([Typing help](#typing-help)) |
