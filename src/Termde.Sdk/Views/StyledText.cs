@@ -16,7 +16,11 @@ namespace Termde.Sdk.Views;
 * <param name="Text">The text, without line breaks.</param>
 * <param name="Style">The style token; empty for the default style of the place it is shown.</param>
 */
-public sealed record StyledSpan(string Text, string Style = StyleTokens.Default);
+public sealed record StyledSpan(string Text, string Style = StyleTokens.Default)
+{
+    /** <summary>The token of a mark laid over the style, such as an error's underline, which keeps the text's colors; empty for none.</summary> */
+    public string Mark { get; init; } = StyleTokens.Default;
+}
 
 /**
 * <summary>

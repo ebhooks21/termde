@@ -37,6 +37,10 @@ magenta = "#8a2ba8"
 "editor.control-character" = { fg = "cyan" }
 "editor.find-match" = { fg = "bright", bg = "#f2cf63" }
 "editor.bracket-match" = { fg = "yellow", bold = true, underline = true }
+"editor.diagnostic.error" = { underline = true, underline-color = "red" }
+"editor.diagnostic.warning" = { underline = true, underline-color = "orange" }
+"editor.diagnostic.info" = { underline = true, underline-color = "cyan" }
+"editor.diagnostic.hint" = { underline = true, underline-color = "grey" }
 "editor.find" = { fg = "fg", bg = "shade" }
 "editor.find.field" = { fg = "bright", underline = true }
 "editor.find.toggle" = { fg = "shade", bg = "blue" }
@@ -81,6 +85,7 @@ magenta = "#8a2ba8"
 "text.keys" = { fg = "yellow", bold = true }
 "text.error" = { fg = "red" }
 "text.warning" = { fg = "orange" }
+"text.info" = { fg = "cyan" }
 
 "statusbar" = { fg = "fg", bg = "raised" }
 "statusbar.pending-keys" = { fg = "yellow", bold = true }

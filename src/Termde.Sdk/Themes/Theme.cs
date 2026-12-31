@@ -108,10 +108,28 @@ public sealed class Theme
     */
     public ThemeStyle Resolve(string token, string layer, string area)
     {
+        return Resolve(string.Empty, token, layer, area);
+    }
+
+    /**
+    * <summary>
+    * Resolves text with a mark laid over it, such as the underline of an error
+    * (<c>editor.diagnostic.error</c>) under highlighted text: the mark's token over the text's
+    * over the layer's over the area's.
+    * </summary>
+    * <param name="mark">The mark's token; empty for none.</param>
+    * <param name="token">The text's token.</param>
+    * <param name="layer">The layer's token; empty for none.</param>
+    * <param name="area">The area's token.</param>
+    * <returns>The style.</returns>
+    */
+    public ThemeStyle Resolve(string mark, string token, string layer, string area)
+    {
+        ArgumentNullException.ThrowIfNull(mark);
         ArgumentNullException.ThrowIfNull(token);
         ArgumentNullException.ThrowIfNull(layer);
         ArgumentNullException.ThrowIfNull(area);
-        return ResolveAbove(token, layer, area).Over(ResolveAbove(layer, area, string.Empty)).Over(Resolve(area));
+        return ResolveAbove(mark, token, layer, area).Over(ResolveAbove(token, layer, area)).Over(ResolveAbove(layer, area)).Over(Resolve(area));
     }
 
     /**
@@ -120,15 +138,22 @@ public sealed class Theme
     * over each parent's, without those the tokens below bring.
     * </summary>
     * <param name="token">The token.</param>
-    * <param name="layer">A token below it; empty for none.</param>
-    * <param name="area">Another token below it; empty for none.</param>
+    * <param name="below">The tokens below it; empty ones are none.</param>
     * <returns>What it adds to the tokens below.</returns>
     */
-    private ThemeStyle ResolveAbove(string token, string layer, string area)
+    private ThemeStyle ResolveAbove(string token, params ReadOnlySpan<string> below)
     {
         ThemeStyle style = ThemeStyle.Empty;
-        for (string part = token; part.Length > 0 && !Inherits(layer, part) && !Inherits(area, part); part = ThemeToken.ParentOf(part))
+        for (string part = token; part.Length > 0; part = ThemeToken.ParentOf(part))
         {
+            foreach (string other in below)
+            {
+                if (Inherits(other, part))
+                {
+                    return style;
+                }
+            }
+
             style = style.Over(Styles.GetValueOrDefault(part) ?? ThemeStyle.Empty);
         }
 

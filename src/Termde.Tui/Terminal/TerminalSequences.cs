@@ -8,6 +8,7 @@
 
 using System.Globalization;
 using System.Text;
+using Termde.Sdk.Themes;
 using Termde.Sdk.Views;
 
 namespace Termde.Tui.Terminal;
@@ -127,6 +128,24 @@ public static class TerminalSequences
             _ => 5,
         };
         return string.Create(CultureInfo.InvariantCulture, $"\e[{(blinking ? style : style + 1)} q");
+    }
+
+    /**
+    * <summary>
+    * Colors underlines (SGR 58), with the numbers set apart by colons, as the standard writes
+    * them: terminals that do not know it leave out the whole of it.
+    * </summary>
+    * <param name="color">The color.</param>
+    * <returns>The sequence; empty for the default color, the text's.</returns>
+    */
+    public static string UnderlineColor(ThemeColor color)
+    {
+        return color.Kind switch
+        {
+            ThemeColorKind.Indexed => string.Create(CultureInfo.InvariantCulture, $"\e[58:5:{color.Value}m"),
+            ThemeColorKind.Rgb => string.Create(CultureInfo.InvariantCulture, $"\e[58:2::{color.R}:{color.G}:{color.B}m"),
+            _ => string.Empty,
+        };
     }
 
     /**

@@ -33,12 +33,13 @@ internal sealed record ColorschemeColor(string Text, string Location);
 * </summary>
 * <param name="Foreground">Its foreground; null when it sets none.</param>
 * <param name="Background">Its background; null when it sets none.</param>
+* <param name="UnderlineColor">Its underline's color; null when it sets none.</param>
 * <param name="Attributes">Its attributes, with no colors.</param>
 */
-internal sealed record ColorschemeStyle(ColorschemeColor? Foreground, ColorschemeColor? Background, ThemeStyle Attributes)
+internal sealed record ColorschemeStyle(ColorschemeColor? Foreground, ColorschemeColor? Background, ColorschemeColor? UnderlineColor, ThemeStyle Attributes)
 {
     /** <summary>A style that sets nothing.</summary> */
-    public static ColorschemeStyle Empty { get; } = new(null, null, ThemeStyle.Empty);
+    public static ColorschemeStyle Empty { get; } = new(null, null, null, ThemeStyle.Empty);
 }
 
 /**
@@ -91,7 +92,7 @@ internal static partial class ColorschemeReader
     private static readonly string[] MetaKeys = ["name", "extends"];
 
     /** <summary>The keys of a style.</summary> */
-    private static readonly string[] StyleKeys = ["fg", "bg", "bold", "dim", "italic", "underline", "strikethrough", "reverse"];
+    private static readonly string[] StyleKeys = ["fg", "bg", "bold", "dim", "italic", "underline", "underline-color", "strikethrough", "reverse"];
 
     /** <summary>The first parts of TextMate's scope names, which grammars agree on.</summary> */
     private static readonly string[] ScopeRoots =
@@ -383,14 +384,18 @@ internal static partial class ColorschemeReader
             string key = entry.Key;
             if (!StyleKeys.Contains(key, StringComparer.Ordinal))
             {
-                Unknown(where, $"A style has no key {key}", key, StyleKeys, "its keys are fg, bg, bold, dim, italic, underline, strikethrough, and reverse");
+                Unknown(where, $"A style has no key {key}", key, StyleKeys, "its keys are fg, bg, bold, dim, italic, underline, underline-color, strikethrough, and reverse");
                 return style;
             }
 
-            if (key is "fg" or "bg")
+            if (key is "fg" or "bg" or "underline-color")
             {
-                ColorschemeColor? color = ReadColor(entry.Value, where, $"{name}'s {key}");
-                return color is null ? style : key == "fg" ? style with { Foreground = color } : style with { Background = color };
+                return ReadColor(entry.Value, where, $"{name}'s {key}") is not { } color ? style : key switch
+                {
+                    "fg" => style with { Foreground = color },
+                    "bg" => style with { Background = color },
+                    _ => style with { UnderlineColor = color },
+                };
             }
 
             if (entry.Value is not bool on)

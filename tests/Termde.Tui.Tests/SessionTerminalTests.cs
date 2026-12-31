@@ -4,11 +4,12 @@
 * Purpose: Tests for the terminal termde draws on: the text cursor is moved before it is
 * shown and hidden while a frame is drawn (findings/0029), its shape is written when it
 * changes and again after the terminal is taken back, and leaving the terminal gives the
-* cursor back its own shape.
+* cursor back its own shape; and an underline's color takes the place of what stands for it.
 */
 
 using Microsoft.Extensions.Logging.Abstractions;
 using Spectre.Tui;
+using Termde.Sdk.Themes;
 using Termde.Sdk.Views;
 using Termde.Tui.Rendering;
 using Termde.Tui.Terminal;
@@ -72,6 +73,39 @@ public sealed class SessionTerminalTests : IDisposable
 
         string after = Frame("ad", null);
         Assert.StartsWith(TerminalSequences.MoveTo(0, 1), after, StringComparison.Ordinal);
+    }
+
+    /** <summary>An underline's color is written where the terminal has exact colors, and nowhere does text blink or hide in its place.</summary> */
+    [Fact]
+    public void UnderlinesHaveTheirColors()
+    {
+        ThemeColor red = ThemeColor.Red;
+        ThemeColor exact = ThemeColor.Rgb(1, 2, 3);
+        ThemeColor[] more = [.. Enumerable.Range(20, 6).Select(ThemeColor.Indexed)];
+        Dictionary<string, ThemeStyle> styles = new ThemeColor[] { red, exact }.Concat(more)
+            .Select((color, index) => (Token: $"mark.t{index}", Style: new ThemeStyle { Underline = true, UnderlineColor = color, Bold = true }))
+            .ToDictionary(style => style.Token, style => style.Style);
+        styles["code"] = new ThemeStyle { Foreground = ThemeColor.Green };
+        TuiTheme theme = TuiTheme.For(new Theme("test", styles));
+        Assert.Equal([red, exact, .. more[..5]], theme.UnderlineColors);
+
+        string Written(Spectre.Console.ColorSystem colors, string mark)
+        {
+            SessionTerminal terminal = new(_session, _device, colors);
+            Assert.True(terminal.SetUnderlineColors(theme.UnderlineColors));
+            Assert.False(terminal.SetUnderlineColors(theme.UnderlineColors));
+            Renderer renderer = new(terminal);
+            renderer.NoTargetFps();
+            int from = _device.Output.Length;
+            renderer.Draw((context, _) => context.SetString(0, 0, "ab", theme.Get(mark, "code", "", ""), 10));
+            return _device.Output[from..];
+        }
+
+        Assert.Contains("\e[1;4m\e[58:5:1m\e[38;5;2mab", Written(Spectre.Console.ColorSystem.TrueColor, "mark.t0"), StringComparison.Ordinal);
+        Assert.Contains("\e[1;4m\e[58:2::1:2:3m\e[38;5;2mab", Written(Spectre.Console.ColorSystem.TrueColor, "mark.t1"), StringComparison.Ordinal);
+        Assert.Contains("\e[1;4m\e[58:5:24m\e[38;5;2mab", Written(Spectre.Console.ColorSystem.TrueColor, "mark.t6"), StringComparison.Ordinal);
+        Assert.Contains("\e[1;4m\e[38;5;2mab", Written(Spectre.Console.ColorSystem.TrueColor, "mark.t7"), StringComparison.Ordinal);
+        Assert.Contains("\e[1;4m\e[38;5;2mab", Written(Spectre.Console.ColorSystem.EightBit, "mark.t6"), StringComparison.Ordinal);
     }
 
     /**

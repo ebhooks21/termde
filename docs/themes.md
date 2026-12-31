@@ -34,6 +34,13 @@ The workbench's tokens, with how the default theme draws them:
 | `editor.selection` | Selected text, over the current line | reverse |
 | `editor.control-character` | A control character, shown as `^A` or `<85>` | `cyan` |
 | `editor.bracket-match` | The bracket next to the cursor, and the one it goes with | bold, underlined |
+| `editor.diagnostic` | What the marks over the text of problems have in common. They are laid over the code's color and the selection | nothing of its own |
+| `editor.diagnostic.error` | The mark over the text of an error | underlined in `red` |
+| `editor.diagnostic.warning` | The mark over the text of a warning | underlined in `yellow` |
+| `editor.diagnostic.info` | The mark over text there is something to know of | underlined in `cyan` |
+| `editor.diagnostic.hint` | The mark over the text of a suggestion | underlined in `bright-black` |
+| `editor.diagnostic.unnecessary` | The mark over code that has no use, such as an import nothing uses | dim |
+| `editor.diagnostic.deprecated` | The mark over the use of something deprecated | struck through |
 | `editor.find-match` | A match of the find bar's query or of Vim mode's last search. The one selected, or shown while a search is typed, is drawn as selected text | `black` on `yellow` |
 | `editor.find` | The find bar at the foot of the editor area: its background, labels, and status, under its line (in `border`), fields, and buttons | nothing of its own: the editor's style |
 | `editor.find.field` | The cells of the find bar's query and replacement, under their text (selected text in `editor.selection`) | underlined |
@@ -47,6 +54,7 @@ The workbench's tokens, with how the default theme draws them:
 | `text.keys` | Keys to press, such as `ctrl+k ctrl+s` | bold |
 | `text.error` | An error, such as a key binding that could not be read | `red` |
 | `text.warning` | A warning, such as a key binding terminals cannot send | `yellow` |
+| `text.info` | Something to know, such as the icon of a problem that is neither an error nor a warning | `cyan` |
 | `statusbar` | The status bar: its whole row and the segments in it | reverse |
 | `statusbar.pending-keys` | The keys of a sequence in progress | bold (and reverse, from `statusbar`) |
 | `statusbar.message` | A message, such as a key sequence that is not bound | bold (and reverse) |
@@ -131,7 +139,7 @@ Highlighted code has the tokens under `syntax` (`SyntaxThemeTokens`, in `Termde.
 | `syntax.invalid` | Text the grammar says is wrong | `red` |
 
 ## Styles
-A style (`ThemeStyle`) has a foreground and a background color and six attributes: bold, dim, italic, underline, strikethrough, and reverse (foreground and background swapped). Each is either set or left to what lies below, so `bold = false` turns off bold that a parent set, where leaving it out keeps it. Whether a terminal shows dim, italic, and strikethrough depends on the terminal.
+A style (`ThemeStyle`) has a foreground and a background color and six attributes: bold, dim, italic, underline, strikethrough, and reverse (foreground and background swapped). An underline can have a color of its own (`UnderlineColor`), which shows in terminals with exact colors, for up to seven different colors in a theme; elsewhere the line has the text's color (`findings/0070`). Each is either set or left to what lies below, so `bold = false` turns off bold that a parent set, where leaving it out keeps it. Whether a terminal shows dim, italic, and strikethrough depends on the terminal.
 
 Colors (`ThemeColor`) are written in any case as:
 

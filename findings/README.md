@@ -78,3 +78,4 @@ Errors and issues found during development, one file per finding, so they can be
 | [0067](0067-circular-services-hung-at-start.md) | termde hung as it started, with services that needed each other | Resolved |
 | [0068](0068-speed-test-beside-others.md) | A speed test failed now and then in the whole suite | Resolved |
 | [0069](0069-empty-parameters-refused.md) | rust-analyzer was killed on exit, as it refused to shut down | Resolved |
+| [0070](0070-no-underline-color-in-spectre.md) | Spectre.Tui has no color for underlines | Resolved |
