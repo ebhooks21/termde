@@ -521,6 +521,7 @@ internal static class TermdeHost
         services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<CompletionCommands>());
 
         services.AddSingleton<IWorkspaceEditor, WorkspaceEditor>();
+        services.AddSingleton<ICodeNavigator>(services => services.GetRequiredService<LanguageServerService>());
         services.AddSingleton<CodeNavigation>();
         services.AddSingleton<CodeNotes>();
         services.AddSingleton<CodeCommands>();

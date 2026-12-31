@@ -29,6 +29,7 @@ using Termde.Sdk.Completion;
 using Termde.Sdk.Configuration;
 using Termde.Sdk.Diagnostics;
 using Termde.Sdk.LanguageServers;
+using Termde.Sdk.Navigation;
 using Termde.Sdk.Text;
 using Termde.Sdk.Workspaces;
 
@@ -541,7 +542,7 @@ public sealed class LanguageServerServiceTests : IAsyncDisposable
     */
     private LanguageServerService Create(IExecutableLocator locator, IProcessStarter starter)
     {
-        return new LanguageServerService(_registry, _buffers, _workspace, locator, starter, _diagnostics, _notifications, _events, _loop, _time, NullLogger<LanguageServerService>.Instance);
+        return new LanguageServerService(_registry, _buffers, _workspace, locator, starter, _diagnostics, new PlainWorkspaceEditor(_buffers), _notifications, _events, _loop, _time, NullLogger<LanguageServerService>.Instance);
     }
 
     /**
@@ -656,6 +657,153 @@ public sealed class LanguageServerServiceTests : IAsyncDisposable
         _starter.Servers[0].Exit(1);
         WaitFor(LanguageServerState.Waiting);
         Assert.Null(_service.GetTriggers(buffer.Path!));
+    }
+
+    /** <summary>A server is asked about code only for what it says it can do, and its places are read.</summary> */
+    [Fact]
+    public async Task AServerKnowsItsWay()
+    {
+        CancellationToken token = TestContext.Current.CancellationToken;
+        string other = Write("b.py", "zero\none\n");
+        Can("""{ "hoverProvider": true, "definitionProvider": {}, "referencesProvider": false, "signatureHelpProvider": { "triggerCharacters": ["(", "::"] }, "renameProvider": { "prepareProvider": true } }""");
+        _starter.OnStarted = server =>
+        {
+            server.Answers["textDocument/hover"] = _ => JsonNode.Parse("""{ "contents": { "kind": "markdown", "value": "**hi**" } }""");
+            server.Answers["textDocument/definition"] = _ => JsonNode.Parse($$"""[{ "targetUri": "{{DocumentUri.FromPath(other)}}", "targetRange": {{At(0, 0, 9)}}, "targetSelectionRange": {{At(1, 0, 3)}} }]""");
+            server.Answers["textDocument/signatureHelp"] = _ => JsonNode.Parse("""{ "signatures": [{ "label": "f(a)", "parameters": [{ "label": "a" }] }] }""");
+            server.Answers["textDocument/prepareRename"] = _ => JsonNode.Parse(At(1, 0, 1));
+        };
+        EditorBuffer buffer = Open("a.py", "x\ny");
+        string path = buffer.Path!;
+        Assert.False(_service.Supports(CodeFeature.Hover, path));
+        WaitFor(LanguageServerState.Running);
+        Assert.Equal(
+            [CodeFeature.Hover, CodeFeature.Signatures, CodeFeature.Definition, CodeFeature.Rename],
+            Enum.GetValues<CodeFeature>().Where(feature => _service.Supports(feature, path)));
+        Assert.False(_service.Supports(CodeFeature.Hover, other));
+        Assert.Equal(['('], _service.GetSignatureTriggers(path));
+
+        CodePlace place = new(path, buffer.Text.Current, 3);
+        Assert.Equal(new CodeNote("**hi**", IsMarkdown: true), Assert.Single(await _service.HoverAsync(place, token)));
+        Assert.Equal("""{"line":1,"character":1}""", _starter.Servers[0].Of("textDocument/hover")[0]!["position"]!.ToJsonString());
+        Assert.Equal(new CodeLocation(other, new TextRange(new TextPosition(1, 0), new TextPosition(1, 3))), Assert.Single(await _service.FindAsync(CodeFeature.Definition, place, token)));
+        Assert.Empty(await _service.FindAsync(CodeFeature.References, place, token));
+        Assert.Equal(new TextSpan(2, 1), Assert.Single((await _service.GetSignaturesAsync(place, token))!.Signatures).Parameter);
+        Assert.Equal(new CodeName(new TextSpan(2, 1), "y"), await _service.GetNameAsync(place, token));
+    }
+
+    /** <summary>What a server changes is for the text it was asked about, and files it would create are refused.</summary> */
+    [Fact]
+    public async Task AServerChangesCode()
+    {
+        CancellationToken token = TestContext.Current.CancellationToken;
+        Can("""{ "renameProvider": true, "documentFormattingProvider": true }""");
+        EditorBuffer buffer = Open("a.py", "old = old");
+        string uri = DocumentUri.FromPath(buffer.Path!);
+        _starter.Servers[0].Answers["textDocument/rename"] = _ => JsonNode.Parse($$"""{ "changes": { "{{uri}}": [{ "range": {{At(0, 0, 3)}}, "newText": "new" }, { "range": {{At(0, 6, 9)}}, "newText": "new" }] } }""");
+        _starter.Servers[0].Answers["textDocument/formatting"] = _ => JsonNode.Parse($$"""[{ "range": {{At(0, 3, 4)}}, "newText": "\r\n" }]""");
+        WaitFor(LanguageServerState.Running);
+        ITextSnapshot text = buffer.Text.Current;
+        CodePlace place = new(buffer.Path!, text, 1);
+        Assert.Equal("old", (await _service.GetNameAsync(place, token))!.Name);
+
+        FileEdits file = Assert.Single(await _service.RenameAsync(place, "new", token));
+        Assert.Equal((buffer.Path, text), (file.Path, file.Text));
+        Assert.Equal([new TextEdit(0, 3, "new"), new TextEdit(6, 3, "new")], file.GetEdits(text));
+        Assert.Equal("new", _starter.Servers[0].Of("textDocument/rename")[0]!["newName"]!.ToString());
+
+        file = (await _service.FormatAsync(new FormatRequest(buffer.Path!, text, null, 2, InsertSpaces: true), token))!;
+        Assert.Equal([new TextEdit(3, 1, "\n")], file.GetEdits(text));
+        Assert.Equal("""{"tabSize":2,"insertSpaces":true}""", _starter.Servers[0].Of("textDocument/formatting")[0]!["options"]!.ToJsonString());
+
+        _starter.Servers[0].Answers["textDocument/rename"] = _ => JsonNode.Parse("""{ "documentChanges": [{ "kind": "create", "uri": "file:///x" }] }""");
+        await Assert.ThrowsAsync<LanguageServerException>(() => _service.RenameAsync(place, "new", token));
+    }
+
+    /** <summary>A fix is asked for with the problem as the server wrote it, and done: its edit, or its command, whose changes the server asks for.</summary> */
+    [Fact]
+    public async Task AServersActionsAreDone()
+    {
+        CancellationToken token = TestContext.Current.CancellationToken;
+        Can("""{ "codeActionProvider": { "resolveProvider": true }, "executeCommandProvider": { "commands": ["fix"] } }""");
+        EditorBuffer buffer = Open("a.py", "abc");
+        string uri = DocumentUri.FromPath(buffer.Path!);
+        FakeServer server = _starter.Servers[0];
+        string Edit(string text) => $$"""{ "documentChanges": [{ "textDocument": { "uri": "{{uri}}", "version": null }, "edits": [{ "range": {{At(0, 0, 0)}}, "newText": "{{text}}" }] }] }""";
+        server.Answers["textDocument/codeAction"] = _ => JsonNode.Parse("""
+            [
+                { "title": "Sort", "kind": "source.sort", "data": 1 },
+                { "title": "Off", "disabled": { "reason": "no" } },
+                { "title": "Theirs", "command": { "title": "", "command": "client.only" } },
+                { "title": "Older", "command": "fix", "arguments": [7] },
+                { "title": "Fix", "kind": "quickfix", "data": 2 },
+                { "title": "Best", "kind": "refactor.x", "isPreferred": true, "edit": {} }
+            ]
+            """);
+        server.Answers["codeAction/resolve"] = asked => JsonNode.Parse($$"""{ "title": "Fix", "edit": {{Edit($"r{asked!["data"]}")}} }""");
+        server.Answers["workspace/executeCommand"] = _ => null;
+        WaitFor(LanguageServerState.Running);
+        await Tell("a.py", null, JsonNode.Parse($$"""{ "range": {{At(0, 0, 1)}}, "message": "bad", "data": { "k": 1 } }"""));
+        Until(() => buffer.Diagnostics.Count == 1);
+        _loop.Run(() => buffer.Text.Insert(0, "_"));
+
+        IReadOnlyList<CodeAction> actions = await _service.GetActionsAsync(new CodeActionRequest(buffer.Path!, buffer.Text.Current, new TextSpan(1, 0), [.. buffer.Diagnostics.Select(problem => problem.Diagnostic)]), token);
+        Assert.Equal(["Best refactoring", "Fix quick fix", "Older ", "Sort whole file"], actions.Select(action => $"{action.Title} {action.Kind}"));
+        JsonNode sent = Assert.Single(server.Of("textDocument/codeAction")[0]!["context"]!["diagnostics"]!.AsArray())!;
+        Assert.Equal((1, 2, "1"), ((int)sent["range"]!["start"]!["character"]!, (int)sent["range"]!["end"]!["character"]!, sent["data"]!["k"]!.ToString()));
+
+        await DoAsync(actions[1]);
+        Assert.Equal("r2_abc", buffer.Text.Current.GetText());
+        await DoAsync(actions[2]);
+        Assert.Equal("""{"command":"fix","arguments":[7]}""", server.Of("workspace/executeCommand")[0]!.ToJsonString());
+
+        // What the server asks for itself, for the text there is and for one that is gone
+        JsonNode? applied = await AskedAsync(server.RequestAsync("workspace/applyEdit", JsonNode.Parse($$"""{ "edit": {{Edit("s")}} }""")));
+        Assert.Equal(("true", "sr2_abc"), (applied!["applied"]!.ToJsonString(), buffer.Text.Current.GetText()));
+        applied = await AskedAsync(server.RequestAsync("workspace/applyEdit", JsonNode.Parse($$"""{ "edit": {{Edit("t").Replace("null", "1", StringComparison.Ordinal)}} }""")));
+        Assert.Equal(("false", "sr2_abc"), (applied!["applied"]!.ToJsonString(), buffer.Text.Current.GetText()));
+
+        async Task DoAsync(CodeAction action)
+        {
+            Task? done = null;
+            _loop.Run(() => done = _service.RunActionAsync(action, token));
+            Until(() => done!.IsCompleted);
+            await done!;
+        }
+
+        async Task<JsonNode?> AskedAsync(Task<JsonObject> asked)
+        {
+            Until(() => asked.IsCompleted);
+            return (await asked)["result"];
+        }
+    }
+
+    /**
+    * <summary>
+    * Has the servers started from now on say what they can do.
+    * </summary>
+    * <param name="capabilities">What, beside what they say already.</param>
+    */
+    private void Can(string capabilities)
+    {
+        foreach ((string name, JsonNode? value) in JsonNode.Parse(capabilities)!.AsObject())
+        {
+            _starter.Initialize!["capabilities"]![name] = value?.DeepClone();
+        }
+    }
+
+    /**
+    * <summary>
+    * Writes a range in a line.
+    * </summary>
+    * <param name="line">The line.</param>
+    * <param name="start">Its start.</param>
+    * <param name="end">Its end.</param>
+    * <returns>The protocol's range.</returns>
+    */
+    private static string At(int line, int start, int end)
+    {
+        return $$"""{ "start": { "line": {{line}}, "character": {{start}} }, "end": { "line": {{line}}, "character": {{end}} } }""";
     }
 
     /**

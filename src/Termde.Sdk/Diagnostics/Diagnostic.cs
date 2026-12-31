@@ -46,4 +46,7 @@ public sealed record Diagnostic(TextRange Range, DiagnosticSeverity Severity, st
 
     /** <summary>Whether what is used there is deprecated.</summary> */
     public bool IsDeprecated { get; init; }
+
+    /** <summary>What the source keeps with it, to find fixes for it; null for nothing.</summary> */
+    public object? Data { get; init; }
 }

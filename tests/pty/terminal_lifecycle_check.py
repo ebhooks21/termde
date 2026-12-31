@@ -2121,6 +2121,117 @@ for name, keys, leave, undo, bar in (("the standard keys", "standard", b"\x1b", 
         t.send(b":q!\r" if keys == "vim" else b"\x1a" * 6 + b"\x11")
         report("and termde exits with 0", t.wait_exit() == 0, t.screen().text())
 
+print("=== language servers: navigation ===")
+NAVIGATION_SERVER = """
+import json, sys
+
+def send(message):
+    body = json.dumps(dict(message, jsonrpc="2.0")).encode()
+    sys.stdout.buffer.write(b"Content-Length: %d\\r\\n\\r\\n" % len(body) + body)
+    sys.stdout.buffer.flush()
+
+def span(line, start, end):
+    return {"start": {"line": line, "character": start}, "end": {"line": line, "character": end}}
+
+root = ""
+while True:
+    length = 0
+    while (line := sys.stdin.buffer.readline().strip()):
+        length = int(line.split(b":")[1]) if line.lower().startswith(b"content-length") else length
+    if not length:
+        break
+    message = json.loads(sys.stdin.buffer.read(length))
+    method, given = message.get("method", ""), message.get("params")
+    a, b = root + "/a.py", root + "/lib.py"
+    places = [{"uri": b, "range": span(1, 4, 10)}, {"uri": a, "range": span(1, 4, 10)}]
+    if method == "initialize":
+        root = given["rootUri"]
+        able = {name + "Provider": True for name in ("hover", "definition", "references", "rename", "documentFormatting", "codeAction", "documentSymbol")}
+        send({"id": message["id"], "result": {"capabilities": dict(able, textDocumentSync=1, signatureHelpProvider={"triggerCharacters": ["(", ","]}, executeCommandProvider={"commands": ["top"]})}})
+    elif method == "exit":
+        sys.exit(0)
+    elif "id" in message and method:
+        result = None
+        if method.endswith("hover"):
+            result = {"contents": {"kind": "markdown", "value": "```python\\ndef helper(a, b)\\n```\\nIt **helps**."}}
+        elif method.endswith("definition"):
+            result = places[0]
+        elif method.endswith("references"):
+            result = places
+        elif method.endswith("rename"):
+            result = {"changes": {place["uri"]: [{"range": place["range"], "newText": given["newName"]}] for place in places}}
+        elif method.endswith("formatting"):
+            result = [{"range": span(0, 1, 3), "newText": " "}]
+        elif method.endswith("signatureHelp"):
+            result = {"signatures": [{"label": "helper(a, b)", "parameters": [{"label": "a"}, {"label": "b"}]}], "activeParameter": 0}
+        elif method.endswith("codeAction"):
+            result = [{"title": "Add a line on top", "kind": "quickfix", "command": {"title": "", "command": "top"}}]
+        elif method.endswith("documentSymbol"):
+            result = [{"name": "one", "kind": 13, "range": span(0, 0, 3), "selectionRange": span(0, 0, 3)}, {"name": "last", "kind": 12, "range": span(2, 0, 4), "selectionRange": span(2, 0, 4)}]
+        elif method.endswith("executeCommand"):
+            send({"id": "edit", "method": "workspace/applyEdit", "params": {"edit": {"changes": {a: [{"range": span(0, 0, 0), "newText": "# top\\n"}]}}}})
+        send({"id": message["id"], "result": result})
+"""
+
+
+def answers(t, keys, condition):
+    """Whether keys show something the server knows, sent again until it is ready."""
+    for _ in range(50):
+        t.send(keys)
+        if t.wait_for_screen(condition, timeout=0.3):
+            return True
+    return False
+
+
+# Vim's Ctrl+O goes back to where gd left from
+for name, keys, bar, hover, define, back, references, outline, undo in (
+        ("the standard keys", "standard", 29, b"\x0bh", b"\x1b[24~", b"\x0bb", b"\x1b[24;2~", b"\x0bo", b"\x1a"),
+        ("Vim's keys", "vim", 28, b"K", b"gd", b"\x0f", b"gr", b"gO", b"u")):
+    t = Termde(cols=110, rows=30, files={"a.py": "x  = 1\ny = helper(1, 2)\nlast = 3\n"}, setup={"server.py": NAVIGATION_SERVER, "lib.py": "# lib\ndef helper(a, b):\n    pass\n"},
+               config=PROBLEM_CONFIG % "default" + f"\n[keys]\npreset = \"{keys}\"\n", env=TRUE_COLOR)
+    if started(t, f"navigation with {name}"):
+        t.send(b"\x1b[B" + b"\x1b[C" * 5)
+        t.wait_for_screen(lambda s: "2:6" in s.line(bar))
+        report(f"what a name means shows over it, or under it where there is no room ({name})", answers(t, hover, lambda s: "def helper(a, b)" in s.text() and "It helps." in s.text()), t.screen().text())
+        t.send(b"\x1b")
+        report("Escape closes it", t.wait_for_screen(lambda s: "It helps." not in s.text() and "2:6" in s.line(bar)))
+        t.send(define)
+        report("the definition opens, in its file", t.wait_for_screen(lambda s: "# lib" in s.text() and "2:5" in s.line(bar)), t.screen().text())
+        t.send(back)
+        report("and one key goes back", t.wait_for_screen(lambda s: "y = helper(1, 2)" in s.text() and "2:6" in s.line(bar)), t.screen().text())
+        t.send(references)
+        report("the references are listed, with the code around the one selected", t.wait_for_screen(lambda s: "References (2)" in s.text() and "lib.py:2" in s.text() and "a.py:2" in s.text() and "3     pass" in s.text()), t.screen().text())
+        t.send(b"\x1b")
+        t.wait_for_screen(lambda s: "References (2)" not in s.text())
+        t.send(b"\x1bOQ")  # f2
+        report("F2 asks for a new name", t.wait_for_screen(lambda s: "The new name of helper" in s.text()), t.screen().text())
+        t.send(b"s\r")
+        report("and puts it in both files, unsaved", t.wait_for_screen(lambda s: "y = helpers(1, 2)" in s.text() and "lib.py \u25cf" in s.line(1) and "a.py \u25cf" in s.line(1)), t.screen().text())
+        t.send(b"\x0bf")
+        report("Ctrl+K F formats the file", t.wait_for_screen(lambda s: "x = 1" in s.text()), t.screen().text())
+        t.send(b"\x0ba")
+        t.wait_for_screen(lambda s: "Add a line on top" in s.text() and "quick fix" in s.text())
+        t.send(b"\r")
+        report("Ctrl+K A lists actions, and one the server does itself changes the text", t.wait_for_screen(lambda s: "# top" in s.text() and "Code Actions" not in s.text()), t.screen().text())
+        t.send(undo)
+        t.wait_for_screen(lambda s: "# top" not in s.text())
+        t.send(outline)
+        t.wait_for_screen(lambda s: "Outline" in s.text() and "function" in s.text())
+        t.send(b"last\r")
+        report("the outline goes to what the file declares", t.wait_for_screen(lambda s: "3:1" in s.line(bar) and "function" not in s.text()), t.screen().text())
+        t.send(b"i" if keys == "vim" else b"")
+        t.send(b"helper(")
+        report("typing a call shows its parameters over it, the first marked", t.wait_for_screen(lambda s: "\u2502 helper(a, b) \u2502" in s.text()), t.screen().text())
+        t.send(b"\x1b")
+        report("Escape closes them", t.wait_for_screen(lambda s: "helper(a, b)" not in s.text()), t.screen().text())
+        t.send(b"\x1bc")
+        report("the Code menu has all of it, with its keys", t.wait_for_screen(lambda s: "Go to Definition" in s.text() and "Rename..." in s.text() and "Show Parameters" in s.text()), t.screen().text())
+        t.send(b"\x1b")
+        t.wait_for_screen(lambda s: "Go to Definition" not in s.text())
+        if keys == "vim":
+            t.send(b":qa!\r")
+        report("and termde exits with 0, the files as they were", (t.wait_exit() == 0 if keys == "vim" else quit_discarding(t)) and open(os.path.join(t.workspace, "a.py")).read().startswith("x  = 1"), t.screen().text())
+
 if shutil.which("clangd"):
     print("=== language servers: C with clangd ===")
     t = Termde(cols=110, rows=30, files={"lib.c": "int lib(void) { return 1; }\n"}, setup={"lib.h": "int lib(void);\n"})

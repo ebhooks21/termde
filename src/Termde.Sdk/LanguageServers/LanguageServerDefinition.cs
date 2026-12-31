@@ -68,6 +68,15 @@ public sealed record LanguageServerDefinition
 
     /**
     * <summary>
+    * Gives the actions to choose from in the place of one, as the server writes them, for a
+    * server that puts several under one title in a way of its own; null, or null from it, for
+    * an action that is one itself.
+    * </summary>
+    */
+    public Func<JsonObject, IReadOnlyList<JsonObject>?>? NestedActions { get; init; }
+
+    /**
+    * <summary>
     * Whether a text can be a server's id: lowercase words of letters and digits joined by '-'.
     * </summary>
     * <param name="id">The text.</param>
