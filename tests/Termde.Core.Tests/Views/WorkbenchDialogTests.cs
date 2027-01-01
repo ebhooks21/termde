@@ -332,6 +332,25 @@ public sealed class WorkbenchDialogTests : IDisposable
         Assert.False(answer.IsCompleted);
     }
 
+    /** <summary>A secret is shown as a * for each character, wide and joined ones too, and answered as it was typed.</summary> */
+    [Fact]
+    public async Task ASecretIsNotShown()
+    {
+        Task<string?> answer = _workbench.PromptAsync(new TextPrompt { Title = "Git", IsSecret = true, Text = "pé字" }, TestContext.Current.CancellationToken);
+        Assert.Equal("***", FieldText());
+        Press("x");
+        Assert.Equal("****", FieldText());
+        Press("left");
+        Press("left");
+        Press("backspace");
+        Assert.Equal("***", FieldText());
+        Press("enter");
+        Assert.Equal("p字x", await answer);
+
+        _ = _workbench.PromptAsync(new TextPrompt { Title = "Git", IsSecret = true, Text = new string('a', 80) }, TestContext.Current.CancellationToken);
+        Assert.Equal(new string('*', 53), FieldText());
+    }
+
     /**
     * <summary>
     * A long text scrolls in its field so the cursor stays in it, and a prompt shows its

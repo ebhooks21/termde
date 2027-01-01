@@ -695,15 +695,20 @@ if started(t, "explorer"):
     subprocess.run(["git", "init", "-q", t.workspace], check=True)
     write("", "bin", "a.dll")
     write("bin/\n", ".gitignore")
-    report("what git ignores is dimmed, and .git is not shown",
-           t.wait_for_screen(lambda s: shows(s, "▸ bin", "▾ src", "  ▾ deep", "      b.cs", "    a.cs", "  .gitignore", "  README.md") and s.color(SIDE_PANEL + 2, 2) == BRIGHT_BLACK
-                             and s.color(SIDE_PANEL + 2, 3) == BLUE))
+
+    def unknown(text):
+        """A row of something git does not know: it has a U at its end."""
+        return text.ljust(SIDE_PANEL_BORDER - SIDE_PANEL - 1) + "U"
+
+    report("what git ignores is dimmed, .git is not shown, and the rest is not known to git",
+           t.wait_for_screen(lambda s: shows(s, "▸ bin", *map(unknown, ("▾ src", "  ▾ deep", "      b.cs", "    a.cs", "  .gitignore", "  README.md"))) and s.color(SIDE_PANEL + 2, 2) == BRIGHT_BLACK
+                             and s.color(SIDE_PANEL + 2, 3) == GREEN), t.screen().text())
     t.write_config("[explorer]\nhide-git-ignored = true\n")
     report("explorer.hide-git-ignored in config.toml leaves it out at once",
-           t.wait_for_screen(lambda s: shows(s, "▾ src", "  ▾ deep", "      b.cs", "    a.cs", "  .gitignore", "  README.md")))
+           t.wait_for_screen(lambda s: shows(s, *map(unknown, ("▾ src", "  ▾ deep", "      b.cs", "    a.cs", "  .gitignore", "  README.md")))))
     t.write_config('[workbench]\nicon-style = "nerd-font"\n')
     report("Nerd Font icons go by the files' types",
-           t.wait_for_screen(lambda s: row(s, 1) == "\uf47c \uf07c src" and row(s, 4) == "    \ue648 a.cs" and row(s, 6) == "  \ue609 README.md"))
+           t.wait_for_screen(lambda s: row(s, 1) == unknown("\uf47c \uf07c src") and row(s, 4) == unknown("    \ue648 a.cs") and row(s, 6) == unknown("  \ue609 README.md")))
     t.pump(0.5)
     idle = len(t.output)
     t.pump(1.0)
@@ -1071,7 +1076,7 @@ if started(t, "settings editor"):
            t.wait_for_screen(lambda s: s.part(3, 10, 90).startswith("┌─ User Settings (") and "/termde/config.toml) ─" in s.part(3, 10, 90)
                              and s.at(57, 5) == "┬" and s.at(57, 26) == "┴"
                              and s.part(6, 12, 56).startswith("editor.auto-close-brackets  ") and s.part(6, 12, 56).endswith("  true")
-                             and s.part(24, 12, 56).startswith("editor.tab-size  ") and s.part(24, 12, 56).endswith("  • 8 (user)")
+                             and s.part(25, 12, 56).startswith("editor.tab-size  ") and s.part(25, 12, 56).endswith("  • 8 (user)")
                              and s.part(6, 59, 89).rstrip() == "editor.auto-close-brackets" and "Default: true" in s.part(15, 59, 89)))
     t.send(b"soft-wrap\r")
     # Line 1 wraps onto row 3, past the box's right side
@@ -1528,8 +1533,9 @@ if started(t, "session"):
     if started(t, "session reopened"):
         t.wait_for_screen(lambda s: "┌─ Trust Workspace? ─" in s.text())
         t.send(b"\x1b")
+        # The message that the workspace is restricted covers the cursor's position for 5 seconds (findings/0074)
         restored = t.wait_for_screen(lambda s: "Trust Workspace?" not in s.text() and s.part(1, EDITOR_WIDER).rstrip() == " b.txt ×  a.txt ×"
-                                     and s.part(2, EDITOR_WIDER) == top and "│ 41:1 │" in s.line(23) and s.cursor() is not None)
+                                     and s.part(2, EDITOR_WIDER) == top and "│ 41:1 │" in s.line(23) and s.cursor() is not None, timeout=15.0)
         report("reopening the workspace restores its tabs, a.txt on top with its cursor and scroll position, the editor with the focus",
                restored, "" if restored else f"top {top!r}, cursor {t.screen().cursor()}, screen {t.screen().text()!r}")
         report("and the side panel's width, with the folders the Explorer had expanded",
@@ -2293,6 +2299,88 @@ if shutil.which("clangd"):
         report("clangd, known without any configuration, opens a source's header", t.wait_for_screen(lambda s: "int lib(void);" in s.text() and "return 1" not in s.text(), timeout=20))
         t.send(b"\x11")
         report("Ctrl+Q exits with 0", t.wait_exit() == 0)
+
+print("=== git: the branch, the changed files, and the changed lines ===")
+
+
+def git(folder, *arguments):
+    """Runs git in a folder as nobody in particular, without the user's configuration."""
+    subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.com", *arguments], cwd=folder, check=True, capture_output=True,
+                   env=dict(os.environ, GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_NOSYSTEM="1"))
+
+
+def git_repository(files):
+    """Makes a folder with a repository that has these files committed on the branch main."""
+    folder = tempfile.mkdtemp(prefix="termde-workspace-")
+    for name, text in files.items():
+        os.makedirs(os.path.dirname(os.path.join(folder, name)), exist_ok=True)
+        with open(os.path.join(folder, name), "w") as file:
+            file.write(text)
+    git(folder, "init", "-q", "-b", "main")
+    git(folder, "add", ".")
+    git(folder, "commit", "-qm", "one")
+    return folder
+
+
+def explorer_row(screen, name):
+    """The text and the color of an Explorer's row, by the name in it; None when it is not shown."""
+    for row in range(2, 20):
+        text = screen.part(row, SIDE_PANEL, SIDE_PANEL_BORDER)
+        if name in text:
+            return text.strip(), screen.color(SIDE_PANEL + text.index(name), row)
+    return None
+
+
+REPOSITORY = git_repository({"a.txt": "one\ntwo\nthree\n", "src/b.txt": "b\n", "c.txt": "c\n"})
+t = Termde(cols=100, rows=24, workspace=REPOSITORY, files={"new.txt": "new\n", "a.txt": "one\ntwo\nthree\n"})
+if started(t, "git"):
+    report("the branch is in the status bar, with * for the untracked file", t.wait_for_screen(lambda s: "⎇ main* │ a.txt" in s.line(23)), t.screen().line(23))
+    report("the untracked file has its letter in the Explorer, the others none",
+           t.wait_for_screen(lambda s: explorer_row(s, "new.txt") == ("new.txt" + " " * 19 + "U", GREEN) and explorer_row(s, "c.txt")[0] == "c.txt"), repr(t.screen().text()))
+    t.pump(1)
+    idle = len(t.output)
+    with open(os.path.join(REPOSITORY, ".git", "touched"), "w"):
+        pass
+    t.pump(1)
+    report("reading the repository again when nothing changed writes nothing", len(t.output) == idle, f"{len(t.output) - idle} bytes")
+    t.send(b"x\x1b[B\r")
+    report("a changed line is marked as it is typed, and a new one",
+           t.wait_for_screen(lambda s: [s.at(EDITOR + 5, row) for row in range(2, 6)] == ["▎", " ", "▎", " "] or [s.at(EDITOR + 5, row) for row in range(2, 6)] == ["▎", "▎", "▎", " "]), repr(t.screen().text()))
+    t.send(b"\x13")  # ctrl+s
+    report("saved, the file has its letter", t.wait_for_screen(lambda s: (explorer_row(s, "a.txt") or "")[0].endswith("  M")), repr(t.screen().text()))
+    git(REPOSITORY, "add", ".")
+    git(REPOSITORY, "commit", "-qm", "two")
+    report("a commit made outside takes the marks, the letters, and the * away",
+           t.wait_for_screen(lambda s: "⎇ main │" in s.line(23) and all(s.at(EDITOR + 5, row) == " " for row in range(2, 6)) and explorer_row(s, "a.txt")[0] == "a.txt"), repr(t.screen().text()))
+    git(REPOSITORY, "checkout", "-q", "-b", "feature/x")
+    report("and another branch checked out is shown", t.wait_for_screen(lambda s: "⎇ feature/x │" in s.line(23)), t.screen().line(23))
+    with open(os.path.join(REPOSITORY, "src", "b.txt"), "a") as file:
+        file.write("more\n")
+    t.send(b"\x1b[O\x1b[I")  # the terminal loses the focus, and has it again
+    report("a file changed in a folder out of sight is found when the terminal has the focus again", t.wait_for_screen(lambda s: "⎇ feature/x* │" in s.line(23)), t.screen().line(23))
+    t.write_config("[vcs]\nenabled = false\n")
+    report("vcs.enabled = false takes it all away", t.wait_for_screen(lambda s: "⎇" not in s.line(23)))
+    t.send(b"\x11")
+    report("Ctrl+Q exits with 0", t.wait_exit() == 0)
+
+REPOSITORY = git_repository({"a.txt": "one\n", ".termde/workspace.toml": 'name = "Git"\n'})
+t = Termde(cols=100, rows=24, workspace=REPOSITORY, files={"a.txt": "two\n"})
+if started(t, "git in a workspace"):
+    t.wait_for_screen(lambda s: "┌─ Trust Workspace? ─" in s.text())
+    t.pump(1)
+    report("a workspace's repository is not read before it is trusted", "⎇" not in t.screen().line(23))
+    t.send(b"\x1b")
+    t.wait_for_screen(lambda s: "Trust Workspace?" not in s.text())
+    t.pump(1)
+    report("nor when it is not", "⎇" not in t.screen().line(23))
+    t.send(b"\x10")
+    t.wait_for_screen(lambda s: "> Type to find a command" in s.text())
+    t.send(b"trust workspace")
+    t.wait_for_screen(lambda s: "Trust Workspace" in s.text() and "trust workspace" in s.text())
+    t.send(b"\r")
+    report("trusting it shows the branch", t.wait_for_screen(lambda s: "⎇ main*" in s.line(23)), repr(t.screen().text()))
+    t.send(b"\x11")
+    report("Ctrl+Q exits with 0", t.wait_exit() == 0)
 
 print("=== input: the kitty keyboard protocol ===")
 t = Termde(args=("--log-level", "debug"), config="""

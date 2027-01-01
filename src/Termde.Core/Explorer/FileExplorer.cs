@@ -13,10 +13,12 @@ using Microsoft.Extensions.Logging;
 using Termde.Core.Editors;
 using Termde.Core.Files;
 using Termde.Core.Sessions;
+using Termde.Core.VersionControl;
 using Termde.Core.Views;
 using Termde.Sdk.Configuration;
 using Termde.Sdk.Events;
 using Termde.Sdk.Threading;
+using Termde.Sdk.VersionControl;
 using Termde.Sdk.Views;
 using Termde.Sdk.Workspaces;
 
@@ -70,6 +72,12 @@ public sealed partial class FileExplorer : ITreeDataProvider, ISessionPart, IDis
     /** <summary>Finds what git ignores.</summary> */
     private readonly IGitIgnoreChecker _git;
 
+    /** <summary>Says which files changed.</summary> */
+    private readonly VersionControlService _repositories;
+
+    /** <summary>The changed files as they were last drawn.</summary> */
+    private FileChange[] _drawn = [];
+
     /** <summary>The log.</summary> */
     private readonly ILogger _logger;
 
@@ -109,10 +117,11 @@ public sealed partial class FileExplorer : ITreeDataProvider, ISessionPart, IDis
     * <param name="events">Announces settings that change.</param>
     * <param name="loop">Runs work on the editor's loop.</param>
     * <param name="git">Finds what git ignores.</param>
+    * <param name="repositories">Says which files changed.</param>
     * <param name="time">Times the updates after changes on disk.</param>
     * <param name="logger">The log.</param>
     */
-    public FileExplorer(Workbench workbench, FileActions files, IWorkspace workspace, ISettings settings, IEventBus events, IEditorLoop loop, IGitIgnoreChecker git, TimeProvider time, ILogger<FileExplorer> logger)
+    public FileExplorer(Workbench workbench, FileActions files, IWorkspace workspace, ISettings settings, IEventBus events, IEditorLoop loop, IGitIgnoreChecker git, VersionControlService repositories, TimeProvider time, ILogger<FileExplorer> logger)
     {
         _workbench = workbench;
         _files = files;
@@ -120,6 +129,7 @@ public sealed partial class FileExplorer : ITreeDataProvider, ISessionPart, IDis
         _settings = settings;
         _loop = loop;
         _git = git;
+        _repositories = repositories;
         _logger = logger;
         _watcher = new FolderWatcher(WatchDelay, time, changes => _loop.Post(() => OnDiskChanged(changes)), logger);
         _subscriptions =
@@ -134,6 +144,7 @@ public sealed partial class FileExplorer : ITreeDataProvider, ISessionPart, IDis
             events.Subscribe<WorkspaceChanged>(_ => _loop.Post(OnWorkspaceChanged)),
         ];
         _workbench.ActiveEditorChanged += OnActiveEditorChanged;
+        _repositories.Changed += OnRepositoriesChanged;
     }
 
     /** <summary>The workspace's folders, which the tree shows; the folder termde opened alone in a plain folder.</summary> */
@@ -378,6 +389,31 @@ public sealed partial class FileExplorer : ITreeDataProvider, ISessionPart, IDis
         return items;
     }
 
+    /**
+    * <summary>
+    * Draws a changed file in its color, with its letter, and a folder with one in it in the
+    * color of changed files.
+    * </summary>
+    * <param name="item">The file or folder.</param>
+    * <returns>How it looks; null for one that did not change, or is ignored.</returns>
+    */
+    public TreeItemDecoration? Decorate(TreeItem item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        if (item.LabelToken == ExplorerThemeTokens.IgnoredToken || _repositories.Find(item.Id) is not { } repository)
+        {
+            return null;
+        }
+
+        if (repository.GetChange(item.Id) is { } kind)
+        {
+            (string mark, string token) = VersionControlView.StyleOf(kind);
+            return new TreeItemDecoration(token, mark);
+        }
+
+        return item.IsExpandable && repository.HasChangesBelow(item.Id) ? new TreeItemDecoration(VersionControlThemeTokens.ModifiedToken) : null;
+    }
+
     /** <inheritdoc/> */
     public void Open(TreeItem item, bool keepFocus)
     {
@@ -432,6 +468,7 @@ public sealed partial class FileExplorer : ITreeDataProvider, ISessionPart, IDis
     {
         _disposed = true;
         _workbench.ActiveEditorChanged -= OnActiveEditorChanged;
+        _repositories.Changed -= OnRepositoriesChanged;
         foreach (IDisposable subscription in _subscriptions)
         {
             subscription.Dispose();
@@ -470,6 +507,7 @@ public sealed partial class FileExplorer : ITreeDataProvider, ISessionPart, IDis
     */
     private void OnDiskChanged(IReadOnlyList<FolderChange> changes)
     {
+        _repositories.RefreshSoon();
         HashSet<string> folders = new(FilePaths.Comparer);
         foreach (FolderChange change in changes)
         {
@@ -517,6 +555,24 @@ public sealed partial class FileExplorer : ITreeDataProvider, ISessionPart, IDis
         }
 
         _workbench.RefreshTree(WorkbenchRegion.SidePanel, ViewId, null);
+    }
+
+    /**
+    * <summary>
+    * Draws the files again once their repositories were read, if other files changed than
+    * before: repositories are read often, and mostly for nothing.
+    * </summary>
+    * <param name="sender">The repositories.</param>
+    * <param name="e">Nothing.</param>
+    */
+    private void OnRepositoriesChanged(object? sender, EventArgs e)
+    {
+        FileChange[] changes = [.. _repositories.Repositories.SelectMany(repository => repository.Status.Changes)];
+        if (!changes.AsSpan().SequenceEqual(_drawn))
+        {
+            _drawn = changes;
+            _workbench.RedrawTree(WorkbenchRegion.SidePanel, ViewId);
+        }
     }
 
     /**

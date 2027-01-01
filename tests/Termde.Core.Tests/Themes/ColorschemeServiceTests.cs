@@ -17,6 +17,7 @@ using Termde.Core.Keymaps;
 using Termde.Core.Notifications;
 using Termde.Core.Syntax;
 using Termde.Core.Themes;
+using Termde.Core.VersionControl;
 using Termde.Core.Views;
 using Termde.Sdk.Commands;
 using Termde.Sdk.Configuration;
@@ -102,7 +103,7 @@ public sealed class ColorschemeServiceTests : IDisposable
         Keymap keymap = new(_registry, _events, NullLogger<Keymap>.Instance);
         _dispatcher = new CommandDispatcher(_registry, context, _notifications, _events, NullLogger<CommandDispatcher>.Instance);
         _keys = new KeyInput(keymap, _dispatcher, context, _events, _settings, NullLogger<KeyInput>.Instance);
-        _themes = new ThemeService([new WorkbenchThemeTokens(), new ExplorerThemeTokens(), new SyntaxThemeTokens()], _events);
+        _themes = new ThemeService([new WorkbenchThemeTokens(), new ExplorerThemeTokens(), new SyntaxThemeTokens(), new VersionControlThemeTokens()], _events);
         _workbench = new Workbench(_loop, _events, context, _notifications, keymap, _registry, _dispatcher, _themes, _settings, _files, time);
         foreach (SettingDefinition setting in new WorkbenchSettings().GetSettings())
         {

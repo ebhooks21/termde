@@ -72,6 +72,14 @@ internal sealed record CommandLineOptions
 
     /**
     * <summary>
+    * The question of git or ssh given with --askpass: have the running termde ask it, print
+    * the answer, and exit. Null when termde is not run for that.
+    * </summary>
+    */
+    public string? Askpass { get; init; }
+
+    /**
+    * <summary>
     * True when -h or --help was given: print the usage and exit.
     * </summary>
     */

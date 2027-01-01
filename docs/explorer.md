@@ -8,6 +8,7 @@ Each folder is read when it is expanded, so a large workspace opens as fast as a
 
 - **Folders** have a mark before them, `▸` collapsed and `▾` expanded, and are drawn in `explorer.folder` (bold blue in the default theme).
 - **What git ignores** is drawn dimmed (`explorer.ignored`), or left out with `explorer.hide-git-ignored`. Git decides: termde runs `git check-ignore`, so every `.gitignore`, `.git/info/exclude`, and the user's own excludes file count, and everything in an ignored folder is ignored too. A file git tracks never is. Without git, or outside a repository, nothing is.
+- **Changed files** are in color, with git's letter at the right end: `M` for a modified file, `A` for an added one, `U` for one git does not know ([version-control.md](version-control.md#what-it-shows)).
 - **File-type icons** need Nerd Font glyphs, so they show with `workbench.icon-style = "nerd-font"` ([workbench.md](workbench.md#icon-bar)), by file name (`Dockerfile`, `.gitignore`, `package.json`) or extension. The other styles have none; with `ascii` the marks are `+` and `-`.
 
 ## Keys and mouse
@@ -100,4 +101,4 @@ The code is in `Termde.Core/Explorer`:
 - `ExplorerFileCommands` holds the commands on files and folders, their keys, and the context menu, and `ExplorerFileActions` does what they do: it asks on the loop thread, works on the disk off it, moves and deletes through `BufferManager` so the open buffers follow ([buffers.md](buffers.md#files-moved-and-deleted-by-termde)), and reports failures as notifications. A question is asked once, however often its key is pressed before it opens.
 - `FileOperations` (`Termde.Core/Files`) does the work on the disk ([files.md](files.md#moving-copying-and-deleting)), and `ITrash` (`Termde.Core/Platform/Trash`) moves items to the trash.
 
-Version control (Phase 10) adds the marks of modified and new files.
+The colors and letters of changed files come from `VersionControlService` ([version-control.md](version-control.md#how-it-is-built)), through the tree's `Decorate`.

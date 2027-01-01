@@ -18,6 +18,7 @@ Purpose: Architecture tests that enforce the dependency rules between termde ass
     <ProjectReference Include="..\..\src\Termde.Lsp\Termde.Lsp.csproj" />
     <ProjectReference Include="..\..\src\Termde.Sdk\Termde.Sdk.csproj" />
     <ProjectReference Include="..\..\src\Termde.Tui\Termde.Tui.csproj" />
+    <ProjectReference Include="..\..\src\Termde.Vcs.Git\Termde.Vcs.Git.csproj" />
   </ItemGroup>
 
 </Project>

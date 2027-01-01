@@ -83,6 +83,21 @@ public sealed partial class Workbench
         return true;
     }
 
+    /**
+    * <summary>
+    * Draws a tree again, as how its items look (<see cref="ITreeDataProvider.Decorate"/>) changed.
+    * </summary>
+    * <param name="region">The panel it is in.</param>
+    * <param name="id">Its id.</param>
+    */
+    public void RedrawTree(WorkbenchRegion region, string id)
+    {
+        if (FindTree(region, id) is not null)
+        {
+            Publish();
+        }
+    }
+
     /** <inheritdoc/> */
     public async Task<bool> RevealTreeItemAsync(WorkbenchRegion region, string id, IReadOnlyList<string> path, CancellationToken cancellationToken = default)
     {
@@ -781,7 +796,7 @@ public sealed partial class Workbench
         for (int index = tree.TopLine; index < end; index++)
         {
             TreeNode node = tree.Rows[index];
-            rows.Add(new TreeRow(TreeRowText(node, style, content.Width), node == tree.Selected ? selection : StyleTokens.Default));
+            rows.Add(new TreeRow(TreeRowText(node, tree.Provider.Decorate(node.Item!), style, content.Width), node == tree.Selected ? selection : StyleTokens.Default));
         }
 
         if (tree.Rows.Count == 0 && tree.Root.Children is not null && tree.EmptyText.Length > 0 && content.Height > 0)
@@ -799,11 +814,12 @@ public sealed partial class Workbench
     * label, cut to fit.
     * </summary>
     * <param name="node">The item.</param>
+    * <param name="decoration">How it looks for the time being; null for as it was given.</param>
     * <param name="style">The icon style.</param>
     * <param name="width">The cells of the row.</param>
     * <returns>The row's text.</returns>
     */
-    private static StyledLine TreeRowText(TreeNode node, IconStyle style, int width)
+    private static StyledLine TreeRowText(TreeNode node, TreeItemDecoration? decoration, IconStyle style, int width)
     {
         TreeItem item = node.Item!;
         string mark = item.IsExpandable ? (node.Expanded ? ExpandedMark : CollapsedMark).Get(style) : " ";
@@ -811,16 +827,25 @@ public sealed partial class Workbench
         Icon? icon = node.Expanded && item.ExpandedIcon is not null ? item.ExpandedIcon : item.Icon;
         string glyph = icon?.Get(style) ?? string.Empty;
         string iconText = glyph.Length > 0 ? glyph + " " : string.Empty;
-        string label = Cut(Printable(item.Label), width - Measure(prefix) - Measure(iconText));
+        string token = decoration?.LabelToken ?? item.LabelToken;
+        string end = decoration?.Mark is { Length: > 0 } letter && width > Measure(prefix) + Measure(iconText) + Measure(letter) + 1 ? letter : string.Empty;
+        int room = width - Measure(prefix) - Measure(iconText) - (end.Length > 0 ? Measure(end) + 1 : 0);
+        string label = Cut(Printable(item.Label), room);
         List<StyledSpan> spans = [new StyledSpan(prefix, StyleTokens.Tree)];
         if (iconText.Length > 0)
         {
-            spans.Add(new StyledSpan(iconText, item.IconToken ?? item.LabelToken));
+            spans.Add(new StyledSpan(iconText, item.IconToken ?? token));
         }
 
         if (label.Length > 0)
         {
-            spans.Add(new StyledSpan(label, item.LabelToken));
+            spans.Add(new StyledSpan(label, token));
+        }
+
+        if (end.Length > 0)
+        {
+            spans.Add(new StyledSpan(new string(' ', room - Measure(label) + 1), StyleTokens.Tree));
+            spans.Add(new StyledSpan(end, token));
         }
 
         return new StyledLine(spans);

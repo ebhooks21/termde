@@ -12,6 +12,7 @@ using Termde.Core.FileTypes;
 using Termde.Core.Languages;
 using Termde.Core.Syntax;
 using Termde.Core.Text;
+using Termde.Core.VersionControl;
 using Termde.Sdk.FileTypes;
 using Termde.Sdk.Syntax;
 
@@ -101,6 +102,9 @@ public sealed class EditorBuffer
 
     /** <summary>The styles <see cref="Semantics"/> are drawn in; null while there never were any.</summary> */
     internal SyntaxStyles? SemanticStyles { get; set; }
+
+    /** <summary>The lines that differ from what version control has; null while nothing is known.</summary> */
+    public LineChanges? Changes { get; internal set; }
 
     /** <summary>The configuration of the file type's language, which typing help follows; null when it has none.</summary> */
     public LanguageConfiguration? Language { get; internal set; }

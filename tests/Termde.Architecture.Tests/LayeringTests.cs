@@ -51,25 +51,28 @@ public sealed class LayeringTests
     public static TheoryData<string, string[]> ForbiddenReferences => new()
     {
         // Contracts stand alone, so plugins can reference them without the rest of the editor
-        { "Termde.Sdk", ["Termde.Core", "Termde.Lsp", "Termde.Tui", AppAssembly, SpectreFamily, ExtensionsFamily] },
+        { "Termde.Sdk", ["Termde.Core", "Termde.Lsp", "Termde.Tui", "Termde.Vcs.Git", AppAssembly, SpectreFamily, ExtensionsFamily] },
 
         // The core is headless: no frontend and no user interface library
-        { "Termde.Core", ["Termde.Lsp", "Termde.Tui", AppAssembly, SpectreFamily, ExtensionsFamily] },
+        { "Termde.Core", ["Termde.Lsp", "Termde.Tui", "Termde.Vcs.Git", AppAssembly, SpectreFamily, ExtensionsFamily] },
 
         // The language server client is headless too, and knows no language
-        { "Termde.Lsp", ["Termde.Tui", AppAssembly, SpectreFamily, ExtensionsFamily] },
+        { "Termde.Lsp", ["Termde.Tui", "Termde.Vcs.Git", AppAssembly, SpectreFamily, ExtensionsFamily] },
+
+        // So is version control with git
+        { "Termde.Vcs.Git", ["Termde.Lsp", "Termde.Tui", AppAssembly, SpectreFamily, ExtensionsFamily] },
 
         // Frontends never depend on the application host
-        { "Termde.Tui", ["Termde.Lsp", AppAssembly, ExtensionsFamily] },
+        { "Termde.Tui", ["Termde.Lsp", "Termde.Vcs.Git", AppAssembly, ExtensionsFamily] },
 
         // Built-in extensions are written only against the contracts, as plugins are
-        { "Termde.Extensions.Cpp", ["Termde.Core", "Termde.Lsp", "Termde.Tui", AppAssembly, SpectreFamily] },
-        { "Termde.Extensions.CSharp", ["Termde.Core", "Termde.Lsp", "Termde.Tui", AppAssembly, SpectreFamily] },
-        { "Termde.Extensions.FileFinder", ["Termde.Core", "Termde.Lsp", "Termde.Tui", AppAssembly, SpectreFamily] },
-        { "Termde.Extensions.Go", ["Termde.Core", "Termde.Lsp", "Termde.Tui", AppAssembly, SpectreFamily] },
-        { "Termde.Extensions.Python", ["Termde.Core", "Termde.Lsp", "Termde.Tui", AppAssembly, SpectreFamily] },
-        { "Termde.Extensions.Rust", ["Termde.Core", "Termde.Lsp", "Termde.Tui", AppAssembly, SpectreFamily] },
-        { "Termde.Extensions.TypeScript", ["Termde.Core", "Termde.Lsp", "Termde.Tui", AppAssembly, SpectreFamily] },
+        { "Termde.Extensions.Cpp", ["Termde.Core", "Termde.Lsp", "Termde.Tui", "Termde.Vcs.Git", AppAssembly, SpectreFamily] },
+        { "Termde.Extensions.CSharp", ["Termde.Core", "Termde.Lsp", "Termde.Tui", "Termde.Vcs.Git", AppAssembly, SpectreFamily] },
+        { "Termde.Extensions.FileFinder", ["Termde.Core", "Termde.Lsp", "Termde.Tui", "Termde.Vcs.Git", AppAssembly, SpectreFamily] },
+        { "Termde.Extensions.Go", ["Termde.Core", "Termde.Lsp", "Termde.Tui", "Termde.Vcs.Git", AppAssembly, SpectreFamily] },
+        { "Termde.Extensions.Python", ["Termde.Core", "Termde.Lsp", "Termde.Tui", "Termde.Vcs.Git", AppAssembly, SpectreFamily] },
+        { "Termde.Extensions.Rust", ["Termde.Core", "Termde.Lsp", "Termde.Tui", "Termde.Vcs.Git", AppAssembly, SpectreFamily] },
+        { "Termde.Extensions.TypeScript", ["Termde.Core", "Termde.Lsp", "Termde.Tui", "Termde.Vcs.Git", AppAssembly, SpectreFamily] },
     };
 
     /**

@@ -153,6 +153,16 @@ public sealed class CommandLineParserTests
         Assert.False(ParseOk().CheckConfig);
     }
 
+    /** <summary>A question of git's is taken whole, whatever it has in it.</summary> */
+    [Fact]
+    public void AQuestionIsTakenWhole()
+    {
+        Assert.Equal("Password for 'https://a@b?c=d': ", ParseOk("--askpass=Password for 'https://a@b?c=d': ").Askpass);
+        Assert.Equal("--help me", ParseOk("--askpass=--help me").Askpass);
+        Assert.Equal(string.Empty, ParseOk("--askpass=").Askpass);
+        Assert.Null(ParseOk().Askpass);
+    }
+
     /**
     * <summary>
     * Invalid command lines fail with a message that names the problem.

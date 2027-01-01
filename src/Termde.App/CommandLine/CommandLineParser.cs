@@ -182,6 +182,11 @@ internal static class CommandLineParser
                     };
                     break;
 
+                case "--askpass":
+                    // Not in the usage: for git and ssh, through termde-askpass
+                    options = options with { Askpass = inlineValue ?? NextValue(args, ref index) ?? string.Empty };
+                    break;
+
                 case "--config":
                     string? file = inlineValue ?? NextValue(args, ref index);
                     if (string.IsNullOrEmpty(file))

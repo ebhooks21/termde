@@ -27,6 +27,7 @@ using Termde.Sdk.Keymaps;
 using Termde.Sdk.Notifications;
 using Termde.Tui;
 using Termde.Tui.Terminal;
+using Termde.Vcs.Git;
 
 namespace Termde.App;
 
@@ -59,6 +60,11 @@ internal static partial class Program
         {
             Console.WriteLine(CommandLineParser.Usage);
             return ExitCodes.Success;
+        }
+
+        if (options.Askpass is { } question)
+        {
+            return GitAskpass.Ask(question, Console.Out) == 0 ? ExitCodes.Success : ExitCodes.Failure;
         }
 
         // Print only the version number so scripts and packaging checks can read it

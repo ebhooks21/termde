@@ -11,6 +11,7 @@ using Termde.Core.Events;
 using Termde.Core.Explorer;
 using Termde.Core.Syntax;
 using Termde.Core.Themes;
+using Termde.Core.VersionControl;
 using Termde.Core.Views;
 using Termde.Sdk.Notifications;
 using Termde.Sdk.Themes;
@@ -38,7 +39,7 @@ public sealed class ColorschemeCatalogTests : IDisposable
     */
     public ColorschemeCatalogTests()
     {
-        ThemeService themes = new([new WorkbenchThemeTokens(), new ExplorerThemeTokens(), new SyntaxThemeTokens()], new EventBus(NullLogger<EventBus>.Instance));
+        ThemeService themes = new([new WorkbenchThemeTokens(), new ExplorerThemeTokens(), new SyntaxThemeTokens(), new VersionControlThemeTokens()], new EventBus(NullLogger<EventBus>.Instance));
         _catalog = new ColorschemeCatalog(Path.Combine(_home, "config"), new ConfigurationFiles(Path.Combine(_home, "config", "config.toml"), _home, _home), themes);
     }
 

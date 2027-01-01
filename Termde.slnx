@@ -17,6 +17,7 @@
     <Project Path="src/Termde.Lsp/Termde.Lsp.csproj" />
     <Project Path="src/Termde.Sdk/Termde.Sdk.csproj" />
     <Project Path="src/Termde.Tui/Termde.Tui.csproj" />
+    <Project Path="src/Termde.Vcs.Git/Termde.Vcs.Git.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Termde.App.Tests/Termde.App.Tests.csproj" />
@@ -26,5 +27,6 @@
     <Project Path="tests/Termde.Extensions.Languages.Tests/Termde.Extensions.Languages.Tests.csproj" />
     <Project Path="tests/Termde.Lsp.Tests/Termde.Lsp.Tests.csproj" />
     <Project Path="tests/Termde.Tui.Tests/Termde.Tui.Tests.csproj" />
+    <Project Path="tests/Termde.Vcs.Git.Tests/Termde.Vcs.Git.Tests.csproj" />
   </Folder>
 </Solution>
