@@ -1528,8 +1528,9 @@ if started(t, "session"):
     if started(t, "session reopened"):
         t.wait_for_screen(lambda s: "┌─ Trust Workspace? ─" in s.text())
         t.send(b"\x1b")
+        # The message that the workspace is restricted covers the cursor's position for 5 seconds (findings/0074)
         restored = t.wait_for_screen(lambda s: "Trust Workspace?" not in s.text() and s.part(1, EDITOR_WIDER).rstrip() == " b.txt ×  a.txt ×"
-                                     and s.part(2, EDITOR_WIDER) == top and "│ 41:1 │" in s.line(23) and s.cursor() is not None)
+                                     and s.part(2, EDITOR_WIDER) == top and "│ 41:1 │" in s.line(23) and s.cursor() is not None, timeout=15.0)
         report("reopening the workspace restores its tabs, a.txt on top with its cursor and scroll position, the editor with the focus",
                restored, "" if restored else f"top {top!r}, cursor {t.screen().cursor()}, screen {t.screen().text()!r}")
         report("and the side panel's width, with the folders the Explorer had expanded",
