@@ -83,3 +83,4 @@ Errors and issues found during development, one file per finding, so they can be
 | [0072](0072-test-counted-messages-of-edits.md) | A test counted on two edits going in one message | Resolved |
 | [0073](0073-outline-waited-for-nothing.md) | The outline waited for files it did not have to read | Resolved |
 | [0074](0074-session-check-fails-rarely.md) | The check that a workspace reopens as it was fails rarely | Resolved |
+| [0075](0075-git-runs-filters-of-a-plain-folder.md) | Telling what changed runs more of a repository's configuration than its file monitor | Resolved |

@@ -1,0 +1,6 @@
+#!/bin/sh
+# termde-askpass
+# Author: Eric Hooks, 2026
+# Purpose: What git and ssh run to ask the user for a password or a passphrase, since they give
+# the program they run nothing but the question: has termde ask in its own window.
+exec "$(dirname "$0")/termde" "--askpass=$1"

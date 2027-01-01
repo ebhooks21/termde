@@ -63,6 +63,7 @@ using Termde.Sdk.Notifications;
 using Termde.Sdk.Syntax;
 using Termde.Sdk.Themes;
 using Termde.Sdk.Threading;
+using Termde.Sdk.VersionControl;
 using Termde.Sdk.Views;
 using Termde.Sdk.Workspaces;
 using Termde.Tui.Input;
@@ -70,6 +71,7 @@ using Termde.Tui.Rendering;
 using Termde.Tui.Terminal.Unix;
 using Termde.Tui.Terminal;
 using Termde.Tui;
+using Termde.Vcs.Git;
 
 namespace Termde.App.Hosting;
 
@@ -484,13 +486,20 @@ internal static class TermdeHost
 
     /**
     * <summary>
-    * Registers version control: what follows the repositories, and what shows them. It
+    * Registers version control: git, what follows the repositories, and what shows them. It
     * hears of edits before the editors do, so it comes before them.
     * </summary>
     * <param name="services">The services.</param>
     */
     private static void AddVersionControl(IServiceCollection services)
     {
+        services.AddSingleton<GitRunner>();
+        services.AddSingleton<IVersionControlProvider, GitProvider>();
+        services.AddSingleton(services => new GitAskpass(
+            Path.Combine(AppContext.BaseDirectory, "termde-askpass"),
+            services.GetRequiredService<IDialogService>(),
+            services.GetRequiredService<IEditorLoop>(),
+            services.GetRequiredService<ILogger<GitAskpass>>()));
         services.AddSingleton<VersionControlService>();
         services.AddSingleton<LineChangeService>();
         services.AddSingleton<VersionControlView>();

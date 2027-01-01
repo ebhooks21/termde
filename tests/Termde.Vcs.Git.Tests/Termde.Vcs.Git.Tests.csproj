@@ -1,0 +1,19 @@
+<!--
+Termde.Vcs.Git.Tests.csproj
+Author: Eric Hooks, 2026
+Purpose: Tests for version control with git, against repositories made by the git installed on
+         the system.
+-->
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The core tests' loop -->
+  <ItemGroup>
+    <Compile Include="..\Termde.Core.Tests\TestEditorLoop.cs" Link="TestEditorLoop.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Termde.Core\Termde.Core.csproj" />
+    <ProjectReference Include="..\..\src\Termde.Vcs.Git\Termde.Vcs.Git.csproj" />
+  </ItemGroup>
+
+</Project>

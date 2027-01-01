@@ -33,6 +33,12 @@ Purpose: The termde executable: the entry point that wires the core, the fronten
     <ProjectReference Include="..\Termde.Lsp\Termde.Lsp.csproj" />
     <ProjectReference Include="..\Termde.Sdk\Termde.Sdk.csproj" />
     <ProjectReference Include="..\Termde.Tui\Termde.Tui.csproj" />
+    <ProjectReference Include="..\Termde.Vcs.Git\Termde.Vcs.Git.csproj" />
+  </ItemGroup>
+
+  <!-- Run by git and ssh, so it stays a file of its own beside termde -->
+  <ItemGroup>
+    <Content Include="termde-askpass" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
   </ItemGroup>
 
 </Project>
