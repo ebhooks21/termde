@@ -44,6 +44,9 @@ magenta = "#8a2ba8"
 "editor.change.added" = { fg = "green" }
 "editor.change.modified" = { fg = "blue" }
 "editor.change.deleted" = { fg = "red" }
+"diff.added" = { fg = "green" }
+"diff.deleted" = { fg = "red" }
+"diff.place" = { fg = "cyan" }
 "editor.find" = { fg = "fg", bg = "shade" }
 "editor.find.field" = { fg = "bright", underline = true }
 "editor.find.toggle" = { fg = "shade", bg = "blue" }

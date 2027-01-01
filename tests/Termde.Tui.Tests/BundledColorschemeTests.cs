@@ -166,6 +166,7 @@ public sealed partial class BundledColorschemeTests
         return
         [
             .. Over([.. Text, .. code, StyleTokens.EditorControlCharacter, StyleTokens.EditorBracketMatch, StyleTokens.EditorSelection, StyleTokens.EditorFindMatch], [None, StyleTokens.EditorCurrentLine], StyleTokens.Editor),
+            .. Over([.. Themes.Tokens.Select(token => token.Name).Where(name => name.StartsWith("diff", StringComparison.Ordinal)), StyleTokens.EditorLineNumber], [None], StyleTokens.Editor),
             .. Over([StyleTokens.EditorLineNumber, StyleTokens.EditorLineNumberCurrent], [StyleTokens.EditorGutter], StyleTokens.Editor),
             .. Over([None, StyleTokens.TabsModified, StyleTokens.TabsDiskChanged], [StyleTokens.Tabs, StyleTokens.TabsActive], StyleTokens.Editor),
             .. Over([None, StyleTokens.Muted, StyleTokens.Error, StyleTokens.Border], [None], StyleTokens.Find),

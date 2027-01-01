@@ -45,6 +45,12 @@ The workbench's tokens, with how the default theme draws them:
 | `editor.change.added` | The mark of a line git does not have | `green` |
 | `editor.change.modified` | The mark of a line git has otherwise | `blue` |
 | `editor.change.deleted` | The mark where lines git has are gone | `red` |
+| `diff` | A diff's text, over the editor area | nothing of its own: the editor's style |
+| `diff.added` | A diff's lines that are new, and their signs | `green` |
+| `diff.added.text` | The part of a new line that differs from the line it took the place of | bold, underlined |
+| `diff.deleted` | A diff's lines that are gone, and their signs | `red` |
+| `diff.deleted.text` | The part of a line that is gone that differs from the one in its place | bold, underlined |
+| `diff.place` | The lines of a diff that say where in the file the next ones are | `cyan` |
 | `completion` | The list of completions, the box beside it, and the box by the cursor with what a name means or a call takes: their text and background, under the border (in `border`) and the rows and lines drawn in them. Icons are in the colors of the code (`syntax.*`), and deprecated names in `editor.diagnostic.deprecated` | nothing of its own: the terminal's colors |
 | `completion.selected` | The selected completion, the whole row | reverse |
 | `completion.match` | The characters of a completion that what is typed matches, and the parameter you are at in a call | `cyan`, bold |

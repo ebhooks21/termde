@@ -49,6 +49,9 @@ public sealed partial class Workbench : IWorkbench, IDisposable
     /** <summary>Context key: true while the region with the focus shows a text view.</summary> */
     public const string TextViewFocusKey = "textViewFocus";
 
+    /** <summary>Context key: the id of the text view with the focus in the editor area, such as "diff"; empty while none has it.</summary> */
+    public const string FocusedTextViewKey = "focusedTextView";
+
     /** <summary>Context key: true while the region with the focus shows a tree view, such as the Explorer.</summary> */
     public const string TreeFocusKey = "treeFocus";
 
@@ -299,6 +302,128 @@ public sealed partial class Workbench : IWorkbench, IDisposable
         return true;
     }
 
+    /** <summary>The id of the text view on top of the editor area; null while that shows an editor, or nothing.</summary> */
+    public string? ActiveTextView => (_views[WorkbenchRegion.Editor] is [.., TextOpenView view] ? view : null)?.Id;
+
+    /**
+    * <summary>
+    * Shows a text view in the editor area whose lines depend on its width, such as versions of a
+    * file beside each other: they are asked for again when the width changes.
+    * </summary>
+    * <param name="id">Its id, which <see cref="FocusedTextViewKey"/> has while it has the focus.</param>
+    * <param name="title">Its title.</param>
+    * <param name="lay">Gives its lines for a width in cells.</param>
+    * <param name="bringToTop">Whether it comes to the top, and opens when it is not open.</param>
+    */
+    public void ShowTextView(string id, string title, Func<int, IReadOnlyList<StyledLine>> lay, bool bringToTop)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(id);
+        ArgumentNullException.ThrowIfNull(lay);
+        List<OpenView> views = _views[WorkbenchRegion.Editor];
+        TextOpenView? view = FindTextView(id);
+        if (view is null)
+        {
+            if (!bringToTop)
+            {
+                return;
+            }
+
+            view = new TextOpenView(id, title, []);
+            _tabs.Add(view);
+        }
+        else if (bringToTop)
+        {
+            views.Remove(view);
+        }
+
+        view.Title = title;
+        view.Lay = lay;
+        view.LaidWidth = -1;
+        LayText(view);
+        if (bringToTop)
+        {
+            views.Add(view);
+        }
+
+        Publish();
+    }
+
+    /**
+    * <summary>Tells whether a text view is open in the editor area.</summary>
+    * <param name="id">Its id.</param>
+    * <returns>Whether it is.</returns>
+    */
+    public bool HasTextView(string id)
+    {
+        return FindTextView(id) is not null;
+    }
+
+    /**
+    * <summary>Scrolls a text view of the editor area to its start, for other contents.</summary>
+    * <param name="id">Its id.</param>
+    */
+    public void ResetTextView(string id)
+    {
+        if (FindTextView(id) is { } view)
+        {
+            view.TopLine = 0;
+        }
+    }
+
+    /**
+    * <summary>Gives the line at the top of a text view of the editor area.</summary>
+    * <param name="id">Its id.</param>
+    * <returns>The line, from zero; zero when it is not open.</returns>
+    */
+    public int GetTextViewTop(string id)
+    {
+        return FindTextView(id)?.TopLine ?? 0;
+    }
+
+    /**
+    * <summary>Scrolls a text view of the editor area so a line is at its top, or as near as its end lets it.</summary>
+    * <param name="id">Its id.</param>
+    * <param name="line">The line, from zero.</param>
+    */
+    public void ScrollTextViewTo(string id, int line)
+    {
+        if (FindTextView(id) is { } view)
+        {
+            view.TopLine = ClampTop(view, line, VisibleRows(WorkbenchRegion.Editor));
+            Publish();
+        }
+    }
+
+    /**
+    * <summary>Finds a text view of the editor area.</summary>
+    * <param name="id">Its id.</param>
+    * <returns>It; null when it is not open.</returns>
+    */
+    private TextOpenView? FindTextView(string id)
+    {
+        return _views[WorkbenchRegion.Editor].Find(view => view.Id == id) as TextOpenView;
+    }
+
+    /**
+    * <summary>Asks a text view for its lines again when its width changed, keeping about the same ones in sight.</summary>
+    * <param name="view">The view.</param>
+    */
+    private void LayText(TextOpenView view)
+    {
+        int width = _layout.Get(WorkbenchRegion.Editor).Content.Width;
+        if (view.Lay is not { } lay || view.LaidWidth == width)
+        {
+            return;
+        }
+
+        int before = view.Lines.Count;
+        bool isSame = view.LaidWidth < 0;
+        view.LaidWidth = width;
+        view.Lines = lay(width);
+        int top = isSame || before == 0 ? view.TopLine : (int)((long)view.TopLine * view.Lines.Count / before);
+        view.TopLine = ClampTop(view, top, VisibleRows(WorkbenchRegion.Editor));
+    }
+
     /** <inheritdoc/> */
     public bool CloseActiveView()
     {
@@ -528,6 +653,7 @@ public sealed partial class Workbench : IWorkbench, IDisposable
         _context.SetValue(SidePanelFocusKey, focus == WorkbenchRegion.SidePanel);
         _context.SetValue(BottomPanelFocusKey, focus == WorkbenchRegion.BottomPanel);
         _context.SetValue(TextViewFocusKey, focus is { } region && _views.TryGetValue(region, out List<OpenView>? views) && views.Count > 0 && views[^1] is TextOpenView);
+        _context.SetValue(FocusedTextViewKey, focus == WorkbenchRegion.Editor ? ActiveTextView ?? string.Empty : string.Empty);
         TreeOpenView? focusedTree = FocusedTree();
         _context.SetValue(TreeFocusKey, focusedTree is not null);
         _context.SetValue(FocusedTreeKey, focusedTree?.Id ?? string.Empty);
@@ -603,6 +729,7 @@ public sealed partial class Workbench : IWorkbench, IDisposable
                     tabs,
                     _find.IsOpen ? BuildFindBar(editor.Editor) : null);
             case TextOpenView view:
+                LayText(view);
                 StyledLine[] visible = [.. view.Lines.Skip(view.TopLine).Take(VisibleRows(region))];
                 return new AreaView(new TextView(view.Id, view.Title, view.Lines.Count, view.TopLine, visible), [], tabs);
             case TreeOpenView tree:
@@ -725,6 +852,12 @@ public sealed partial class Workbench : IWorkbench, IDisposable
 
         /** <summary>All of its text.</summary> */
         public IReadOnlyList<StyledLine> Lines { get; set; } = lines;
+
+        /** <summary>Gives the lines for a width; null when they do not depend on it.</summary> */
+        public Func<int, IReadOnlyList<StyledLine>>? Lay { get; set; }
+
+        /** <summary>The width the lines are for; -1 before they were asked for, or to ask again.</summary> */
+        public int LaidWidth { get; set; } = -1;
 
         /** <summary>The zero-based line shown at the top.</summary> */
         public int TopLine { get; set; }
