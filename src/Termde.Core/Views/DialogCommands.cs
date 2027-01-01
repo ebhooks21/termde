@@ -61,6 +61,15 @@ public sealed class DialogCommands(IWorkbench workbench) : ICommandContributor, 
     /** <summary>The id of the command that puts the selected item's completion in a pick list's filter.</summary> */
     public const string CompleteId = "dialog.complete";
 
+    /** <summary>Moves a form's cursor down a row, or to the next field.</summary> */
+    public const string CursorDownId = "dialog.cursorDown";
+
+    /** <summary>Moves a form's cursor up a row, or to the previous field.</summary> */
+    public const string CursorUpId = "dialog.cursorUp";
+
+    /** <summary>Answers with a form's text, from any of its fields.</summary> */
+    public const string SubmitId = "dialog.submit";
+
     /** <summary>The commands' category.</summary> */
     private const string Category = "Dialog";
 
@@ -73,7 +82,10 @@ public sealed class DialogCommands(IWorkbench workbench) : ICommandContributor, 
     /** <summary>The condition of a pick list open.</summary> */
     private const string HasList = Workbench.DialogHasListKey;
 
-    /** <summary>The condition of a confirmation open.</summary> */
+    /** <summary>The condition of a form open.</summary> */
+    private const string HasForm = Workbench.DialogHasFormKey;
+
+    /** <summary>The condition of a button with the keyboard.</summary> */
     private const string HasButtons = Workbench.DialogHasButtonsKey;
 
     /** <inheritdoc/> */
@@ -92,6 +104,9 @@ public sealed class DialogCommands(IWorkbench workbench) : ICommandContributor, 
         yield return Command(DeleteLeftId, "Delete Left", HasInput, () => workbench.EditDialogText(TextFieldEdit.DeleteLeft));
         yield return Command(DeleteRightId, "Delete Right", HasInput, () => workbench.EditDialogText(TextFieldEdit.DeleteRight));
         yield return Command(CompleteId, "Complete", Workbench.DialogCanCompleteKey, () => workbench.CompleteDialogText());
+        yield return Command(CursorDownId, "Cursor Down", HasForm, () => workbench.MoveDialogCursor(1));
+        yield return Command(CursorUpId, "Cursor Up", HasForm, () => workbench.MoveDialogCursor(-1));
+        yield return Command(SubmitId, "Submit", HasForm, workbench.SubmitDialog);
     }
 
     /** <inheritdoc/> */
@@ -121,6 +136,11 @@ public sealed class DialogCommands(IWorkbench workbench) : ICommandContributor, 
 
         // Tab completes a path in a pick list that offers it, before moving the selection, as a shell does
         yield return Binding("tab", CompleteId, HasList);
+
+        // In a form Enter makes a line, or goes to the next field. Most terminals send Ctrl+Enter as Enter
+        yield return Binding("down", CursorDownId, HasForm);
+        yield return Binding("up", CursorUpId, HasForm);
+        yield return Binding("ctrl+s", SubmitId, HasForm);
     }
 
     /**

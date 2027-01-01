@@ -258,6 +258,12 @@ public sealed class DiskChangeConfirmationTests : IDisposable
         }
 
         /** <inheritdoc/> */
+        public Task<IReadOnlyList<string>?> FillAsync(Form form, CancellationToken cancellationToken = default)
+        {
+            throw new NotSupportedException();
+        }
+
+        /** <inheritdoc/> */
         public Task<PickListItem<T>?> PickAsync<T>(PickList<T> list, CancellationToken cancellationToken = default)
         {
             throw new NotSupportedException();

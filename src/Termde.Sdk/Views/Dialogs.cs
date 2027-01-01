@@ -2,7 +2,7 @@
 * Dialogs.cs
 * Author: Eric Hooks, 2026
 * Purpose: The dialogs' contracts: what a feature asks with (a confirmation with buttons, a
-* text prompt, and a pick list filtered as the user types, whose items can follow the text
+* text prompt, a form of several texts, and a pick list filtered as the user types, whose items can follow the text
 * and complete it, as paths do, show the keys that run them, be found by their descriptions,
 * open with one selected, and be previewed beside the list, which can take more of the width
 * than the preview), the service that shows them one
@@ -72,6 +72,62 @@ public sealed record TextPrompt
     * </summary>
     */
     public Func<string, string?>? Validate { get; init; }
+}
+
+/**
+* <summary>
+* A text a <see cref="Form"/> asks for.
+* </summary>
+* <param name="Label">What it is, above the text, such as "Title".</param>
+*/
+public sealed record FormField(string Label)
+{
+    /** <summary>The text it opens with.</summary> */
+    public string Text { get; init; } = string.Empty;
+
+    /** <summary>Shown in place of the text while it is empty; none when null.</summary> */
+    public string? Placeholder { get; init; }
+
+    /** <summary>Whether the text can have several lines, separated by line feeds.</summary> */
+    public bool IsMultiline { get; init; }
+}
+
+/**
+* <summary>
+* A request for several texts at once, such as a commit's title and message. Ctrl+S answers
+* from any field, as the button does.
+* </summary>
+*/
+public sealed record Form
+{
+    /** <summary>The title, in the dialog's top border, such as "Commit to main".</summary> */
+    public required string Title { get; init; }
+
+    /** <summary>What the form is for, above the fields; none when null.</summary> */
+    public string? Message { get; init; }
+
+    /** <summary>The fields, from the top; at least one. The first has the keyboard when the form opens.</summary> */
+    public required IReadOnlyList<FormField> Fields { get; init; }
+
+    /** <summary>What the button that answers says, such as "Commit".</summary> */
+    public required string AcceptTitle { get; init; }
+
+    /**
+    * <summary>
+    * Checks the texts, in the fields' order, when the user answers: returns what is wrong, and
+    * the form says so and stays, or null (or empty) when they are fine. Runs on the editor's
+    * loop thread. Every text is accepted when null.
+    * </summary>
+    */
+    public Func<IReadOnlyList<string>, string?>? Validate { get; init; }
+
+    /**
+    * <summary>
+    * Told of the texts after each change, in the fields' order, so they can be kept when the
+    * form is closed without an answer. Runs on the editor's loop thread. Nobody is told when null.
+    * </summary>
+    */
+    public Action<IReadOnlyList<string>>? TextChanged { get; init; }
 }
 
 /**
@@ -286,6 +342,16 @@ public interface IDialogService
     * <returns>The item chosen; null when the user closed the dialog with Escape.</returns>
     */
     Task<PickListItem<T>?> PickAsync<T>(PickList<T> list, CancellationToken cancellationToken = default);
+
+    /**
+    * <summary>
+    * Asks for several texts at once.
+    * </summary>
+    * <param name="form">What to ask.</param>
+    * <param name="cancellationToken">Takes the question back: it closes, or never opens, and the task is canceled.</param>
+    * <returns>The texts, in the order of the fields; null when the user closed the dialog.</returns>
+    */
+    Task<IReadOnlyList<string>?> FillAsync(Form form, CancellationToken cancellationToken = default);
 }
 
 /**
@@ -329,6 +395,9 @@ public enum DialogKind
 
     /** <summary>A list filtered as the user types (<see cref="PickList{T}"/>).</summary> */
     PickList,
+
+    /** <summary>Several texts to enter (<see cref="Form"/>).</summary> */
+    Form,
 }
 
 /**
@@ -390,9 +459,9 @@ public sealed record DialogButtonView(string Id, string Text, int Column, int Ro
 * <param name="Bounds">The box, border included.</param>
 * <param name="Title">The title, cut to fit the top border.</param>
 * <param name="Lines">The lines of text, from <see cref="ContentColumn"/>: the message, the mark before a text field in <see cref="StyleTokens.DialogBorder"/>, and what is wrong with a prompt's text in <see cref="StyleTokens.Error"/>.</param>
-* <param name="Field">The text field of a prompt or a pick list; null for a confirmation.</param>
+* <param name="Field">The text field of a prompt or a pick list; null for a confirmation, and for a form, whose fields are among the lines.</param>
 * <param name="Items">The pick list's rows that fit, around the selection; one muted row when nothing matches.</param>
-* <param name="Buttons">The confirmation's buttons.</param>
+* <param name="Buttons">The buttons of a confirmation or a form.</param>
 * <param name="Separators">The rows with a line across the box, as between a pick list's filter and its items.</param>
 * <param name="Preview">A pick list's preview of its selected item, beside its rows; null for none.</param>
 */

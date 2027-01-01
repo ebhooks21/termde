@@ -519,7 +519,8 @@ public sealed partial class Workbench : IWorkbench, IDisposable
         _context.SetValue(DialogHasInputKey, FieldOf(_dialog) is not null);
         _context.SetValue(DialogHasListKey, _dialog is PickDialog);
         _context.SetValue(DialogCanCompleteKey, _dialog is PickDialog { Selected: >= 0, SelectedEntry.Completion: not null });
-        _context.SetValue(DialogHasButtonsKey, _dialog is ConfirmationDialog);
+        _context.SetValue(DialogHasButtonsKey, _dialog is ConfirmationDialog or FormDialog { Focused: null });
+        _context.SetValue(DialogHasFormKey, _dialog is FormDialog);
         _context.SetValue(DialogHasTextKey, FieldOf(_dialog) is { Text.Length: > 0 });
         _context.SetValue(PickListContextKeys.Id, (_dialog as PickDialog)?.Id ?? string.Empty);
         _context.SetValue(IconBarFocusKey, focus == WorkbenchRegion.IconBar);

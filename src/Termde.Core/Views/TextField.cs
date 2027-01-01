@@ -19,7 +19,7 @@ namespace Termde.Core.Views;
 * other control characters left out. Not thread-safe.
 * </summary>
 */
-public sealed class TextField
+public sealed class TextField : IDialogInput
 {
     /** <summary>Stands for each character of a secret.</summary> */
     private const char SecretMark = '*';

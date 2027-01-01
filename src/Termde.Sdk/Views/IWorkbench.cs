@@ -541,6 +541,24 @@ public interface IWorkbench
 
     /**
     * <summary>
+    * Moves the cursor of the open form up or down by rows; past the first or last row of its
+    * field, the field or button beside it gets the keyboard.
+    * </summary>
+    * <param name="rows">The rows: down when positive.</param>
+    * <returns>False when no form is open.</returns>
+    */
+    bool MoveDialogCursor(int rows);
+
+    /**
+    * <summary>
+    * Answers with the open form's texts, unless something is wrong with them, which it then says.
+    * </summary>
+    * <returns>False when no form is open.</returns>
+    */
+    bool SubmitDialog();
+
+    /**
+    * <summary>
     * Fills the open pick list again, as after a change to what its items show, such as a
     * setting's value changed while the list of settings is open: a list whose items follow
     * the text asks for them again (<see cref="PickList{T}.ItemsFor"/>), its items are

@@ -268,6 +268,7 @@ public sealed class TermdeHostTests : IDisposable
             ctrl+r            settings.reset              Preferences: Reset Setting to Default        pickList == settings                           default
             ctrl+right        tabs.next                   Tabs: Next Tab                               editorFocus                                    default
             ctrl+s            file.save                   File: Save                                                                                  preset
+            ctrl+s            dialog.submit               Dialog: Submit                               dialogHasForm                                  default
             ctrl+shift+down   editor.cursorWordRight      Editor: Cursor Word Right { select = true }  editorTextFocus                                preset
             ctrl+shift+end    editor.cursorBottom         Editor: Cursor to Bottom { select = true }   editorTextFocus                                preset
             ctrl+shift+f      find.open                   Find: Find                                   editorTextFocus || findFocus                   preset
@@ -293,6 +294,7 @@ public sealed class TermdeHostTests : IDisposable
             delete            editor.deleteRight          Editor: Delete Right                         editorTextFocus                                default
             delete            explorer.delete             Explorer: Delete...                          focusedTree == 'explorer' && treeHasSelection  default
             down              completion.next             Completion: Next                             completionOpen                                 preset
+            down              dialog.cursorDown           Dialog: Cursor Down                          dialogHasForm                                  default
             down              dialog.selectNext           Dialog: Select Next                          dialogOpen                                     default
             down              menu.selectNext             Menu: Select Next Menu Item                  menuOpen                                       default
             down              editor.cursorDown           Editor: Cursor Down                          editorTextFocus                                default
@@ -398,6 +400,7 @@ public sealed class TermdeHostTests : IDisposable
             tab               dialog.complete             Dialog: Complete                             dialogHasList                                  default
             tab               dialog.selectNext           Dialog: Select Next                          dialogOpen                                     default
             up                completion.previous         Completion: Previous                         completionOpen                                 preset
+            up                dialog.cursorUp             Dialog: Cursor Up                            dialogHasForm                                  default
             up                dialog.selectPrevious       Dialog: Select Previous                      dialogOpen                                     default
             up                menu.selectPrevious         Menu: Select Previous Menu Item              menuOpen                                       default
             up                editor.cursorUp             Editor: Cursor Up                            editorTextFocus                                default
