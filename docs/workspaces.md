@@ -35,6 +35,7 @@ A workspace's `.termde/settings.toml` can change settings and bind keys, and fro
 - **The first time** a workspace opens, termde asks: *Do you trust the files of the workspace Shop in ~/shop?* The buttons are Trust and Don't Trust. Don't Trust is selected, so Enter is the safe answer. Either answer is remembered.
 - **Escape** answers nothing. The workspace stays restricted for now, and termde asks again the next time it opens.
 - **While restricted**, the status bar shows *Restricted* at its left, and the workspace's settings and key bindings do not apply. Everything else works.
+- **Git** is not asked about the repository while restricted, since a repository's configuration can name programs that git runs ([version-control.md](version-control.md#trust)).
 - **The Workspace menu** changes the answer at any time, with Trust Workspace and Stop Trusting Workspace. The change applies at once: settings return to the user's values, or take the workspace's.
 - **Initialize Workspace** trusts the workspace it makes, since the user made it.
 

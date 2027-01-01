@@ -52,6 +52,7 @@ keys.sequence-timeout = 500
 | `editor.tab-completes` | `true` or `false` | `true` | Whether Tab right after a word, or a `.` before a member's name, shows completions where a language server has some; elsewhere it indents |
 | `editor.enter-completes` | `true` or `false` | `true` | Whether Enter puts the selected completion in the text while they show, as Tab does |
 | `editor.auto-parameters` | `true` or `false` | `true` | Whether the parameters of a call show while you type it, where a language server knows them; Ctrl+K S shows them at any time ([language-servers.md](language-servers.md#finding-your-way-and-changing-code)) |
+| `editor.change-marks` | `true` or `false` | `true` | Whether the lines that differ from git's are marked beside the text ([version-control.md](version-control.md)) |
 | `editor.format-on-save` | `true` or `false` | `false` | Whether a language server that can lays the file out each time it is saved ([language-servers.md](language-servers.md#finding-your-way-and-changing-code)) |
 | `editor.primary-selection` | `true` or `false` | `true` | Whether text selected with the mouse goes to the primary selection, and a middle click pastes it, as in other X11 and Wayland programs ([editor.md](editor.md#the-clipboard)) |
 | `editor.cursor-style` | text: `bar`, `block`, or `underline` | `"bar"` | The text cursor's shape |
@@ -62,6 +63,7 @@ keys.sequence-timeout = 500
 | `explorer.auto-reveal` | `true` or `false` | `true` | Whether the Explorer selects the active editor's file whenever another editor comes to the top, expanding the folders down to it |
 | `extensions.file-finder.enabled` | `true` or `false` | `true` | Whether the File Finder extension is on: Ctrl+F opens it in the standard preset, and Find moves to Ctrl+Shift+F; turned off, its command and keys go at once, and Ctrl+F opens the find bar ([file-finder.md](file-finder.md)). Each extension has such a setting, `extensions.<id>.enabled` |
 | `extensions.cpp.enabled`, `extensions.csharp.enabled`, `extensions.go.enabled`, `extensions.python.enabled`, `extensions.rust.enabled`, `extensions.typescript.enabled` | `true` or `false` | `true` | Whether the language's extension is on, which brings its language server and commands ([language-servers.md](language-servers.md#the-languages-built-in)) |
+| `vcs.enabled` | `true` or `false` | `true` | Whether the branch, the changed files, and the changed lines of a git repository are shown ([version-control.md](version-control.md)) |
 | `vim.ignore-case` | `true` or `false` | `false` | Whether a search in Vim mode finds text in any case (Vim's `ignorecase`; [vim-mode.md](vim-mode.md#searching)) |
 | `vim.smart-case` | `true` or `false` | `false` | Whether a capital letter in a pattern makes a search in Vim mode match case, while `vim.ignore-case` is on (Vim's `smartcase`) |
 | `vim.highlight-search` | `true` or `false` | `true` | Whether the matches of the last search in Vim mode stay marked, until Escape in Normal mode (Vim's `hlsearch`) |

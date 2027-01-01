@@ -200,7 +200,7 @@ A dialog asks the user something, in a box in the middle of the window, and hold
 | Kind | Asks | Answer |
 |---|---|---|
 | Confirmation (`ConfirmAsync`) | A question with buttons, such as Save, Don't Save, and Cancel | The id of the button pressed |
-| Text prompt (`PromptAsync`) | A line of text, optionally starting with some, with a placeholder shown while it is empty, and a check of the text as it changes | The text |
+| Text prompt (`PromptAsync`) | A line of text, optionally starting with some, with a placeholder shown while it is empty, and a check of the text as it changes; with `IsSecret`, each character shows as `*` | The text |
 | Pick list (`PickAsync`) | One item of a list, filtered as the user types | The item |
 
 ```
@@ -327,10 +327,11 @@ A feature shows read-only text with `OpenTextView(id, title, lines)` in the edit
 All of them act on the region with the focus, and apply only while it shows a text view (the condition `textViewFocus`); `view.close` closes the view's tab in the editor area, and leaves the side panel's views open, since the icon bar switches them.
 
 ## Tree views
-A feature shows items in a tree with `OpenTreeView(region, id, title, provider, emptyText)`, in the side or bottom panel only; the Explorer is the first ([explorer.md](explorer.md), which lists the keys). The provider, an `ITreeDataProvider` (in `Termde.Sdk/Views`), does three things:
+A feature shows items in a tree with `OpenTreeView(region, id, title, provider, emptyText)`, in the side or bottom panel only; the Explorer is the first ([explorer.md](explorer.md), which lists the keys). The provider, an `ITreeDataProvider` (in `Termde.Sdk/Views`), does these things:
 
 - `GetChildrenAsync(parentId)` gives an item's children, or the top-level items for `null`, in the order to show them. The tree asks each time the item is expanded, so nothing is read before it is needed, and it may await I/O: the rows change when the answer comes, and an answer older than the one shown is dropped. It should not throw.
 - `Open(item, keepFocus)` opens an item that does not expand, chosen with Enter, Space, or a click.
+- `Decorate(item)` may give an item another color and a letter at the row's right end, such as the Explorer's for changed files. It is asked each time the rows are made, so it must be quick; `RedrawTree` has the rows made again when the answers changed. It is optional.
 - `Collapsed(id)` says that everything below an item is out of sight, so the provider can stop watching it.
 
 A `TreeItem` has an id, unique in the tree, a label, whether it expands, an icon for each style and another for when it is expanded (an empty glyph shows none in that style), and the theme token its label and icon are drawn in. Ids are what the tree remembers: an item given again with the same id keeps its place, its expansion, and the selection.
@@ -437,6 +438,7 @@ And on events:
 | `iconBar.selection` | The selected icon bar entry's title, while the icon bar has the focus | left, 0 | 300, kept whole, then shortened from its end |
 | `workspace.restricted` | `Restricted`, in `statusbar.restricted` (bold), while the workspace open is not trusted, from `WorkspaceTrustChanged` and `WorkspaceChanged` ([workspaces.md](workspaces.md#trust)) | left, -300 | 175 |
 | `problems.errors`, `problems.warnings` | How many errors and warnings there are in all files (`● 2`), in `text.error` and `text.warning`; nothing when there are none | right, 50 and 51 | 120 |
+| `vcs.branch` | The branch of the file's repository, in `statusbar.branch` ([version-control.md](version-control.md#what-it-shows)) | left, -150 | 45, shortened from its end |
 
 The fields follow the buffer. Its name, its unsaved changes, its file on disk, its file's properties (read-only, encoding, line ending: `BufferChangeKind.PropertiesChanged`), and its file type (`BufferChangeKind.FileTypeChanged`) each publish a new snapshot when they change, as does a change to the settings the indentation comes from; a file made read-only or writable is found when the file watcher sees it, or when the terminal regains the focus ([buffers.md](buffers.md)).
 
@@ -456,7 +458,7 @@ The workbench lays the segments out in cells (`StatusBarLayout`), as it does the
 
 Control characters in a segment's text are shown as `^X`. The separator is `│` (`|` with ASCII icons), in the status bar's style. In Vim mode the status bar sits above the command line, and while a command there is completed, the choices take its row (`ChoiceBarLayout`).
 
-The branch (version control, Phase 10) will be a segment at the left before the file, and the file type (`filetype-detection`, Phase 6) one at the right between the cursor and the encoding, each set by its feature.
+The branch is such a segment ([version-control.md](version-control.md)).
 
 ## A way of editing with modes
 `Workbench.EditorInput` takes an `IEditorInput`, a way of editing that has the first say in the editor with the focus: keys nothing is bound to go to its `Press`, which types them (false) or not, and pastes to its `Paste`, both also with no editor open while the editor area has the focus. Its `View` says what the status bar shows as the mode, beside it, and as pending, and the cursor's shape. It can also ask for a line of text (`Line`: a prompt and a `TextField`), which shows in the command line with the text cursor in it, and what can complete it (`Choices`), which takes the status bar's row, say something there while no line is typed (`Message`), and have text marked in the editor (`Highlight`, an `IEditorHighlight`), which the find bar's matches replace while it is open. `InputHistory` keeps the lines typed before. `RefreshEditorInput` redraws all of it. Vim mode is one ([vim-mode.md](vim-mode.md#how-it-works)); without one, keys are typed.
