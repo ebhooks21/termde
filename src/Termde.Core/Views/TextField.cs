@@ -21,6 +21,9 @@ namespace Termde.Core.Views;
 */
 public sealed class TextField
 {
+    /** <summary>Stands for each character of a secret.</summary> */
+    private const char SecretMark = '*';
+
     /** <summary>The text.</summary> */
     private string _text = string.Empty;
 
@@ -44,6 +47,9 @@ public sealed class TextField
 
     /** <summary>The text.</summary> */
     public string Text => _text;
+
+    /** <summary>Whether each character is shown as *, as for a password.</summary> */
+    public bool IsSecret { get; init; }
 
     /** <summary>Where the cursor is, in UTF-16 code units: at a cluster's start, or the end.</summary> */
     public int Cursor { get; private set; }
@@ -306,6 +312,12 @@ public sealed class TextField
             _scroll = PreviousBoundary(_scroll);
         }
 
+        if (IsSecret)
+        {
+            int length = Clusters(_scroll, _text.Length);
+            return (new string(SecretMark, Math.Min(length, width)), Clusters(_scroll, Cursor));
+        }
+
         // The clusters from the start shown that fit
         int end = _scroll;
         foreach (CellCluster cluster in TextCells.Enumerate(_text.AsSpan(_scroll), 1))
@@ -334,9 +346,10 @@ public sealed class TextField
         bool wasSelected = IsAllSelected;
         _allSelected = false;
         int next = _text.Length;
+        int index = 0;
         foreach (CellCluster cluster in TextCells.Enumerate(_text.AsSpan(_scroll), 1))
         {
-            if (cluster.Cell + cluster.Width > cell)
+            if (IsSecret ? index++ >= cell : cluster.Cell + cluster.Width > cell)
             {
                 next = _scroll + cluster.Column;
                 break;
@@ -399,7 +412,26 @@ public sealed class TextField
     */
     private int Measure(int start, int end)
     {
-        return TextCells.GetLineWidth(_text.AsSpan(start, end - start), 1);
+        return IsSecret ? Clusters(start, end) : TextCells.GetLineWidth(_text.AsSpan(start, end - start), 1);
+    }
+
+    /**
+    * <summary>
+    * Counts the characters the user sees in a part of the text.
+    * </summary>
+    * <param name="start">Where it starts.</param>
+    * <param name="end">Where it ends.</param>
+    * <returns>How many there are.</returns>
+    */
+    private int Clusters(int start, int end)
+    {
+        int count = 0;
+        foreach (CellCluster _ in TextCells.Enumerate(_text.AsSpan(start, end - start), 1))
+        {
+            count++;
+        }
+
+        return count;
     }
 
     /**

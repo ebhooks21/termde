@@ -1563,7 +1563,7 @@ public sealed partial class Workbench : IDialogService
         public TextPrompt Prompt { get; } = prompt;
 
         /** <summary>The text field.</summary> */
-        public TextField Field { get; } = new(prompt.Text);
+        public TextField Field { get; } = new(prompt.Text) { IsSecret = prompt.IsSecret };
 
         /** <summary>What is wrong with the text; null when it is fine.</summary> */
         public string? Error { get; set; }

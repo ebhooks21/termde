@@ -61,6 +61,9 @@ public sealed record TextPrompt
     /** <summary>Shown in place of the text while it is empty, such as "untitled.txt"; none when null.</summary> */
     public string? Placeholder { get; init; }
 
+    /** <summary>Whether the text is a secret, such as a password: each character is shown as *.</summary> */
+    public bool IsSecret { get; init; }
+
     /**
     * <summary>
     * Checks the text as it changes: returns what is wrong with it, shown below it, or null
