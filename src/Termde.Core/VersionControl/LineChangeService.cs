@@ -280,7 +280,7 @@ public sealed partial class LineChangeService : IDisposable
         IReadOnlyList<string>? lines = null;
         try
         {
-            bytes = await repository.Provider.GetBaseAsync(repository.Repository, path, CancellationToken.None);
+            bytes = await repository.Provider.GetFileAsync(repository.Repository, path, FileVersion.Staged, CancellationToken.None);
             if (bytes is not null && compared.Bytes is { } last && compared.Base is not null && last.AsSpan().SequenceEqual(bytes))
             {
                 (bytes, lines) = (last, compared.Base);

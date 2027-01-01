@@ -430,7 +430,7 @@ SIDE_PANEL = 6
 SIDE_PANEL_BORDER = 35
 EDITOR = 36
 EDITOR_WIDTH = 80 - EDITOR
-BRIGHT_BLACK, CYAN, MAGENTA, BLUE, GREEN = 8, 6, 5, 4, 2
+BRIGHT_BLACK, CYAN, MAGENTA, BLUE, GREEN, RED = 8, 6, 5, 4, 2, 1
 MENU_TITLES = " File  Edit  View  Workspace  Code  Build  Run  VCS  Tools  Help"
 # The File menu as it opens from column 0, 36 columns wide
 FILE_MENU = ["┌──────────────────────────────────┐", "│ New File                  ctrl+n │", "│ Open File...              ctrl+o │",
@@ -2379,6 +2379,98 @@ if started(t, "git in a workspace"):
     t.wait_for_screen(lambda s: "Trust Workspace" in s.text() and "trust workspace" in s.text())
     t.send(b"\r")
     report("trusting it shows the branch", t.wait_for_screen(lambda s: "⎇ main*" in s.line(23)), repr(t.screen().text()))
+    t.send(b"\x11")
+    report("Ctrl+Q exits with 0", t.wait_exit() == 0)
+
+print("=== git: staging, comparing, and committing ===")
+
+
+def git_says(folder, *arguments):
+    """What a git command prints, without the user's configuration."""
+    return subprocess.run(["git", *arguments], cwd=folder, check=True, capture_output=True, text=True,
+                          env=dict(os.environ, GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_NOSYSTEM="1")).stdout
+
+
+def source_control(screen):
+    """The rows of the Source Control view, each without the spaces around and within it."""
+    rows = [" ".join(screen.part(row, SIDE_PANEL, SIDE_PANEL_BORDER).split()) for row in range(1, 20)]
+    return [row for row in rows[1:] if row] if rows[0] == "Source Control" else None
+
+
+REPOSITORY = git_repository({"a.txt": "".join(f"line {n}\n" for n in range(1, 41)), "src/b.txt": "b\n"})
+git(REPOSITORY, "config", "user.name", "Test")
+git(REPOSITORY, "config", "user.email", "test@example.com")
+with open(os.path.join(REPOSITORY, "a.txt"), "w") as file:
+    file.write("".join("line twenty\n" if n == 20 else f"line {n}\n" for n in range(1, 41)))
+t = Termde(cols=110, rows=30, workspace=REPOSITORY, files={"new.txt": "new\n"}, config=NO_SERVERS)
+if started(t, "source control"):
+    t.send(b"\x0bg")  # ctrl+k g
+    report("Ctrl+K G lists the changed files, with their letters",
+           t.wait_for_screen(lambda s: source_control(s) == ["▾ Changes (2)", "a.txt M", "new.txt U"]), repr(t.screen().text()))
+    t.send(b"\x1b[B\x1b[B\r")  # down, down, enter
+    report("Enter on a file shows how it changed, old lines above new ones in their colors, the focus there",
+           t.wait_for_screen(lambda s: " a.txt (changes) ×" in s.line(1) and s.part(2, EDITOR).startswith("On disk, compared with what is staged: +1 -1")
+                             and s.part(4, EDITOR) == "@@ -17,7 +17,7 @@" and s.part(8, EDITOR) == " 20     - line 20" and s.part(9, EDITOR) == "     20 + line twenty"
+                             and s.color(EDITOR + 8, 8) == RED and s.color(EDITOR + 8, 9) == GREEN and s.color(SIDE_PANEL_BORDER, 5) == BRIGHT_BLACK), repr(t.screen().text()))
+    t.send(b"t")
+    report("t puts the versions beside each other",
+           t.wait_for_screen(lambda s: re.fullmatch(r" 20 - line 20 +│ 20 \+ line twenty", s.part(8, EDITOR)) is not None), repr(t.screen().text()))
+    t.send(b"n")
+    report("n goes to the change", t.wait_for_screen(lambda s: "Change 1 of 1" in s.line(29)), t.screen().line(29))
+    t.send(b"s")
+    report("s stages the file shown", t.wait_for_screen(lambda s: source_control(s) == ["▾ Staged (1)", "a.txt M", "▾ Changes (1)", "new.txt U"]), repr(t.screen().text()))
+    t.send(b"c")
+    report("c asks for a title and a message",
+           t.wait_for_screen(lambda s: "┌─ Commit on main ─" in s.text() and "1 file goes into the commit." in s.text() and "> What the commit does, in a line" in s.text()), repr(t.screen().text()))
+    t.send(b"Spell twenty out\rBecause it\rreads better.")
+    t.wait_for_screen(lambda s: "reads better." in s.text())
+    t.send(b"\x13")  # ctrl+s
+    report("Ctrl+S commits what is staged, and leaves the rest",
+           t.wait_for_screen(lambda s: source_control(s) == ["▾ Changes (1)", "new.txt U"] and "Committed Spell twenty out" in s.line(29)), repr(t.screen().text()))
+    report("the commit has the title, an empty line, and the message",
+           git_says(REPOSITORY, "log", "-1", "--format=%B").strip() == "Spell twenty out\n\nBecause it\nreads better." and git_says(REPOSITORY, "show", "--name-only", "--format=") == "a.txt\n")
+
+    # A hook that refuses, in a folder that is not a trusted workspace
+    HOOK = os.path.join(REPOSITORY, ".git", "hooks", "pre-commit")
+    os.makedirs(os.path.dirname(HOOK), exist_ok=True)
+    with open(HOOK, "w") as file:
+        file.write("#!/bin/sh\nprintf '\\033[31mnew.txt is not welcome\\033[0m\\n'\necho 'Take it out.' >&2\nexit 1\n")
+    os.chmod(HOOK, 0o755)
+    t.send(b"\x0bg")
+    t.wait_for_screen(lambda s: s.color(SIDE_PANEL_BORDER, 5) == CYAN)
+    t.send(b"c")
+    report("with nothing staged, all can be", t.wait_for_screen(lambda s: "[ Stage All and Commit ]" in s.text()), repr(t.screen().text()))
+    t.send(b"\r")
+    t.wait_for_screen(lambda s: "┌─ Commit on main ─" in s.text())
+    t.send(b"Add new.txt")
+    t.wait_for_screen(lambda s: "> Add new.txt" in s.text())
+    t.send(b"\x13")
+    report("the repository's own hook is asked about before it runs",
+           t.wait_for_screen(lambda s: "Run the Repository's Programs?" in s.text() and "pre-commit" in s.text()), repr(t.screen().text()))
+    t.send(b"\x1b[D\r")  # left, enter
+    report("what the hook printed is shown when it refuses, without its colors",
+           t.wait_for_screen(lambda s: " Git Output ×" in s.line(1) and s.part(2, EDITOR, EDITOR + 25).rstrip() == "new.txt is not welcome" and s.part(3, EDITOR, EDITOR + 25).rstrip() == "Take it out."), repr(t.screen().text()))
+    os.remove(HOOK)
+    t.send(b"c")
+    report("what was typed is there the next time", t.wait_for_screen(lambda s: "┌─ Commit on main ─" in s.text() and "> Add new.txt" in s.text()), repr(t.screen().text()))
+    t.send(b"\x13")
+    report("and is committed", t.wait_for_screen(lambda s: source_control(s) == ["No changes"]), repr(t.screen().text()))
+
+    t.send(b"\x1bs\x1b[B\r")  # alt+s, down, enter
+    report("the VCS menu amends the last commit, beginning with its message",
+           t.wait_for_screen(lambda s: "┌─ Amend Last Commit on main ─" in s.text() and "> Add new.txt" in s.text() and "Only the message changes" in s.text()), repr(t.screen().text()))
+    t.send(b"\x1b[F, a file\t\t\r")  # end, text, tab, tab, enter
+    report("the button commits, in its place",
+           t.wait_for_screen(lambda s: "Amended Add new.txt, a file" in s.line(29)) and git_says(REPOSITORY, "log", "--format=%s") == "Add new.txt, a file\nSpell twenty out\none\n", repr(t.screen().text()))
+
+    with open(os.path.join(REPOSITORY, "src", "b.txt"), "w") as file:
+        file.write("other\n")
+    t.send(b"\x1b[O\x1b[I")  # the terminal loses the focus, and has it again
+    t.wait_for_screen(lambda s: source_control(s) == ["▾ Changes (1)", "b.txt src M"])
+    t.send(b"\x1b[B\x1b[B\x1b[3~")  # down, down, delete
+    report("discarding says that it cannot be undone", t.wait_for_screen(lambda s: "Discard the changes to src/b.txt?" in s.text() and "is lost, and this cannot" in s.text()), repr(t.screen().text()))
+    t.send(b"\x1b[D\r")
+    report("and puts the file back", t.wait_for_screen(lambda s: source_control(s) == ["No changes"]) and open(os.path.join(REPOSITORY, "src", "b.txt")).read() == "b\n", repr(t.screen().text()))
     t.send(b"\x11")
     report("Ctrl+Q exits with 0", t.wait_exit() == 0)
 

@@ -148,6 +148,8 @@ public sealed partial class Workbench : IDialogService
         {
             case PickDialog pick when pick.Selected >= 0 && pick.SelectedEntry is { CompletesOnAccept: true, Completion: not null }:
                 return CompleteDialogText();
+            case FormDialog form:
+                return AcceptForm(form);
             case ConfirmationDialog confirmation:
                 Answer(confirmation.Confirmation.Buttons[confirmation.Selected].Id);
                 return true;
@@ -447,11 +449,17 @@ public sealed partial class Workbench : IDialogService
         {
             ConfirmationDialog confirmation => confirmation.Confirmation.Buttons.Count,
             PickDialog pick => pick.Matches.Count,
+            FormDialog form => form.Fields.Count + 2,
             _ => 0,
         };
         if (count == 0)
         {
             return false;
+        }
+
+        if (_dialog is FormDialog open)
+        {
+            return FocusInForm(open, (((open.Focus + delta) % count) + count) % count);
         }
 
         int selected = _dialog is ConfirmationDialog buttons ? buttons.Selected : ((PickDialog)_dialog!).Selected;
@@ -593,6 +601,10 @@ public sealed partial class Workbench : IDialogService
                     break;
                 case PickDialog pick:
                     Filter(pick);
+                    break;
+                case FormDialog form:
+                    form.Error = null;
+                    form.Form.TextChanged?.Invoke(form.Values);
                     break;
             }
 
@@ -805,12 +817,13 @@ public sealed partial class Workbench : IDialogService
     * <param name="dialog">The dialog, or null.</param>
     * <returns>Its field; null for a confirmation, or no dialog.</returns>
     */
-    private static TextField? FieldOf(OpenDialog? dialog)
+    private static IDialogInput? FieldOf(OpenDialog? dialog)
     {
         return dialog switch
         {
             PromptDialog prompt => prompt.Field,
             PickDialog pick => pick.Field,
+            FormDialog form => form.Focused?.Input,
             _ => null,
         };
     }
@@ -853,6 +866,12 @@ public sealed partial class Workbench : IDialogService
             return;
         }
 
+        if (_dialog is FormDialog form)
+        {
+            PressForm(form, view, mouse);
+            return;
+        }
+
         if (view.Buttons.FirstOrDefault(button => button.Row == mouse.Row && mouse.Column >= button.Column && mouse.Column < button.Right) is { } pressed
             && _dialog is ConfirmationDialog confirmation)
         {
@@ -871,7 +890,7 @@ public sealed partial class Workbench : IDialogService
         }
 
         if (view.Field is { } field && mouse.Row == field.Row && mouse.Column >= field.Column && mouse.Column < field.Column + field.Width
-            && FieldOf(_dialog)!.MoveToCell(mouse.Column - field.Column))
+            && ((TextField)FieldOf(_dialog)!).MoveToCell(mouse.Column - field.Column))
         {
             Publish();
         }
@@ -896,6 +915,7 @@ public sealed partial class Workbench : IDialogService
             ConfirmationDialog confirmation => (BuildConfirmation(confirmation), null),
             PromptDialog prompt => BuildPrompt(prompt),
             PickDialog pick => BuildPickList(pick),
+            FormDialog form => BuildForm(form),
             _ => (null, null),
         };
     }

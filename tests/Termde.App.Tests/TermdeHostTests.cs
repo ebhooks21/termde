@@ -228,6 +228,8 @@ public sealed class TermdeHostTests : IDisposable
             backspace         find.deleteLeft             Find: Delete Left                            findFieldFocus                                 default
             backspace         dialog.deleteLeft           Dialog: Delete Left                          dialogHasInput                                 default
             backspace         editor.deleteLeft           Editor: Delete Left                          editorTextFocus                                default
+            c                 vcs.commit                  Git: Commit...                               focusedTextView == 'diff'                      default
+            c                 vcs.commit                  Git: Commit...                               focusedTree == 'sourceControl'                 default
             ctrl+6            editor.toggleSelectionMode  Editor: Toggle Selection Mode                editorTextFocus                                preset
             ctrl+a            editor.selectAll            Editor: Select All                           editorTextFocus                                preset
             ctrl+b            layout.toggleSidePanel      View: Toggle Side Panel                                                                     default
@@ -249,6 +251,7 @@ public sealed class TermdeHostTests : IDisposable
             ctrl+k ctrl+t     colorscheme.choose          Preferences: Choose Colorscheme                                                             default
             ctrl+k down       layout.shrinkBottomPanel    View: Make Bottom Panel Shorter              bottomPanelVisible                             default
             ctrl+k f          code.format                 Code: Format File or Selection               editorTextFocus                                default
+            ctrl+k g          vcs.show                    Git: Show Source Control                                                                    default
             ctrl+k h          code.showInfo               Code: Show Info                              editorTextFocus                                default
             ctrl+k i          problems.showMessage        Problems: Show Whole Message                                                                default
             ctrl+k left       layout.shrinkSidePanel      View: Make Side Panel Narrower               sidePanelVisible                               default
@@ -268,6 +271,7 @@ public sealed class TermdeHostTests : IDisposable
             ctrl+r            settings.reset              Preferences: Reset Setting to Default        pickList == settings                           default
             ctrl+right        tabs.next                   Tabs: Next Tab                               editorFocus                                    default
             ctrl+s            file.save                   File: Save                                                                                  preset
+            ctrl+s            dialog.submit               Dialog: Submit                               dialogHasForm                                  default
             ctrl+shift+down   editor.cursorWordRight      Editor: Cursor Word Right { select = true }  editorTextFocus                                preset
             ctrl+shift+end    editor.cursorBottom         Editor: Cursor to Bottom { select = true }   editorTextFocus                                preset
             ctrl+shift+f      find.open                   Find: Find                                   editorTextFocus || findFocus                   preset
@@ -288,11 +292,14 @@ public sealed class TermdeHostTests : IDisposable
             ctrl+z            editor.undo                 Editor: Undo                                 editorTextFocus                                preset
             ctrl+\            editor.goToBracket          Editor: Go to Bracket                        editorTextFocus                                preset
             ctrl+^            editor.toggleSelectionMode  Editor: Toggle Selection Mode                editorTextFocus                                preset
+            delete            vcs.discard                 Git: Discard Changes...                      focusedTextView == 'diff'                      default
+            delete            vcs.discard                 Git: Discard Changes...                      focusedTree == 'sourceControl'                 default
             delete            find.deleteRight            Find: Delete Right                           findFieldFocus                                 default
             delete            dialog.deleteRight          Dialog: Delete Right                         dialogHasInput                                 default
             delete            editor.deleteRight          Editor: Delete Right                         editorTextFocus                                default
             delete            explorer.delete             Explorer: Delete...                          focusedTree == 'explorer' && treeHasSelection  default
             down              completion.next             Completion: Next                             completionOpen                                 preset
+            down              dialog.cursorDown           Dialog: Cursor Down                          dialogHasForm                                  default
             down              dialog.selectNext           Dialog: Select Next                          dialogOpen                                     default
             down              menu.selectNext             Menu: Select Next Menu Item                  menuOpen                                       default
             down              editor.cursorDown           Editor: Cursor Down                          editorTextFocus                                default
@@ -305,6 +312,7 @@ public sealed class TermdeHostTests : IDisposable
             end               tree.last                   Tree: Select Last                            treeFocus                                      default
             end               view.scrollToBottom         View: Scroll to Bottom                       textViewFocus                                  default
             enter             completion.accept           Completion: Accept                           completionTakesEnter                           preset
+            enter             diff.openFile               Diff: Open File                              focusedTextView == 'diff'                      default
             enter             find.replaceAll             Find: Replace All                            findFocus && findPart == replaceAll            default
             enter             find.replace                Find: Replace Match                          findFocus && findPart == replace               default
             enter             find.toggleRegex            Find: Toggle Regular Expression              findFocus && findPart == regex                 default
@@ -346,6 +354,9 @@ public sealed class TermdeHostTests : IDisposable
             left              menu.previous               Menu: Previous Menu                          menuOpen                                       default
             left              editor.cursorLeft           Editor: Cursor Left                          editorTextFocus                                default
             left              tree.collapse               Tree: Collapse                               treeFocus                                      default
+            n                 diff.nextChange             Diff: Go to Next Change                      focusedTextView == 'diff'                      default
+            o                 vcs.openFile                Git: Open File                               focusedTree == 'sourceControl'                 default
+            p                 diff.previousChange         Diff: Go to Previous Change                  focusedTextView == 'diff'                      default
             pagedown          completion.nextPage         Completion: Page Down                        completionOpen                                 preset
             pagedown          code.infoPageDown           Code: Info: Page Down                        hoverOpen                                      preset
             pagedown          dialog.selectNextPage       Dialog: Select Next Page                     dialogHasList                                  default
@@ -364,6 +375,8 @@ public sealed class TermdeHostTests : IDisposable
             right             menu.next                   Menu: Next Menu                              menuOpen                                       default
             right             editor.cursorRight          Editor: Cursor Right                         editorTextFocus                                default
             right             tree.expand                 Tree: Expand                                 treeFocus                                      default
+            s                 vcs.stage                   Git: Stage                                   focusedTextView == 'diff'                      default
+            s                 vcs.stage                   Git: Stage                                   focusedTree == 'sourceControl'                 default
             shift+delete      explorer.deletePermanently  Explorer: Delete Permanently...              focusedTree == 'explorer' && treeHasSelection  default
             shift+down        editor.cursorDown           Editor: Cursor Down { select = true }        editorTextFocus                                preset
             shift+end         editor.cursorEnd            Editor: Cursor End { select = true }         editorTextFocus                                preset
@@ -391,13 +404,17 @@ public sealed class TermdeHostTests : IDisposable
             space             menu.activate               Menu: Run Selected Menu Item                 menuOpen                                       default
             space             iconBar.activate            View: Activate Icon                          iconBarFocus                                   default
             space             tree.openKeepingFocus       Tree: Open, Keeping the Focus                treeFocus                                      default
+            t                 diff.toggleSideBySide       Diff: Toggle Side by Side                    focusedTextView == 'diff'                      default
             tab               completion.accept           Completion: Accept                           completionOpen                                 preset
             tab               completion.show             Completion: Show Completions                 editorTextFocus && completionAtWord            preset
             tab               editor.indent               Editor: Indent                               editorTextFocus                                preset
             tab               find.focusNext              Find: Focus Next Part                        findFocus                                      default
             tab               dialog.complete             Dialog: Complete                             dialogHasList                                  default
             tab               dialog.selectNext           Dialog: Select Next                          dialogOpen                                     default
+            u                 vcs.unstage                 Git: Unstage                                 focusedTextView == 'diff'                      default
+            u                 vcs.unstage                 Git: Unstage                                 focusedTree == 'sourceControl'                 default
             up                completion.previous         Completion: Previous                         completionOpen                                 preset
+            up                dialog.cursorUp             Dialog: Cursor Up                            dialogHasForm                                  default
             up                dialog.selectPrevious       Dialog: Select Previous                      dialogOpen                                     default
             up                menu.selectPrevious         Menu: Select Previous Menu Item              menuOpen                                       default
             up                editor.cursorUp             Editor: Cursor Up                            editorTextFocus                                default
@@ -428,7 +445,7 @@ public sealed class TermdeHostTests : IDisposable
 
         await StartHostedServicesAsync(services);
 
-        Assert.Equal([FileExplorer.ViewId, SidePanelViews.SourceControlId], workbench.Current.IconBar.Items.Select(item => item.Id));
+        Assert.Equal([FileExplorer.ViewId, SourceControlView.ViewId], workbench.Current.IconBar.Items.Select(item => item.Id));
         Assert.Equal(FileExplorer.ViewId, workbench.Current.SidePanel.ActiveView?.Id);
         Assert.IsType<TreeView>(workbench.Current.SidePanel.ActiveView);
         Assert.Equal(WorkbenchRegion.Editor, workbench.Current.Focus);
@@ -483,10 +500,14 @@ public sealed class TermdeHostTests : IDisposable
             workspace.Select(row => row.Title));
         Assert.Equal([true, false, true, false, false, false, false], workspace.Select(row => row.IsEnabled));
 
-        foreach (string empty in new[] { Menus.Build, Menus.Run, Menus.Vcs })
+        foreach (string empty in new[] { Menus.Build, Menus.Run })
         {
             Assert.Equal([Workbench.EmptyMenuText], MenuRows(workbench, empty).Select(row => row.Title));
         }
+
+        Assert.Equal(
+            ["Commit...", "Amend Last Commit...", "", "Stage All", "Unstage All", "", "Show Source Control", "Open Changes", "", "Refresh", "Stop Running Operation"],
+            MenuRows(workbench, Menus.Vcs).Select(row => row.Title));
 
         // Running an item runs its command: Explorer, after Command Palette, hides the side panel, which shows it
         Assert.True(workbench.OpenMenu(Menus.View));
@@ -581,7 +602,7 @@ public sealed class TermdeHostTests : IDisposable
         Assert.Same(services.GetRequiredService<ISettings>(), services.GetRequiredService<Settings>());
         await StartHostedServicesAsync(services);
 
-        Assert.Equal(["editor.auto-close-brackets", "editor.auto-close-quotes", "editor.auto-complete", "editor.auto-indent", "editor.auto-parameters", "editor.change-marks", "editor.cursor-blink", "editor.cursor-style", "editor.detect-indentation", "editor.enter-completes", "editor.format-on-save", "editor.insert-spaces", "editor.line-numbers", "editor.match-brackets", "editor.primary-selection", "editor.scroll-off", "editor.semantic-colors", "editor.soft-wrap", "editor.tab-completes", "editor.tab-size", "editor.undo-limit", "explorer.auto-reveal", "explorer.hide-git-ignored", "extensions.cpp.enabled", "extensions.csharp.enabled", "extensions.file-finder.enabled", "extensions.go.enabled", "extensions.python.enabled", "extensions.rust.enabled", "extensions.typescript.enabled", "files.editorconfig", "files.encoding", "files.fallback-encoding", "files.insert-final-newline", "files.large-file-size", "files.line-ending", "files.trim-trailing-whitespace", "input.escape-timeout", "input.kitty-keyboard", "input.mouse", "keys.preset", "keys.sequence-timeout", "vcs.enabled", "vim.highlight-search", "vim.ignore-case", "vim.smart-case", "workbench.colorscheme", "workbench.icon-style"], services.GetRequiredService<ISettings>().Definitions.Select(setting => setting.Key));
+        Assert.Equal(["editor.auto-close-brackets", "editor.auto-close-quotes", "editor.auto-complete", "editor.auto-indent", "editor.auto-parameters", "editor.change-marks", "editor.cursor-blink", "editor.cursor-style", "editor.detect-indentation", "editor.enter-completes", "editor.format-on-save", "editor.insert-spaces", "editor.line-numbers", "editor.match-brackets", "editor.primary-selection", "editor.scroll-off", "editor.semantic-colors", "editor.soft-wrap", "editor.tab-completes", "editor.tab-size", "editor.undo-limit", "explorer.auto-reveal", "explorer.hide-git-ignored", "extensions.cpp.enabled", "extensions.csharp.enabled", "extensions.file-finder.enabled", "extensions.go.enabled", "extensions.python.enabled", "extensions.rust.enabled", "extensions.typescript.enabled", "files.editorconfig", "files.encoding", "files.fallback-encoding", "files.insert-final-newline", "files.large-file-size", "files.line-ending", "files.trim-trailing-whitespace", "input.escape-timeout", "input.kitty-keyboard", "input.mouse", "keys.preset", "keys.sequence-timeout", "vcs.diff-layout", "vcs.enabled", "vim.highlight-search", "vim.ignore-case", "vim.smart-case", "workbench.colorscheme", "workbench.icon-style"], services.GetRequiredService<ISettings>().Definitions.Select(setting => setting.Key));
         Assert.Equal(400L, services.GetRequiredService<ISettings>().GetValue(KeymapSettings.SequenceTimeout));
         int quitRequests = 0;
         using IDisposable subscription = services.GetRequiredService<IEventBus>().Subscribe<QuitRequested>(_ => quitRequests++);

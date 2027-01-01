@@ -4,7 +4,7 @@
 * Purpose: Tests for the icon bar: entries in order and shown while their conditions hold,
 * activating an entry (its view in the side panel, or the side panel hidden when it shows it
 * already) by keyboard, command, and click, the keyboard selection and the focus, the icon
-* style setting, the checks on entries, and the built-in Source Control entry.
+* style setting, and the checks on entries.
 */
 
 using Microsoft.Extensions.Logging.Abstractions;
@@ -29,8 +29,7 @@ namespace Termde.Core.Tests.Views;
 
 /**
 * <summary>
-* Tests for the icon bar part of <see cref="Workbench"/>, <see cref="IconBarCommands"/>, and
-* <see cref="SidePanelViews"/>.
+* Tests for the icon bar part of <see cref="Workbench"/> and <see cref="IconBarCommands"/>.
 * </summary>
 */
 public sealed class WorkbenchIconBarTests : IDisposable
@@ -356,28 +355,6 @@ public sealed class WorkbenchIconBarTests : IDisposable
 
         Add("explorer", icon: TestIcon with { Unicode = "é" });
         Assert.Throws<InvalidOperationException>(() => Add("explorer"));
-    }
-
-    /**
-    * <summary>
-    * The built-in Source Control entry is valid, has a Unicode icon most fonts have, and
-    * opens a view that says when its feature comes. The Explorer's entry is tested with the
-    * Explorer.
-    * </summary>
-    */
-    [Fact]
-    public void TheSourceControlEntryOpensItsView()
-    {
-        foreach (IconBarEntry entry in new SidePanelViews(_workbench).GetIconBarEntries())
-        {
-            _workbench.AddIconBarEntry(entry);
-        }
-
-        Assert.Equal([SidePanelViews.SourceControlId], Ids());
-        Assert.Equal(["±"], _workbench.Current.IconBar.Items.Select(item => item.Icon));
-        Assert.True(_workbench.OpenIconBarEntry(SidePanelViews.SourceControlId));
-        Assert.Equal("Source Control", _workbench.Current.SidePanel.ActiveView!.Title);
-        Assert.Equal("Git comes in Phase 10", Assert.IsType<TextView>(_workbench.Current.SidePanel.ActiveView).Lines[0].Text);
     }
 
     /**

@@ -83,6 +83,34 @@ public sealed record FileChange(string Path, FileChangeKind? Staged, FileChangeK
 */
 public sealed record RepositoryStatus(BranchStatus Branch, IReadOnlyList<FileChange> Changes, IReadOnlyList<string> WatchedFolders);
 
+/** <summary>Which of a file's contents version control has.</summary> */
+public enum FileVersion
+{
+    /** <summary>As staged: what the next commit would have. The same as the last commit's while nothing of the file is staged.</summary> */
+    Staged,
+
+    /** <summary>As in the last commit.</summary> */
+    Committed,
+}
+
+/**
+* <summary>
+* How a command that changes a repository went.
+* </summary>
+* <param name="Succeeded">Whether it did what it was asked.</param>
+* <param name="Output">What it printed, with what hooks did; why, when it failed. Lines end with a line feed.</param>
+*/
+public sealed record OperationResult(bool Succeeded, string Output);
+
+/**
+* <summary>
+* What a commit begins with.
+* </summary>
+* <param name="Message">The message proposed: the last commit's to amend it, or a merge's; empty for none.</param>
+* <param name="EndsMerge">Whether the commit ends a merge, which can be committed with nothing staged.</param>
+*/
+public sealed record CommitDraft(string Message, bool EndsMerge);
+
 /**
 * <summary>
 * A version control system. Its methods are called on the editor's loop and must not hold it up.
@@ -116,13 +144,94 @@ public interface IVersionControlProvider
 
     /**
     * <summary>
-    * Reads the contents a file's lines are compared with: those the next commit would have
-    * without what was changed since they were staged.
+    * Reads a file as version control has it.
     * </summary>
     * <param name="repository">The repository.</param>
     * <param name="path">The file's full path, in the repository.</param>
+    * <param name="version">Which contents.</param>
     * <param name="cancellationToken">Gives up.</param>
-    * <returns>The file's bytes, as they would be on disk; null when there are none to compare with.</returns>
+    * <returns>The file's bytes, as they would be on disk; null when version control does not have it.</returns>
     */
-    Task<byte[]?> GetBaseAsync(Repository repository, string path, CancellationToken cancellationToken);
+    Task<byte[]?> GetFileAsync(Repository repository, string path, FileVersion version, CancellationToken cancellationToken);
+
+    /**
+    * <summary>
+    * Lists the files below a folder that version control does not know, without those ignored.
+    * </summary>
+    * <param name="repository">The repository.</param>
+    * <param name="folder">The folder's full path, in the repository.</param>
+    * <param name="cancellationToken">Gives up.</param>
+    * <returns>The files' full paths; none when they cannot be read.</returns>
+    */
+    Task<IReadOnlyList<string>> GetUntrackedFilesAsync(Repository repository, string folder, CancellationToken cancellationToken);
+
+    /**
+    * <summary>
+    * Names the programs that changing a repository would run because the repository itself says
+    * so, such as its hooks, so the user can be asked first where the folder is not trusted.
+    * This runs none of them.
+    * </summary>
+    * <param name="repository">The repository.</param>
+    * <param name="cancellationToken">Gives up.</param>
+    * <returns>What would run, each as it can stand in a sentence, such as "the hook pre-commit"; null when it cannot be told.</returns>
+    */
+    Task<IReadOnlyList<string>?> GetProgramsAsync(Repository repository, CancellationToken cancellationToken);
+
+    /**
+    * <summary>
+    * Finds what a commit's message begins with.
+    * </summary>
+    * <param name="repository">The repository.</param>
+    * <param name="amend">Whether the commit takes the place of the last one.</param>
+    * <param name="cancellationToken">Gives up.</param>
+    * <returns>The draft; null when there is no commit to amend.</returns>
+    */
+    Task<CommitDraft?> GetCommitDraftAsync(Repository repository, bool amend, CancellationToken cancellationToken);
+
+    /**
+    * <summary>
+    * Stages files as they are on disk, deleted ones too. This and the methods after it run the
+    * programs the repository names, so an untrusted one's are asked about first
+    * (<see cref="GetProgramsAsync"/>).
+    * </summary>
+    * <param name="repository">The repository.</param>
+    * <param name="paths">The full paths of the files, and of folders for all that is in them; at least one.</param>
+    * <param name="cancellationToken">Gives up.</param>
+    * <returns>How it went.</returns>
+    */
+    Task<OperationResult> StageAsync(Repository repository, IReadOnlyList<string> paths, CancellationToken cancellationToken);
+
+    /**
+    * <summary>
+    * Takes what is staged of files back, leaving them on disk as they are.
+    * </summary>
+    * <param name="repository">The repository.</param>
+    * <param name="paths">The files' full paths; at least one.</param>
+    * <param name="cancellationToken">Gives up.</param>
+    * <returns>How it went.</returns>
+    */
+    Task<OperationResult> UnstageAsync(Repository repository, IReadOnlyList<string> paths, CancellationToken cancellationToken);
+
+    /**
+    * <summary>
+    * Puts files back on disk as they are staged. What was changed in them since is lost.
+    * </summary>
+    * <param name="repository">The repository.</param>
+    * <param name="paths">The files' full paths; at least one. Version control knows them all.</param>
+    * <param name="cancellationToken">Gives up.</param>
+    * <returns>How it went.</returns>
+    */
+    Task<OperationResult> RestoreAsync(Repository repository, IReadOnlyList<string> paths, CancellationToken cancellationToken);
+
+    /**
+    * <summary>
+    * Commits what is staged.
+    * </summary>
+    * <param name="repository">The repository.</param>
+    * <param name="message">The message: a title, and after an empty line the rest.</param>
+    * <param name="amend">Whether the commit takes the place of the last one, with what that had.</param>
+    * <param name="cancellationToken">Gives up.</param>
+    * <returns>How it went.</returns>
+    */
+    Task<OperationResult> CommitAsync(Repository repository, string message, bool amend, CancellationToken cancellationToken);
 }

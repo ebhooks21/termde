@@ -6,14 +6,16 @@
 * repository's own configuration names.
 */
 
+using System.Text;
 using Microsoft.Extensions.Logging;
 using Termde.Core.Platform.Processes;
+using Termde.Sdk.VersionControl;
 
 namespace Termde.Vcs.Git;
 
 /**
 * <summary>
-* Runs git's reading commands. Any thread may use it.
+* Runs git's commands. Any thread may use it.
 * </summary>
 */
 public sealed partial class GitRunner(IProcessRunner processes, IProcessStarter starter, ILogger<GitRunner> logger)
@@ -21,13 +23,16 @@ public sealed partial class GitRunner(IProcessRunner processes, IProcessStarter 
     /** <summary>How long a command may take: a big repository's first status can take seconds.</summary> */
     private static readonly TimeSpan Timeout = TimeSpan.FromMinutes(1);
 
+    /** <summary>How long a command that changes the repository may take: hooks can run a whole test suite.</summary> */
+    private static readonly TimeSpan ChangeTimeout = TimeSpan.FromHours(1);
+
     /**
     * <summary>
-    * The environment of every command. What a program that started termde, such as a hook of
-    * git's, says about its own repository is taken out: it would win over the folder git is run in.
+    * What a program that started termde, such as a hook of git's, says about its own repository,
+    * and would win over the folder git is run in: taken out of every command's environment.
     * </summary>
     */
-    private static readonly IReadOnlyDictionary<string, string?> Reading = new Dictionary<string, string?>
+    private static readonly IReadOnlyDictionary<string, string?> Own = new Dictionary<string, string?>
     {
         ["GIT_DIR"] = null,
         ["GIT_WORK_TREE"] = null,
@@ -39,7 +44,15 @@ public sealed partial class GitRunner(IProcessRunner processes, IProcessStarter 
         ["GIT_PREFIX"] = null,
         ["GIT_CONFIG_PARAMETERS"] = null,
         ["GIT_CONFIG_COUNT"] = null,
+    };
 
+    /**
+    * <summary>
+    * The environment of every command that only reads.
+    * </summary>
+    */
+    private static readonly IReadOnlyDictionary<string, string?> Reading = new Dictionary<string, string?>(Own)
+    {
         // Without these, git status writes the index, and runs a hook when it does; a lock of its
         // own would also make a command the user runs meanwhile fail
         ["GIT_OPTIONAL_LOCKS"] = "0",
@@ -143,6 +156,58 @@ public sealed partial class GitRunner(IProcessRunner processes, IProcessStarter 
         }
 
         return null;
+    }
+
+    /**
+    * <summary>
+    * Runs a command that changes the repository, as it would run in the user's shell, except
+    * that it asks for passwords through termde.
+    * </summary>
+    * <param name="folder">The folder to run it in.</param>
+    * <param name="arguments">The command and its arguments.</param>
+    * <param name="input">What it reads from its standard input.</param>
+    * <param name="asking">The variables that have it ask through termde (<see cref="GitAskpass.GetEnvironment"/>).</param>
+    * <param name="cancellationToken">Stops it.</param>
+    * <returns>How it went, with all it printed in the order it came.</returns>
+    */
+    public async Task<OperationResult> ChangeAsync(string folder, IReadOnlyList<string> arguments, string input, IReadOnlyDictionary<string, string?> asking, CancellationToken cancellationToken)
+    {
+        Dictionary<string, string?> environment = new(Own);
+        foreach ((string name, string? value) in asking)
+        {
+            environment[name] = value;
+        }
+
+        ProcessRequest request = new() { FileName = "git", Arguments = arguments, WorkingDirectory = folder, Environment = environment, StandardInput = input, Timeout = ChangeTimeout };
+        StringBuilder output = new();
+        try
+        {
+            ProcessResult result = await processes.StreamAsync(
+                request,
+                line =>
+                {
+                    lock (output)
+                    {
+                        output.Append(line.Text).Append('\n');
+                    }
+                },
+                cancellationToken).ConfigureAwait(false);
+            lock (output)
+            {
+                return new OperationResult(result.Succeeded, output.ToString());
+            }
+        }
+        catch (FileNotFoundException)
+        {
+            return new OperationResult(false, "git was not found\n");
+        }
+        catch (Exception exception) when (exception is TimeoutException or IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            lock (output)
+            {
+                return new OperationResult(false, output.Append(exception.Message).Append('\n').ToString());
+            }
+        }
     }
 
     /**

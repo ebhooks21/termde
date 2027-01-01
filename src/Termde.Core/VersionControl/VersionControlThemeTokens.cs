@@ -46,6 +46,24 @@ public sealed class VersionControlThemeTokens : IThemeTokenContributor
     /** <summary>The Explorer's files with two changes to choose from, as in a merge.</summary> */
     public const string ConflictedToken = "explorer.conflicted";
 
+    /** <summary>A diff, over the editor area.</summary> */
+    public const string DiffToken = "diff";
+
+    /** <summary>A diff's lines that are new.</summary> */
+    public const string DiffAddedToken = "diff.added";
+
+    /** <summary>The part of a new line that differs from the line it took the place of.</summary> */
+    public const string DiffAddedTextToken = "diff.added.text";
+
+    /** <summary>A diff's lines that are gone.</summary> */
+    public const string DiffDeletedToken = "diff.deleted";
+
+    /** <summary>The part of a line that is gone that differs from the one in its place.</summary> */
+    public const string DiffDeletedTextToken = "diff.deleted.text";
+
+    /** <summary>The lines of a diff that say where in the file the next ones are.</summary> */
+    public const string DiffPlaceToken = "diff.place";
+
     /** <inheritdoc/> */
     public IEnumerable<ThemeToken> GetTokens()
     {
@@ -59,5 +77,11 @@ public sealed class VersionControlThemeTokens : IThemeTokenContributor
         yield return new ThemeToken(DeletedToken, "The Explorer's files that version control no longer has after the next commit.", new ThemeStyle { Foreground = ThemeColor.Red });
         yield return new ThemeToken(UntrackedToken, "The Explorer's files and folders that version control does not know.", new ThemeStyle { Foreground = ThemeColor.Green });
         yield return new ThemeToken(ConflictedToken, "The Explorer's files with two changes to choose from, as in a merge.", new ThemeStyle { Foreground = ThemeColor.Red, Bold = true });
+        yield return new ThemeToken(DiffToken, "A diff's text, over the editor area.", ThemeStyle.Empty);
+        yield return new ThemeToken(DiffAddedToken, "A diff's lines that are new.", new ThemeStyle { Foreground = ThemeColor.Green });
+        yield return new ThemeToken(DiffAddedTextToken, "The part of a new line that differs from the line it took the place of.", new ThemeStyle { Bold = true, Underline = true });
+        yield return new ThemeToken(DiffDeletedToken, "A diff's lines that are gone.", new ThemeStyle { Foreground = ThemeColor.Red });
+        yield return new ThemeToken(DiffDeletedTextToken, "The part of a line that is gone that differs from the one in its place.", new ThemeStyle { Bold = true, Underline = true });
+        yield return new ThemeToken(DiffPlaceToken, "The lines of a diff that say where in the file the next ones are.", new ThemeStyle { Foreground = ThemeColor.Cyan });
     }
 }

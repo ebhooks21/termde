@@ -25,6 +25,9 @@ public sealed class GitProviderTests : IDisposable
     /** <summary>Runs git for the tests and the provider.</summary> */
     private readonly ProcessRunner _processes = new(new PathExecutableLocator(), NullLogger<ProcessRunner>.Instance);
 
+    /** <summary>Answers git's questions; no test here has any.</summary> */
+    private readonly GitAskpass _askpass = new("/nowhere", null!, null!, NullLogger<GitAskpass>.Instance);
+
     /** <summary>The provider.</summary> */
     private readonly GitProvider _git;
 
@@ -32,7 +35,7 @@ public sealed class GitProviderTests : IDisposable
     public GitProviderTests()
     {
         Root = Directory.CreateDirectory(Path.Combine(_folder, "repository")).FullName;
-        _git = new GitProvider(new GitRunner(_processes, _processes, NullLogger<GitRunner>.Instance));
+        _git = new GitProvider(new GitRunner(_processes, _processes, NullLogger<GitRunner>.Instance), _askpass);
     }
 
     /** <summary>The repository's folder.</summary> */
@@ -44,6 +47,7 @@ public sealed class GitProviderTests : IDisposable
     /** <inheritdoc/> */
     public void Dispose()
     {
+        _askpass.Dispose();
         Directory.Delete(_folder, recursive: true);
     }
 
@@ -145,7 +149,7 @@ public sealed class GitProviderTests : IDisposable
         await _processes.RunAsync(Request(other, "merge", "origin/main"), Cancellation);
         status = (await _git.GetStatusAsync(repository, Cancellation))!;
         Assert.Equal(FileChangeKind.Conflicted, Assert.Single(status.Changes).Kind);
-        Assert.Null(await _git.GetBaseAsync(repository, Path.Combine(other, "a"), Cancellation));
+        Assert.Null(await _git.GetFileAsync(repository, Path.Combine(other, "a"), FileVersion.Staged, Cancellation));
         await RunAsync(other, "merge", "--abort");
         await RunAsync(other, "checkout", "-q", "--detach");
         Assert.Null((await _git.GetStatusAsync(repository, Cancellation))!.Branch.Name);
@@ -173,9 +177,9 @@ public sealed class GitProviderTests : IDisposable
         foreach (bool isTrusted in new[] { true, false })
         {
             Repository repository = (await _git.FindAsync(Root, isTrusted, Cancellation))!;
-            Assert.Equal(latin, await _git.GetBaseAsync(repository, Path.Combine(Root, "latin"), Cancellation));
-            Assert.Equal("one\r\ntwo\r\n", Encoding.UTF8.GetString((await _git.GetBaseAsync(repository, Path.Combine(Root, "dir", "a.win"), Cancellation))!));
-            Assert.Null(await _git.GetBaseAsync(repository, Path.Combine(Root, "unknown"), Cancellation));
+            Assert.Equal(latin, await _git.GetFileAsync(repository, Path.Combine(Root, "latin"), FileVersion.Staged, Cancellation));
+            Assert.Equal("one\r\ntwo\r\n", Encoding.UTF8.GetString((await _git.GetFileAsync(repository, Path.Combine(Root, "dir", "a.win"), FileVersion.Staged, Cancellation))!));
+            Assert.Null(await _git.GetFileAsync(repository, Path.Combine(Root, "unknown"), FileVersion.Staged, Cancellation));
         }
     }
 
@@ -224,8 +228,8 @@ public sealed class GitProviderTests : IDisposable
         RepositoryStatus status = await StatusAsync(isTrusted: false);
         Assert.Equal(["one.a", "two.b"], status.Changes.Select(change => Path.GetFileName(change.Path)).Order(StringComparer.Ordinal));
         Repository repository = (await _git.FindAsync(Root, false, Cancellation))!;
-        Assert.Equal("one\n"u8.ToArray(), await _git.GetBaseAsync(repository, Path.Combine(Root, "one.a"), Cancellation));
-        Assert.Equal("two\n"u8.ToArray(), await _git.GetBaseAsync(repository, Path.Combine(Root, "two.b"), Cancellation));
+        Assert.Equal("one\n"u8.ToArray(), await _git.GetFileAsync(repository, Path.Combine(Root, "one.a"), FileVersion.Staged, Cancellation));
+        Assert.Equal("two\n"u8.ToArray(), await _git.GetFileAsync(repository, Path.Combine(Root, "two.b"), FileVersion.Staged, Cancellation));
         Assert.False(File.Exists(ran), File.Exists(ran) ? await File.ReadAllTextAsync(ran, Cancellation) : string.Empty);
 
         status = await StatusAsync(isTrusted: true);
@@ -248,6 +252,132 @@ public sealed class GitProviderTests : IDisposable
         Assert.Equal(before, await File.ReadAllBytesAsync(index, Cancellation));
     }
 
+    /** <summary>Files are staged, unstaged, and put back by name, whatever the name is, a deleted, a renamed, and a new one among them, before the first commit too.</summary> */
+    [Fact]
+    public async Task FilesAreStagedAndBack()
+    {
+        await GitAsync("init", "-b", "main");
+        Repository repository = (await _git.FindAsync(Root, true, Cancellation))!;
+        Write("*.txt", "star\n");
+        Write("a.txt", "a\n");
+        Write("new/b\nc", "b\n");
+        Assert.Equal(["*.txt _U", "a.txt _U", "new/ _U"], await ChangesAsync());
+        Assert.Equal([Path.Combine(Root, "new", "b\nc")], await _git.GetUntrackedFilesAsync(repository, Path.Combine(Root, "new") + "/", Cancellation));
+
+        // A name is no pattern
+        Assert.Equal(new OperationResult(true, ""), await _git.StageAsync(repository, [Path.Combine(Root, "*.txt")], Cancellation));
+        Assert.Equal(["*.txt A_", "a.txt _U", "new/ _U"], await ChangesAsync());
+        Assert.True((await _git.UnstageAsync(repository, [Path.Combine(Root, "*.txt")], Cancellation)).Succeeded);
+        Assert.Equal(["*.txt _U", "a.txt _U", "new/ _U"], await ChangesAsync());
+        Assert.True((await _git.StageAsync(repository, [Path.Combine(Root, "*.txt"), Path.Combine(Root, "a.txt"), Path.Combine(Root, "new") + "/"], Cancellation)).Succeeded);
+        await SetUserAsync();
+        Assert.Equal(new OperationResult(true, ""), await _git.CommitAsync(repository, "First\n\n# kept\nmore\n", false, Cancellation));
+        Assert.Empty(await ChangesAsync());
+        Assert.Equal(new CommitDraft("First\n\n# kept\nmore", false), await _git.GetCommitDraftAsync(repository, true, Cancellation));
+
+        File.Delete(Path.Combine(Root, "a.txt"));
+        Write("*.txt", "star 2\n");
+        Assert.Equal(["*.txt _M", "a.txt _D"], await ChangesAsync());
+        Assert.True((await _git.StageAsync(repository, [Path.Combine(Root, "*.txt")], Cancellation)).Succeeded);
+        Write("*.txt", "star 3\n");
+        Assert.True((await _git.RestoreAsync(repository, [Path.Combine(Root, "*.txt"), Path.Combine(Root, "a.txt")], Cancellation)).Succeeded);
+        Assert.Equal(["*.txt M_"], await ChangesAsync());
+        Assert.Equal("star 2\n", await File.ReadAllTextAsync(Path.Combine(Root, "*.txt"), Cancellation));
+        Assert.Equal("star\n"u8.ToArray(), await _git.GetFileAsync(repository, Path.Combine(Root, "*.txt"), FileVersion.Committed, Cancellation));
+        Assert.Equal("star 2\n"u8.ToArray(), await _git.GetFileAsync(repository, Path.Combine(Root, "*.txt"), FileVersion.Staged, Cancellation));
+
+        // Amended, the last commit has what is staged too
+        Assert.True((await _git.CommitAsync(repository, "Second", true, Cancellation)).Succeeded);
+        Assert.Equal("Second", (await _git.GetCommitDraftAsync(repository, true, Cancellation))!.Message);
+        Assert.Equal("1", (await _processes.RunAsync(Request(Root, "rev-list", "--count", "HEAD"), Cancellation)).StandardOutput.Trim());
+        Assert.False((await _git.StageAsync(repository, [Path.Combine(Root, "gone")], Cancellation)).Succeeded);
+
+        await GitAsync("mv", "a.txt", "z.txt");
+        Assert.Equal(["z.txt R_"], await ChangesAsync());
+        Assert.True((await _git.UnstageAsync(repository, [Path.Combine(Root, "z.txt"), Path.Combine(Root, "a.txt")], Cancellation)).Succeeded);
+        Assert.Equal(["a.txt _D", "z.txt _U"], await ChangesAsync());
+    }
+
+    /** <summary>A hook runs, what it prints is given in order, and it can stop the commit; it is named first, as are the other programs a repository can have run.</summary> */
+    [Fact]
+    [UnsupportedOSPlatform("windows")]
+    public async Task AHookCanStopACommit()
+    {
+        await GitAsync("init");
+        await SetUserAsync();
+        Repository repository = (await _git.FindAsync(Root, false, Cancellation))!;
+        Assert.Empty((await _git.GetProgramsAsync(repository, Cancellation))!);
+        Assert.Null(await _git.GetCommitDraftAsync(repository, true, Cancellation));
+        string hook = Path.Combine(Root, ".git", "hooks", "pre-commit");
+        Directory.CreateDirectory(Path.GetDirectoryName(hook)!);
+        await File.WriteAllTextAsync(hook, "#!/bin/sh\necho one\necho two >&2\nexit 1\n", Cancellation);
+        Assert.Empty((await _git.GetProgramsAsync(repository, Cancellation))!);
+        File.SetUnixFileMode(hook, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        await GitAsync("config", "filter.a.b.clean", "cat");
+        await GitAsync("config", "core.fsmonitor", "false");
+        await GitAsync("config", "gpg.ssh.program", "false");
+        Assert.Equal(["the file monitor", "the filter a.b", "the hook pre-commit", "the signing program"], await _git.GetProgramsAsync(repository, Cancellation));
+
+        Write("a", "a\n");
+        await GitAsync("add", "a");
+        OperationResult result = await _git.CommitAsync(repository, "one", false, Cancellation);
+        Assert.False(result.Succeeded);
+        Assert.Equal(["one", "two"], result.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries).Order(StringComparer.Ordinal));
+        Assert.Equal(["a A_"], await ChangesAsync());
+    }
+
+    /** <summary>A commit whose hook does not end can be stopped, and leaves nothing that keeps the next one from being made.</summary> */
+    [Fact]
+    [UnsupportedOSPlatform("windows")]
+    public async Task ACommitCanBeStopped()
+    {
+        await GitAsync("init");
+        await SetUserAsync();
+        string hook = Path.Combine(Root, ".git", "hooks", "pre-commit");
+        string started = Path.Combine(Root, ".git", "started");
+        Directory.CreateDirectory(Path.GetDirectoryName(hook)!);
+        await File.WriteAllTextAsync(hook, "#!/bin/sh\ntouch .git/started\nexec sleep 60\n", Cancellation);
+        File.SetUnixFileMode(hook, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        Write("a", "a\n");
+        await GitAsync("add", "a");
+        Repository repository = (await _git.FindAsync(Root, true, Cancellation))!;
+        using CancellationTokenSource stop = CancellationTokenSource.CreateLinkedTokenSource(Cancellation);
+        Task<OperationResult> commit = _git.CommitAsync(repository, "one", false, stop.Token);
+        while (!File.Exists(started) && !commit.IsCompleted)
+        {
+            await Task.Delay(20, Cancellation);
+        }
+
+        await stop.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => commit);
+        File.Delete(hook);
+        OperationResult next = await _git.CommitAsync(repository, "one", false, Cancellation);
+        Assert.True(next.Succeeded, next.Output);
+    }
+
+    /** <summary>A merge with conflicts gives the message of the commit that ends it, without git's own lines.</summary> */
+    [Fact]
+    public async Task AMergeHasItsMessage()
+    {
+        await GitAsync("init", "-b", "main");
+        await SetUserAsync();
+        Write("a", "one\n");
+        await CommitAsync("one");
+        await GitAsync("checkout", "-q", "-b", "other");
+        Write("a", "two\n");
+        await CommitAsync("two");
+        await GitAsync("checkout", "-q", "main");
+        Write("a", "three\n");
+        await CommitAsync("three");
+        Repository repository = (await _git.FindAsync(Root, true, Cancellation))!;
+        Assert.Equal(new CommitDraft("", false), await _git.GetCommitDraftAsync(repository, false, Cancellation));
+        await _processes.RunAsync(Request(Root, "merge", "other"), Cancellation);
+        Assert.Equal(new CommitDraft("Merge branch 'other'", true), await _git.GetCommitDraftAsync(repository, false, Cancellation));
+        Assert.True((await _git.StageAsync(repository, [Path.Combine(Root, "a")], Cancellation)).Succeeded);
+        Assert.True((await _git.CommitAsync(repository, "Merge branch 'other'", false, Cancellation)).Succeeded);
+        Assert.Equal(new CommitDraft("", false), await _git.GetCommitDraftAsync(repository, false, Cancellation));
+    }
+
     /** <summary>A status cut short, or from a git that says more, is read as far as it is known.</summary> */
     [Fact]
     public void AnOddStatusIsRead()
@@ -266,6 +396,31 @@ public sealed class GitProviderTests : IDisposable
     {
         Repository repository = (await _git.FindAsync(Root, isTrusted, Cancellation))!;
         return (await _git.GetStatusAsync(repository, Cancellation))!;
+    }
+
+    /**
+    * <summary>Lists what changed.</summary>
+    * <returns>The files' names, each with what happened to it staged and then on disk.</returns>
+    */
+    private async Task<string[]> ChangesAsync()
+    {
+        static string Letter(FileChangeKind? kind)
+        {
+            return kind?.ToString()[..1] ?? "_";
+        }
+
+        return [.. (await StatusAsync(isTrusted: true)).Changes.Select(change => $"{change.Path[(Root.Length + 1)..]} {Letter(change.Staged)}{Letter(change.Unstaged)}").Order(StringComparer.Ordinal)];
+    }
+
+    /**
+    * <summary>Says in the repository's configuration who commits, as termde's own git is run with the user's.</summary>
+    * <returns>A task that completes when it is done.</returns>
+    */
+    private async Task SetUserAsync()
+    {
+        await GitAsync("config", "user.name", "Test");
+        await GitAsync("config", "user.email", "test@example.com");
+        await GitAsync("config", "commit.gpgsign", "false");
     }
 
     /**
