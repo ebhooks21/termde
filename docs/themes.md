@@ -41,6 +41,10 @@ The workbench's tokens, with how the default theme draws them:
 | `editor.diagnostic.hint` | The mark over the text of a suggestion | underlined in `bright-black` |
 | `editor.diagnostic.unnecessary` | The mark over code that has no use, such as an import nothing uses | dim |
 | `editor.diagnostic.deprecated` | The mark over the use of something deprecated | struck through |
+| `editor.change` | The marks beside changed lines, over `editor.gutter` | the terminal's colors |
+| `editor.change.added` | The mark of a line git does not have | `green` |
+| `editor.change.modified` | The mark of a line git has otherwise | `blue` |
+| `editor.change.deleted` | The mark where lines git has are gone | `red` |
 | `completion` | The list of completions, the box beside it, and the box by the cursor with what a name means or a call takes: their text and background, under the border (in `border`) and the rows and lines drawn in them. Icons are in the colors of the code (`syntax.*`), and deprecated names in `editor.diagnostic.deprecated` | nothing of its own: the terminal's colors |
 | `completion.selected` | The selected completion, the whole row | reverse |
 | `completion.match` | The characters of a completion that what is typed matches, and the parameter you are at in a call | `cyan`, bold |
@@ -67,6 +71,7 @@ The workbench's tokens, with how the default theme draws them:
 | `statusbar.mode.visual` | Vim's Visual modes: `VISUAL`, `V-LINE`, and `V-BLOCK` | `magenta`, bold (and reverse) |
 | `statusbar.mode.replace` | Vim's Replace mode: `REPLACE` | `red`, bold (and reverse) |
 | `statusbar.choice` | The completion chosen for the command line, while the status bar's row shows what it can become | bold, not reverse |
+| `statusbar.branch` | The branch of the file's repository, with `*` when files changed, and the commits it is ahead and behind | reverse |
 | `statusbar.file` | The path of the file the editor area shows, with its markers | reverse, from `statusbar` |
 | `statusbar.position` | Where the editor area's view is: the cursor's line and column, or the lines shown | reverse |
 | `statusbar.indentation` | The indentation in effect in the editor: `Spaces: 4`, or `Tabs: 8` with the tab's width | reverse |
@@ -89,8 +94,13 @@ The workbench's tokens, with how the default theme draws them:
 | `explorer` | The Explorer's files: their names and icons, over the tree's rows | the terminal's colors |
 | `explorer.folder` | The Explorer's folders: their names and icons, over `explorer` | `blue`, bold |
 | `explorer.ignored` | The files and folders git ignores, in place of `explorer` or `explorer.folder`, unless `explorer.hide-git-ignored` leaves them out | `bright-black` |
+| `explorer.added` | Files new to git, and those renamed | `green` |
+| `explorer.modified` | Files that changed, and the folders with one that did | `yellow` |
+| `explorer.deleted` | Files git no longer has after the next commit | `red` |
+| `explorer.untracked` | Files and folders git does not know | `green` |
+| `explorer.conflicted` | Files with two changes to choose from, as in a merge | `red`, bold |
 
-The tokens are named in `StyleTokens` (`Termde.Sdk/Views`) and defined in `WorkbenchThemeTokens` (`Termde.Core/Views`), and the Explorer's in `ExplorerThemeTokens` (`Termde.Core/Explorer`). Version control (Phase 10) adds the branch's (`statusbar.branch`).
+The tokens are named in `StyleTokens` (`Termde.Sdk/Views`) and defined in `WorkbenchThemeTokens` (`Termde.Core/Views`), and the Explorer's in `ExplorerThemeTokens` (`Termde.Core/Explorer`). Version control's are in `VersionControlThemeTokens` (`Termde.Core/VersionControl`).
 
 A token drawn over another takes the parents it shares with that one **from the one below**. A tab's marks are drawn over the tab, and `tabs.modified` and `tabs.active` both inherit `tabs`: in the active tab, the marker is on the active tab's background, not on the one set on `tabs`. In the same way line numbers keep the background of `editor.gutter`, and a selection that sets only its text's color that of `editor.current-line` (`findings/0030`).
 

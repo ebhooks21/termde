@@ -42,6 +42,15 @@ public sealed record TreeItem(string Id, string Label)
 
 /**
 * <summary>
+* How an item looks for the time being, such as a changed file.
+* </summary>
+* <param name="LabelToken">The token its label is drawn in, and its icon too unless it has a token of its own.</param>
+* <param name="Mark">A letter at the row's right end; empty for none.</param>
+*/
+public sealed record TreeItemDecoration(string LabelToken, string Mark = "");
+
+/**
+* <summary>
 * Gives a tree view its items. The tree asks for an item's children each time the item is
 * expanded, so it shows them as they are now, and keeps what it was given until then. Every
 * method is called on the editor's loop thread.
@@ -60,6 +69,19 @@ public interface ITreeDataProvider
     * <returns>The items.</returns>
     */
     Task<IReadOnlyList<TreeItem>> GetChildrenAsync(string? parentId, CancellationToken cancellationToken);
+
+    /**
+    * <summary>
+    * Says how an item looks now, over what it was given with. Asked each time the item is
+    * drawn, so it must only look up what is known.
+    * </summary>
+    * <param name="item">The item.</param>
+    * <returns>How it looks; null for as it was given.</returns>
+    */
+    TreeItemDecoration? Decorate(TreeItem item)
+    {
+        return null;
+    }
 
     /**
     * <summary>

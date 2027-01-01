@@ -15,11 +15,12 @@ using Termde.Core.Context;
 using Termde.Core.Editors;
 using Termde.Core.Events;
 using Termde.Core.Explorer;
-using Termde.Core.Files;
 using Termde.Core.FileTypes;
+using Termde.Core.Files;
 using Termde.Core.Keymaps;
 using Termde.Core.Notifications;
 using Termde.Core.Sessions;
+using Termde.Core.Tests.VersionControl;
 using Termde.Core.Tests.Workspaces;
 using Termde.Core.Themes;
 using Termde.Core.Views;
@@ -301,7 +302,7 @@ public sealed class SessionRoundTripTests : IDisposable
                 opened.ShowFolders(folder);
             }
 
-            Explorer = new FileExplorer(Workbench, Files, opened, settings, events, Loop, new NothingIgnored(), TimeProvider.System, NullLogger<FileExplorer>.Instance);
+            Explorer = new FileExplorer(Workbench, Files, opened, settings, events, Loop, new NothingIgnored(), FakeVersionControl.None(opened, Buffers, settings, events, Loop), TimeProvider.System, NullLogger<FileExplorer>.Instance);
             ExplorerCommands explorer = new(Workbench, Explorer);
             CommandPalette palette = new(registry, dispatcher, keymap, context, Workbench);
             Sessions = new SessionService(opened, [palette, Explorer, new EditorSession(Workbench, Buffers, NullLogger<EditorSession>.Instance), new WorkbenchSession(Workbench)], NullLogger<SessionService>.Instance);

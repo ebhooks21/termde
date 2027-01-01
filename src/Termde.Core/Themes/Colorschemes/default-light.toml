@@ -41,6 +41,9 @@ magenta = "#8a2ba8"
 "editor.diagnostic.warning" = { underline = true, underline-color = "orange" }
 "editor.diagnostic.info" = { underline = true, underline-color = "cyan" }
 "editor.diagnostic.hint" = { underline = true, underline-color = "grey" }
+"editor.change.added" = { fg = "green" }
+"editor.change.modified" = { fg = "blue" }
+"editor.change.deleted" = { fg = "red" }
 "editor.find" = { fg = "fg", bg = "shade" }
 "editor.find.field" = { fg = "bright", underline = true }
 "editor.find.toggle" = { fg = "shade", bg = "blue" }
@@ -80,6 +83,11 @@ magenta = "#8a2ba8"
 "tree.selected.inactive" = { bg = "raised", bold = true }
 "explorer.folder" = { fg = "blue", bold = true }
 "explorer.ignored" = { fg = "grey" }
+"explorer.added" = { fg = "green" }
+"explorer.modified" = { fg = "yellow" }
+"explorer.deleted" = { fg = "red" }
+"explorer.untracked" = { fg = "green" }
+"explorer.conflicted" = { fg = "red", bold = true }
 
 "border" = { fg = "line" }
 "border.focused" = { fg = "blue" }

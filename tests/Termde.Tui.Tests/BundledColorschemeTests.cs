@@ -17,6 +17,7 @@ using Termde.Core.Events;
 using Termde.Core.Explorer;
 using Termde.Core.Syntax;
 using Termde.Core.Themes;
+using Termde.Core.VersionControl;
 using Termde.Core.Views;
 using Termde.Core.Workspaces;
 using Termde.Sdk.Themes;
@@ -35,7 +36,7 @@ public sealed partial class BundledColorschemeTests
 {
     /** <summary>Every token of termde's own.</summary> */
     private static readonly ThemeService Themes = new(
-        [new WorkbenchThemeTokens(), new ExplorerThemeTokens(), new WorkspaceThemeTokens(), new SyntaxThemeTokens()],
+        [new WorkbenchThemeTokens(), new ExplorerThemeTokens(), new WorkspaceThemeTokens(), new SyntaxThemeTokens(), new VersionControlThemeTokens()],
         new EventBus(NullLogger<EventBus>.Instance));
 
     /** <summary>The colors converted so far, as drawing a frame for each is slow.</summary> */

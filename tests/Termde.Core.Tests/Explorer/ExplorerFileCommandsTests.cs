@@ -23,6 +23,7 @@ using Termde.Core.Keymaps;
 using Termde.Core.Notifications;
 using Termde.Core.Platform.Clipboard;
 using Termde.Core.Platform.Trash;
+using Termde.Core.Tests.VersionControl;
 using Termde.Core.Tests.Workspaces;
 using Termde.Core.Themes;
 using Termde.Core.Views;
@@ -114,7 +115,7 @@ public sealed class ExplorerFileCommandsTests : IDisposable
         FileActions actions = new(_buffers, _workbench, _workbench, _notifications, files, _loop);
         _editors = new EditorService(_buffers, _workbench, _notifications, actions);
         _workspace = new TestWorkspace(_folder, _events);
-        _explorer = new FileExplorer(_workbench, actions, _workspace, settings, _events, _loop, new NothingIgnored(), TimeProvider.System, NullLogger<FileExplorer>.Instance);
+        _explorer = new FileExplorer(_workbench, actions, _workspace, settings, _events, _loop, new NothingIgnored(), FakeVersionControl.None(_workspace, _buffers, settings, _events, _loop), TimeProvider.System, NullLogger<FileExplorer>.Instance);
         ExplorerFileActions fileActions = new(_explorer, actions, _buffers, _workbench, _workbench, _notifications, _trash, NullLogger<ExplorerFileActions>.Instance);
 
         object[] contributors =

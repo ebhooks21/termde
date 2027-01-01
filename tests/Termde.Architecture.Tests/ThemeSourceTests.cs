@@ -9,6 +9,7 @@
 using System.Text.RegularExpressions;
 using Termde.Core.Explorer;
 using Termde.Core.Syntax;
+using Termde.Core.VersionControl;
 using Termde.Core.Views;
 using Termde.Sdk.Themes;
 
@@ -65,7 +66,7 @@ public sealed partial class ThemeSourceTests
     {
         string document = File.ReadAllText(Path.Combine(Root, "docs", "themes.md"));
 
-        IEnumerable<ThemeToken> tokens = new WorkbenchThemeTokens().GetTokens().Concat(new ExplorerThemeTokens().GetTokens()).Concat(new SyntaxThemeTokens().GetTokens());
+        IEnumerable<ThemeToken> tokens = new WorkbenchThemeTokens().GetTokens().Concat(new ExplorerThemeTokens().GetTokens()).Concat(new SyntaxThemeTokens().GetTokens()).Concat(new VersionControlThemeTokens().GetTokens());
         IEnumerable<ThemeToken> missing = tokens.Where(token => !document.Contains($"`{token.Name}`", StringComparison.Ordinal));
 
         Assert.Empty(missing.Select(token => token.Name));

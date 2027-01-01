@@ -64,4 +64,16 @@ internal sealed class TestWorkspace : IWorkspace
         Folders = [.. folders.Select(folder => new WorkspaceFolder(folder, Path.GetFileName(folder)))];
         _events?.Publish(new WorkspaceChanged());
     }
+
+    /**
+    * <summary>
+    * Has the user trust the workspace, or no longer trust it, and announces it.
+    * </summary>
+    * <param name="isTrusted">Whether they do.</param>
+    */
+    public void Trust(bool isTrusted)
+    {
+        IsTrusted = isTrusted;
+        _events?.Publish(new WorkspaceTrustChanged(isTrusted));
+    }
 }

@@ -278,6 +278,15 @@ public sealed class EditorSettings : ISettingContributor
         PerFileType = true,
     };
 
+    /** <summary>Whether lines that differ from what version control has are marked. VS Code's scm.diffDecorations.</summary> */
+    public static readonly Setting<bool> ChangeMarks = new(
+        "editor.change-marks",
+        true,
+        "Whether the lines changed since they were last staged or committed are marked beside the text.")
+    {
+        PerFileType = true,
+    };
+
     /** <summary>Whether text selected with the mouse goes to the primary selection, which a middle click pastes.</summary> */
     public static readonly Setting<bool> PrimarySelection = new(
         "editor.primary-selection",
@@ -288,7 +297,7 @@ public sealed class EditorSettings : ISettingContributor
     public static readonly IReadOnlySet<string> Keys = new HashSet<string>(StringComparer.Ordinal)
     {
         LineNumbersSetting.Key, SoftWrap.Key, ScrollOff.Key, TabSize.Key, CursorStyle.Key, CursorBlink.Key, InsertSpaces.Key, DetectIndentation.Key,
-        AutoIndentSetting.Key, AutoCloseBrackets.Key, AutoCloseQuotes.Key, MatchBrackets.Key, AutoComplete.Key, TabCompletes.Key, EnterCompletes.Key, AutoSignatures.Key, FormatOnSave.Key, SemanticColors.Key, PrimarySelection.Key,
+        AutoIndentSetting.Key, AutoCloseBrackets.Key, AutoCloseQuotes.Key, MatchBrackets.Key, AutoComplete.Key, TabCompletes.Key, EnterCompletes.Key, AutoSignatures.Key, FormatOnSave.Key, SemanticColors.Key, ChangeMarks.Key, PrimarySelection.Key,
     };
 
     /**
@@ -355,6 +364,6 @@ public sealed class EditorSettings : ISettingContributor
     /** <inheritdoc/> */
     public IEnumerable<SettingDefinition> GetSettings()
     {
-        return [LineNumbersSetting, SoftWrap, ScrollOff, TabSize, CursorStyle, CursorBlink, InsertSpaces, DetectIndentation, AutoIndentSetting, AutoCloseBrackets, AutoCloseQuotes, MatchBrackets, AutoComplete, TabCompletes, EnterCompletes, AutoSignatures, FormatOnSave, SemanticColors, PrimarySelection];
+        return [LineNumbersSetting, SoftWrap, ScrollOff, TabSize, CursorStyle, CursorBlink, InsertSpaces, DetectIndentation, AutoIndentSetting, AutoCloseBrackets, AutoCloseQuotes, MatchBrackets, AutoComplete, TabCompletes, EnterCompletes, AutoSignatures, FormatOnSave, SemanticColors, ChangeMarks, PrimarySelection];
     }
 }

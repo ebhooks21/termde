@@ -13,6 +13,7 @@ using System.Buffers;
 using System.Globalization;
 using System.Text;
 using Termde.Core.Text;
+using Termde.Core.VersionControl;
 using Termde.Core.Views;
 using Termde.Sdk.Syntax;
 using Termde.Sdk.Text;
@@ -35,6 +36,18 @@ public sealed partial class Editor
 
     /** <summary>An empty sign column.</summary> */
     private static readonly StyledSpan EmptySigns = new(new string(' ', SignColumnWidth));
+
+    /** <summary>Marks a line that is new.</summary> */
+    private static readonly Icon AddedMark = new("▎", "▎", "+");
+
+    /** <summary>Marks a line that was another.</summary> */
+    private static readonly Icon ModifiedMark = new("▎", "▎", "~");
+
+    /** <summary>Marks a line after which lines are gone: a line at its foot.</summary> */
+    private static readonly Icon DeletedAfterMark = new("▁", "▁", "_");
+
+    /** <summary>Marks the first line when lines before it are gone: a line at its top.</summary> */
+    private static readonly Icon DeletedBeforeMark = new("▔", "▔", "^");
 
     /** <summary>The space between the line numbers and the text.</summary> */
     private static readonly StyledSpan NumberSeparator = new(" ");
@@ -73,7 +86,8 @@ public sealed partial class Editor
         }
 
         ISyntaxHighlighter? highlighter = CurrentHighlighter;
-        IconStyle icons = Buffer.Diagnostics.Count == 0 ? default : WorkbenchSettings.ParseIconStyle(_settings.GetValue(WorkbenchSettings.IconStyleSetting));
+        LineChanges? changes = Buffer.Changes is { } known && ReferenceEquals(known.Text, text) ? known : null;
+        IconStyle icons = Buffer.Diagnostics.Count == 0 && changes is null ? default : WorkbenchSettings.ParseIconStyle(_settings.GetValue(WorkbenchSettings.IconStyleSetting));
         List<EditorRow> rows = [];
         List<TextSpan>? brackets = null;
         for (; rows.Count < _height && line < text.LineCount; line++, row = 0)
@@ -102,7 +116,7 @@ public sealed partial class Editor
                     int limit = row + 1 < starts.Count ? starts[row + 1].Cell : int.MaxValue;
                     bool lastRow = row == starts.Count - 1;
                     rows.Add(new EditorRow(
-                        Gutter(line, row == 0, cursor.Line, options, digits, row == 0 ? Sign(line, start, length, icons) : EmptySigns),
+                        Gutter(line, row == 0, cursor.Line, options, digits, row == 0 ? Sign(line, start, length, icons) : EmptySigns, ChangeMark(changes?.Get(line) ?? LineChange.None, row == 0, row == starts.Count - 1, icons)),
                         RowText(span, start, first, first + textWidth, limit, new RowMarks(selected, matched, brackets, syntax, problems, lastRow && lineBreakSelected), options.TabSize),
                         line == cursor.Line ? StyleTokens.EditorCurrentLine : StyleTokens.Default));
                 }
@@ -226,19 +240,40 @@ public sealed partial class Editor
     * <param name="options">The options in effect.</param>
     * <param name="digits">The digits the numbers take.</param>
     * <param name="signs">The sign column.</param>
+    * <param name="change">The mark of a changed line, or the space there is otherwise.</param>
     * <returns>The gutter's cells.</returns>
     */
-    private static StyledLine Gutter(int line, bool firstRow, int cursorLine, EditorOptions options, int digits, StyledSpan signs)
+    private static StyledLine Gutter(int line, bool firstRow, int cursorLine, EditorOptions options, int digits, StyledSpan signs, StyledSpan change)
     {
         if (options.LineNumbers == LineNumbers.Off)
         {
-            return new StyledLine([signs]);
+            // Without a column of their own, changes show where there is no problem
+            return new StyledLine([ReferenceEquals(signs, EmptySigns) && !ReferenceEquals(change, NumberSeparator) ? change with { Text = change.Text.PadRight(SignColumnWidth) } : signs]);
         }
 
         int number = options.LineNumbers == LineNumbers.Relative && line != cursorLine ? Math.Abs(line - cursorLine) : line + 1;
         string text = firstRow ? number.ToString(CultureInfo.InvariantCulture) : string.Empty;
         string token = line == cursorLine ? StyleTokens.EditorLineNumberCurrent : StyleTokens.EditorLineNumber;
-        return new StyledLine([signs, new StyledSpan(text.PadLeft(digits), token), NumberSeparator]);
+        return new StyledLine([signs, new StyledSpan(text.PadLeft(digits), token), change]);
+    }
+
+    /**
+    * <summary>
+    * Makes the mark of a changed line, which stands between its number and its text.
+    * </summary>
+    * <param name="change">How the line changed.</param>
+    * <param name="firstRow">Whether the mark is for the line's first row.</param>
+    * <param name="lastRow">Whether it is for its last.</param>
+    * <param name="icons">The icon style.</param>
+    * <returns>The mark; the space there is otherwise for a line that did not change.</returns>
+    */
+    private static StyledSpan ChangeMark(LineChange change, bool firstRow, bool lastRow, IconStyle icons)
+    {
+        return (change & LineChange.Modified) != 0 ? new StyledSpan(ModifiedMark.Get(icons), VersionControlThemeTokens.LineModifiedToken)
+            : (change & LineChange.Added) != 0 ? new StyledSpan(AddedMark.Get(icons), VersionControlThemeTokens.LineAddedToken)
+            : lastRow && (change & LineChange.DeletedAfter) != 0 ? new StyledSpan(DeletedAfterMark.Get(icons), VersionControlThemeTokens.LineDeletedToken)
+            : firstRow && (change & LineChange.DeletedBefore) != 0 ? new StyledSpan(DeletedBeforeMark.Get(icons), VersionControlThemeTokens.LineDeletedToken)
+            : NumberSeparator;
     }
 
     /**

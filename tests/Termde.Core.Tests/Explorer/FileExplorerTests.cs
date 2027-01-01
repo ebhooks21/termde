@@ -19,13 +19,16 @@ using Termde.Core.Explorer;
 using Termde.Core.Files;
 using Termde.Core.Keymaps;
 using Termde.Core.Notifications;
+using Termde.Core.Tests.VersionControl;
 using Termde.Core.Tests.Workspaces;
 using Termde.Core.Themes;
+using Termde.Core.VersionControl;
 using Termde.Core.Views;
 using Termde.Sdk.Commands;
 using Termde.Sdk.Configuration;
 using Termde.Sdk.Keymaps;
 using Termde.Sdk.Keys;
+using Termde.Sdk.VersionControl;
 using Termde.Sdk.Views;
 
 namespace Termde.Core.Tests.Explorer;
@@ -67,6 +70,12 @@ public sealed class FileExplorerTests : IDisposable
     /** <summary>What git ignores.</summary> */
     private readonly FakeGit _git;
 
+    /** <summary>Says which files changed, once started.</summary> */
+    private readonly VersionControlService _repositories;
+
+    /** <summary>The version control system.</summary> */
+    private readonly FakeVersionControl _system;
+
     /** <summary>The workspace, the folder alone until a test shows others.</summary> */
     private readonly TestWorkspace _workspace;
 
@@ -83,7 +92,7 @@ public sealed class FileExplorerTests : IDisposable
     {
         _git = new FakeGit(_folder);
         ContextKeys context = new(_events);
-        foreach (SettingDefinition setting in new ISettingContributor[] { new FileSettings(), new BufferSettings(), new EditorSettings(), new WorkbenchSettings(), new ExplorerSettings() }.SelectMany(contributor => contributor.GetSettings()))
+        foreach (SettingDefinition setting in new ISettingContributor[] { new FileSettings(), new BufferSettings(), new EditorSettings(), new WorkbenchSettings(), new ExplorerSettings(), new VersionControlSettings() }.SelectMany(contributor => contributor.GetSettings()))
         {
             _settings.Register(setting);
         }
@@ -100,7 +109,9 @@ public sealed class FileExplorerTests : IDisposable
         _buffers = new BufferManager(_settings, notifications, _events, _loop, time, NullLogger<BufferManager>.Instance);
         _files = new FileActions(_buffers, _workbench, _workbench, notifications, files, _loop);
         _workspace = new TestWorkspace(_folder, _events);
-        _explorer = new FileExplorer(_workbench, _files, _workspace, _settings, _events, _loop, _git, TimeProvider.System, NullLogger<FileExplorer>.Instance);
+        _system = new FakeVersionControl(_folder);
+        _repositories = new VersionControlService([_system], _workspace, _buffers, _settings, _events, _loop, time, NullLogger<VersionControlService>.Instance);
+        _explorer = new FileExplorer(_workbench, _files, _workspace, _settings, _events, _loop, _git, _repositories, TimeProvider.System, NullLogger<FileExplorer>.Instance);
 
         LayoutCommands layout = new(_workbench);
         TreeCommands trees = new(_workbench);
@@ -126,6 +137,7 @@ public sealed class FileExplorerTests : IDisposable
     {
         _explorer.Dispose();
         _workbench.Dispose();
+        _repositories.Dispose();
         _buffers.Dispose();
         Directory.Delete(_folder, recursive: true);
     }
@@ -165,6 +177,38 @@ public sealed class FileExplorerTests : IDisposable
         Press("down");
         Press("right");
         WaitFor("\uF47C \uF07C docs", "    \uE609 guide.md", "\uF460 \uF07B src", "  \uE652 .editorconfig", "  \uE609 A.md", "  \uF0F6 a.txt", "  \uF0F6 b.txt");
+    }
+
+    /**
+    * <summary>
+    * Changed files have their color, and their letter at the row's end, in the folders in color
+    * too; they follow the repository without the folder being listed again.
+    * </summary>
+    */
+    [Fact]
+    public void ChangedFilesAreInColor()
+    {
+        Write("a.txt");
+        Write("b.txt");
+        Write("src/c.cs");
+        Write("new/d.cs");
+        _system.Changes = [new(Path.Combine(_folder, "a.txt"), null, FileChangeKind.Modified), new(Path.Combine(_folder, "src", "c.cs"), null, FileChangeKind.Deleted), new(Path.Combine(_folder, "new") + "/", null, FileChangeKind.Untracked)];
+        Show();
+        WaitFor("▸ new", "▸ src", "  a.txt", "  b.txt");
+        _loop.Run(_repositories.Start);
+        _loop.Until(() => Label(Tree(), 2).Style == VersionControlThemeTokens.ModifiedToken);
+        Assert.Equal(VersionControlThemeTokens.UntrackedToken, Label(Tree(), 0).Style);
+        Assert.Equal(VersionControlThemeTokens.ModifiedToken, Label(Tree(), 1).Style);
+        Assert.Equal(ExplorerThemeTokens.FileToken, Label(Tree(), 3).Style);
+        string[] rows = [.. Tree().Rows.Select(row => row.Text.Text)];
+        Assert.EndsWith(" U", rows[0], StringComparison.Ordinal);
+        Assert.EndsWith("src", rows[1], StringComparison.Ordinal);
+        Assert.EndsWith(" M", rows[2], StringComparison.Ordinal);
+        Assert.Equal(rows[0].Length, rows[2].Length);
+
+        _system.Changes = [];
+        _loop.Run(_repositories.Refresh);
+        _loop.Until(() => Label(Tree(), 2).Style == ExplorerThemeTokens.FileToken);
     }
 
     /**

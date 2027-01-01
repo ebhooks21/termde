@@ -35,6 +35,7 @@ using Termde.Core.Sessions;
 using Termde.Core.Syntax;
 using Termde.Core.Themes;
 using Termde.Core.Threading;
+using Termde.Core.VersionControl;
 using Termde.Core.Views;
 using Termde.Core.Vim;
 using Termde.Core.Workspaces;
@@ -132,6 +133,7 @@ internal static class TermdeHost
         AddConfiguration(builder.Services);
         AddWorkbench(builder.Services);
         AddBuffers(builder.Services);
+        AddVersionControl(builder.Services);
         AddDiagnostics(builder.Services);
         AddLanguageServers(builder.Services);
         AddEditors(builder.Services);
@@ -392,6 +394,7 @@ internal static class TermdeHost
         services.AddSingleton<ISettingContributor, WorkbenchSettings>();
         services.AddSingleton<ISettingContributor, EditorSettings>();
         services.AddSingleton<ISettingContributor, ExplorerSettings>();
+        services.AddSingleton<ISettingContributor, VersionControlSettings>();
         services.AddSingleton<ISettingContributor, VimSettings>();
 
         // Opens the workspace first, so the configuration is loaded knowing whether the workspace's file applies
@@ -412,6 +415,7 @@ internal static class TermdeHost
     {
         services.AddSingleton<IThemeTokenContributor, WorkbenchThemeTokens>();
         services.AddSingleton<IThemeTokenContributor, ExplorerThemeTokens>();
+        services.AddSingleton<IThemeTokenContributor, VersionControlThemeTokens>();
         services.AddSingleton<IThemeTokenContributor, WorkspaceThemeTokens>();
         services.AddSingleton<IThemeTokenContributor, SyntaxThemeTokens>();
         services.AddSingleton<ThemeService>();
@@ -476,6 +480,22 @@ internal static class TermdeHost
         services.AddSingleton<SemanticTokensService>();
         services.AddSingleton<ISemanticTokens>(services => services.GetRequiredService<SemanticTokensService>());
         services.AddHostedService<SyntaxHighlighting>();
+    }
+
+    /**
+    * <summary>
+    * Registers version control: what follows the repositories, and what shows them. It
+    * hears of edits before the editors do, so it comes before them.
+    * </summary>
+    * <param name="services">The services.</param>
+    */
+    private static void AddVersionControl(IServiceCollection services)
+    {
+        services.AddSingleton<VersionControlService>();
+        services.AddSingleton<LineChangeService>();
+        services.AddSingleton<VersionControlView>();
+        services.AddSingleton<ICommandContributor>(services => services.GetRequiredService<VersionControlView>());
+        services.AddHostedService<VersionControlRunning>();
     }
 
     /**
