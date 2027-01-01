@@ -36,6 +36,27 @@ internal sealed class FakeVersionControl(string root) : IVersionControlProvider
     /** <summary>The files as version control has them, by path.</summary> */
     public Dictionary<string, byte[]> Bases { get; } = new(FilePaths.Comparer);
 
+    /** <summary>The files as the last commit has them, by path.</summary> */
+    public Dictionary<string, byte[]> Committed { get; } = new(FilePaths.Comparer);
+
+    /** <summary>The files it does not know in folders it does not know.</summary> */
+    public List<string> Untracked { get; } = [];
+
+    /** <summary>The programs the repository has run.</summary> */
+    public IReadOnlyList<string>? Programs { get; set; } = [];
+
+    /** <summary>What a commit begins with.</summary> */
+    public CommitDraft Draft { get; set; } = new(string.Empty, false);
+
+    /** <summary>What amending the last commit begins with; null without one.</summary> */
+    public CommitDraft? LastCommit { get; set; }
+
+    /** <summary>How the next change goes.</summary> */
+    public OperationResult Result { get; set; } = new(true, string.Empty);
+
+    /** <summary>The changes made, each as the verb and the files or the message.</summary> */
+    public List<string> Done { get; } = [];
+
     /** <summary>The repositories looked for: the folder, and whether it was trusted.</summary> */
     public List<(string Folder, bool IsTrusted)> Found { get; } = [];
 
@@ -84,8 +105,63 @@ internal sealed class FakeVersionControl(string root) : IVersionControlProvider
     }
 
     /** <inheritdoc/> */
-    public Task<byte[]?> GetBaseAsync(Repository repository, string path, CancellationToken cancellationToken)
+    public Task<byte[]?> GetFileAsync(Repository repository, string path, FileVersion version, CancellationToken cancellationToken)
     {
-        return Task.FromResult(Bases.GetValueOrDefault(path));
+        return Task.FromResult((version == FileVersion.Staged ? Bases : Committed).GetValueOrDefault(path));
+    }
+
+    /** <inheritdoc/> */
+    public Task<IReadOnlyList<string>> GetUntrackedFilesAsync(Repository repository, string folder, CancellationToken cancellationToken)
+    {
+        return Task.FromResult<IReadOnlyList<string>>([.. Untracked.Where(path => path.StartsWith(folder, StringComparison.Ordinal))]);
+    }
+
+    /** <inheritdoc/> */
+    public Task<IReadOnlyList<string>?> GetProgramsAsync(Repository repository, CancellationToken cancellationToken)
+    {
+        return Task.FromResult(Programs);
+    }
+
+    /** <inheritdoc/> */
+    public Task<CommitDraft?> GetCommitDraftAsync(Repository repository, bool amend, CancellationToken cancellationToken)
+    {
+        return Task.FromResult(amend ? LastCommit : Draft);
+    }
+
+    /** <inheritdoc/> */
+    public Task<OperationResult> StageAsync(Repository repository, IReadOnlyList<string> paths, CancellationToken cancellationToken)
+    {
+        return DoAsync("stage", paths);
+    }
+
+    /** <inheritdoc/> */
+    public Task<OperationResult> UnstageAsync(Repository repository, IReadOnlyList<string> paths, CancellationToken cancellationToken)
+    {
+        return DoAsync("unstage", paths);
+    }
+
+    /** <inheritdoc/> */
+    public Task<OperationResult> RestoreAsync(Repository repository, IReadOnlyList<string> paths, CancellationToken cancellationToken)
+    {
+        return DoAsync("restore", paths);
+    }
+
+    /** <inheritdoc/> */
+    public Task<OperationResult> CommitAsync(Repository repository, string message, bool amend, CancellationToken cancellationToken)
+    {
+        Done.Add($"{(amend ? "amend" : "commit")} {message}");
+        return Task.FromResult(Result);
+    }
+
+    /**
+    * <summary>Notes what was done to files.</summary>
+    * <param name="what">What.</param>
+    * <param name="paths">The files.</param>
+    * <returns>How it went.</returns>
+    */
+    private Task<OperationResult> DoAsync(string what, IReadOnlyList<string> paths)
+    {
+        Done.Add($"{what} {string.Join(' ', paths.Select(path => Path.GetRelativePath(Root!, path)))}");
+        return Task.FromResult(Result);
     }
 }
