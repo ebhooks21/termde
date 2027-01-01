@@ -71,6 +71,9 @@ public static class Menus
     /** <summary>The context menu of the Explorer, for the file or folder selected in it.</summary> */
     public const string Explorer = "explorer";
 
+    /** <summary>The context menu of the Source Control view, for the changed file or the group of them selected in it.</summary> */
+    public const string SourceControl = "sourceControl";
+
     /**
     * <summary>
     * The menus, in the order the bar shows them. Each mnemonic is a different letter.
@@ -96,7 +99,7 @@ public static class Menus
     * <c>menu.openContext</c> does from the keyboard. A tree view's has the view's id.
     * </summary>
     */
-    public static IReadOnlyList<string> Context { get; } = [Explorer];
+    public static IReadOnlyList<string> Context { get; } = [Explorer, SourceControl];
 }
 
 /**

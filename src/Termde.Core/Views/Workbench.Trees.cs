@@ -98,6 +98,23 @@ public sealed partial class Workbench
         }
     }
 
+    /**
+    * <summary>
+    * Changes what a tree says while it has no items.
+    * </summary>
+    * <param name="region">The panel it is in.</param>
+    * <param name="id">Its id.</param>
+    * <param name="text">What it says.</param>
+    */
+    public void SetTreeEmptyText(WorkbenchRegion region, string id, string text)
+    {
+        if (FindTree(region, id) is { } tree && tree.EmptyText != text)
+        {
+            tree.EmptyText = text;
+            Publish();
+        }
+    }
+
     /** <inheritdoc/> */
     public async Task<bool> RevealTreeItemAsync(WorkbenchRegion region, string id, IReadOnlyList<string> path, CancellationToken cancellationToken = default)
     {

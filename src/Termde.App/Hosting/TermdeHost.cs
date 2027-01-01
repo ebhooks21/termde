@@ -434,9 +434,8 @@ internal static class TermdeHost
         services.AddSingleton<IDialogService>(services => services.GetRequiredService<Workbench>());
 
         // Each feature adds its icon bar entries here
-        services.AddSingleton<SidePanelViews>();
         services.AddSingleton<IIconBarContributor>(services => services.GetRequiredService<ExplorerCommands>());
-        services.AddSingleton<IIconBarContributor>(services => services.GetRequiredService<SidePanelViews>());
+        services.AddSingleton<IIconBarContributor>(services => services.GetRequiredService<SourceControlView>());
 
         // Adds the entries when the host starts, after ConfigurationLoading, so the icons are drawn in the style set
         services.AddHostedService<IconBarRegistration>();
@@ -452,7 +451,8 @@ internal static class TermdeHost
         services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<LayoutCommands>());
         services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<ExplorerCommands>());
         services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<ExplorerFileCommands>());
-        services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<SidePanelViews>());
+        services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<SourceControlView>());
+        services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<VersionControlCommands>());
         services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<KeyBindingsView>());
         services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<WorkspaceCommands>());
         services.AddSingleton<IMenuContributor>(services => services.GetRequiredService<SettingsEditor>());
@@ -504,6 +504,15 @@ internal static class TermdeHost
         services.AddSingleton<LineChangeService>();
         services.AddSingleton<VersionControlView>();
         services.AddSingleton<ICommandContributor>(services => services.GetRequiredService<VersionControlView>());
+        services.AddSingleton<DiffView>();
+        services.AddSingleton<ICommandContributor>(services => services.GetRequiredService<DiffView>());
+        services.AddSingleton<IKeyBindingContributor>(services => services.GetRequiredService<DiffView>());
+        services.AddSingleton<IPresetKeyBindingContributor>(services => services.GetRequiredService<DiffView>());
+        services.AddSingleton<SourceControlView>();
+        services.AddSingleton<VersionControlActions>();
+        services.AddSingleton<VersionControlCommands>();
+        services.AddSingleton<ICommandContributor>(services => services.GetRequiredService<VersionControlCommands>());
+        services.AddSingleton<IKeyBindingContributor>(services => services.GetRequiredService<VersionControlCommands>());
         services.AddHostedService<VersionControlRunning>();
     }
 
